@@ -1,0 +1,12 @@
+{
+  "name": "gestiopro",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sistema de gestion comercial GestiónPro",
+  "scripts": {
+    "check:syntax": "node scripts/check-inline-js.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
