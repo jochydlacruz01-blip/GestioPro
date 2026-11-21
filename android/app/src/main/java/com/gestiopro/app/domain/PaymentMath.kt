@@ -6,8 +6,8 @@ package com.gestiopro.app.domain
  */
 @JvmInline
 value class Cents(val value: Long) {
-    operator fun plus(other: Cents) = Cents(value + other.value)
-    operator fun minus(other: Cents) = Cents(value - other.value)
+    operator fun plus(other: Cents) = Cents(Math.addExact(value, other.value))
+    operator fun minus(other: Cents) = Cents(Math.subtractExact(value, other.value))
 }
 
 data class PaymentResult(
@@ -26,8 +26,13 @@ fun applyPayment(total: Cents, alreadyPaid: Cents, amount: Cents): PaymentValida
     if (total.value < 0 || alreadyPaid.value < 0 || amount.value <= 0) {
         return PaymentValidation.InvalidAmount
     }
+    if (alreadyPaid.value > total.value) return PaymentValidation.Overpayment
     val remaining = total.value - alreadyPaid.value
-    if (remaining < 0 || amount.value > remaining) return PaymentValidation.Overpayment
-    val newPaid = alreadyPaid + amount
-    return PaymentValidation.Accepted(PaymentResult(newPaid, total - newPaid))
+    if (amount.value > remaining) return PaymentValidation.Overpayment
+    return try {
+        val newPaid = alreadyPaid + amount
+        PaymentValidation.Accepted(PaymentResult(newPaid, total - newPaid))
+    } catch (_: ArithmeticException) {
+        PaymentValidation.InvalidAmount
+    }
 }
