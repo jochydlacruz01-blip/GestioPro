@@ -27,6 +27,21 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPayment(payment: PaymentEntity)
 
+    /** Creates a sale and its detail rows atomically after validating monetary totals. */
+    @Transaction
+    open suspend fun createSaleWithLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
+        require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
+        require(sale.discountCents <= sale.subtotalCents)
+        require(sale.totalCents == sale.subtotalCents - sale.discountCents)
+        require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
+        require(lines.isNotEmpty())
+        require(lines.all { it.saleId == sale.id && it.quantityMilliUnits > 0 && it.unitPriceCents >= 0 && it.lineTotalCents >= 0 })
+        val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
+        require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
+        insertSale(sale)
+        insertSaleLines(lines)
+    }
+
     @Query("SELECT * FROM sales WHERE id = :saleId LIMIT 1")
     abstract suspend fun findSale(saleId: String): SaleEntity?
 
