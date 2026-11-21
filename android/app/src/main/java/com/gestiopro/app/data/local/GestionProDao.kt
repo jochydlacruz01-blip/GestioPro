@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import com.gestiopro.app.domain.Cents
 import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
+import com.gestiopro.app.domain.calculateLineTotalCents
 import java.util.UUID
 
 data class DashboardSummary(
@@ -34,6 +35,19 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPayment(payment: PaymentEntity)
 
+    /** Decrements stock only when the product is active and sufficient stock remains. */
+    @Query("""
+        UPDATE products
+        SET stockMilliUnits = stockMilliUnits - :quantityMilliUnits,
+            updatedAt = :updatedAt
+        WHERE id = :productId AND active = 1 AND stockMilliUnits >= :quantityMilliUnits
+    """)
+    abstract suspend fun decrementStockIfAvailable(
+        productId: String,
+        quantityMilliUnits: Long,
+        updatedAt: String
+    ): Int
+
     /** Reads dashboard totals from persisted records; cancelled sales are excluded. */
     @Query("""
         SELECT
@@ -54,9 +68,34 @@ abstract class GestionProDao {
         require(sale.totalCents == sale.subtotalCents - sale.discountCents)
         require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
         require(lines.isNotEmpty())
-        require(lines.all { it.saleId == sale.id && it.quantityMilliUnits > 0 && it.unitPriceCents >= 0 && it.lineTotalCents >= 0 })
+        require(lines.all {
+            it.saleId == sale.id &&
+                it.quantityMilliUnits > 0 &&
+                it.unitPriceCents >= 0 &&
+                it.lineTotalCents >= 0 &&
+                it.lineTotalCents == calculateLineTotalCents(it.quantityMilliUnits, it.unitPriceCents)
+        }) { "El detalle contiene cantidades o importes inconsistentes." }
+
         val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
         require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
+
+        // Aggregate repeated product rows so stock is checked and deducted once per product.
+        val quantitiesByProduct = linkedMapOf<String, Long>()
+        lines.forEach { line ->
+            quantitiesByProduct[line.productId] = Math.addExact(
+                quantitiesByProduct[line.productId] ?: 0L,
+                line.quantityMilliUnits
+            )
+        }
+        val timestamp = sale.createdAt
+        quantitiesByProduct.forEach { (productId, quantity) ->
+            val changed = decrementStockIfAvailable(productId, quantity, timestamp)
+            check(changed == 1) {
+                "Existencia insuficiente o producto inactivo: $productId"
+            }
+        }
+
+        // Stock, sale header and detail rows commit or roll back together.
         insertSale(sale)
         insertSaleLines(lines)
     }
