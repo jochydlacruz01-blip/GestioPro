@@ -554,6 +554,8 @@ function amountPaidBy(record, endDate){
 function balanceAt(record,endDate){
   if(paymentDateISO(record.date)>endDate)return 0;
   return Math.max(0,round2((Number(record.total)||0)-amountPaidBy(record,endDate)));
+function saleBalanceAt(sale,endDate){if(sale.status==='cancelled'||paymentDateISO(sale.date)>endDate)return 0;const credits=round2(sum((db.salesReturns||[]).filter(r=>r.saleId===sale.id&&r.settlement==='credit'&&paymentDateISO(r.date)<=endDate),r=>Number(r.amount)||0));return Math.max(0,round2(Number(sale.total||0)-amountPaidBy(sale,endDate)-credits));}
+function returnsInPeriod(startDate,endDate){const rows=(db.salesReturns||[]).filter(r=>{const d=paymentDateISO(r.date);return d>=startDate&&d<=endDate;});const amount=round2(sum(rows,r=>Number(r.amount)||0));const refunds=round2(sum(rows.filter(r=>r.settlement==='refund'),r=>Number(r.amount)||0));const creditNotes=round2(sum(rows.filter(r=>r.settlement==='credit'),r=>Number(r.amount)||0));const profitImpact=round2(sum(rows,r=>{const restocked=sum((r.items||[]).filter(i=>i.condition==='restock'),i=>Number(i.quantity||0)*Number(i.unitCost||0));return Number(r.amount||0)-restocked;}));return {amount,refunds,creditNotes,profitImpact};}
 }
 function closeAccountingMonth(){
   const month=document.getElementById('closeMonth')?.value;
