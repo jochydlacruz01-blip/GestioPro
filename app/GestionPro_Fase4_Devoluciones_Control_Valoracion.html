@@ -559,28 +559,28 @@ function returnsInPeriod(startDate,endDate){const rows=(db.salesReturns||[]).fil
 }
 function closeAccountingMonth(){
   const month=document.getElementById('closeMonth')?.value;
-   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return toast('Selecciona el mes que deseas cerrar.');
+  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return toast('Selecciona un mes válido para cerrar.');
   if((db.periodClosings||[]).some(c=>c.month===month))return toast('Ese mes ya tiene un cierre guardado. No se sobrescribió.');
-  const [year,mon]=month.split('-').map(Number);
-  const lastDay=new Date(year,mon,0);
-  const endDate=localISODate(lastDay);
-  const monthStart=`${month}-01`;
-  const sales=db.sales.filter(s=>paymentDateISO(s.date)>=monthStart && paymentDateISO(s.date)<=endDate);
-  const purchases=db.purchases.filter(p=>paymentDateISO(p.date)>=monthStart && paymentDateISO(p.date)<=endDate);
-  const collections=round2(sum(db.sales,s=>(s.payments||[]).reduce((t,p)=>t+(paymentDateISO(p.date)>=monthStart&&paymentDateISO(p.date)<=endDate?(Number(p.amount)||0):0),0)));
-  const supplierPayments=round2(sum(db.purchases,p=>(p.payments||[]).reduce((t,x)=>t+(paymentDateISO(x.date)>=monthStart&&paymentDateISO(x.date)<=endDate?(Number(x.amount)||0):0),0)));
+  const parts=month.split('-').map(Number),year=parts[0],mon=parts[1];
+  const endDate=localISODate(new Date(year,mon,0)),monthStart=month+'-01';
+  const sales=db.sales.filter(s=>s.status!=='cancelled'&&paymentDateISO(s.date)>=monthStart&&paymentDateISO(s.date)<=endDate);
+  const purchases=db.purchases.filter(p=>paymentDateISO(p.date)>=monthStart&&paymentDateISO(p.date)<=endDate);
+  const returns=returnsInPeriod(monthStart,endDate);
+  const grossCollections=round2(sum(db.sales,s=>sum((s.payments||[]).filter(p=>paymentDateISO(p.date)>=monthStart&&paymentDateISO(p.date)<=endDate),p=>Number(p.amount)||0)));
+  const supplierPayments=round2(sum(db.purchases,p=>sum((p.payments||[]).filter(x=>paymentDateISO(x.date)>=monthStart&&paymentDateISO(x.date)<=endDate),x=>Number(x.amount)||0)));
   const snapshot={
     id:id(),month,startDate:monthStart,endDate,closedAt:new Date().toISOString(),
-    salesCount:sales.length,salesTotal:round2(sum(sales,s=>s.total)),
-    collections,receivablesAtClose:round2(sum(db.sales,s=>balanceAt(s,endDate))),
+    salesCount:sales.length,salesTotal:round2(sum(sales,s=>Number(s.total)||0)-returns.amount),returnsTotal:returns.amount,
+    grossCollections,refunds:returns.refunds,creditNotes:returns.creditNotes,collections:round2(grossCollections-returns.refunds),
+    receivablesAtClose:round2(sum(db.sales,s=>saleBalanceAt(s,endDate))),
     purchaseCount:purchases.length,purchasesTotal:round2(sum(purchases,p=>p.total)),
     supplierPayments,payablesAtClose:round2(sum(db.purchases,p=>balanceAt(p,endDate))),
-    grossProfit:round2(sum(sales,s=>s.profit))
+    grossProfit:round2(sum(sales,s=>Number(s.profit)||0)-returns.profitImpact)
   };
-  db.periodClosings=db.periodClosings||[];
-  db.periodClosings.unshift(snapshot);
+  if(snapshot.salesTotal< -0.01||snapshot.collections< -0.01)return toast('Las devoluciones superan los importes del período. Revisa los movimientos antes de cerrar.');
+  db.periodClosings=db.periodClosings||[];db.periodClosings.unshift(snapshot);
   if(!save()){db.periodClosings.shift();return;}
-  toast('Cierre mensual guardado. La información original permanece intacta.');
+  toast('Cierre mensual guardado con devoluciones, cancelaciones y saldos conciliados.');
 }
 function startNextPeriod(){
   const today=localISODate(new Date());
