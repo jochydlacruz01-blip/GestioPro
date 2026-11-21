@@ -556,6 +556,7 @@ function balanceAt(record,endDate){
   return Math.max(0,round2((Number(record.total)||0)-amountPaidBy(record,endDate)));
 function saleBalanceAt(sale,endDate){if(sale.status==='cancelled'||paymentDateISO(sale.date)>endDate)return 0;const credits=round2(sum((db.salesReturns||[]).filter(r=>r.saleId===sale.id&&r.settlement==='credit'&&paymentDateISO(r.date)<=endDate),r=>Number(r.amount)||0));return Math.max(0,round2(Number(sale.total||0)-amountPaidBy(sale,endDate)-credits));}
 function returnsInPeriod(startDate,endDate){const rows=(db.salesReturns||[]).filter(r=>{const d=paymentDateISO(r.date);return d>=startDate&&d<=endDate;});const amount=round2(sum(rows,r=>Number(r.amount)||0));const refunds=round2(sum(rows.filter(r=>r.settlement==='refund'),r=>Number(r.amount)||0));const creditNotes=round2(sum(rows.filter(r=>r.settlement==='credit'),r=>Number(r.amount)||0));const profitImpact=round2(sum(rows,r=>{const restocked=sum((r.items||[]).filter(i=>i.condition==='restock'),i=>Number(i.quantity||0)*Number(i.unitCost||0));return Number(r.amount||0)-restocked;}));return {amount,refunds,creditNotes,profitImpact};}
+function paymentsInPeriod(record,startDate,endDate){const entries=Array.isArray(record.payments)?record.payments:[];if(entries.length)return round2(sum(entries.filter(p=>paymentDateISO(p.date)>=startDate&&paymentDateISO(p.date)<=endDate),p=>Number(p.amount)||0));const d=paymentDateISO(record.date);return d>=startDate&&d<=endDate?round2(Number(record.paid)||0):0;}
 }
 function closeAccountingMonth(){
   const month=document.getElementById('closeMonth')?.value;
@@ -566,8 +567,8 @@ function closeAccountingMonth(){
   const sales=db.sales.filter(s=>s.status!=='cancelled'&&paymentDateISO(s.date)>=monthStart&&paymentDateISO(s.date)<=endDate);
   const purchases=db.purchases.filter(p=>paymentDateISO(p.date)>=monthStart&&paymentDateISO(p.date)<=endDate);
   const returns=returnsInPeriod(monthStart,endDate);
-  const grossCollections=round2(sum(db.sales,s=>sum((s.payments||[]).filter(p=>paymentDateISO(p.date)>=monthStart&&paymentDateISO(p.date)<=endDate),p=>Number(p.amount)||0)));
-  const supplierPayments=round2(sum(db.purchases,p=>sum((p.payments||[]).filter(x=>paymentDateISO(x.date)>=monthStart&&paymentDateISO(x.date)<=endDate),x=>Number(x.amount)||0)));
+  const grossCollections=round2(sum(db.sales,s=>paymentsInPeriod(s,monthStart,endDate)));
+  const supplierPayments=round2(sum(db.purchases,p=>paymentsInPeriod(p,monthStart,endDate)));
   const snapshot={
     id:id(),month,startDate:monthStart,endDate,closedAt:new Date().toISOString(),
     salesCount:sales.length,salesTotal:round2(sum(sales,s=>Number(s.total)||0)-returns.amount),returnsTotal:returns.amount,
