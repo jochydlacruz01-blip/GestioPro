@@ -78,7 +78,7 @@
   <div class="tablewrap"><table class="tbl"><thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Devuelto</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="saleControlRows"></tbody></table></div>
  </div>
  <div class="grid md:grid-cols-3 gap-3">
-  <div class="card p-4"><div class="muted text-xs">Unidades en existencia</div><div id="invUnits" class="metric">0</div></div>
+  <div class="card p-4"><div class="muted text-xs">Unidades en existencia</div><div id="invUnitsSummary" class="metric">0</div></div>
   <div class="card p-4"><div class="muted text-xs">Valor del inventario a costo promedio</div><div id="invValue" class="metric">RD$0.00</div></div>
   <div class="card p-4"><div class="muted text-xs">Productos con alerta de mínimo</div><div id="invLowCount" class="metric">0</div></div>
  </div>
@@ -363,7 +363,7 @@ function toggleSaleClient(){
 function finishSale(){if(!cart.length)return toast('Agrega productos al carrito.');let inventoryBefore=JSON.stringify({products:db.products,stockMovements:db.stockMovements||[],sales:db.sales});let type=document.getElementById('saleType').value,clientId=document.getElementById('saleClient').value,client=db.clients.find(x=>x.id===clientId);if(type==='credit'&&!client)return toast('Selecciona un cliente para la venta a crédito.');let sub=sum(cart,x=>x.qty*x.price),discount=Math.max(0,+document.getElementById('saleDiscount').value||0);if(discount>sub)return toast('El descuento no puede superar el subtotal.');let total=round2(sub-discount),paid=type==='cash'?total:round2(Math.max(0,+document.getElementById('salePaid').value||0));if(paid<0||paid>total)return toast('El pago recibido debe estar entre cero y el total.');if(type==='credit'&&client){let balance=sum(db.sales.filter(s=>s.clientId===clientId),s=>s.total-s.paid);if(client.limit>0&&balance+total-paid>client.limit)return toast('La venta supera el límite de crédito disponible.')}for(let item of cart){let p=db.products.find(x=>x.id===item.productId);if(!p||p.stock<item.qty)return toast('Stock insuficiente para '+item.name)}db.stockMovements=db.stockMovements||[];
 cart.forEach(x=>{let product=db.products.find(p=>p.id===x.productId);product.stock-=x.qty;db.stockMovements.unshift({id:id(),date:new Date().toISOString(),productId:product.id,productName:product.name,type:'sale',direction:'out',quantity:x.qty,balanceAfter:product.stock,reference:'Venta'});});let cost=sum(cart,x=>x.qty*x.cost);db.sales.unshift({id:id(),number:'V-'+Date.now().toString().slice(-8),date:new Date().toISOString(),clientId:clientId||'',clientName:client?.name||'Consumidor final',items:cart.map(x=>({...x})),subtotal:round2(sub),discount:round2(discount),total,cost:round2(cost),profit:round2(total-cost),paid,balance:round2(total-paid),type,payments:paid?[{date:new Date().toISOString(),amount:paid,note:'Pago inicial'}]:[]});cart=[];document.getElementById('saleDiscount').value=0;document.getElementById('salePaid').value=0;renderCart();if(!save()){const old=JSON.parse(inventoryBefore);db.products=old.products;db.stockMovements=old.stockMovements;db.sales=old.sales;renderAll();return;}toast('Venta registrada correctamente.');go('dashboard')}
 function addPayment(kind,recordId){let arr=kind==='sale'?db.sales:db.purchases,r=arr.find(x=>x.id===recordId);if(!r)return;let remaining=r.total-r.paid;showModal('Registrar abono',`<form class="space-y-3" onsubmit="savePayment(event,'${kind}','${recordId}')"><p class="muted text-sm">Saldo pendiente: <b>${money(remaining)}</b></p>${field('Monto del abono (RD$)','amount',remaining,'number',`min=".01" max="${remaining}" step=".01" required`)}${field('Nota / referencia','note','','text')}<div class="flex justify-end"><button class="btn primary">Guardar abono</button></div></form>`)}
-function savePayment(e,kind,rid){e.preventDefault();let d=Object.fromEntries(new FormData(e.target)),amount=+d.amount,arr=kind==='sale'?db.sales:db.purchases,r=arr.find(x=>x.id===rid),left=r.total-r.paid;if(!(amount>0)||amount>left+0.00001)return toast('Monto de abono inválido.');r.paid=round2(r.paid+amount);r.balance=round2(r.total-r.paid);r.payments=r.payments||[];r.payments.push({date:new Date().toISOString(),amount,note:d.note});closeModal();save();toast('Abono registrado.')}
+function savePayment(e,kind,rid){e.preventDefault();let d=Object.fromEntries(new FormData(e.target)),amount=Number(d.amount),arr=kind==='sale'?db.sales:db.purchases,r=arr.find(x=>x.id===rid);if(!r)return toast('No se encontró el documento asociado.');let total=Number(r.total),paid=Number(r.paid)||0,left=round2(total-paid);if(!Number.isFinite(amount)||!(amount>0)||!Number.isFinite(total)||amount>left+0.00001)return toast('Monto de abono inválido.');let previous={paid:r.paid,balance:r.balance,payments:Array.isArray(r.payments)?r.payments.slice():r.payments};r.paid=round2(paid+amount);r.balance=round2(total-r.paid);r.payments=Array.isArray(r.payments)?r.payments.slice():[];r.payments.push({date:new Date().toISOString(),amount:round2(amount),note:String(d.note||'').trim()});if(!save()){r.paid=previous.paid;r.balance=previous.balance;r.payments=previous.payments;return;}closeModal();toast('Abono registrado correctamente.');}
 function finishPurchase(){
  let supplier=db.suppliers.find(x=>x.id===document.getElementById('purchaseSupplier').value),
  desc=document.getElementById('purchaseDesc').value.trim(),
@@ -557,7 +557,7 @@ function balanceAt(record,endDate){
 }
 function closeAccountingMonth(){
   const month=document.getElementById('closeMonth')?.value;
-  if(!/^\\d{4}-\\d{2}$/.test(month||''))return toast('Selecciona el mes que deseas cerrar.');
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))return toast('Selecciona el mes que deseas cerrar.');
   if((db.periodClosings||[]).some(c=>c.month===month))return toast('Ese mes ya tiene un cierre guardado. No se sobrescribió.');
   const [year,mon]=month.split('-').map(Number);
   const lastDay=new Date(year,mon,0);
@@ -699,7 +699,7 @@ function renderSaleControls(){
 function renderInventory(){
  const movements=db.stockMovements||[];
  const put=(idValue,value)=>{const el=document.getElementById(idValue);if(el)el.textContent=value;};
- put('invProductCount',db.products.length);put('invUnits',db.products.reduce((n,p)=>n+(Number(p.stock)||0),0));put('invMovementCount',movements.length);
+ put('invProductCount',db.products.length);const totalUnits=db.products.reduce((n,p)=>n+(Number(p.stock)||0),0);put('invUnits',totalUnits);put('invUnitsSummary',totalUnits);put('invMovementCount',movements.length);
  put('invValue',money(db.products.reduce((n,p)=>n+(Number(p.stock)||0)*(Number(p.cost)||0),0)));
  put('invLowCount',db.products.filter(p=>Number(p.minStock)>0&&Number(p.stock)<=Number(p.minStock)).length);
  renderSaleControls();
