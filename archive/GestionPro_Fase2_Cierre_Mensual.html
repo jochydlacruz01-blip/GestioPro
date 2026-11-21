@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090f1d"><title>GestiónPro | Gestión comercial</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{background:#090f1d;color:#e5eaf4;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}input,select,textarea{background:#111b2d!important;border:1px solid #293750!important;color:#eef3ff!important;border-radius:10px;padding:10px;width:100%;outline:none}input:focus,select:focus,textarea:focus{border-color:#38bdf8!important}button{touch-action:manipulation}.card{background:#111b2d;border:1px solid #24334b;border-radius:16px}.btn{border-radius:10px;padding:10px 14px;font-weight:650}.primary{background:#0ea5e9;color:#04111e}.secondary{background:#24334b;color:#e5eaf4}.danger{background:#7f1d1d;color:#fee2e2}.muted{color:#91a0b8}.navbtn{display:flex;align-items:center;gap:12px;padding:12px;border-radius:11px;color:#aab8ce;width:100%;text-align:left}.navbtn.active,.navbtn:hover{background:#17304b;color:#7dd3fc}.field{display:grid;gap:6px}.field label{font-size:12px;color:#9fb0c8;font-weight:650}.tablewrap{overflow:auto}.tbl{width:100%;border-collapse:collapse;min-width:650px}.tbl th,.tbl td{padding:11px 12px;border-bottom:1px solid #25334a;text-align:left;font-size:13px}.tbl th{color:#91a0b8;font-weight:650;background:#142137;position:sticky;top:0}.pill{padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700}.ok{background:#064e3b;color:#a7f3d0}.warn{background:#713f12;color:#fde68a}.bad{background:#7f1d1d;color:#fecaca}.modal{position:fixed;inset:0;background:#020617cc;display:none;align-items:center;justify-content:center;padding:16px;z-index:50}.modal.show{display:flex}.modalbox{width:min(720px,100%);max-height:92vh;overflow:auto;background:#0f192a;border:1px solid #34445f;border-radius:18px;padding:20px}.hiddenview{display:none}.metric{font-size:clamp(20px,4vw,28px);font-weight:800;letter-spacing:-.04em}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#dbeafe;color:#0f172a;padding:12px 18px;border-radius:12px;z-index:90;display:none;max-width:90vw;box-shadow:0 8px 30px #0008}.photo{width:42px;height:42px;object-fit:cover;border-radius:9px;background:#24334b}.sidebar{width:280px;flex-shrink:0}.mainarea{min-width:0;flex:1}.mobilebar{display:none}@media(max-width:800px){.sidebar{position:fixed;z-index:40;left:-270px;top:0;bottom:0;background:#0b1423;padding:16px;transition:left .2s;box-shadow:10px 0 30px #0008}.sidebar.open{left:0}.mobilebar{display:flex}.mainarea{width:100%}.content{padding:14px!important}.gridcards{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:420px){.gridcards{grid-template-columns:1fr 1fr!important}.metric{font-size:20px}}
+
+/* Navegación superior desplegable */
+.sidebar{position:fixed!important;top:72px;left:16px;width:min(310px,calc(100vw - 32px))!important;
+  max-height:calc(100vh - 88px);overflow:auto;z-index:60;background:#0b1423;
+  border:1px solid #334155;border-radius:16px;box-shadow:0 18px 55px #000b;
+  display:none!important}
+.sidebar.open{display:flex!important}
+.mainarea{width:100%;min-width:0}
+.mobilebar{display:flex!important;align-items:center;justify-content:center}
+#nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#nav .navbtn{min-height:44px;text-align:left}
+@media(max-width:520px){#nav{grid-template-columns:1fr}}
+/* Tabla de inventario adaptable */
+#view-products .tablewrap{overflow-x:auto}
+#view-products .tbl{min-width:980px}
+
+@media print{
+  body{background:white!important;color:#111!important}
+  .sidebar,.mobilebar,#reportFilters,.btn,button{display:none!important}
+  .mainarea{width:100%!important;padding:0!important}
+  .view{display:none!important}.view#view-reports{display:block!important}
+  .card{background:white!important;color:#111!important;border:1px solid #bbb!important;box-shadow:none!important}
+  .muted{color:#444!important}.tbl th,.tbl td{color:#111!important;border-color:#ccc!important}
+  #reportBody tr{break-inside:avoid}
+}
+</style></head>
+<body>
+<div class="min-h-screen flex">
+<aside id="sidebar" class="sidebar p-4 flex flex-col gap-5">
+<div class="flex items-center gap-3 px-2 pt-2"><div class="w-11 h-11 rounded-xl bg-sky-500 text-slate-950 grid place-items-center text-xl font-black">G</div><div><div class="font-extrabold text-lg">GestiónPro</div><div class="text-xs muted">Control comercial</div></div></div>
+<nav class="space-y-1" id="nav">
+<button class="navbtn active" data-view="dashboard">▦ <span>Panel principal</span></button>
+<button class="navbtn" data-view="products">▣ <span>Productos e inventario</span></button>
+<button class="navbtn" data-view="sales">＋ <span>Nueva venta</span></button>
+<button class="navbtn" data-view="receivables">◷ <span>Cuentas por cobrar</span></button>
+<button class="navbtn" data-view="clients">♙ <span>Clientes</span></button>
+<button class="navbtn" data-view="purchases">⇩ <span>Compras / CxP</span></button>
+<button class="navbtn" data-view="payables">◴ <span>Cuentas por pagar</span></button>
+<button class="navbtn" data-view="suppliers">♧ <span>Proveedores</span></button>
+<button class="navbtn" data-view="reports">▤ <span>Reportes</span></button>
+<button class="navbtn" data-view="period">▣ <span>Cierre mensual</span></button>
+<button class="navbtn" data-view="backup">⛁ <span>Respaldo y restauración</span></button>
+</nav>
+<div class="mt-auto card p-3 text-xs muted">Datos guardados en este dispositivo. Realiza respaldos frecuentes para evitar pérdidas.</div>
+</aside>
+<main class="mainarea">
+<header class="h-16 border-b border-slate-800 flex items-center justify-between px-4 md:px-7 sticky top-0 bg-[#090f1d]/95 backdrop-blur z-20">
+<div class="flex items-center gap-3"><button id="menuBtn" class="mobilebar btn secondary" aria-expanded="false" aria-controls="sidebar" title="Abrir menú">☰ <span class="hidden sm:inline">Menú</span></button><div><div id="pageTitle" class="font-bold">Panel principal</div><div class="text-xs muted hidden sm:block">Gestión de inventario, ventas y finanzas</div></div></div>
+<div class="flex items-center gap-2"><span id="saveState" class="text-xs muted">● Guardado local</span><button class="btn secondary text-sm" onclick="go('backup')">Backup</button></div>
+</header>
+<div class="content p-6 max-w-[1500px] mx-auto">
+<section id="view-dashboard" class="view space-y-5">
+<div><h1 class="text-2xl font-extrabold">Resumen general</h1><p class="muted text-sm mt-1">Indicadores actualizados con tus operaciones registradas.</p></div>
+<div class="grid gridcards grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3" id="metrics"></div>
+<div class="grid lg:grid-cols-2 gap-4"><div class="card p-4"><div class="flex items-center justify-between gap-2 mb-1"><h3 class="font-bold">Actividad reciente</h3><span class="pill ok">En vivo</span></div><p class="muted text-xs mb-3">Últimos 15 movimientos. El historial contable permanece guardado.</p><div id="recent" class="space-y-3 text-sm"></div></div><div class="card p-4"><h3 class="font-bold mb-3">Alertas de inventario</h3><div id="lowStock" class="space-y-3 text-sm"></div></div></div>
+</section>
+<section id="view-products" class="view hiddenview space-y-4"><div class="flex flex-wrap justify-between gap-3 items-center"><div><h1 class="text-2xl font-extrabold">Productos e inventario</h1><p class="muted text-sm">Registra y edita productos sin perder su historial.</p></div><button class="btn primary" onclick="productForm()">＋ Nuevo producto</button></div><div class="grid sm:grid-cols-2 gap-2"><input id="productSearch" placeholder="Buscar por nombre, SKU, categoría o proveedor…" oninput="renderProducts()"><select id="productSupplierFilter" onchange="renderProducts()"><option value="">Todos los proveedores</option></select></div><div class="card tablewrap"><table class="tbl"><thead><tr><th>Producto</th><th>SKU</th><th>Categoría</th><th>Proveedor</th><th>Costo</th><th>Venta</th><th>Margen</th><th>Stock</th><th>Acciones</th></tr></thead><tbody id="productRows"></tbody></table></div></section>
+<section id="view-sales" class="view hiddenview space-y-4"><h1 class="text-2xl font-extrabold">Registrar venta</h1><div class="grid lg:grid-cols-3 gap-4"><div class="card p-4 lg:col-span-2 space-y-3"><div class="grid sm:grid-cols-2 gap-3"><div class="field"><label>Producto</label><select id="saleProduct"></select></div><div class="field"><label>Cantidad</label><input id="saleQty" type="number" min="1" value="1"></div></div><button class="btn secondary" onclick="addCart()">Agregar al carrito</button><div class="tablewrap"><table class="tbl"><thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th><th></th></tr></thead><tbody id="cartRows"></tbody></table></div></div><div class="card p-4 space-y-3"><h3 class="font-bold">Cobro</h3><div class="field"><label>Cliente</label><select id="saleClient"></select></div><div class="field">
+<label class="text-base">FORMA DE PAGO</label>
+<div class="grid grid-cols-2 gap-2">
+<button type="button" id="payCashBtn" class="btn primary" onclick="setSaleType('cash')">💵 CONTADO</button>
+<button type="button" id="payCreditBtn" class="btn secondary" onclick="setSaleType('credit')">📅 A CRÉDITO</button>
+</div>
+<select id="saleType" class="hidden" aria-label="Tipo de venta">
+<option value="cash">Contado</option><option value="credit">Crédito</option>
+</select>
+<p id="saleModeHelp" class="text-xs muted">Pago completo al momento de la venta.</p>
+</div><div class="field"><label>Descuento (RD$)</label><input id="saleDiscount" type="number" min="0" value="0" oninput="renderCart()"></div><div class="field" id="salePaidField" style="display:none"><label>Abono inicial recibido (RD$)</label><input id="salePaid" type="number" min="0" value="0" step="0.01"><p class="text-xs muted">El resto quedará registrado en Cuentas por cobrar.</p></div><div class="flex justify-between"><span class="muted">Total</span><b id="saleTotal">RD$0.00</b></div><div class="flex justify-between"><span class="muted">Costo</span><b id="saleCost">RD$0.00</b></div><div class="flex justify-between text-emerald-300"><span>Ganancia bruta estimada</span><b id="saleProfit">RD$0.00</b></div><button class="btn primary w-full" onclick="finishSale()">Confirmar venta</button><p class="text-xs muted">En crédito se registra el saldo pendiente. El stock se descuenta al confirmar.</p></div></div></section>
+<section id="view-receivables" class="view hiddenview space-y-4"><h1 class="text-2xl font-extrabold">Cuentas por cobrar</h1><div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Cliente</th><th>Venta</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Estado</th><th>Abonar</th></tr></thead><tbody id="receivableRows"></tbody></table></div></section>
+<section id="view-clients" class="view hiddenview space-y-4"><div class="flex justify-between items-center gap-3"><div><h1 class="text-2xl font-extrabold">Clientes</h1><p class="muted text-sm">Datos, crédito y saldos por cliente.</p></div><button class="btn primary" onclick="clientForm()">＋ Cliente</button></div><div class="card tablewrap"><table class="tbl"><thead><tr><th>Nombre</th><th>Teléfono</th><th>Dirección</th><th>Límite crédito</th><th>Saldo CxC</th><th></th></tr></thead><tbody id="clientRows"></tbody></table></div></section>
+<section id="view-purchases" class="view hiddenview space-y-4"><h1 class="text-2xl font-extrabold">Compras y cuentas por pagar</h1><div class="card p-4 space-y-3"><h3 class="font-bold">Registrar compra</h3><div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"><div class="field"><label>Proveedor</label><select id="purchaseSupplier"></select></div><div class="field"><label>Descripción / referencia</label><input id="purchaseDesc" placeholder="Compra de mercancía"></div><div class="field"><label>Monto total (RD$)</label><input id="purchaseAmount" type="number" min=".01" step=".01"></div><div class="field"><label>Pagado ahora (RD$)</label><input id="purchasePaid" type="number" min="0" step=".01" value="0"></div></div><button class="btn primary" onclick="finishPurchase()">Registrar compra</button><p class="text-xs muted">La compra se registra como obligación del proveedor; agrega las unidades al inventario desde el formulario del producto.</p></div><div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Detalle</th><th>Total</th><th>Pagado</th><th>Saldo</th><th></th></tr></thead><tbody id="purchaseRows"></tbody></table></div></section>
+<section id="view-payables" class="view hiddenview space-y-4"><h1 class="text-2xl font-extrabold">Cuentas por pagar</h1><div class="card tablewrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Referencia</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Abonar</th></tr></thead><tbody id="payableRows"></tbody></table></div></section>
+<section id="view-suppliers" class="view hiddenview space-y-4"><div class="flex justify-between items-center gap-3"><div><h1 class="text-2xl font-extrabold">Proveedores</h1><p class="muted text-sm">Directorio y obligaciones.</p></div><button class="btn primary" onclick="supplierForm()">＋ Proveedor</button></div><div class="card tablewrap"><table class="tbl"><thead><tr><th>Nombre</th><th>Empresa</th><th>Teléfono</th><th>Categoría</th><th>Saldo por pagar</th><th></th></tr></thead><tbody id="supplierRows"></tbody></table></div></section>
+<section id="view-reports" class="view hiddenview space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div><h1 class="text-2xl font-extrabold">Centro de reportes</h1><p class="muted text-sm">Control por módulo, períodos, saldos y movimientos. Importes en RD$.</p></div>
+    <div class="flex flex-wrap gap-2"><button class="btn secondary" onclick="exportCurrentReport()">⬇ Exportar CSV</button><button class="btn primary" onclick="printCurrentReport()">Imprimir / PDF</button></div>
+  </div>
+  <div class="card p-4 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end" id="reportFilters">
+    <div class="field"><label>Reporte por sección</label><select id="reportSection" onchange="renderReports()">
+      <option value="summary">Resumen general</option><option value="sales">Ventas</option><option value="receivables">Cuentas por cobrar</option>
+      <option value="clients">Clientes</option><option value="inventory">Inventario y productos</option><option value="purchases">Compras</option>
+      <option value="payables">Cuentas por pagar</option><option value="suppliers">Proveedores</option><option value="payments">Historial de abonos y pagos</option>
+    </select></div>
+    <div class="field"><label>Desde</label><input type="date" id="reportFrom" onchange="renderReports()"></div>
+    <div class="field"><label>Hasta</label><input type="date" id="reportTo" onchange="renderReports()"></div>
+    <div class="flex gap-2"><button class="btn secondary flex-1" onclick="clearReportDates()">Todo el período</button><button class="btn secondary flex-1" onclick="setReportThisMonth()">Este mes</button></div>
+  </div>
+  <div id="reportHeading" class="text-lg font-bold"></div>
+  <div id="reportCards" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+  <div class="card tablewrap"><table class="tbl"><thead id="reportHead"></thead><tbody id="reportBody"></tbody></table></div>
+  <p id="reportNote" class="muted text-xs"></p>
+</section>
+
+<section id="view-period" class="view hiddenview space-y-4">
+  <div><h1 class="text-2xl font-extrabold">Cierre e inicio de período</h1>
+  <p class="muted text-sm">Crea una fotografía de los resultados de un mes. Los cierres no borran ventas, compras, clientes, inventario ni saldos.</p></div>
+  <div class="card p-4 space-y-3">
+    <div class="grid sm:grid-cols-2 gap-3 items-end">
+      <div class="field"><label>Mes que deseas cerrar</label><input id="closeMonth" type="month"></div>
+      <div><button class="btn primary w-full" onclick="closeAccountingMonth()">Generar cierre del mes</button></div>
+    </div>
+    <p class="text-xs muted">El cierre guarda los cobros y pagos según la fecha real de cada abono y calcula los saldos pendientes al último día del mes.</p>
+  </div>
+  <div class="card p-4 space-y-2">
+    <h3 class="font-bold">Período operativo actual</h3>
+    <p id="activePeriodInfo" class="muted text-sm"></p>
+    <button class="btn secondary" onclick="startNextPeriod()">Iniciar nuevo período desde hoy</button>
+    <p class="text-xs muted">Iniciar un período nuevo solo cambia la fecha de referencia. No reinicia ni elimina datos.</p>
+  </div>
+  <div class="card tablewrap"><h3 class="font-bold p-4 pb-0">Historial de cierres guardados</h3>
+    <table class="tbl"><thead><tr><th>Mes</th><th>Ventas</th><th>Cobros del mes</th><th>CxC al cierre</th><th>Compras</th><th>Pagos del mes</th><th>CxP al cierre</th><th>Ganancia bruta</th></tr></thead><tbody id="periodRows"></tbody></table>
+  </div>
+</section>
+
+<section id="view-backup" class="view hiddenview space-y-4"><h1 class="text-2xl font-extrabold">Respaldo y restauración</h1><div class="grid md:grid-cols-2 gap-4"><div class="card p-5 space-y-3"><div class="text-3xl">⛁</div><h3 class="font-bold text-lg">Exportar base de datos</h3><p class="muted text-sm">Descarga un archivo JSON con productos, clientes, proveedores, ventas, compras, abonos y configuración.</p><button class="btn primary w-full" onclick="backup()">Descargar respaldo .JSON</button></div><div class="card p-5 space-y-3"><div class="text-3xl">↥</div><h3 class="font-bold text-lg">Restaurar respaldo</h3><p class="muted text-sm">Selecciona un respaldo JSON creado por GestiónPro. La restauración reemplazará los datos actuales.</p><input type="file" id="restoreFile" accept=".json,application/json"><button class="btn secondary w-full" onclick="restore()">Validar e importar respaldo</button></div></div><div class="card p-4"><h3 class="font-bold mb-2">Estado del almacenamiento</h3><p id="storageInfo" class="muted text-sm"></p><p class="text-xs muted mt-3">Importante: localStorage depende del navegador y del dispositivo. No es una base de datos en la nube ni garantiza capacidad ilimitada. Mantén copias externas.</p></div></section>
+</div></main></div>
+<div id="modal" class="modal"><div class="modalbox"><div class="flex justify-between items-center mb-4"><h2 id="modalTitle" class="text-xl font-bold"></h2><button class="btn secondary" onclick="closeModal()">✕</button></div><div id="modalBody"></div></div></div><div id="toast" class="toast"></div>
+<script>
+const KEY='gestionpro_db_v1';
+const emptyDB=()=>({version:1,products:[],clients:[],suppliers:[],sales:[],purchases:[],periodClosings:[],activePeriodStart:new Date().toISOString().slice(0,10),createdAt:new Date().toISOString()});
+let db=loadDB(),cart=[];
+function loadDB(){try{const x=JSON.parse(localStorage.getItem(KEY));return x&&x.version===1?{...emptyDB(),...x}:emptyDB()}catch(e){return emptyDB()}}
+function save(){try{const payload=JSON.stringify(db);localStorage.setItem(KEY,payload);document.getElementById('saveState').textContent='● Guardado local';renderAll();return true}catch(e){document.getElementById('saveState').textContent='! Error al guardar';toast('No se pudo guardar. El navegador puede estar sin espacio. El formulario permanecerá abierto; exporta un respaldo o reduce las imágenes.');return false}}
+function id(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)}
+const money=n=>'RD$'+Number(n||0).toLocaleString('es-DO',{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date=s=>new Date(s).toLocaleDateString('es-DO');
+const sum=(a,f)=>a.reduce((t,x)=>t+Number(f(x)||0),0);
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',3200)}
+function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.add('hiddenview'));document.getElementById('view-'+v).classList.remove('hiddenview');document.querySelectorAll('.navbtn').forEach(x=>x.classList.toggle('active',x.dataset.view===v));document.getElementById('pageTitle').textContent=document.querySelector(`[data-view="${v}"]`).innerText.trim();document.getElementById('sidebar').classList.remove('open');document.getElementById('menuBtn').setAttribute('aria-expanded','false');renderAll()}
+document.querySelectorAll('.navbtn').forEach(b=>b.onclick=()=>go(b.dataset.view));
+const menuBtn=document.getElementById('menuBtn');
+const sidebar=document.getElementById('sidebar');
+menuBtn.onclick=()=>{
+  const opened=sidebar.classList.toggle('open');
+  menuBtn.setAttribute('aria-expanded',String(opened));
+};
+document.addEventListener('click',e=>{
+  if(sidebar.classList.contains('open')&&!sidebar.contains(e.target)&&!menuBtn.contains(e.target)){
+    sidebar.classList.remove('open');menuBtn.setAttribute('aria-expanded','false');
+  }
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){sidebar.classList.remove('open');menuBtn.setAttribute('aria-expanded','false');}
+});
+function showModal(title,body){
+  const modal=document.getElementById('modal');
+  document.getElementById('modalTitle').textContent=title;
+  document.getElementById('modalBody').innerHTML=body;
+  modal.classList.add('show');
+  // Keep taps and scroll gestures inside the dialog from reaching the backdrop.
+  const box=modal.querySelector('.modalbox');
+  box.onpointerdown=e=>e.stopPropagation();
+  box.onclick=e=>e.stopPropagation();
+}
+function closeModal(){document.getElementById('modal').classList.remove('show')}
+function field(label,name,value='',type='text',extra=''){return `<div class="field"><label>${label}</label><input name="${name}" type="${type}" value="${esc(value)}" ${extra}></div>`}
+function productForm(pid=''){
+  try {
+    const p=db.products.find(x=>x.id===pid)||{};
+    showModal(pid?'Editar producto':'Nuevo producto',`
+      <form id="entityForm" class="grid sm:grid-cols-2 gap-3" novalidate>
+        ${field('Código / SKU','sku',p.sku||'')}
+        ${field('Nombre','name',p.name||'')}
+        ${field('Categoría','category',p.category||'')}
+        <div class="field sm:col-span-2"><label>Proveedor asociado *</label>
+          <select name="supplierId" required>
+            <option value="">Seleccionar proveedor…</option>
+            ${db.suppliers.map(s=>`<option value="${s.id}" ${p.supplierId===s.id?'selected':''}>${esc(s.name)}${s.company?' — '+esc(s.company):''}</option>`).join('')}
+          </select>
+          <small class="muted">El proveedor quedará vinculado al producto para consultas y compras.</small>
+          ${db.suppliers.length===0?'<small class="text-amber-300">Aún no hay proveedores. Registra uno en el módulo Proveedores antes de guardar el producto.</small>':''}
+        </div>
+        ${field('Precio de costo (RD$)','cost',p.cost??0,'number','min="0" step="0.01" inputmode="decimal"')}
+        ${field('Precio de venta (RD$)','price',p.price??0,'number','min="0" step="0.01" inputmode="decimal"')}
+        ${field('Cantidad en stock','stock',p.stock??0,'number','min="0" step="1" inputmode="numeric"')}
+        <div class="field sm:col-span-2"><label>Foto por URL</label><input name="photo" value="${esc(p.photo||'')}" placeholder="https://…"></div>
+        <div class="field sm:col-span-2"><label>O subir imagen (opcional)</label><input type="file" id="photoFile" accept="image/*"><img id="photoPreview" class="photo" style="width:90px;height:90px;display:${p.photo?'block':'none'}" src="${esc(p.photo||'')}"></div>
+        <div class="sm:col-span-2 text-sm muted" id="marginPreview">Margen: —</div>
+        <div class="sm:col-span-2 flex justify-end gap-2">
+          <button type="button" class="btn secondary" id="cancelProduct">Cancelar</button>
+          <button type="submit" class="btn primary" id="saveProductBtn">Guardar producto</button>
+        </div>
+      </form>`);
+    const form=document.getElementById('entityForm');
+    const costInput=form.querySelector('[name="cost"]');
+    const priceInput=form.querySelector('[name="price"]');
+    const margin=document.getElementById('marginPreview');
+    const updateMargin=()=>{
+      const c=Number(costInput.value)||0, v=Number(priceInput.value)||0;
+      margin.textContent=`Margen bruto: ${money(v-c)} (${v?((v-c)/v*100).toFixed(2):'0.00'}% sobre venta)`;
+    };
+    costInput.addEventListener('input',updateMargin);
+    priceInput.addEventListener('input',updateMargin);
+    updateMargin();
+
+    document.getElementById('cancelProduct').addEventListener('click',closeModal);
+    form.addEventListener('submit',e=>saveProduct(e,pid));
+
+    document.getElementById('photoFile').addEventListener('change',async e=>{
+      const file=e.target.files?.[0];
+      if(!file)return;
+      if(!file.type.startsWith('image/')){toast('Selecciona un archivo de imagen válido.');e.target.value='';return;}
+      try{
+        const data=await compressImage(file);
+        form.querySelector('[name="photo"]').value=data;
+        const preview=document.getElementById('photoPreview');
+        preview.src=data;preview.style.display='block';
+        toast('Imagen optimizada y lista para guardar.');
+      }catch(err){toast('No se pudo procesar la imagen. Prueba con JPG o PNG.');e.target.value='';}
+    });
+    // Put focus on the first field; do not navigate or reset the current section.
+    setTimeout(()=>form.querySelector('[name="sku"]').focus(),50);
+  } catch(err) {
+    console.error('Error abriendo formulario de producto:',err);
+    toast('No se pudo abrir el formulario. Recarga la aplicación y vuelve a intentarlo.');
+  }
+}
+function saveProduct(e,pid){
+  e.preventDefault();
+  e.stopPropagation();
+  const button=document.getElementById('saveProductBtn');
+  if(button){button.disabled=true;button.textContent='Guardando…';}
+  try {
+    const form=e.currentTarget || e.target;
+    const data=Object.fromEntries(new FormData(form));
+    const sku=String(data.sku||'').trim();
+    const name=String(data.name||'').trim();
+    const supplierId=String(data.supplierId||'').trim();
+    const supplier=db.suppliers.find(x=>x.id===supplierId);
+    const cost=Number(data.cost), price=Number(data.price), stock=Number(data.stock);
+
+    if(!sku||!name){toast('Completa el código SKU y el nombre del producto.');return;}
+    if(!supplier){toast('Selecciona un proveedor válido. Si no aparece ninguno, registra primero el proveedor.');return;}
+    if(!Number.isFinite(cost)||cost<0||!Number.isFinite(price)||price<0||!Number.isInteger(stock)||stock<0){
+      toast('Verifica los valores: costo y precio no negativos; stock entero desde cero.');return;
+    }
+    if(db.products.some(p=>String(p.sku||'').toLowerCase()===sku.toLowerCase()&&p.id!==pid)){
+      toast('Ese código SKU ya está registrado.');return;
+    }
+    const idx=pid?db.products.findIndex(x=>x.id===pid):-1;
+    if(pid&&idx<0){toast('No se encontró el producto que intentas editar.');return;}
+
+    const obj={
+      id:pid||id(),sku,name,category:String(data.category||'').trim(),
+      supplierId:supplier.id,supplierName:supplier.name,
+      cost:round2(cost),price:round2(price),stock,
+      photo:String(data.photo||''),updatedAt:new Date().toISOString()
+    };
+    const previous=idx>=0?db.products[idx]:null;
+    if(idx>=0)db.products[idx]=obj;else db.products.push(obj);
+
+    // Save the data first. If storage fails, roll back and leave the form open.
+    let saved=false;
+    try{
+      localStorage.setItem(KEY,JSON.stringify(db));
+      saved=true;
+    }catch(storageError){
+      if(idx>=0)db.products[idx]=previous;else db.products.pop();
+      document.getElementById('saveState').textContent='! Error al guardar';
+      toast('No se pudo guardar por falta de espacio del navegador. El formulario sigue abierto; exporta un respaldo o reduce la foto.');
+      return;
+    }
+    if(saved){
+      document.getElementById('saveState').textContent='● Guardado local';
+      closeModal();
+      renderAll();
+      toast('Producto guardado correctamente.');
+    }
+  } catch(err) {
+    console.error('Error guardando producto:',err);
+    toast('Ocurrió un error al guardar. El formulario permanece abierto; revisa los datos.');
+  } finally {
+    if(button && document.getElementById('modal').classList.contains('show')){
+      button.disabled=false;button.textContent='Guardar producto';
+    }
+  }
+}
+function fileToData(file){return new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}
+function round2(n){return Math.round((Number(n)+Number.EPSILON)*100)/100}
+async function compressImage(file){const data=await fileToData(file);const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=data});const max=900,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/jpeg',.78)}
+function clientForm(cid=''){let c=db.clients.find(x=>x.id===cid)||{};showModal(cid?'Editar cliente':'Nuevo cliente',`<form class="grid sm:grid-cols-2 gap-3" onsubmit="saveClient(event,'${cid}')">${field('Nombre','name',c.name||'')}${field('Teléfono','phone',c.phone||'') }<div class="field sm:col-span-2"><label>Dirección</label><input name="address" value="${esc(c.address||'')}"></div>${field('Límite de crédito (RD$)','limit',c.limit??0,'number','min="0" step=".01"')}<div class="sm:col-span-2 flex justify-end"><button class="btn primary">Guardar cliente</button></div></form>`)}
+function saveClient(e,cid){e.preventDefault();let d=Object.fromEntries(new FormData(e.target));if(!d.name.trim()){toast('El nombre es obligatorio.');return}let o={id:cid||id(),name:d.name.trim(),phone:d.phone,address:d.address,limit:+d.limit};if(cid)db.clients[db.clients.findIndex(x=>x.id===cid)]=o;else db.clients.push(o);closeModal();save();toast('Cliente guardado.')}
+function supplierForm(sid=''){let s=db.suppliers.find(x=>x.id===sid)||{};showModal(sid?'Editar proveedor':'Nuevo proveedor',`<form class="grid sm:grid-cols-2 gap-3" onsubmit="saveSupplier(event,'${sid}')">${field('Nombre de contacto','name',s.name||'')}${field('Empresa','company',s.company||'')}${field('Teléfono','phone',s.phone||'')}${field('Categoría de productos','category',s.category||'')}<div class="sm:col-span-2 flex justify-end"><button class="btn primary">Guardar proveedor</button></div></form>`)}
+function saveSupplier(e,sid){e.preventDefault();let d=Object.fromEntries(new FormData(e.target));if(!d.name.trim()){toast('El nombre es obligatorio.');return}let o={id:sid||id(),...d};if(sid)db.suppliers[db.suppliers.findIndex(x=>x.id===sid)]=o;else db.suppliers.push(o);closeModal();save();toast('Proveedor guardado.')}
+function addCart(){let p=db.products.find(x=>x.id===document.getElementById('saleProduct').value),q=+document.getElementById('saleQty').value;if(!p||!Number.isInteger(q)||q<1)return toast('Selecciona un producto y una cantidad válida.');let already=cart.find(x=>x.productId===p.id),qty=(already?.qty||0)+q;if(qty>p.stock)return toast('Stock insuficiente. Disponible: '+p.stock);if(already)already.qty=qty;else cart.push({productId:p.id,name:p.name,price:p.price,cost:p.cost,qty});document.getElementById('saleQty').value=1;renderCart()}
+function renderCart(){let body=document.getElementById('cartRows');if(!body)return;body.innerHTML=cart.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>${money(x.price)}</td><td>${money(x.qty*x.price)}</td><td><button class="text-rose-300" onclick="cart.splice(${i},1);renderCart()">Quitar</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">Carrito vacío.</td></tr>';let subtotal=sum(cart,x=>x.qty*x.price),discount=Math.max(0,+document.getElementById('saleDiscount').value||0),total=Math.max(0,subtotal-discount),cost=sum(cart,x=>x.qty*x.cost);document.getElementById('saleTotal').textContent=money(total);document.getElementById('saleCost').textContent=money(cost);document.getElementById('saleProfit').textContent=money(total-cost)}
+function setSaleType(type){
+  const select=document.getElementById('saleType');
+  if(!select)return;
+  select.value=type;
+  toggleSaleClient();
+}
+function toggleSaleClient(){
+  const isCredit=document.getElementById('saleType').value==='credit';
+  const client=document.getElementById('saleClient');
+  const paidField=document.getElementById('salePaidField');
+  const cashBtn=document.getElementById('payCashBtn');
+  const creditBtn=document.getElementById('payCreditBtn');
+  const help=document.getElementById('saleModeHelp');
+  client.disabled=!isCredit;
+  client.required=isCredit;
+  if(paidField)paidField.style.display=isCredit?'grid':'none';
+  if(cashBtn){cashBtn.className='btn '+(!isCredit?'primary':'secondary');}
+  if(creditBtn){creditBtn.className='btn '+(isCredit?'primary':'secondary');}
+  if(help)help.textContent=isCredit
+    ?'Venta a crédito: selecciona un cliente. Puedes registrar un abono inicial y el saldo quedará en Cuentas por cobrar.'
+    :'Pago completo al momento de la venta.';
+}
+function finishSale(){if(!cart.length)return toast('Agrega productos al carrito.');let type=document.getElementById('saleType').value,clientId=document.getElementById('saleClient').value,client=db.clients.find(x=>x.id===clientId);if(type==='credit'&&!client)return toast('Selecciona un cliente para la venta a crédito.');let sub=sum(cart,x=>x.qty*x.price),discount=Math.max(0,+document.getElementById('saleDiscount').value||0);if(discount>sub)return toast('El descuento no puede superar el subtotal.');let total=round2(sub-discount),paid=type==='cash'?total:round2(Math.max(0,+document.getElementById('salePaid').value||0));if(paid<0||paid>total)return toast('El pago recibido debe estar entre cero y el total.');if(type==='credit'&&client){let balance=sum(db.sales.filter(s=>s.clientId===clientId),s=>s.total-s.paid);if(client.limit>0&&balance+total-paid>client.limit)return toast('La venta supera el límite de crédito disponible.')}for(let item of cart){let p=db.products.find(x=>x.id===item.productId);if(!p||p.stock<item.qty)return toast('Stock insuficiente para '+item.name)}cart.forEach(x=>db.products.find(p=>p.id===x.productId).stock-=x.qty);let cost=sum(cart,x=>x.qty*x.cost);db.sales.unshift({id:id(),number:'V-'+Date.now().toString().slice(-8),date:new Date().toISOString(),clientId:clientId||'',clientName:client?.name||'Consumidor final',items:cart.map(x=>({...x})),subtotal:round2(sub),discount:round2(discount),total,cost:round2(cost),profit:round2(total-cost),paid,balance:round2(total-paid),type,payments:paid?[{date:new Date().toISOString(),amount:paid,note:'Pago inicial'}]:[]});cart=[];document.getElementById('saleDiscount').value=0;document.getElementById('salePaid').value=0;renderCart();save();toast('Venta registrada correctamente.');go('dashboard')}
+function addPayment(kind,recordId){let arr=kind==='sale'?db.sales:db.purchases,r=arr.find(x=>x.id===recordId);if(!r)return;let remaining=r.total-r.paid;showModal('Registrar abono',`<form class="space-y-3" onsubmit="savePayment(event,'${kind}','${recordId}')"><p class="muted text-sm">Saldo pendiente: <b>${money(remaining)}</b></p>${field('Monto del abono (RD$)','amount',remaining,'number',`min=".01" max="${remaining}" step=".01" required`)}${field('Nota / referencia','note','','text')}<div class="flex justify-end"><button class="btn primary">Guardar abono</button></div></form>`)}
+function savePayment(e,kind,rid){e.preventDefault();let d=Object.fromEntries(new FormData(e.target)),amount=+d.amount,arr=kind==='sale'?db.sales:db.purchases,r=arr.find(x=>x.id===rid),left=r.total-r.paid;if(!(amount>0)||amount>left+0.00001)return toast('Monto de abono inválido.');r.paid=round2(r.paid+amount);r.balance=round2(r.total-r.paid);r.payments=r.payments||[];r.payments.push({date:new Date().toISOString(),amount,note:d.note});closeModal();save();toast('Abono registrado.')}
+function finishPurchase(){let supplier=db.suppliers.find(x=>x.id===document.getElementById('purchaseSupplier').value),desc=document.getElementById('purchaseDesc').value.trim(),total=+document.getElementById('purchaseAmount').value,paid=+document.getElementById('purchasePaid').value;if(!supplier)return toast('Selecciona un proveedor.');if(!desc||!(total>0)||paid<0||paid>total)return toast('Revisa descripción, total y pago.');db.purchases.unshift({id:id(),date:new Date().toISOString(),supplierId:supplier.id,supplierName:supplier.name,total:round2(total),paid:round2(paid),balance:round2(total-paid),description:desc,payments:paid?[{date:new Date().toISOString(),amount:paid,note:'Pago inicial'}]:[]});document.getElementById('purchaseDesc').value='';document.getElementById('purchaseAmount').value='';document.getElementById('purchasePaid').value=0;save();toast('Compra registrada.')}
+function renderProducts(){
+  const q=(document.getElementById('productSearch')?.value||'').toLowerCase();
+  const filter=document.getElementById('productSupplierFilter');
+  const selected=filter?.value||'';
+  if(filter){
+    const keep=selected;
+    filter.innerHTML='<option value="">Todos los proveedores</option>'+db.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+    filter.value=keep;
+  }
+  const rows=db.products.filter(p=>{
+    const supplier=db.suppliers.find(s=>s.id===p.supplierId);
+    const supplierName=supplier?.name||p.supplierName||'Sin proveedor';
+    return (!selected||p.supplierId===selected)&&(`${p.name} ${p.sku} ${p.category} ${supplierName}`).toLowerCase().includes(q);
+  });
+  document.getElementById('productRows').innerHTML=rows.map(p=>{
+    const supplier=db.suppliers.find(s=>s.id===p.supplierId);
+    return `<tr><td><div class="flex items-center gap-2">${p.photo?`<img class="photo" src="${esc(p.photo)}">`:'<div class="photo grid place-items-center">▣</div>'}<b>${esc(p.name)}</b></div></td><td>${esc(p.sku)}</td><td>${esc(p.category)}</td><td>${esc(supplier?.name||p.supplierName||'Sin proveedor')}</td><td>${money(p.cost)}</td><td>${money(p.price)}</td><td>${money(p.price-p.cost)}<br><span class="muted">${p.price?((p.price-p.cost)/p.price*100).toFixed(1):0}%</span></td><td><span class="pill ${p.stock<=5?'warn':'ok'}">${p.stock}</span></td><td><button class="text-sky-300" onclick="productForm('${p.id}')">Editar</button></td></tr>`;
+  }).join('')||'<tr><td colspan="9" class="muted">No hay productos para este filtro.</td></tr>';
+}
+function renderAll(){renderDashboard();renderProducts();fillSelects();renderCart();renderClients();renderSuppliers();renderReceivables();renderPurchases();renderPayables();renderReports();renderPeriodClosings();let bytes=new Blob([JSON.stringify(db)]).size;let st=document.getElementById('storageInfo');if(st)st.textContent=`Registros: ${db.products.length} productos · ${db.clients.length} clientes · ${db.suppliers.length} proveedores · ${db.sales.length} ventas · ${db.purchases.length} compras. Tamaño aproximado: ${(bytes/1024).toFixed(1)} KB.`}
+function fillSelects(){let sp=document.getElementById('saleProduct'),sc=document.getElementById('saleClient'),ss=document.getElementById('purchaseSupplier');if(sp)sp.innerHTML=db.products.map(p=>`<option value="${p.id}">${esc(p.name)} — ${money(p.price)} (stock ${p.stock})</option>`).join('')||'<option value="">Sin productos</option>';if(sc)sc.innerHTML='<option value="">Seleccionar cliente…</option>'+db.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');if(ss)ss.innerHTML='<option value="">Seleccionar proveedor…</option>'+db.suppliers.map(s=>`<option value="${s.id}">${esc(s.name)} — ${esc(s.company)}</option>`).join('')}
+
+// La actividad se construye a partir de ventas, compras y sus pagos ya guardados.
+// No crea una segunda bitácora ni duplica datos en localStorage.
+function renderRecentActivity(){
+  const events=[];
+  const add=(dateValue,icon,title,detail,amount,kind)=>{
+    const time=new Date(dateValue||0);
+    if(Number.isNaN(time.getTime()))return;
+    events.push({time,icon,title,detail,amount:Number(amount||0),kind});
+  };
+  (db.sales||[]).forEach(s=>{
+    add(s.date,'🛍️','Venta '+(s.number||''),s.clientName||'Consumidor final',s.total,'sale');
+    (s.payments||[]).slice(1).forEach(p=>
+      add(p.date,'💳','Abono recibido',s.clientName||s.number,p.amount,'payment')
+    );
+  });
+  (db.purchases||[]).forEach(p=>{
+    add(p.date,'📦','Compra registrada',p.supplierName||p.description,p.total,'purchase');
+    (p.payments||[]).slice(1).forEach(pay=>
+      add(pay.date,'💸','Pago a proveedor',p.supplierName||p.description,pay.amount,'payment')
+    );
+  });
+  events.sort((a,b)=>b.time-a.time);
+  const latest=events.slice(0,15);
+  const target=document.getElementById('recent');
+  if(!target)return;
+  target.innerHTML=latest.map(e=>`<div class="flex items-start justify-between gap-3 border-b border-rose-100 pb-2">
+    <div class="min-w-0"><div class="font-semibold">${e.icon} ${esc(e.title)}</div>
+    <div class="muted text-xs truncate">${esc(e.detail)} · ${e.time.toLocaleString('es-DO')}</div></div>
+    <b class="whitespace-nowrap">${money(e.amount)}</b></div>`).join('')||'<p class="muted">Todavía no hay movimientos registrados.</p>';
+}
+
+function renderDashboard(){let today=new Date().toDateString(),month=new Date().getMonth(),year=new Date().getFullYear(),tod=db.sales.filter(s=>new Date(s.date).toDateString()===today),mon=db.sales.filter(s=>{let d=new Date(s.date);return d.getMonth()===month&&d.getFullYear()===year});let cards=[['Ventas de hoy',money(sum(tod,s=>s.total)),'↗'],['Ventas del mes',money(sum(mon,s=>s.total)),'▤'],['Ganancia bruta del mes',money(sum(mon,s=>s.profit)),'✦'],['Inventario valorizado',money(sum(db.products,p=>p.stock*p.cost)),'▣'],['Total por cobrar',money(sum(db.sales,s=>Math.max(0,round2(s.total-s.paid)))),'◷'],['Total por pagar',money(sum(db.purchases,p=>Math.max(0,round2(p.total-p.paid)))),'⇩']];document.getElementById('metrics').innerHTML=cards.map(c=>`<div class="card p-4"><div class="muted text-xs">${c[0]}</div><div class="metric mt-2">${c[1]}</div><div class="text-sky-300 mt-2">${c[2]}</div></div>`).join('');renderRecentActivity();document.getElementById('lowStock').innerHTML=db.products.filter(p=>p.stock<=5).slice(0,8).map(p=>`<div class="flex justify-between"><span>${esc(p.name)}</span><span class="pill ${p.stock===0?'bad':'warn'}">${p.stock} unidades</span></div>`).join('')||'<p class="muted">No hay alertas de stock bajo.</p>'}
+function renderClients(){document.getElementById('clientRows').innerHTML=db.clients.map(c=>`<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.phone)}</td><td>${esc(c.address)}</td><td>${money(c.limit)}</td><td>${money(sum(db.sales.filter(s=>s.clientId===c.id),s=>s.total-s.paid))}</td><td><button class="text-sky-300" onclick="clientForm('${c.id}')">Editar</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">No hay clientes registrados.</td></tr>'}
+function renderSuppliers(){document.getElementById('supplierRows').innerHTML=db.suppliers.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.company)}</td><td>${esc(s.phone)}</td><td>${esc(s.category)}</td><td>${money(sum(db.purchases.filter(p=>p.supplierId===s.id),p=>p.total-p.paid))}</td><td><button class="text-sky-300" onclick="supplierForm('${s.id}')">Editar</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">No hay proveedores.</td></tr>'}
+function renderReceivables(){document.getElementById('receivableRows').innerHTML=db.sales.map(s=>`<tr><td>${date(s.date)}</td><td>${esc(s.clientName)}</td><td>${esc(s.number)}</td><td>${money(s.total)}</td><td>${money(s.paid)}</td><td>${money(s.total-s.paid)}</td><td><span class="pill ${s.total-s.paid<=0?'ok':'warn'}">${s.total-s.paid<=0?'Pagada':'Pendiente'}</span></td><td>${s.total-s.paid>0?`<button class="text-sky-300" onclick="addPayment('sale','${s.id}')">Abonar</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">No hay ventas.</td></tr>'}
+function renderPurchases(){document.getElementById('purchaseRows').innerHTML=db.purchases.map(p=>`<tr><td>${date(p.date)}</td><td>${esc(p.supplierName)}</td><td>${esc(p.description)}</td><td>${money(p.total)}</td><td>${money(p.paid)}</td><td>${money(p.total-p.paid)}</td><td>${p.total-p.paid>0?`<button class="text-sky-300" onclick="addPayment('purchase','${p.id}')">Abonar</button>`:'Pagada'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No hay compras.</td></tr>'}
+function renderPayables(){document.getElementById('payableRows').innerHTML=db.purchases.map(p=>`<tr><td>${date(p.date)}</td><td>${esc(p.supplierName)}</td><td>${esc(p.description)}</td><td>${money(p.total)}</td><td>${money(p.paid)}</td><td>${money(p.total-p.paid)}</td><td>${p.total-p.paid>0?`<button class="text-sky-300" onclick="addPayment('purchase','${p.id}')">Abonar</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">No hay cuentas por pagar.</td></tr>'}
+
+function reportDateRange(list, dateField='date'){
+  const from=document.getElementById('reportFrom')?.value||'',to=document.getElementById('reportTo')?.value||'';
+  return list.filter(x=>{
+    const raw=x[dateField]; if(!raw)return !from&&!to;
+    const d=new Date(raw); if(Number.isNaN(d.getTime()))return false;
+    const day=d.toISOString().slice(0,10);
+    return (!from||day>=from)&&(!to||day<=to);
+  });
+}
+function reportCard(label,value,sub=''){
+  return `<div class="card p-4"><div class="muted text-xs">${esc(label)}</div><div class="metric mt-2">${value}</div>${sub?`<div class="muted text-xs mt-1">${esc(sub)}</div>`:''}</div>`;
+}
+let currentReport={title:'',headers:[],rows:[],note:''};
+function setReportOutput(title,cards,headers,rows,note=''){
+  currentReport={title,headers,rows,note};
+  document.getElementById('reportHeading').textContent=title;
+  document.getElementById('reportCards').innerHTML=cards.join('');
+  document.getElementById('reportHead').innerHTML='<tr>'+headers.map(h=>`<th>${esc(h)}</th>`).join('')+'</tr>';
+  document.getElementById('reportBody').innerHTML=rows.length?rows.map(r=>'<tr>'+r.map(v=>`<td>${String(v??'—')}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${headers.length}" class="muted">No hay datos para los filtros seleccionados.</td></tr>`;
+  document.getElementById('reportNote').textContent=note;
+}
+function renderReports(){
+  const section=document.getElementById('reportSection')?.value||'summary';
+  const sales=reportDateRange(db.sales),purchases=reportDateRange(db.purchases);
+  const revenue=sum(sales,x=>x.total),cost=sum(sales,x=>x.cost),gross=sum(sales,x=>x.profit);
+  const receivable=sum(sales,x=>Math.max(0,Number(x.total)-Number(x.paid)));
+  const purchaseTotal=sum(purchases,x=>x.total),payable=sum(purchases,x=>Math.max(0,Number(x.total)-Number(x.paid)));
+  const cashIn=sum(sales,x=>x.paid),cashOut=sum(purchases,x=>x.paid);
+  const stockUnits=sum(db.products,x=>x.stock),stockCost=sum(db.products,x=>Number(x.stock)*Number(x.cost));
+  const from=document.getElementById('reportFrom')?.value,to=document.getElementById('reportTo')?.value;
+  const period=`Período: ${from||'inicio'} al ${to||'hoy'}`;
+  if(section==='summary'){
+    const rows=[
+      ['Ventas registradas',sales.length],['Total vendido',money(revenue)],['Costo de ventas',money(cost)],['Ganancia bruta',money(gross)],
+      ['Cobrado en ventas',money(cashIn)],['Cuentas por cobrar',money(receivable)],['Compras registradas',money(purchaseTotal)],
+      ['Pagado a proveedores',money(cashOut)],['Cuentas por pagar',money(payable)],['Unidades en inventario',stockUnits],['Valor inventario a costo',money(stockCost)]
+    ];
+    setReportOutput('Resumen general de gestión',[reportCard('Ventas del período',money(revenue),`${sales.length} operaciones`),reportCard('Ganancia bruta',money(gross),'Ventas menos costo registrado'),reportCard('Por cobrar',money(receivable),'Saldo de ventas'),reportCard('Por pagar',money(payable),'Saldo de compras')],['Indicador','Resultado'],rows,period+' · La ganancia mostrada es bruta; no descuenta gastos operativos ni impuestos.');
+  } else if(section==='sales'){
+    const rows=sales.map(x=>[esc(date(x.date)),esc(x.number),esc(x.clientName),x.type==='credit'?'Crédito':'Contado',money(x.subtotal??x.total),money(x.discount||0),money(x.total),money(x.cost),money(x.profit),money(x.paid),money(Math.max(0,x.total-x.paid)),x.total-x.paid>0?'Pendiente':'Pagada']);
+    setReportOutput('Reporte detallado de ventas',[reportCard('Total vendido',money(revenue)),reportCard('Costo',money(cost)),reportCard('Ganancia bruta',money(gross)),reportCard('Saldo pendiente',money(receivable))],['Fecha','N.º venta','Cliente','Tipo','Subtotal','Descuento','Total','Costo','Ganancia bruta','Cobrado','Saldo','Estado'],rows,period);
+  } else if(section==='receivables'){
+    const rows=sales.filter(x=>x.total-x.paid>0).map(x=>[esc(date(x.date)),esc(x.number),esc(x.clientName),money(x.total),money(x.paid),money(x.total-x.paid),x.type==='credit'?'Crédito':'Contado']);
+    setReportOutput('Antigüedad operativa de cuentas por cobrar',[reportCard('Saldo por cobrar',money(receivable)),reportCard('Documentos pendientes',rows.length)],['Fecha venta','Documento','Cliente','Total','Abonado','Saldo','Tipo'],rows,period+' · No se calcula antigüedad por días porque el sistema aún no maneja vencimientos.');
+  } else if(section==='clients'){
+    const rows=db.clients.map(c=>{const docs=reportDateRange(db.sales).filter(x=>x.clientId===c.id);return [esc(c.name),esc(c.phone||''),docs.length,money(sum(docs,x=>x.total)),money(sum(docs,x=>x.paid)),money(sum(docs,x=>Math.max(0,x.total-x.paid))),money(c.limit||0)];});
+    setReportOutput('Reporte de clientes',[reportCard('Clientes registrados',db.clients.length),reportCard('Saldo clientes',money(sum(db.clients,c=>sum(reportDateRange(db.sales).filter(x=>x.clientId===c.id),x=>Math.max(0,x.total-x.paid)))))],['Cliente','Teléfono','Ventas','Total vendido','Abonado','Saldo','Límite crédito'],rows,period+' · El listado maestro incluye todos los clientes; los importes sí respetan el período.');
+  } else if(section==='inventory'){
+    const rows=db.products.map(p=>{const sup=db.suppliers.find(x=>x.id===p.supplierId);return [esc(p.sku),esc(p.name),esc(p.category||''),esc(sup?.name||p.supplierName||'Sin proveedor'),p.stock,money(p.cost),money(p.price),money(p.stock*p.cost),p.stock<=0?'Agotado':p.stock<=5?'Stock bajo':'Disponible'];});
+    setReportOutput('Inventario y valoración',[reportCard('Productos',db.products.length),reportCard('Unidades disponibles',stockUnits),reportCard('Valor a costo',money(stockCost)),reportCard('Productos con stock bajo',db.products.filter(p=>p.stock<=5).length)],['SKU','Producto','Categoría','Proveedor','Existencia','Costo unit.','Precio venta','Valor a costo','Estado'],rows,'Inventario actual al momento de consultar; no es un histórico de existencias por fecha.');
+  } else if(section==='purchases'){
+    const rows=purchases.map(x=>[esc(date(x.date)),esc(x.supplierName),esc(x.description),money(x.total),money(x.paid),money(Math.max(0,x.total-x.paid)),x.total-x.paid>0?'Pendiente':'Pagada']);
+    setReportOutput('Reporte de compras',[reportCard('Compras',purchases.length),reportCard('Total comprado',money(purchaseTotal)),reportCard('Pagado',money(cashOut)),reportCard('Pendiente',money(payable))],['Fecha','Proveedor','Descripción','Total','Pagado','Saldo','Estado'],rows,period+' · Las compras registradas no incrementan automáticamente el inventario en esta versión.');
+  } else if(section==='payables'){
+    const rows=purchases.filter(x=>x.total-x.paid>0).map(x=>[esc(date(x.date)),esc(x.supplierName),esc(x.description),money(x.total),money(x.paid),money(x.total-x.paid)]);
+    setReportOutput('Cuentas por pagar',[reportCard('Saldo por pagar',money(payable)),reportCard('Documentos pendientes',rows.length)],['Fecha compra','Proveedor','Concepto','Total','Abonado','Saldo'],rows,period);
+  } else if(section==='suppliers'){
+    const rows=db.suppliers.map(s=>{const docs=reportDateRange(db.purchases).filter(x=>x.supplierId===s.id);return [esc(s.name),esc(s.company||''),esc(s.phone||''),docs.length,money(sum(docs,x=>x.total)),money(sum(docs,x=>x.paid)),money(sum(docs,x=>Math.max(0,x.total-x.paid)))];});
+    setReportOutput('Reporte de proveedores',[reportCard('Proveedores registrados',db.suppliers.length),reportCard('Saldo por pagar',money(payable))],['Proveedor','Empresa','Teléfono','Compras','Total comprado','Pagado','Saldo'],rows,period+' · El listado maestro incluye todos los proveedores; los importes respetan el período.');
+  } else if(section==='payments'){
+    const fromDate=document.getElementById('reportFrom')?.value||'',toDate=document.getElementById('reportTo')?.value||'';
+    const inRange=pay=>{if(!pay.date)return !fromDate&&!toDate;const d=new Date(pay.date);if(Number.isNaN(d.getTime()))return false;const day=d.toISOString().slice(0,10);return (!fromDate||day>=fromDate)&&(!toDate||day<=toDate)};
+    const movements=[];
+    db.sales.forEach(x=>(x.payments||[]).filter(inRange).forEach(pay=>movements.push({date:pay.date,type:'Cobro de cliente',third:x.clientName,doc:x.number,amount:pay.amount,note:pay.note||''})));
+    db.purchases.forEach(x=>(x.payments||[]).filter(inRange).forEach(pay=>movements.push({date:pay.date,type:'Pago a proveedor',third:x.supplierName,doc:x.description,amount:pay.amount,note:pay.note||''})));
+    movements.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const rows=movements.map(m=>[esc(date(m.date)),m.type,esc(m.third),esc(m.doc),money(m.amount),esc(m.note)]);
+    const collected=sum(movements.filter(m=>m.type==='Cobro de cliente'),m=>m.amount),paidOut=sum(movements.filter(m=>m.type==='Pago a proveedor'),m=>m.amount);
+    setReportOutput('Historial de abonos y pagos',[reportCard('Cobros registrados',money(collected)),reportCard('Pagos registrados',money(paidOut)),reportCard('Movimientos',rows.length)],['Fecha','Movimiento','Tercero','Documento / concepto','Monto','Referencia'],rows,period+' · El filtro se aplica a la fecha real de cada abono o pago.');
+  }
+}
+function clearReportDates(){document.getElementById('reportFrom').value='';document.getElementById('reportTo').value='';renderReports()}
+function setReportThisMonth(){const n=new Date();document.getElementById('reportFrom').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-01`;document.getElementById('reportTo').value=n.toISOString().slice(0,10);renderReports()}
+function exportCurrentReport(){
+  if(!currentReport.headers.length)return toast('No hay reporte para exportar.');
+  const csv=[currentReport.headers,...currentReport.rows.map(r=>r.map(v=>String(v??'').replace(/<[^>]*>/g,'')))].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=`GestionPro_Reporte_${currentReport.title.toLowerCase().replace(/[^a-z0-9]+/g,'_')}_${new Date().toISOString().slice(0,10)}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function printCurrentReport(){renderReports();window.print()}
+
+
+function localISODate(d){
+  const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function paymentDateISO(value){
+  if(!value)return '';
+  const d=new Date(value);
+  return Number.isNaN(d.getTime())?'':localISODate(d);
+}
+function amountPaidBy(record, endDate){
+  const entries=Array.isArray(record.payments)?record.payments:[];
+  if(entries.length){
+    return round2(sum(entries,p=>paymentDateISO(p.date)<=endDate?Number(p.amount)||0:0));
+  }
+  // Legacy records without a payment ledger: use the stored paid amount conservatively.
+  return paymentDateISO(record.date)<=endDate?round2(Number(record.paid)||0):0;
+}
+function balanceAt(record,endDate){
+  if(paymentDateISO(record.date)>endDate)return 0;
+  return Math.max(0,round2((Number(record.total)||0)-amountPaidBy(record,endDate)));
+}
+function closeAccountingMonth(){
+  const month=document.getElementById('closeMonth')?.value;
+  if(!/^\\d{4}-\\d{2}$/.test(month||''))return toast('Selecciona el mes que deseas cerrar.');
+  if((db.periodClosings||[]).some(c=>c.month===month))return toast('Ese mes ya tiene un cierre guardado. No se sobrescribió.');
+  const [year,mon]=month.split('-').map(Number);
+  const lastDay=new Date(year,mon,0);
+  const endDate=localISODate(lastDay);
+  const monthStart=`${month}-01`;
+  const sales=db.sales.filter(s=>paymentDateISO(s.date)>=monthStart && paymentDateISO(s.date)<=endDate);
+  const purchases=db.purchases.filter(p=>paymentDateISO(p.date)>=monthStart && paymentDateISO(p.date)<=endDate);
+  const collections=round2(sum(db.sales,s=>(s.payments||[]).reduce((t,p)=>t+(paymentDateISO(p.date)>=monthStart&&paymentDateISO(p.date)<=endDate?(Number(p.amount)||0):0),0)));
+  const supplierPayments=round2(sum(db.purchases,p=>(p.payments||[]).reduce((t,x)=>t+(paymentDateISO(x.date)>=monthStart&&paymentDateISO(x.date)<=endDate?(Number(x.amount)||0):0),0)));
+  const snapshot={
+    id:id(),month,startDate:monthStart,endDate,closedAt:new Date().toISOString(),
+    salesCount:sales.length,salesTotal:round2(sum(sales,s=>s.total)),
+    collections,receivablesAtClose:round2(sum(db.sales,s=>balanceAt(s,endDate))),
+    purchaseCount:purchases.length,purchasesTotal:round2(sum(purchases,p=>p.total)),
+    supplierPayments,payablesAtClose:round2(sum(db.purchases,p=>balanceAt(p,endDate))),
+    grossProfit:round2(sum(sales,s=>s.profit))
+  };
+  db.periodClosings=db.periodClosings||[];
+  db.periodClosings.unshift(snapshot);
+  if(!save()){db.periodClosings.shift();return;}
+  toast('Cierre mensual guardado. La información original permanece intacta.');
+}
+function startNextPeriod(){
+  const today=localISODate(new Date());
+  if(!confirm('¿Iniciar un nuevo período desde hoy? Esto no borrará ni reiniciará ningún registro.'))return;
+  const previous=db.activePeriodStart;
+  db.activePeriodStart=today;
+  if(!save()){db.activePeriodStart=previous;return;}
+  toast('Nuevo período iniciado. Los saldos anteriores siguen vigentes.');
+}
+function renderPeriodClosings(){
+  const info=document.getElementById('activePeriodInfo');
+  if(info)info.textContent='Inicio del período operativo: '+(db.activePeriodStart||'No definido');
+  const rows=document.getElementById('periodRows');
+  if(!rows)return;
+  rows.innerHTML=(db.periodClosings||[]).slice().sort((a,b)=>b.month.localeCompare(a.month)).map(c=>
+    `<tr><td><b>${esc(c.month)}</b><br><span class="muted text-xs">Cerrado ${date(c.closedAt)}</span></td>
+    <td>${money(c.salesTotal)}<br><span class="muted">${c.salesCount||0} ventas</span></td>
+    <td>${money(c.collections)}</td><td>${money(c.receivablesAtClose)}</td>
+    <td>${money(c.purchasesTotal)}<br><span class="muted">${c.purchaseCount||0} compras</span></td>
+    <td>${money(c.supplierPayments)}</td><td>${money(c.payablesAtClose)}</td><td>${money(c.grossProfit)}</td></tr>`
+  ).join('')||'<tr><td colspan="8" class="muted">Todavía no hay cierres mensuales.</td></tr>';
+}
+
+function backup(){let payload={...db,backupVersion:1,exportedAt:new Date().toISOString(),application:'GestionPro'};let blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`GestionPro_respaldo_${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);toast('Respaldo descargado.')}
+async function restore(){let file=document.getElementById('restoreFile').files[0];if(!file)return toast('Selecciona un archivo JSON.');try{let x=JSON.parse(await file.text());for(let k of ['products','clients','suppliers','sales','purchases'])if(!Array.isArray(x[k]))throw Error('Falta la lista '+k);if(!confirm('Esto reemplazará toda la información actual. ¿Continuar?'))return;db={...emptyDB(),...x,version:1,products:x.products,clients:x.clients,suppliers:x.suppliers,sales:x.sales,purchases:x.purchases,periodClosings:Array.isArray(x.periodClosings)?x.periodClosings:[],activePeriodStart:x.activePeriodStart||new Date().toISOString().slice(0,10),createdAt:x.createdAt||new Date().toISOString()};save();toast('Respaldo restaurado correctamente.')}catch(e){toast('Archivo inválido o incompatible: '+e.message)}}
+function exportCSV(kind){let rows=kind==='sales'?db.sales.map(s=>[s.date,s.number,s.clientName,s.total,s.cost,s.profit,s.paid,s.total-s.paid]):db.products.map(p=>[p.sku,p.name,p.category,p.cost,p.price,p.stock]);let head=kind==='sales'?['Fecha','Venta','Cliente','Total','Costo','Ganancia','Pagado','Saldo']:['SKU','Nombre','Categoria','Costo','Precio','Stock'];let csv=[head,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');let a=document.createElement('a'),u=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.href=u;a.download=`GestionPro_${kind}.csv`;a.click();URL.revokeObjectURL(u)}
+document.getElementById('saleDiscount').addEventListener('input',renderCart);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && document.getElementById('modal').classList.contains('show')){
+    // Intentionally do not dismiss an in-progress form accidentally.
+    e.preventDefault();
+  }
+});
+renderAll();toggleSaleClient();if(document.getElementById('closeMonth'))document.getElementById('closeMonth').value=localISODate(new Date()).slice(0,7);
+</script></body></html>
