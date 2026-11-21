@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -22,28 +23,57 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gestiopro.app.data.local.DashboardSummary
+import com.gestiopro.app.data.local.GestionProDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.util.Locale
 
 private val Navy = Color(0xFF07152F)
 private val Panel = Color(0xFF10264A)
 private val Blue = Color(0xFF1677F8)
 private val Gold = Color(0xFFFFC629)
 private val Muted = Color(0xFFB9C8DF)
+private val Green = Color(0xFF28C987)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { GestionProApp() }
+        val database = GestionProDatabase.getInstance(applicationContext)
+        setContent { GestionProApp(database) }
     }
 }
 
 @Composable
-private fun GestionProApp() {
+private fun GestionProApp(database: GestionProDatabase) {
+    var refreshKey by remember { mutableStateOf(0) }
+    var summary by remember { mutableStateOf<DashboardSummary?>(null) }
+    var loadError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(database, refreshKey) {
+        loadError = false
+        try {
+            summary = withContext(Dispatchers.IO) {
+                database.gestionProDao().dashboardSummary(LocalDate.now().toString())
+            }
+        } catch (_: Exception) {
+            loadError = true
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Blue,
         secondary = Gold,
@@ -61,26 +91,74 @@ private fun GestionProApp() {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricCard("Ventas de hoy", "RD$ 0.00", "Resumen diario", Blue, Modifier.weight(1f))
-                            MetricCard("Ganancia del mes", "RD$ 0.00", "Resultado bruto", Color(0xFF138A58), Modifier.weight(1f))
+                            MetricCard(
+                                "Ventas de hoy",
+                                summary?.let { formatMoney(it.salesTodayCents) } ?: "—",
+                                "Ventas no anuladas",
+                                Blue,
+                                Modifier.weight(1f)
+                            )
+                            MetricCard(
+                                "Por cobrar",
+                                summary?.let { formatMoney(it.receivablesCents) } ?: "—",
+                                "Saldo pendiente real",
+                                Color(0xFFD98516),
+                                Modifier.weight(1f)
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            MetricCard("Por cobrar", "RD$ 0.00", "Cuentas pendientes", Color(0xFFD98516), Modifier.weight(1f))
-                            MetricCard("Inventario", "RD$ 0.00", "Valor a costo", Color(0xFF7655D9), Modifier.weight(1f))
+                            MetricCard(
+                                "Clientes",
+                                summary?.customerCount?.toString() ?: "—",
+                                "Registros guardados",
+                                Green,
+                                Modifier.weight(1f)
+                            )
+                            MetricCard(
+                                "Productos activos",
+                                summary?.activeProductCount?.toString() ?: "—",
+                                "En el catálogo",
+                                Color(0xFF7655D9),
+                                Modifier.weight(1f)
+                            )
                         }
                     }
                 }
-                item { SectionCard("Accesos rápidos", listOf("＋ Nueva venta", "▦ Productos", "⇧ Registrar compra", "＄ Recibir abono")) }
-                item { SectionCard("Actividad reciente", listOf("Todavía no hay movimientos registrados.", "Las ventas, abonos y devoluciones aparecerán aquí.")) }
+                item {
+                    SectionCard(
+                        "Estado de los datos",
+                        when {
+                            loadError -> listOf("No se pudieron leer los datos locales.", "Comprueba el almacenamiento e inténtalo de nuevo.")
+                            summary == null -> listOf("Cargando información guardada…")
+                            else -> listOf("Panel conectado a la base local Room.", "Las cifras se calculan desde ventas, clientes y productos registrados.")
+                        }
+                    )
+                }
+                item {
+                    Button(
+                        onClick = { refreshKey++ },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Actualizar resumen") }
+                }
                 item {
                     Text(
-                        "Versión inicial de la interfaz Android · Los datos reales se conectarán después de implementar la base local y las reglas de negocio.",
-                        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 24.dp)
+                        "GestiónPro Android · Datos locales en este dispositivo",
+                        color = Muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 24.dp)
                     )
                 }
             }
         }
     }
+}
+
+private fun formatMoney(cents: Long): String {
+    val formatter = NumberFormat.getNumberInstance(Locale("es", "DO")).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    return "RD$ " + formatter.format(cents / 100.0)
 }
 
 @Composable
@@ -96,7 +174,7 @@ private fun Header() {
         }
         Box(
             modifier = Modifier.background(Panel, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp)
-        ) { Text("●", color = Color(0xFF28C987), fontSize = 14.sp) }
+        ) { Text("●", color = Green, fontSize = 14.sp) }
     }
 }
 

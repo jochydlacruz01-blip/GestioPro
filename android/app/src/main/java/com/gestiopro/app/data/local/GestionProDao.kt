@@ -10,6 +10,13 @@ import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
 import java.util.UUID
 
+data class DashboardSummary(
+    val salesTodayCents: Long,
+    val receivablesCents: Long,
+    val customerCount: Int,
+    val activeProductCount: Int
+)
+
 @Dao
 abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -26,6 +33,18 @@ abstract class GestionProDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPayment(payment: PaymentEntity)
+
+    /** Reads dashboard totals from persisted records; cancelled sales are excluded. */
+    @Query("""
+        SELECT
+            (SELECT COALESCE(SUM(totalCents), 0) FROM sales
+             WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled') AS salesTodayCents,
+            (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
+             WHERE status != 'cancelled') AS receivablesCents,
+            (SELECT COUNT(*) FROM customers) AS customerCount,
+            (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
+    """)
+    abstract suspend fun dashboardSummary(localDate: String): DashboardSummary
 
     /** Creates a sale and its detail rows atomically after validating monetary totals. */
     @Transaction
