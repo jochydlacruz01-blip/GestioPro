@@ -577,7 +577,7 @@ function closeAccountingMonth(){
     supplierPayments,payablesAtClose:round2(sum(db.purchases,p=>balanceAt(p,endDate))),
     grossProfit:round2(sum(sales,s=>Number(s.profit)||0)-returns.profitImpact)
   };
-  if(snapshot.salesTotal< -0.01||snapshot.collections< -0.01)return toast('Las devoluciones superan los importes del período. Revisa los movimientos antes de cerrar.');
+  // Los meses pueden cerrar con ventas o cobros netos negativos si incluyen devoluciones/reembolsos de ventas anteriores.
   db.periodClosings=db.periodClosings||[];db.periodClosings.unshift(snapshot);
   if(!save()){db.periodClosings.shift();return;}
   toast('Cierre mensual guardado con devoluciones, cancelaciones y saldos conciliados.');
@@ -597,7 +597,7 @@ function renderPeriodClosings(){
   if(!rows)return;
   rows.innerHTML=(db.periodClosings||[]).slice().sort((a,b)=>b.month.localeCompare(a.month)).map(c=>
     `<tr><td><b>${esc(c.month)}</b><br><span class="muted text-xs">Cerrado ${date(c.closedAt)}</span></td>
-    <td>${money(c.salesTotal)}<br><span class="muted">${c.salesCount||0} ventas</span></td>
+    <td>${money(c.salesTotal)}<br><span class="muted">${c.salesCount||0} ventas · devoluciones ${money(c.returnsTotal||0)}</span></td>
     <td>${money(c.collections)}</td><td>${money(c.receivablesAtClose)}</td>
     <td>${money(c.purchasesTotal)}<br><span class="muted">${c.purchaseCount||0} compras</span></td>
     <td>${money(c.supplierPayments)}</td><td>${money(c.payablesAtClose)}</td><td>${money(c.grossProfit)}</td></tr>`
