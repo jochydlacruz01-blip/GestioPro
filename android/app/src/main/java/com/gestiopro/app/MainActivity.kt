@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.*
@@ -118,38 +119,57 @@ private fun GestionProApp(database: GestionProDatabase) {
     var closingMonth by remember { mutableStateOf(previousMonth) }
     val transferScope = rememberCoroutineScope()
     var transferBusy by remember { mutableStateOf(false) }
+    var showBackupPasswordDialog by remember { mutableStateOf(false) }
+    var showRestorePasswordDialog by remember { mutableStateOf(false) }
+    var backupPassword by remember { mutableStateOf("") }
+    var backupPasswordConfirm by remember { mutableStateOf("") }
+    var restorePassword by remember { mutableStateOf("") }
+    var pendingTransferPassword by remember { mutableStateOf("") }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) transferScope.launch {
+            val secret = pendingTransferPassword.toCharArray()
+            pendingTransferPassword = ""
             transferBusy = true
             try {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { DatabaseTransfer.export(context, it) }
+                    context.contentResolver.openOutputStream(uri)?.use { DatabaseTransfer.export(context, it, secret) }
                         ?: throw IllegalStateException("No se pudo crear el archivo de respaldo.")
                 }
-                message = "Copia de seguridad creada. Guárdala en un lugar seguro."
+                message = "Respaldo cifrado creado. Conserva la contraseña: no se puede recuperar si la pierdes."
                 failure = null
-                (context as? Activity)?.recreate()
             } catch (error: Exception) {
                 failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
-                (context as? Activity)?.recreate()
-            } finally { transferBusy = false }
+            } finally {
+                secret.fill(0.toChar())
+                pendingTransferPassword = ""
+                transferBusy = false
+            }
+        } else {
+            pendingTransferPassword = ""
         }
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) transferScope.launch {
+            val secret = pendingTransferPassword.toCharArray()
+            pendingTransferPassword = ""
             transferBusy = true
             try {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { DatabaseTransfer.restore(context, it) }
+                    context.contentResolver.openInputStream(uri)?.use { DatabaseTransfer.restore(context, it, secret) }
                         ?: throw IllegalStateException("No se pudo leer el archivo seleccionado.")
                 }
-                message = "Respaldo restaurado. La aplicación se reiniciará."
+                message = "Respaldo restaurado correctamente."
                 failure = null
-                (context as? Activity)?.recreate()
+                refresh++
             } catch (error: Exception) {
-                failure = "No se pudo restaurar el respaldo: " + (error.message ?: "archivo inválido")
-                (context as? Activity)?.recreate()
-            } finally { transferBusy = false }
+                failure = "No se pudo restaurar el respaldo: " + (error.message ?: "contraseña incorrecta o archivo inválido")
+            } finally {
+                secret.fill(0.toChar())
+                pendingTransferPassword = ""
+                transferBusy = false
+            }
+        } else {
+            pendingTransferPassword = ""
         }
     }
     val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -827,8 +847,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { backupLauncher.launch("GestionPro-respaldo-" + LocalDate.now() + ".db") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Crear respaldo") }
-                                OutlinedButton(onClick = { restoreLauncher.launch("*/*") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar") }
+                                OutlinedButton(onClick = { backupPassword = ""; backupPasswordConfirm = ""; showBackupPasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Crear respaldo cifrado") }
+                                OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar respaldo") }
                             }
                         }
                         item { Text("Historial de cierres", color = Color.White, fontWeight = FontWeight.Bold) }
@@ -918,6 +938,79 @@ private fun GestionProApp(database: GestionProDatabase) {
                 }
                 item { Text("GestiónPro Android · almacenamiento local", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
             }
+        }
+        if (showBackupPasswordDialog) {
+            AlertDialog(
+                onDismissRequest = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" },
+                title = { Text("Proteger copia de seguridad") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Crea una contraseña de al menos 12 caracteres. La copia se cifra y podrás restaurarla en otro dispositivo. Si pierdes la contraseña, no podremos recuperar los datos.")
+                        OutlinedTextField(
+                            value = backupPassword,
+                            onValueChange = { backupPassword = it },
+                            label = { Text("Contraseña del respaldo") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                        OutlinedTextField(
+                            value = backupPasswordConfirm,
+                            onValueChange = { backupPasswordConfirm = it },
+                            label = { Text("Confirmar contraseña") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                        if (backupPassword.isNotEmpty() && backupPassword.length < 12) Text("Usa al menos 12 caracteres.", color = Red, fontSize = 12.sp)
+                        if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = backupPassword.length >= 12 && backupPassword == backupPasswordConfirm,
+                        onClick = {
+                            pendingTransferPassword = backupPassword
+                            backupPassword = ""
+                            backupPasswordConfirm = ""
+                            showBackupPasswordDialog = false
+                            backupLauncher.launch("GestionPro-respaldo-cifrado-" + LocalDate.now() + ".gpb")
+                        }
+                    ) { Text("Continuar") }
+                },
+                dismissButton = { TextButton(onClick = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" }) { Text("Cancelar") } }
+            )
+        }
+        if (showRestorePasswordDialog) {
+            AlertDialog(
+                onDismissRequest = { showRestorePasswordDialog = false; restorePassword = "" },
+                title = { Text("Restaurar copia cifrada") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Selecciona el archivo cifrado y escribe la contraseña con la que fue creado. Los datos actuales solo se reemplazarán después de verificar el archivo.")
+                        OutlinedTextField(
+                            value = restorePassword,
+                            onValueChange = { restorePassword = it },
+                            label = { Text("Contraseña del respaldo") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = restorePassword.length >= 12,
+                        onClick = {
+                            pendingTransferPassword = restorePassword
+                            restorePassword = ""
+                            showRestorePasswordDialog = false
+                            restoreLauncher.launch("*/*")
+                        }
+                    ) { Text("Seleccionar archivo") }
+                },
+                dismissButton = { TextButton(onClick = { showRestorePasswordDialog = false; restorePassword = "" }) { Text("Cancelar") } }
+            )
         }
         if (transferBusy) {
             AlertDialog(
