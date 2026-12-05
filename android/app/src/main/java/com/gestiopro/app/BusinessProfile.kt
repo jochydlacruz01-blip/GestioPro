@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.net.URLEncoder
+import org.json.JSONObject
 
 data class BusinessProfile(
     val businessName: String = "",
@@ -32,11 +33,42 @@ data class BusinessProfile(
             .putString("address", address.trim())
             .putString("email", email.trim())
             .putString("taxId", taxId.trim())
-            .apply()
+            .commit()
+            .also { check(it) { "No se pudieron guardar los datos del negocio." } }
     }
 
     companion object {
         private const val PREFERENCES = "nexora_business_profile"
+
+        internal fun exportForBackup(context: Context): String {
+            val profile = load(context)
+            return JSONObject()
+                .put("businessName", profile.businessName)
+                .put("ownerName", profile.ownerName)
+                .put("phone", profile.phone)
+                .put("whatsapp", profile.whatsapp)
+                .put("address", profile.address)
+                .put("email", profile.email)
+                .put("taxId", profile.taxId)
+                .toString()
+        }
+
+        internal fun restoreFromBackup(context: Context, serialized: String) {
+            require(serialized.length <= 32_768) { "Los datos del negocio del respaldo son demasiado grandes." }
+            val json = JSONObject(serialized)
+            val profile = BusinessProfile(
+                businessName = json.optString("businessName"),
+                ownerName = json.optString("ownerName"),
+                phone = json.optString("phone"),
+                whatsapp = json.optString("whatsapp"),
+                address = json.optString("address"),
+                email = json.optString("email"),
+                taxId = json.optString("taxId")
+            )
+            listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
+                .forEach { require(it.length <= 2_048) { "Un dato del negocio supera el tamaño permitido." } }
+            profile.save(context)
+        }
 
         fun load(context: Context): BusinessProfile {
             val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
