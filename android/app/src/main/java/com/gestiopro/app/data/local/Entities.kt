@@ -76,7 +76,8 @@ data class SaleLineEntity(
     val unitPriceCents: Long,
     val lineTotalCents: Long,
     /** Cost snapshot captured at sale time for historical margin reports. */
-    @ColumnInfo(defaultValue = "0") val unitCostCents: Long = 0L
+    @ColumnInfo(defaultValue = "0") val unitCostCents: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val costSnapshotKnown: Boolean = false
 )
 
 @Entity(
@@ -258,7 +259,8 @@ data class PeriodClosingEntity(
     val supplierPaymentsCents: Long,
     val payablesCents: Long,
     val grossProfitCents: Long,
-    val closedAt: String
+    val closedAt: String,
+    @ColumnInfo(defaultValue = "0") val profitReliable: Boolean = false
 )
 
 
