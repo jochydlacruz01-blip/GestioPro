@@ -40,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, RECEIVABLES, PAYABLES, EXPENSES }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, RECEIVABLES, PAYABLES, EXPENSES }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +56,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
+    var suppliers by remember { mutableStateOf(emptyList<SupplierEntity>()) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
@@ -72,7 +73,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             val loaded = withContext(Dispatchers.IO) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
                 Pair(
-                    Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts()),
+                    Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), Pair(dao.activeProducts(), dao.allSuppliers())),
                     Pair(
                         Triple(
                             dao.expensesBetween(monthStart, nextMonth),
@@ -85,7 +86,8 @@ private fun GestionProApp(database: GestionProDatabase) {
             }
             summary = loaded.first.first
             customers = loaded.first.second
-            products = loaded.first.third
+            products = loaded.first.third.first
+            suppliers = loaded.first.third.second
             expenses = loaded.second.first.first
             forecast = loaded.second.first.second
             receivables = loaded.second.first.third
@@ -105,6 +107,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Inicio", section == Section.HOME, Modifier.weight(1f)) { section = Section.HOME }
                         NavItem("Clientes", section == Section.CUSTOMERS, Modifier.weight(1f)) { section = Section.CUSTOMERS }
                         NavItem("Productos", section == Section.PRODUCTS, Modifier.weight(1f)) { section = Section.PRODUCTS }
+                        NavItem("Proveedores", section == Section.SUPPLIERS, Modifier.weight(1f)) { section = Section.SUPPLIERS }
                         NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
                         NavItem("Por pagar", section == Section.PAYABLES, Modifier.weight(1f)) { section = Section.PAYABLES }
                         NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
@@ -182,6 +185,22 @@ private fun GestionProApp(database: GestionProDatabase) {
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         items(products, key = { it.id }) { p ->
                             PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits))
+                        }
+                    }
+                    Section.SUPPLIERS -> {
+                        item {
+                            SupplierEditor { name, document, phone, address ->
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().insertSupplier(SupplierEntity(UUID.randomUUID().toString(), name.trim(), document.trim().ifBlank { null }, phone.trim(), address.trim(), LocalDateTime.now().toString()))
+                                }
+                                message = "Proveedor guardado."
+                                refresh++
+                            }
+                        }
+                        item { Text("Proveedores registrados: " + suppliers.size, color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (suppliers.isEmpty()) item { PanelCard("Sin proveedores", "Registra tus suplidores para controlar compras y pagos.") }
+                        items(suppliers, key = { it.id }) { supplier ->
+                            PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address)
                         }
                     }
                     Section.RECEIVABLES -> {
@@ -297,6 +316,27 @@ private fun ProductEditor(save: suspend (String, String, String, String, String)
     }
 }
 
+@Composable
+private fun SupplierEditor(save: suspend (String, String, String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var document by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    EditorCard("Registrar proveedor") {
+        Field("Nombre o razón social *", name, { name = it })
+        Field("RNC / documento", document, { document = it })
+        Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
+        Field("Dirección", address, { address = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = name.isNotBlank() && !busy, onClick = {
+            busy = true
+            scope.launch { try { save(name, document, phone, address) } catch (e: Exception) { error = e.message ?: "No se pudo guardar." } finally { busy = false } }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar proveedor") }
+    }
+}
 @Composable
 private fun SupplierPaymentEditor(save: suspend (String, String, String) -> Unit) {
     var purchaseId by remember { mutableStateOf("") }
