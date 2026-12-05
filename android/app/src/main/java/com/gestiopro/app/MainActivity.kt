@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.*
 import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonth
+import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1048,7 +1049,7 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 OutlinedTextField(safetyStockDays, { safetyStockDays = it }, label = { Text("Días de seguridad") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && leadTimeDays.toIntOrNull() in 1..365 && safetyStockDays.toIntOrNull() in 0..365) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true)) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }

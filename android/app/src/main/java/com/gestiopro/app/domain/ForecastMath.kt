@@ -69,7 +69,9 @@ fun forecastReplenishment(
     val dailyDemand = java.math.BigDecimal.valueOf(soldLast90DaysMilliUnits)
         .divide(java.math.BigDecimal.valueOf(90L), 12, java.math.RoundingMode.HALF_UP)
     fun roundedUp(value: java.math.BigDecimal): Long =
-        value.setScale(0, java.math.RoundingMode.CEILING).longValueExact()
+        value.setScale(0, java.math.RoundingMode.CEILING)
+            .min(java.math.BigDecimal.valueOf(Long.MAX_VALUE))
+            .longValueExact()
 
     val reorderDays = leadTimeDays + safetyStockDays
     val targetDays = leadTimeDays + safetyStockDays + planningHorizonDays
@@ -85,6 +87,7 @@ fun forecastReplenishment(
     val cover = if (dailyDemand.signum() == 0) null else {
         java.math.BigDecimal.valueOf(currentStockMilliUnits)
             .divide(dailyDemand, 0, java.math.RoundingMode.FLOOR)
+            .min(java.math.BigDecimal.valueOf(Long.MAX_VALUE))
             .longValueExact()
     }
     return ReplenishmentForecast(reorderPoint, target, suggested, cover)
