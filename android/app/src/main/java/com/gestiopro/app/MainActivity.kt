@@ -85,6 +85,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
+    var reportMonth by remember { mutableStateOf(YearMonth.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -162,7 +163,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     page.canvas.drawText("GestionPro - Reporte mensual", 40f, y, paint)
                     paint.textSize = 12f
                     y += 32f
-                    page.canvas.drawText("Período: " + LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
+                    page.canvas.drawText("Período: " + YearMonth.parse(reportMonth).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
                     y += 34f
                     val profitSnapshot = profit
                     val rows = listOf(
@@ -206,7 +207,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             } else {
                 try {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                        writer.write(monthlyReportCsv(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot, profit ?: throw IllegalStateException("No hay datos de utilidad para exportar.")))
+                        writer.write(monthlyReportCsv(YearMonth.parse(reportMonth).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot, profit ?: throw IllegalStateException("No hay datos de utilidad para exportar.")))
                     } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
                     message = "Reporte CSV exportado correctamente."
                     failure = null
@@ -217,8 +218,15 @@ private fun GestionProApp(database: GestionProDatabase) {
         }
     }
 
-    LaunchedEffect(refresh) {
+    LaunchedEffect(refresh, reportMonth) {
         try {
+            val selectedReportMonth = runCatching { YearMonth.parse(reportMonth) }.getOrNull()
+            if (selectedReportMonth == null || selectedReportMonth.isAfter(YearMonth.now())) {
+                failure = "Selecciona un mes válido, en formato AAAA-MM, que no sea futuro."
+                return@LaunchedEffect
+            }
+            val reportStart = selectedReportMonth.atDay(1).toString()
+            val reportEnd = selectedReportMonth.plusMonths(1).atDay(1).toString()
             val dao = database.gestionProDao()
             val today = LocalDate.now()
             val monthStart = today.withDayOfMonth(1).toString()
@@ -237,8 +245,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                     receivables = dao.openReceivables(),
                     payables = dao.openPayables(),
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
-                    report = dao.periodReport(monthStart, nextMonth),
-                    profit = dao.periodProfit(monthStart, nextMonth),
+                    report = dao.periodReport(reportStart, reportEnd),
+                    profit = dao.periodProfit(reportStart, reportEnd),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
@@ -662,7 +670,24 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.REPORTS -> {
                         val r = report
-                        item { PanelCard("Reporte del mes", LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO")))) }
+                        val selectedReportMonth = runCatching { YearMonth.parse(reportMonth) }.getOrNull()
+                        val validReportMonth = selectedReportMonth != null && !selectedReportMonth.isAfter(YearMonth.now())
+                        item {
+                            OutlinedTextField(
+                                value = reportMonth,
+                                onValueChange = { reportMonth = it.take(7) },
+                                label = { Text("Mes del reporte (AAAA-MM)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("Ventas, cobros, gastos y utilidad corresponden al mes seleccionado. Los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
+                        }
+                        item {
+                            PanelCard(
+                                "Reporte mensual",
+                                selectedReportMonth?.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))) ?: "Introduce un mes válido."
+                            )
+                        }
                         item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
                         item { Metric("Dinero cobrado", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
                         item { Metric("Compras registradas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
@@ -744,8 +769,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { reportExportLauncher.launch("GestionPro-reporte-" + LocalDate.now() + ".csv") }, enabled = r != null, modifier = Modifier.weight(1f)) { Text("CSV") }
-                                OutlinedButton(onClick = { reportPdfLauncher.launch("GestionPro-reporte-" + LocalDate.now() + ".pdf") }, enabled = r != null, modifier = Modifier.weight(1f)) { Text("PDF") }
+                                OutlinedButton(onClick = { reportExportLauncher.launch("GestionPro-reporte-" + reportMonth + ".csv") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { reportPdfLauncher.launch("GestionPro-reporte-" + reportMonth + ".pdf") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                     }
