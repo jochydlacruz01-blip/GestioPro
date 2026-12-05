@@ -54,7 +54,7 @@ private val Muted = Color(0xFFB8D2D0)
 private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,6 +115,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     val previousMonth = LocalDate.now().minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))
     var closingMonth by remember { mutableStateOf(previousMonth) }
     val transferScope = rememberCoroutineScope()
@@ -359,7 +360,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 "Por cobrar" to Section.RECEIVABLES,
                                 "Por pagar" to Section.PAYABLES,
                                 "Gastos" to Section.EXPENSES,
-                                "Reportes" to Section.REPORTS
+                                "Reportes" to Section.REPORTS,
+                                "Mi negocio y WhatsApp" to Section.BUSINESS_PROFILE
                             ).forEach { (label, destination) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
@@ -678,7 +680,34 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Últimas ventas: ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold) }
                         items(sales.take(25), key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                PanelCard("Venta " + sale.id.take(8) + " · " + (customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
+                                val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
+                                PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
+                                                val detail = lines.joinToString("\\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
+                                                val invoice = buildString {
+                                                    append("FACTURA / RECIBO · ${businessProfile.businessName.ifBlank { "NEXORA" }}\\n")
+                                                    if (businessProfile.ownerName.isNotBlank()) append("Atendido por: ${businessProfile.ownerName}\\n")
+                                                    if (businessProfile.phone.isNotBlank()) append("Tel.: ${businessProfile.phone}\\n")
+                                                    if (businessProfile.address.isNotBlank()) append("${businessProfile.address}\\n")
+                                                    append("\\nCliente: ${saleCustomer?.name ?: "Cliente"}\\n")
+                                                    append("Documento: ${sale.id.take(8)}\\nFecha: ${sale.createdAt.take(10)}\\n")
+                                                    if (detail.isNotBlank()) append("\\nDETALLE\\n${detail}\\n")
+                                                    append("\\nTotal: ${money(sale.totalCents)}\\nPagado: ${money(sale.paidCents)}\\nSaldo: ${money(sale.balanceCents)}")
+                                                    if (!sale.dueAt.isNullOrBlank()) append("\\nVence: ${sale.dueAt.take(10)}")
+                                                    append("\\n\\nGracias por su compra.")
+                                                }
+                                                val phone = saleCustomer?.phone.orEmpty()
+                                                require(phone.isNotBlank()) { "Este cliente no tiene teléfono. Agrégalo en Clientes para enviarle la factura." }
+                                                openWhatsAppMessage(context, phone, invoice)
+                                                failure = null
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
+                                        }
+                                    }) { Text("Enviar factura por WhatsApp") }
+                                }
                                 if (sale.status != "cancelled") {
                                     TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L) { Text("Anular venta sin pagos") }
                                 }
@@ -767,6 +796,16 @@ private fun GestionProApp(database: GestionProDatabase) {
                             )
                         }
                     }
+                    Section.BUSINESS_PROFILE -> {
+                        item {
+                            BusinessProfileEditor(profile = businessProfile) { updated ->
+                                updated.save(context)
+                                businessProfile = updated
+                                message = "Datos del negocio guardados. Se usarán en facturas y mensajes."
+                                failure = null
+                            }
+                        }
+                    }
                     Section.RECEIVABLES -> {
                         item {
                             PaymentEditor(receivables) { saleId, amount, note ->
@@ -783,7 +822,27 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Cuentas pendientes: " + receivables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (receivables.isEmpty()) item { PanelCard("Todo al día", "No hay ventas con saldo pendiente.") }
                         items(receivables, key = { it.id }) { sale ->
-                            SaleReceivableHistoryCard(sale, customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa", database.gestionProDao())
+                            val customer = customers.firstOrNull { it.id == sale.customerId }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                SaleReceivableHistoryCard(sale, customer?.name ?: "Venta directa", database.gestionProDao())
+                                TextButton(
+                                    enabled = !customer?.phone.isNullOrBlank(),
+                                    onClick = {
+                                        try {
+                                            val reminder = buildString {
+                                                append("Hola ${customer?.name ?: "cliente"}, te escribimos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\\n\\n")
+                                                append("Este es un recordatorio amable de tu saldo pendiente.\\n")
+                                                append("Venta: ${sale.id.take(8)}\\n")
+                                                append("Total: ${money(sale.totalCents)}\\nPagado: ${money(sale.paidCents)}\\nSaldo pendiente: ${money(sale.balanceCents)}\\n")
+                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: ${sale.dueAt.take(10)}\\n")
+                                                append("\\nSi ya realizaste el pago, por favor ignora este mensaje. ¡Gracias!")
+                                            }
+                                            openWhatsAppMessage(context, customer?.phone.orEmpty(), reminder)
+                                            failure = null
+                                        } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
+                                    }
+                                ) { Text("Enviar recordatorio de cobro por WhatsApp") }
+                            }
                         }
                     }
                     Section.PAYABLES -> {
