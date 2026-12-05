@@ -423,6 +423,48 @@ abstract class GestionProDao {
         }
     }
 
+    @Query("UPDATE products SET stockMilliUnits = :newBalance, updatedAt = :updatedAt WHERE id = :productId AND active = 1")
+    abstract suspend fun setProductStock(productId: String, newBalance: Long, updatedAt: String): Int
+
+    @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC")
+    abstract suspend fun stockMovementsForProduct(productId: String): List<StockMovementEntity>
+
+    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC LIMIT :limit")
+    abstract suspend fun recentStockMovements(limit: Int = 100): List<StockMovementEntity>
+
+    /** Manual stock correction with an auditable ledger row in the same transaction. */
+    @Transaction
+    open suspend fun adjustStock(
+        productId: String,
+        deltaMilliUnits: Long,
+        reason: String,
+        occurredAt: String
+    ) {
+        require(deltaMilliUnits != 0L) { "Indica una cantidad distinta de cero." }
+        require(reason.isNotBlank()) { "Indica el motivo del ajuste." }
+        require(occurredAt.isNotBlank()) { "La fecha del ajuste es obligatoria." }
+        val product = findProduct(productId)
+            ?: throw IllegalArgumentException("El producto no existe.")
+        require(product.active) { "No se puede ajustar un producto inactivo." }
+        val next = Math.addExact(product.stockMilliUnits, deltaMilliUnits)
+        require(next >= 0L) { "El ajuste no puede dejar existencias negativas." }
+        check(setProductStock(productId, next, occurredAt) == 1) {
+            "No se pudo actualizar la existencia."
+        }
+        insertStockMovements(listOf(StockMovementEntity(
+            id = UUID.randomUUID().toString(),
+            productId = productId,
+            movementType = "ADJUSTMENT",
+            direction = if (deltaMilliUnits > 0L) "IN" else "OUT",
+            quantityMilliUnits = Math.abs(deltaMilliUnits),
+            balanceBeforeMilliUnits = product.stockMilliUnits,
+            balanceAfterMilliUnits = next,
+            reference = reason.trim(),
+            sourceId = null,
+            createdAt = occurredAt
+        )))
+    }
+
     private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
         val result = linkedMapOf<String, Long>()
         items.forEach { (id, quantity) ->
