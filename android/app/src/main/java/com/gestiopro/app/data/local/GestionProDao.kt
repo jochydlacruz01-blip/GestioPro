@@ -281,6 +281,12 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM sales_returns WHERE saleId = :saleId")
     abstract suspend fun saleReturnCount(saleId: String): Int
 
+    @Query("SELECT COUNT(*) FROM payments WHERE saleId = :saleId")
+    abstract suspend fun salePaymentCount(saleId: String): Int
+
+    @Query("SELECT COUNT(*) FROM supplier_payments WHERE purchaseId = :purchaseId")
+    abstract suspend fun purchasePaymentCount(purchaseId: String): Int
+
     @Query("SELECT * FROM purchase_lines WHERE purchaseId = :purchaseId")
     abstract suspend fun purchaseLinesForPurchase(purchaseId: String): List<PurchaseLineEntity>
 
@@ -382,7 +388,7 @@ abstract class GestionProDao {
         val sale = findSale(saleId) ?: throw IllegalArgumentException("La venta no existe.")
         requireOpenPeriod(sale.createdAt)
         require(sale.status != "cancelled") { "La venta ya está anulada." }
-        require(sale.paidCents == 0L) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
+        require(sale.paidCents == 0L && salePaymentCount(saleId) == 0) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
         require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
         val lines = saleLinesForSale(saleId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
@@ -405,7 +411,7 @@ abstract class GestionProDao {
         val purchase = findPurchase(purchaseId) ?: throw IllegalArgumentException("La compra no existe.")
         requireOpenPeriod(purchase.createdAt)
         require(purchase.status != "cancelled") { "La compra ya está anulada." }
-        require(purchase.paidCents == 0L) { "No se puede anular una compra con pagos registrados." }
+        require(purchase.paidCents == 0L && purchasePaymentCount(purchaseId) == 0) { "No se puede anular una compra con pagos registrados." }
         val lines = purchaseLinesForPurchase(purchaseId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         quantities.forEach { (productId, quantity) ->
