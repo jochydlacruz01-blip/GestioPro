@@ -2,17 +2,28 @@ package com.gestiopro.app.data.local
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import com.gestiopro.app.ProductPhotoSharing
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /**
- * Offline database backup/restore.
- * Older backups are migrated with Room, then validated against the current schema and integrity checks.
+ * Offline encrypted backup of the Room database and private product reference photos.
+ * Older database-only backups remain restorable.
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val SUPPORTED_SCHEMA_VERSION = 12
+    private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
+    private const val MAX_PHOTO_FILES = 500
+    private const val MAX_PHOTO_BYTES = 15_000_000L
+    private const val MAX_TOTAL_PHOTO_BYTES = 250_000_000L
+    private const val MAX_DATABASE_BYTES = 1_000_000_000L
 
     fun export(context: Context, output: OutputStream, passphrase: CharArray) {
         val database = GestionProDatabase.getInstance(context)
@@ -26,11 +37,30 @@ object DatabaseTransfer {
             }
         }
         GestionProDatabase.closeInstance()
+        val payload = File(context.cacheDir, "nexora-backup-${UUID.randomUUID()}.zip")
         try {
             val source = context.getDatabasePath(DATABASE_NAME)
             check(source.isFile) { "No se encontró la base de datos local." }
-            source.inputStream().buffered().use { input -> BackupEncryption.encrypt(input, output, passphrase) }
+            val photos = ProductPhotoSharing.photoFilesForBackup(context)
+            check(photos.size <= MAX_PHOTO_FILES) { "Hay demasiadas fotografías para incluir en un solo respaldo." }
+            check(photos.sumOf { it.length() } <= MAX_TOTAL_PHOTO_BYTES) {
+                "Las fotografías superan el límite total de 250 MB para el respaldo."
+            }
+
+            ZipOutputStream(payload.outputStream().buffered()).use { zip ->
+                zip.putNextEntry(ZipEntry(DATABASE_ENTRY))
+                source.inputStream().buffered().use { it.copyTo(zip) }
+                zip.closeEntry()
+                photos.forEach { photo ->
+                    zip.putNextEntry(ZipEntry("product_images/${photo.name}"))
+                    photo.inputStream().buffered().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            payload.inputStream().buffered().use { BackupEncryption.encrypt(it, output, passphrase) }
         } finally {
+            payload.delete()
+            passphrase.fill(0.toChar())
             GestionProDatabase.getInstance(context)
         }
     }
@@ -40,34 +70,139 @@ object DatabaseTransfer {
         val parent = databaseFile.parentFile ?: error("No se encontró el directorio de datos.")
         check(parent.exists() || parent.mkdirs()) { "No se pudo preparar el almacenamiento local." }
         val incoming = File(parent, "$DATABASE_NAME.incoming")
+        val payload = File(parent, "$DATABASE_NAME.payload")
         val rollback = File(parent, "$DATABASE_NAME.rollback")
         val wal = File(parent, "$DATABASE_NAME-wal")
         val shm = File(parent, "$DATABASE_NAME-shm")
+        val photoDirectory = File(context.filesDir, "product_images")
+        val stagedPhotos = File(context.filesDir, "product_images.incoming")
+        val photoRollback = File(context.filesDir, "product_images.rollback")
 
         try {
-            incoming.outputStream().buffered().use { output -> BackupEncryption.decrypt(input.buffered(), output, passphrase) }
+            payload.outputStream().buffered().use { output ->
+                BackupEncryption.decrypt(input.buffered(), output, passphrase)
+            }
+            stagedPhotos.deleteRecursively()
+            check(stagedPhotos.mkdirs() || stagedPhotos.isDirectory) {
+                "No se pudo preparar la restauración de fotografías."
+            }
+            extractPayload(payload, incoming, stagedPhotos)
             GestionProDatabase.migrateBackupFile(context, incoming.name)
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
             validate(incoming)
+
             GestionProDatabase.closeInstance()
             wal.delete()
             shm.delete()
             rollback.delete()
-            if (databaseFile.exists()) {
-                check(databaseFile.renameTo(rollback)) { "No se pudo proteger la base de datos actual." }
-            }
+            photoRollback.deleteRecursively()
+            var oldDatabaseMoved = false
+            var oldPhotosMoved = false
+            var newDatabaseInstalled = false
+            var newPhotosInstalled = false
             try {
+                if (databaseFile.exists()) {
+                    check(databaseFile.renameTo(rollback)) { "No se pudo proteger la base de datos actual." }
+                    oldDatabaseMoved = true
+                }
+                if (photoDirectory.exists()) {
+                    check(photoDirectory.renameTo(photoRollback)) { "No se pudieron proteger las fotografías actuales." }
+                    oldPhotosMoved = true
+                }
                 check(incoming.renameTo(databaseFile)) { "No se pudo instalar la copia restaurada." }
+                newDatabaseInstalled = true
+                check(stagedPhotos.renameTo(photoDirectory)) { "No se pudieron instalar las fotografías restauradas." }
+                newPhotosInstalled = true
                 rollback.delete()
+                photoRollback.deleteRecursively()
             } catch (error: Exception) {
-                databaseFile.delete()
-                if (rollback.exists()) rollback.renameTo(databaseFile)
+                if (newPhotosInstalled) photoDirectory.deleteRecursively()
+                if (oldPhotosMoved && photoRollback.exists()) photoRollback.renameTo(photoDirectory)
+                if (newDatabaseInstalled) databaseFile.delete()
+                if (oldDatabaseMoved && rollback.exists()) rollback.renameTo(databaseFile)
                 throw error
             }
         } finally {
             incoming.delete()
+            payload.delete()
+            stagedPhotos.deleteRecursively()
+            passphrase.fill(0.toChar())
         }
+    }
+
+    private fun extractPayload(payload: File, databaseOutput: File, photosOutput: File) {
+        val buffered = BufferedInputStream(payload.inputStream())
+        buffered.mark(4)
+        val prefix = ByteArray(4)
+        val count = buffered.read(prefix)
+        buffered.reset()
+        val isZip = count >= 2 && prefix[0] == 'P'.code.toByte() && prefix[1] == 'K'.code.toByte()
+        if (!isZip) {
+            // Compatibility with earlier encrypted backups containing only SQLite.
+            buffered.use { input ->
+                databaseOutput.outputStream().buffered().use { input.copyToBounded(it, MAX_DATABASE_BYTES) }
+            }
+            return
+        }
+
+        var databaseFound = false
+        var photoCount = 0
+        var totalPhotoBytes = 0L
+        val seenEntries = mutableSetOf<String>()
+        ZipInputStream(buffered).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                require(!entry.isDirectory) { "El respaldo contiene una entrada de carpeta no permitida." }
+                require(seenEntries.add(entry.name)) { "El respaldo contiene archivos duplicados." }
+                when {
+                    entry.name == DATABASE_ENTRY -> {
+                        check(!databaseFound) { "El respaldo contiene más de una base de datos." }
+                        zip.copyToBounded(databaseOutput.outputStream().buffered(), MAX_DATABASE_BYTES)
+                        databaseFound = true
+                    }
+                    entry.name.startsWith("product_images/") -> {
+                        val filename = entry.name.removePrefix("product_images/")
+                        require(filename.matches(Regex("[0-9a-fA-F-]{36}\\.(jpg|png|webp|gif)"))) {
+                            "El respaldo contiene una fotografía con nombre no válido."
+                        }
+                        photoCount++
+                        require(photoCount <= MAX_PHOTO_FILES) { "El respaldo contiene demasiadas fotografías." }
+                        val destination = File(photosOutput, filename)
+                        val written = zip.copyToBounded(destination.outputStream().buffered(), MAX_PHOTO_BYTES)
+                        totalPhotoBytes += written
+                        require(totalPhotoBytes <= MAX_TOTAL_PHOTO_BYTES) {
+                            "Las fotografías del respaldo superan el límite permitido."
+                        }
+                    }
+                    else -> throw IllegalArgumentException("El respaldo contiene un archivo no reconocido.")
+                }
+                zip.closeEntry()
+            }
+        }
+        check(databaseFound && databaseOutput.isFile && databaseOutput.length() > 0L) {
+            "El respaldo no contiene una base de datos válida."
+        }
+    }
+
+    private fun InputStream.copyToBounded(output: OutputStream, maxBytes: Long): Long {
+        var total = 0L
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        try {
+            output.use { destination ->
+                while (true) {
+                    val count = read(buffer)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    total += count
+                    require(total <= maxBytes) { "Un archivo del respaldo supera el tamaño permitido." }
+                    destination.write(buffer, 0, count)
+                }
+            }
+        } finally {
+            buffer.fill(0)
+        }
+        return total
     }
 
     private fun validate(file: File) {
