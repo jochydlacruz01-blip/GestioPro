@@ -27,7 +27,9 @@ data class ProductEntity(
     /** Quantity stored in thousandths: 1 unit = 1000. */
     val stockMilliUnits: Long,
     val active: Boolean = true,
-    val updatedAt: String
+    val updatedAt: String,
+    @ColumnInfo(defaultValue = "7") val leadTimeDays: Int = 7,
+    @ColumnInfo(defaultValue = "7") val safetyStockDays: Int = 7
 )
 
 @Entity(

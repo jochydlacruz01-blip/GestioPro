@@ -311,6 +311,21 @@ class GestionProDaoInstrumentedTest {
             legacy.execSQL("DROP TABLE expenses_current")
             legacy.execSQL("CREATE INDEX index_expenses_occurredAt ON expenses(occurredAt)")
             legacy.execSQL("CREATE INDEX index_expenses_category ON expenses(category)")
+            legacy.execSQL("""
+                CREATE TABLE products_v8 (
+                    id TEXT NOT NULL, sku TEXT NOT NULL, name TEXT NOT NULL,
+                    costCents INTEGER NOT NULL, priceCents INTEGER NOT NULL,
+                    stockMilliUnits INTEGER NOT NULL, active INTEGER NOT NULL,
+                    updatedAt TEXT NOT NULL, PRIMARY KEY(id)
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO products_v8(id, sku, name, costCents, priceCents, stockMilliUnits, active, updatedAt)
+                SELECT id, sku, name, costCents, priceCents, stockMilliUnits, active, updatedAt FROM products
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE products")
+            legacy.execSQL("ALTER TABLE products_v8 RENAME TO products")
+            legacy.execSQL("CREATE UNIQUE INDEX index_products_sku ON products(sku)")
             legacy.execSQL("PRAGMA user_version = 8")
         } finally {
             legacy.close()
@@ -322,7 +337,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(10, cursor.getInt(0))
+                assertEquals(11, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT salesTotalCents, refundsTotalCents, netCashFlowCents FROM period_closings WHERE id = 'migration-closing'",
@@ -337,6 +352,11 @@ class GestionProDaoInstrumentedTest {
                 val columns = mutableSetOf<String>()
                 while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
                 assertTrue(columns.containsAll(setOf("voidedAt", "voidReason")))
+            migrated.rawQuery("PRAGMA table_info(products)", null).use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                assertTrue(columns.containsAll(setOf("leadTimeDays", "safetyStockDays")))
+            }
             }
         } finally {
             migrated.close()

@@ -48,6 +48,8 @@ abstract class GestionProDao {
         require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
         require(product.costCents >= 0L && product.priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
         require(product.stockMilliUnits >= 0L) { "La existencia inicial no puede ser negativa." }
+        require(product.leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
+        require(product.safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
         require(product.updatedAt.isNotBlank()) { "La fecha de registro es obligatoria." }
         insertProduct(product.copy(sku = product.sku.trim(), name = product.name.trim()))
         if (product.stockMilliUnits > 0L) {
@@ -105,8 +107,26 @@ abstract class GestionProDao {
     @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
     abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
 
-    @Query("UPDATE products SET sku = :sku, name = :name, costCents = :costCents, priceCents = :priceCents, updatedAt = :updatedAt WHERE id = :productId")
-    abstract suspend fun updateProductDetails(productId: String, sku: String, name: String, costCents: Long, priceCents: Long, updatedAt: String): Int
+    @Query("UPDATE products SET sku = :sku, name = :name, costCents = :costCents, priceCents = :priceCents, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun updateProductRecord(productId: String, sku: String, name: String, costCents: Long, priceCents: Long, leadTimeDays: Int, safetyStockDays: Int, updatedAt: String): Int
+
+    @Transaction
+    open suspend fun updateProductDetails(
+        productId: String,
+        sku: String,
+        name: String,
+        costCents: Long,
+        priceCents: Long,
+        leadTimeDays: Int,
+        safetyStockDays: Int,
+        updatedAt: String
+    ): Int {
+        require(sku.isNotBlank() && name.isNotBlank()) { "El código y el nombre son obligatorios." }
+        require(costCents >= 0L && priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
+        require(leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
+        require(safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
+        return updateProductRecord(productId, sku.trim(), name.trim(), costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt)
+    }
 
     @Query("UPDATE products SET active = :active, updatedAt = :updatedAt WHERE id = :productId")
     abstract suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String): Int

@@ -41,3 +41,51 @@ fun forecastNextMonth(monthlySalesCents: List<Long>): SalesForecast? {
         monthsUsed = sample.size
     )
 }
+
+
+data class ReplenishmentForecast(
+    val reorderPointMilliUnits: Long,
+    val targetStockMilliUnits: Long,
+    val suggestedOrderMilliUnits: Long,
+    val daysOfCover: Long?
+)
+
+/**
+ * Uses 90-day net demand, supplier lead time, safety days, a 30-day planning
+ * horizon and a 20% uncertainty margin. Quantities are returned in thousandths.
+ */
+fun forecastReplenishment(
+    soldLast90DaysMilliUnits: Long,
+    currentStockMilliUnits: Long,
+    leadTimeDays: Int,
+    safetyStockDays: Int,
+    planningHorizonDays: Int = 30,
+    bufferPercent: Int = 20
+): ReplenishmentForecast {
+    require(soldLast90DaysMilliUnits >= 0L && currentStockMilliUnits >= 0L)
+    require(leadTimeDays in 1..365 && safetyStockDays in 0..365)
+    require(planningHorizonDays in 1..365 && bufferPercent in 0..100)
+
+    val dailyDemand = java.math.BigDecimal.valueOf(soldLast90DaysMilliUnits)
+        .divide(java.math.BigDecimal.valueOf(90L), 12, java.math.RoundingMode.HALF_UP)
+    fun roundedUp(value: java.math.BigDecimal): Long =
+        value.setScale(0, java.math.RoundingMode.CEILING).longValueExact()
+
+    val reorderDays = leadTimeDays + safetyStockDays
+    val targetDays = leadTimeDays + safetyStockDays + planningHorizonDays
+    val reorderPoint = roundedUp(dailyDemand.multiply(java.math.BigDecimal.valueOf(reorderDays.toLong())))
+    val target = roundedUp(
+        dailyDemand.multiply(java.math.BigDecimal.valueOf(targetDays.toLong()))
+            .multiply(java.math.BigDecimal.valueOf(100L + bufferPercent))
+            .divide(java.math.BigDecimal.valueOf(100L), 12, java.math.RoundingMode.HALF_UP)
+    )
+    val suggested = if (currentStockMilliUnits <= reorderPoint) {
+        (target - currentStockMilliUnits).coerceAtLeast(0L)
+    } else 0L
+    val cover = if (dailyDemand.signum() == 0) null else {
+        java.math.BigDecimal.valueOf(currentStockMilliUnits)
+            .divide(dailyDemand, 0, java.math.RoundingMode.FLOOR)
+            .longValueExact()
+    }
+    return ReplenishmentForecast(reorderPoint, target, suggested, cover)
+}

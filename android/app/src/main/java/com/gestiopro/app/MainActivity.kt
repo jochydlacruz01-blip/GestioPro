@@ -306,14 +306,23 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             val recommendations = productDemand.mapNotNull { demand ->
                                 val product = products.firstOrNull { it.id == demand.productId } ?: return@mapNotNull null
-                                val monthlyNeed = (demand.soldMilliUnits / 3.0 * 1.2).toLong()
-                                val suggested = (monthlyNeed - product.stockMilliUnits).coerceAtLeast(0L)
-                                if (suggested > 0L) Triple(product, demand.soldMilliUnits, suggested) else null
-                            }.take(5)
+                                val prediction = forecastReplenishment(
+                                    demand.soldMilliUnits,
+                                    product.stockMilliUnits,
+                                    product.leadTimeDays,
+                                    product.safetyStockDays
+                                )
+                                if (prediction.suggestedOrderMilliUnits > 0L) Triple(product, demand, prediction) else null
+                            }.sortedBy { it.third.daysOfCover ?: Long.MAX_VALUE }.take(5)
                             PanelCard(
                                 "Predicción de reposición",
-                                if (recommendations.isEmpty()) "No hay reposiciones sugeridas con los datos actuales de los últimos 90 días."
-                                else recommendations.joinToString("\\n") { (p, sold, suggested) -> p.name + ": sugerir " + quantity(suggested) + " unidades · vendidas en 90 días: " + quantity(sold) }
+                                if (recommendations.isEmpty()) "No hay productos que hayan alcanzado su punto de pedido según las ventas netas de los últimos 90 días."
+                                else recommendations.joinToString("\\n") { (p, demand, prediction) ->
+                                    p.name + ": pedir " + quantity(prediction.suggestedOrderMilliUnits) +
+                                        " · cobertura " + (prediction.daysOfCover?.let { "$it días" } ?: "sin demanda") +
+                                        " · punto de pedido " + quantity(prediction.reorderPointMilliUnits) +
+                                        " · ventas 90 días: " + quantity(demand.soldMilliUnits)
+                                } + "\\nCálculo: plazo de entrega + seguridad + 30 días de planificación + 20% de margen."
                             )
                         }
                         item {
@@ -392,12 +401,12 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(productName, movement.movementType + " · " + (if (movement.direction == "IN") "+" else "−") + quantity(movement.quantityMilliUnits) + " · " + movement.reference + "\n" + movement.createdAt.take(16) + " · " + quantity(movement.balanceBeforeMilliUnits) + " → " + quantity(movement.balanceAfterMilliUnits))
                         }
                         item {
-                            ProductEditor { sku, name, cost, price, stock ->
+                            ProductEditor { sku, name, cost, price, stock, leadTimeDays, safetyStockDays ->
                                 try {
                                     withContext(Dispatchers.IO) {
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             UUID.randomUUID().toString(), sku.trim(), name.trim(),
-                                            cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString()
+                                            cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(), leadTimeDays.toInt(), safetyStockDays.toInt()
                                         ))
                                     }
                                     message = "Producto guardado."
@@ -427,11 +436,11 @@ private fun GestionProApp(database: GestionProDatabase) {
                             }
                         }
                         if (editingProduct != null) item {
-                            ProductEditDialog(editingProduct!!, onDismiss = { editingProduct = null }) { sku, name, cost, price ->
+                            ProductEditDialog(editingProduct!!, onDismiss = { editingProduct = null }) { sku, name, cost, price, leadTimeDays, safetyStockDays ->
                                 transferScope.launch {
                                     try {
                                         withContext(Dispatchers.IO) {
-                                            database.gestionProDao().updateProductDetails(editingProduct!!.id, sku, name, cents(cost), cents(price), LocalDateTime.now().toString())
+                                            database.gestionProDao().updateProductDetails(editingProduct!!.id, sku, name, cents(cost), cents(price), leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString())
                                         }
                                         editingProduct = null
                                         message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
@@ -1019,11 +1028,13 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     }
 }
 @Composable
-private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
     var sku by remember(product.id) { mutableStateOf(product.sku) }
     var name by remember(product.id) { mutableStateOf(product.name) }
     var cost by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
     var price by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
+    var leadTimeDays by remember(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
+    var safetyStockDays by remember(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar producto") },
@@ -1033,9 +1044,11 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
                 OutlinedTextField(cost, { cost = it }, label = { Text("Costo (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(price, { price = it }, label = { Text("Precio (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(leadTimeDays, { leadTimeDays = it }, label = { Text("Plazo de entrega (días)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(safetyStockDays, { safetyStockDays = it }, label = { Text("Días de seguridad") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), cost, price) }, enabled = sku.isNotBlank() && name.isNotBlank()) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && leadTimeDays.toIntOrNull() in 1..365 && safetyStockDays.toIntOrNull() in 0..365) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }
@@ -1105,12 +1118,14 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
 }
 
 @Composable
-private fun ProductEditor(save: suspend (String, String, String, String, String) -> Unit) {
+private fun ProductEditor(save: suspend (String, String, String, String, String, String, String) -> Unit) {
     var sku by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("0.00") }
     var price by remember { mutableStateOf("0.00") }
     var stock by remember { mutableStateOf("0") }
+    var leadTimeDays by remember { mutableStateOf("7") }
+    var safetyStockDays by remember { mutableStateOf("7") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     EditorCard("Registrar producto") {
@@ -1119,9 +1134,13 @@ private fun ProductEditor(save: suspend (String, String, String, String, String)
         Field("Costo (RD$)", cost, { cost = it }, KeyboardType.Decimal)
         Field("Precio de venta (RD$)", price, { price = it }, KeyboardType.Decimal)
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
-        Button(enabled = sku.isNotBlank() && name.isNotBlank() && !busy, onClick = {
+        Field("Plazo de entrega del proveedor (días)", leadTimeDays, { leadTimeDays = it }, KeyboardType.Number)
+        Field("Días de inventario de seguridad", safetyStockDays, { safetyStockDays = it }, KeyboardType.Number)
+        val leadValid = leadTimeDays.toIntOrNull() in 1..365
+        val safetyValid = safetyStockDays.toIntOrNull() in 0..365
+        Button(enabled = sku.isNotBlank() && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
             busy = true
-            scope.launch { try { save(sku, name, cost, price, stock) } finally { busy = false } }
+            scope.launch { try { save(sku, name, cost, price, stock, leadTimeDays, safetyStockDays) } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar producto") }
     }
 }
