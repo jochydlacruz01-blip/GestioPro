@@ -60,6 +60,7 @@ private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHA
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
         setContent { GestionProApp(GestionProDatabase.getInstance(applicationContext)) }
     }
 }
