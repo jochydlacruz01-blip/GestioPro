@@ -585,6 +585,9 @@ abstract class GestionProDao {
         require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
             "El pago inicial no puede superar el total de la venta."
         }
+        require(sale.customerId != null || initialPaymentCents == sale.totalCents) {
+            "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
+        }
         createSaleWithLines(sale, lines)
         if (initialPaymentCents > 0L) {
             val result = registerPayment(sale.id, initialPaymentCents, paidAt, "Pago inicial")
