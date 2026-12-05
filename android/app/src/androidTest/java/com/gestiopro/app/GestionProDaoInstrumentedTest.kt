@@ -17,6 +17,8 @@ import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class GestionProDaoInstrumentedTest {
@@ -431,6 +433,46 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_500L, dao.saleById("sale-idempotent")!!.paidCents)
         assertEquals(7_500L, dao.saleById("sale-idempotent")!!.balanceCents)
         assertEquals(1, dao.paymentHistoryForSale("sale-idempotent").size)
+    }
+
+    @Test
+    fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val backupPassword = "GestioPro-backup-2026".toCharArray()
+        val wrongPassword = "GestioPro-wrong-2026".toCharArray()
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        try {
+            var persistent = GestionProDatabase.getInstance(context)
+            persistent.gestionProDao().createProductWithOpeningStock(product(stock = 1_000L))
+            val backup = ByteArrayOutputStream()
+            DatabaseTransfer.export(context, backup, backupPassword)
+
+            persistent = GestionProDatabase.getInstance(context)
+            assertEquals(1, persistent.gestionProDao().setProductStock("product-1", 2_500L, now()))
+            assertEquals(2_500L, persistent.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
+
+            val wrongPasswordResult = runCatching {
+                DatabaseTransfer.restore(context, ByteArrayInputStream(backup.toByteArray()), wrongPassword)
+            }
+            assertTrue("La restauración debe rechazar una contraseña incorrecta.", wrongPasswordResult.isFailure)
+            assertEquals(
+                2_500L,
+                GestionProDatabase.getInstance(context).gestionProDao().findProduct("product-1")!!.stockMilliUnits
+            )
+
+            DatabaseTransfer.restore(
+                context,
+                ByteArrayInputStream(backup.toByteArray()),
+                "GestioPro-backup-2026".toCharArray()
+            )
+            GestionProDatabase.closeInstance()
+            val restored = GestionProDatabase.getInstance(context)
+            assertEquals(1_000L, restored.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
+        }
     }
 
     private fun product(stock: Long) = ProductEntity(
