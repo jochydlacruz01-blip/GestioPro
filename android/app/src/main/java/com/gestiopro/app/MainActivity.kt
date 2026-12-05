@@ -70,19 +70,21 @@ private fun GestionProApp(database: GestionProDatabase) {
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val loaded = withContext(Dispatchers.IO) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
-                Triple(
+                Pair(
                     Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts()),
-                    dao.expensesBetween(monthStart, nextMonth),
-                    forecastNextMonth(monthlySales),
-                    dao.openReceivables()
+                    Triple(
+                        dao.expensesBetween(monthStart, nextMonth),
+                        forecastNextMonth(monthlySales),
+                        dao.openReceivables()
+                    )
                 )
             }
             summary = loaded.first.first
             customers = loaded.first.second
             products = loaded.first.third
-            expenses = loaded.second
-            forecast = loaded.third
-            receivables = loaded.fourth
+            expenses = loaded.second.first
+            forecast = loaded.second.second
+            receivables = loaded.second.third
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
