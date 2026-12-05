@@ -198,12 +198,59 @@ abstract class GestionProDatabase : RoomDatabase() {
                     collectionsCents - refundsTotalCents -
                     supplierPaymentsCents - expensesTotalCents
             """.trimIndent())
+            db.execSQL("""
+                UPDATE period_closings
+                SET grossProfitCents =
+                    COALESCE((
+                        SELECT SUM(s.subtotalCents - s.discountCents)
+                        FROM sales s
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
+                          AND s.status != 'cancelled'
+                    ), 0) -
+                    COALESCE((
+                        SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000)
+                        FROM sale_lines sl
+                        INNER JOIN sales s ON s.id = sl.saleId
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
+                          AND s.status != 'cancelled'
+                    ), 0) -
+                    COALESCE((
+                        SELECT SUM(sr.amountCents)
+                        FROM sales_returns sr
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
+                    ), 0) +
+                    COALESCE((
+                        SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END)
+                        FROM sale_return_lines srl
+                        INNER JOIN sales_returns sr ON sr.id = srl.returnId
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
+                    ), 0)
+            """.trimIndent())
+            db.execSQL("""
+                UPDATE period_closings
+                SET profitReliable = CASE WHEN
+                    EXISTS(
+                        SELECT 1 FROM sale_lines sl
+                        INNER JOIN sales s ON s.id = sl.saleId
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
+                          AND s.status != 'cancelled' AND sl.costSnapshotKnown = 0
+                    )
+                    OR EXISTS(
+                        SELECT 1 FROM sale_return_lines srl
+                        INNER JOIN sales_returns sr ON sr.id = srl.returnId
+                        INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
+                          AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0
+                    )
+                    THEN 0 ELSE 1 END
+            """.trimIndent())
         }
 
         private val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE products ADD COLUMN leadTimeDays INTEGER NOT NULL DEFAULT 7")
                 db.execSQL("ALTER TABLE products ADD COLUMN safetyStockDays INTEGER NOT NULL DEFAULT 7")
+                backfillClosingSalesAndRefunds(db)
             }
         }
 
