@@ -137,7 +137,7 @@ abstract class GestionProDao {
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
-          + COALESCE((SELECT SUM(srl.costCents) FROM sale_return_lines srl
+          + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
             INNER JOIN sales_returns sr ON sr.id = srl.returnId
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           AS grossProfitCents,
@@ -149,7 +149,7 @@ abstract class GestionProDao {
               INNER JOIN sales_returns sr ON sr.id = srl.returnId
               INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
               WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
-                AND sl.costSnapshotKnown = 0)
+                AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0)
           THEN 0 ELSE 1 END AS profitReliable
     """)
     abstract suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit

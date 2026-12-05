@@ -88,6 +88,31 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun damagedReturnDoesNotRestoreInventoryCostInGrossProfit() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(sale("sale-damaged", 10_000L), listOf(saleLine("sale-damaged")))
+        val payment = dao.registerPayment("sale-damaged", 10_000L, now(), "Pago completo")
+        assertTrue(payment is PaymentValidation.Accepted)
+
+        dao.createSaleReturn(
+            SaleReturnEntity("return-damaged", "sale-damaged", 5_000L, "refund", "Producto dañado", now()),
+            listOf(SaleReturnLineEntity(
+                id = "return-line-damaged",
+                returnId = "return-damaged",
+                saleLineId = "line-sale-damaged",
+                productId = "product-1",
+                quantityMilliUnits = 500L,
+                amountCents = 5_000L,
+                costCents = 2_500L,
+                condition = "damaged"
+            ))
+        )
+
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.periodProfit(monthStart(), nextMonthStart()).grossProfitCents)
+    }
+
+    @Test
     fun cancellingAnUnpaidSaleRestoresStockOnlyOnce() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-3", 10_000L), listOf(saleLine("sale-3")))
