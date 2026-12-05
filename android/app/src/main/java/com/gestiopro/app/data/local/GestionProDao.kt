@@ -679,6 +679,9 @@ abstract class GestionProDao {
             require(original.saleId == sale.id && original.productId == line.productId) {
                 "La línea no pertenece a esta venta."
             }
+            require(line.costCents == calculateLineTotalCents(line.quantityMilliUnits, original.unitCostCents)) {
+                "El costo devuelto no coincide con el costo histórico de la venta."
+            }
             val alreadyReturned = returnedQuantityForSaleLine(original.id)
             require(Math.addExact(alreadyReturned, line.quantityMilliUnits) <= original.quantityMilliUnits) {
                 "La cantidad devuelta supera la cantidad vendida."
