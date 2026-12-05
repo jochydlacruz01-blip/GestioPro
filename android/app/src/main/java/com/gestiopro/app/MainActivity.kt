@@ -230,7 +230,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
-                                val line = SaleLineEntity(UUID.randomUUID().toString(), id, product.id, product.name, qty, unitPrice, lineTotal)
+                                val line = SaleLineEntity(UUID.randomUUID().toString(), id, product.id, product.name, qty, unitPrice, lineTotal, product.costCents)
                                 withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithLines(sale, listOf(line)) }
                                 message = "Venta registrada; inventario descontado."
                                 refresh++
@@ -266,7 +266,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     val id = UUID.randomUUID().toString()
                                     val now = LocalDateTime.now().toString()
                                     val ret = SaleReturnEntity(id, sale.id, cents(amount), settlement, reason, now)
-                                    val returnLine = SaleReturnLineEntity(UUID.randomUUID().toString(), id, line.id, line.productId, milli(qty), cents(amount), 0L, condition)
+                                    val returnLine = SaleReturnLineEntity(UUID.randomUUID().toString(), id, line.id, line.productId, milli(qty), cents(amount), com.gestiopro.app.domain.calculateLineTotalCents(milli(qty), line.unitCostCents), condition)
                                     withContext(Dispatchers.IO) { database.gestionProDao().createSaleReturn(ret, listOf(returnLine)) }
                                     message = "Devolución registrada y saldos/inventario actualizados."
                                     refresh++
