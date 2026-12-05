@@ -339,6 +339,8 @@ abstract class GestionProDao {
     abstract suspend fun returnedQuantityForSaleLine(lineId: String): Long
     @Query("SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE saleId = :saleId")
     abstract suspend fun totalReturnsForSale(saleId: String): Long
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM sale_return_lines WHERE saleLineId = :lineId")
+    abstract suspend fun returnedAmountForSaleLine(lineId: String): Long
     @Query("UPDATE products SET stockMilliUnits = stockMilliUnits + :quantity, updatedAt = :updatedAt WHERE id = :productId")
     abstract suspend fun addReturnedStock(productId: String, quantity: Long, updatedAt: String): Int
     @Query("UPDATE sales SET totalCents = :total, paidCents = :paid, balanceCents = :balance, status = :status WHERE id = :saleId")
@@ -356,6 +358,7 @@ abstract class GestionProDao {
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
         require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
+        require(lines.map { it.saleLineId }.distinct().size == lines.size) { "No repitas una misma línea en la devolución." }
         require(lines.all { it.returnId == saleReturn.id && it.quantityMilliUnits > 0 &&
             it.amountCents > 0 && it.costCents >= 0 && (it.condition == "restock" || it.condition == "damaged") }) {
             "El detalle de devolución contiene datos inválidos."
@@ -374,6 +377,9 @@ abstract class GestionProDao {
             val alreadyReturned = returnedQuantityForSaleLine(original.id)
             require(Math.addExact(alreadyReturned, line.quantityMilliUnits) <= original.quantityMilliUnits) {
                 "La cantidad devuelta supera la cantidad vendida."
+            }
+            require(Math.addExact(returnedAmountForSaleLine(original.id), line.amountCents) <= original.lineTotalCents) {
+                "El importe devuelto supera el valor de esa línea."
             }
             if (line.condition == "restock") {
                 val product = findProduct(line.productId) ?: throw IllegalArgumentException("El producto no existe.")
