@@ -5,9 +5,8 @@ import java.io.DataOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
-import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -30,8 +29,10 @@ internal object BackupEncryption {
     private const val KEY_BITS = 256
     private const val TAG_BITS = 128
     private const val MIN_PASSPHRASE_LENGTH = 12
+    private const val BUFFER_BYTES = 64 * 1024
 
     fun encrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
+        val buffer = ByteArray(BUFFER_BYTES)
         try {
             require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
                 "La contraseña del respaldo debe tener al menos 12 caracteres."
@@ -46,13 +47,23 @@ internal object BackupEncryption {
             header.write(salt)
             header.write(nonce)
             header.flush()
-            CipherOutputStream(output, cipher).use { encrypted -> input.copyTo(encrypted) }
+
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                cipher.update(buffer, 0, count)?.let(output::write)
+            }
+            output.write(cipher.doFinal())
+            output.flush()
         } finally {
+            buffer.fill(0)
             passphrase.fill(0.toChar())
         }
     }
 
     fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
+        val buffer = ByteArray(BUFFER_BYTES)
         try {
             require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
                 "La contraseña del respaldo no es válida."
@@ -68,9 +79,24 @@ internal object BackupEncryption {
             val salt = ByteArray(SALT_BYTES).also(header::readFully)
             val nonce = ByteArray(NONCE_BYTES).also(header::readFully)
             val cipher = cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce, iterations)
-            CipherInputStream(header, cipher).use { decrypted -> decrypted.copyTo(output) }
+
+            while (true) {
+                val count = header.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                cipher.update(buffer, 0, count)?.let(output::write)
+            }
+
+            // GCM authenticates the complete ciphertext here. A wrong password,
+            // truncated file, or modified tag must fail before restore can install it.
+            try {
+                output.write(cipher.doFinal())
+            } catch (error: AEADBadTagException) {
+                throw SecurityException("La contraseña es incorrecta o el respaldo fue alterado.", error)
+            }
             output.flush()
         } finally {
+            buffer.fill(0)
             passphrase.fill(0.toChar())
         }
     }
