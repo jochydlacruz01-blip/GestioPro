@@ -1,0 +1,114 @@
+package com.gestiopro.app.data.local
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [
+        CustomerEntity::class,
+        ProductEntity::class,
+        SaleEntity::class,
+        SaleLineEntity::class,
+        PaymentEntity::class,
+        SupplierEntity::class,
+        PurchaseEntity::class,
+        PurchaseLineEntity::class,
+        SupplierPaymentEntity::class,
+        StockMovementEntity::class,
+        SaleReturnEntity::class,
+        SaleReturnLineEntity::class,
+        PeriodClosingEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
+abstract class GestionProDatabase : RoomDatabase() {
+    abstract fun gestionProDao(): GestionProDao
+
+    companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS suppliers (
+                    id TEXT NOT NULL, name TEXT NOT NULL, document TEXT, phone TEXT NOT NULL,
+                    address TEXT NOT NULL, createdAt TEXT NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_suppliers_document ON suppliers(document)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS purchases (
+                    id TEXT NOT NULL, supplierId TEXT, subtotalCents INTEGER NOT NULL,
+                    discountCents INTEGER NOT NULL, totalCents INTEGER NOT NULL, paidCents INTEGER NOT NULL,
+                    balanceCents INTEGER NOT NULL, status TEXT NOT NULL, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(supplierId) REFERENCES suppliers(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchases_supplierId ON purchases(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchases_createdAt ON purchases(createdAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchases_status ON purchases(status)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS purchase_lines (
+                    id TEXT NOT NULL, purchaseId TEXT NOT NULL, productId TEXT NOT NULL,
+                    description TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
+                    unitCostCents INTEGER NOT NULL, lineTotalCents INTEGER NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(purchaseId) REFERENCES purchases(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_lines_purchaseId ON purchase_lines(purchaseId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_lines_productId ON purchase_lines(productId)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS supplier_payments (
+                    id TEXT NOT NULL, purchaseId TEXT NOT NULL, amountCents INTEGER NOT NULL,
+                    paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT,
+                    PRIMARY KEY(id), FOREIGN KEY(purchaseId) REFERENCES purchases(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_purchaseId ON supplier_payments(purchaseId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_paidAt ON supplier_payments(paidAt)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_supplier_payments_externalReference ON supplier_payments(externalReference)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS stock_movements (
+                    id TEXT NOT NULL, productId TEXT NOT NULL, movementType TEXT NOT NULL,
+                    direction TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
+                    balanceBeforeMilliUnits INTEGER NOT NULL, balanceAfterMilliUnits INTEGER NOT NULL,
+                    reference TEXT NOT NULL, sourceId TEXT, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_productId ON stock_movements(productId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_createdAt ON stock_movements(createdAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_sourceId ON stock_movements(sourceId)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS sales_returns (
+                    id TEXT NOT NULL, saleId TEXT NOT NULL, amountCents INTEGER NOT NULL,
+                    settlement TEXT NOT NULL, reason TEXT NOT NULL, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sales_returns_saleId ON sales_returns(saleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sales_returns_createdAt ON sales_returns(createdAt)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS sale_return_lines (
+                    id TEXT NOT NULL, returnId TEXT NOT NULL, saleLineId TEXT NOT NULL,
+                    productId TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
+                    amountCents INTEGER NOT NULL, costCents INTEGER NOT NULL, condition TEXT NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(returnId) REFERENCES sales_returns(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_return_lines_returnId ON sale_return_lines(returnId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_return_lines_productId ON sale_return_lines(productId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_return_lines_saleLineId ON sale_return_lines(saleLineId)")
+
+                db.execSQL("""CREATE TABLE IF NOT EXISTS period_closings (
+                    id TEXT NOT NULL, month TEXT NOT NULL, salesTotalCents INTEGER NOT NULL,
+                    collectionsCents INTEGER NOT NULL, receivablesCents INTEGER NOT NULL,
+                    purchasesTotalCents INTEGER NOT NULL, supplierPaymentsCents INTEGER NOT NULL,
+                    payablesCents INTEGER NOT NULL, grossProfitCents INTEGER NOT NULL,
+                    closedAt TEXT NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_period_closings_month ON period_closings(month)")
+            }
+        }
+
+        @Volatile private var INSTANCE: GestionProDatabase? = null
+
+        fun getInstance(context: Context): GestionProDatabase =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    GestionProDatabase::class.java,
+                    "gestiopro-local.db"
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+            }
+    }
+}
