@@ -12,7 +12,7 @@ import java.io.OutputStream
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
-    private const val SUPPORTED_SCHEMA_VERSION = 5
+    private const val SUPPORTED_SCHEMA_VERSION = 6
 
     fun export(context: Context, output: OutputStream) {
         val database = GestionProDatabase.getInstance(context)
@@ -20,10 +20,15 @@ object DatabaseTransfer {
             check(cursor.moveToFirst()) { "No se pudo completar el checkpoint de SQLite." }
             check(cursor.getInt(0) == 0) { "La base de datos está ocupada; inténtalo de nuevo." }
         }
-        val source = context.getDatabasePath(DATABASE_NAME)
-        check(source.isFile) { "No se encontró la base de datos local." }
-        source.inputStream().buffered().use { input -> input.copyTo(output) }
-        output.flush()
+        GestionProDatabase.closeInstance()
+        try {
+            val source = context.getDatabasePath(DATABASE_NAME)
+            check(source.isFile) { "No se encontró la base de datos local." }
+            source.inputStream().buffered().use { input -> input.copyTo(output) }
+            output.flush()
+        } finally {
+            GestionProDatabase.getInstance(context)
+        }
     }
 
     fun restore(context: Context, input: InputStream) {
