@@ -687,18 +687,18 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         transferScope.launch {
                                             try {
                                                 val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
-                                                val detail = lines.joinToString("\\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
+                                                val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
                                                 val invoice = buildString {
-                                                    append("FACTURA / RECIBO · ${businessProfile.businessName.ifBlank { "NEXORA" }}\\n")
-                                                    if (businessProfile.ownerName.isNotBlank()) append("Atendido por: ${businessProfile.ownerName}\\n")
-                                                    if (businessProfile.phone.isNotBlank()) append("Tel.: ${businessProfile.phone}\\n")
-                                                    if (businessProfile.address.isNotBlank()) append("${businessProfile.address}\\n")
-                                                    append("\\nCliente: ${saleCustomer?.name ?: "Cliente"}\\n")
-                                                    append("Documento: ${sale.id.take(8)}\\nFecha: ${sale.createdAt.take(10)}\\n")
-                                                    if (detail.isNotBlank()) append("\\nDETALLE\\n${detail}\\n")
-                                                    append("\\nTotal: ${money(sale.totalCents)}\\nPagado: ${money(sale.paidCents)}\\nSaldo: ${money(sale.balanceCents)}")
-                                                    if (!sale.dueAt.isNullOrBlank()) append("\\nVence: ${sale.dueAt.take(10)}")
-                                                    append("\\n\\nGracias por su compra.")
+                                                    append("FACTURA / RECIBO · ${businessProfile.businessName.ifBlank { "NEXORA" }}\n")
+                                                    if (businessProfile.ownerName.isNotBlank()) append("Atendido por: ${businessProfile.ownerName}\n")
+                                                    if (businessProfile.phone.isNotBlank()) append("Tel.: ${businessProfile.phone}\n")
+                                                    if (businessProfile.address.isNotBlank()) append("${businessProfile.address}\n")
+                                                    append("\nCliente: ${saleCustomer?.name ?: "Cliente"}\n")
+                                                    append("Documento: ${sale.id.take(8)}\nFecha: ${sale.createdAt.take(10)}\n")
+                                                    if (detail.isNotBlank()) append("\nDETALLE\n${detail}\n")
+                                                    append("\nTotal: ${money(sale.totalCents)}\nPagado: ${money(sale.paidCents)}\nSaldo: ${money(sale.balanceCents)}")
+                                                    if (!sale.dueAt.isNullOrBlank()) append("\nVence: ${sale.dueAt.take(10)}")
+                                                    append("\n\nGracias por su compra.")
                                                 }
                                                 val phone = saleCustomer?.phone.orEmpty()
                                                 require(phone.isNotBlank()) { "Este cliente no tiene teléfono. Agrégalo en Clientes para enviarle la factura." }
