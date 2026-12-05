@@ -276,6 +276,21 @@ abstract class GestionProDao {
     @Query("SELECT * FROM sales WHERE id = :saleId LIMIT 1")
     abstract suspend fun saleById(saleId: String): SaleEntity?
 
+    @Query("SELECT COUNT(*) FROM sales_returns WHERE saleId = :saleId")
+    abstract suspend fun saleReturnCount(saleId: String): Int
+
+    @Query("SELECT * FROM purchase_lines WHERE purchaseId = :purchaseId")
+    abstract suspend fun purchaseLinesForPurchase(purchaseId: String): List<PurchaseLineEntity>
+
+    @Query("UPDATE sales SET status = 'cancelled', balanceCents = 0 WHERE id = :saleId AND status != 'cancelled'")
+    abstract suspend fun markSaleCancelled(saleId: String): Int
+
+    @Query("UPDATE purchases SET status = 'cancelled', balanceCents = 0 WHERE id = :purchaseId AND status != 'cancelled'")
+    abstract suspend fun markPurchaseCancelled(purchaseId: String): Int
+
+    @Query("UPDATE products SET stockMilliUnits = stockMilliUnits + :quantity, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun addStockForReversal(productId: String, quantity: Long, updatedAt: String): Int
+
     @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
     abstract suspend fun purchaseById(purchaseId: String): PurchaseEntity?
 
@@ -353,6 +368,54 @@ abstract class GestionProDao {
         }) { "El detalle contiene cantidades o importes inconsistentes." }
         val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
         require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
+    }
+
+    /** Cancels only unpaid, non-returned sales and restores stock exactly once. */
+    @Transaction
+    open suspend fun cancelUnpaidSale(saleId: String, cancelledAt: String) {
+        requireOpenPeriod(cancelledAt)
+        val sale = findSale(saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        require(sale.status != "cancelled") { "La venta ya está anulada." }
+        require(sale.paidCents == 0L) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
+        require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
+        val lines = saleLinesForSale(saleId)
+        val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        quantities.forEach { (productId, quantity) ->
+            val product = findProduct(productId) ?: throw IllegalArgumentException("Producto inexistente.")
+            val after = Math.addExact(product.stockMilliUnits, quantity)
+            check(addStockForReversal(productId, quantity, cancelledAt) == 1) { "No se pudo restaurar el inventario." }
+            insertStockMovements(listOf(StockMovementEntity(
+                UUID.randomUUID().toString(), productId, "SALE_CANCEL", "IN", quantity,
+                product.stockMilliUnits, after, "Anulación de venta $saleId", saleId, cancelledAt
+            )))
+        }
+        check(markSaleCancelled(saleId) == 1) { "La venta cambió durante la anulación." }
+    }
+
+    /** Cancels only unpaid purchases and reverses stock if all purchased units remain available. */
+    @Transaction
+    open suspend fun cancelUnpaidPurchase(purchaseId: String, cancelledAt: String) {
+        requireOpenPeriod(cancelledAt)
+        val purchase = findPurchase(purchaseId) ?: throw IllegalArgumentException("La compra no existe.")
+        require(purchase.status != "cancelled") { "La compra ya está anulada." }
+        require(purchase.paidCents == 0L) { "No se puede anular una compra con pagos registrados." }
+        val lines = purchaseLinesForPurchase(purchaseId)
+        val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        quantities.forEach { (productId, quantity) ->
+            val product = findProduct(productId) ?: throw IllegalArgumentException("Producto inexistente.")
+            require(product.stockMilliUnits >= quantity) {
+                "No se puede anular: parte del inventario comprado ya no está disponible."
+            }
+            val after = product.stockMilliUnits - quantity
+            check(decrementStockIfAvailable(productId, quantity, cancelledAt) == 1) {
+                "No se pudo revertir el inventario de la compra."
+            }
+            insertStockMovements(listOf(StockMovementEntity(
+                UUID.randomUUID().toString(), productId, "PURCHASE_CANCEL", "OUT", quantity,
+                product.stockMilliUnits, after, "Anulación de compra $purchaseId", purchaseId, cancelledAt
+            )))
+        }
+        check(markPurchaseCancelled(purchaseId) == 1) { "La compra cambió durante la anulación." }
     }
 
     /** Records supplier purchase, detail, stock additions and ledger rows atomically. */
