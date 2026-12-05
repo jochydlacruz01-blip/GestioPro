@@ -19,7 +19,7 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
         appendLine("Flujo neto de caja," + csvCell(month) + "," + amount(cashNet))
         appendLine("Utilidad bruta estimada," + csvCell(month) + "," + if (profit.profitReliable) amount(profit.grossProfitCents) else csvCell("NO DISPONIBLE"))
         appendLine("Resultado después de gastos registrados," + csvCell(month) + "," + if (profit.profitReliable) amount(calculateOperatingResultCents(profit.grossProfitCents, report.expensesCents)) else csvCell("NO DISPONIBLE"))
-        appendLine("Saldo actual por cobrar,, + amount(report.receivablesCents))
+        appendLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
         appendLine("Saldo actual por pagar,," + amount(report.payablesCents))
         appendLine("Nota," + csvCell("Resultado después de gastos no incluye impuestos ni costos no registrados; utilidad no disponible si faltan costos históricos") + ",")
     }
