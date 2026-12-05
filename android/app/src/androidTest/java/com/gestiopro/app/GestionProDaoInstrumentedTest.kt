@@ -530,6 +530,71 @@ class GestionProDaoInstrumentedTest {
         }
     }
 
+    @Test
+    fun partialReturnCannotExceedTheProportionalValueOfReturnedUnits() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createSaleWithLines(sale("sale-proportional-return", 10_000L), listOf(saleLine("sale-proportional-return")))
+
+        val attempt = runCatching {
+            dao.createSaleReturn(
+                SaleReturnEntity(
+                    "return-over-proportional",
+                    "sale-proportional-return",
+                    5_001L,
+                    "credit",
+                    "Devolución parcial",
+                    now()
+                ),
+                listOf(
+                    SaleReturnLineEntity(
+                        id = "return-line-over-proportional",
+                        returnId = "return-over-proportional",
+                        saleLineId = "line-sale-proportional-return",
+                        productId = "product-1",
+                        quantityMilliUnits = 500L,
+                        amountCents = 5_001L,
+                        costCents = 2_500L,
+                        condition = "restock"
+                    )
+                )
+            )
+        }
+
+        assertTrue("El reembolso no debe superar el valor proporcional de media unidad.", attempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "SALE_RETURN" })
+        assertEquals(10_000L, dao.saleById("sale-proportional-return")!!.totalCents)
+    }
+
+    @Test
+    fun multiplePartialReturnsAreValidatedAgainstTheirCumulativeProportionalValue() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createSaleWithLines(sale("sale-cumulative-return", 10_000L), listOf(saleLine("sale-cumulative-return")))
+
+        dao.createSaleReturn(
+            SaleReturnEntity("return-first-half", "sale-cumulative-return", 5_000L, "credit", "Primera mitad", now()),
+            listOf(
+                SaleReturnLineEntity(
+                    "return-line-first-half", "return-first-half", "line-sale-cumulative-return",
+                    "product-1", 500L, 5_000L, 2_500L, "restock"
+                )
+            )
+        )
+        dao.createSaleReturn(
+            SaleReturnEntity("return-second-half", "sale-cumulative-return", 5_000L, "credit", "Segunda mitad", now()),
+            listOf(
+                SaleReturnLineEntity(
+                    "return-line-second-half", "return-second-half", "line-sale-cumulative-return",
+                    "product-1", 500L, 5_000L, 2_500L, "restock"
+                )
+            )
+        )
+
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.saleById("sale-cumulative-return")!!.balanceCents)
+        assertEquals(2, dao.stockMovementsForProduct("product-1").count { it.movementType == "SALE_RETURN" })
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
