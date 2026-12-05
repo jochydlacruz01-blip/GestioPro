@@ -439,8 +439,8 @@ abstract class GestionProDao {
         require(lines.fold(0L) { acc, line -> Math.addExact(acc, line.amountCents) } == saleReturn.amountCents) {
             "El importe no coincide con el detalle de la devolución."
         }
-        require(Math.addExact(totalReturnsForSale(sale.id), saleReturn.amountCents) <= sale.totalCents) {
-            "La devolución supera el importe original disponible."
+        require(saleReturn.amountCents <= sale.totalCents) {
+            "La devolución supera el importe pendiente de devolver."
         }
         lines.forEach { line ->
             val original = saleLineById(line.saleLineId) ?: throw IllegalArgumentException("La línea original no existe.")
