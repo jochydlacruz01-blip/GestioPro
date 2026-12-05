@@ -164,6 +164,23 @@ abstract class GestionProDatabase : RoomDatabase() {
             INSTANCE = null
         }
 
+        /** Opens an imported database under Room so all registered migrations run before restore. */
+        fun migrateBackupFile(context: Context, databaseName: String) {
+            val backup = Room.databaseBuilder(
+                context.applicationContext,
+                GestionProDatabase::class.java,
+                databaseName
+            ).addMigrations(
+                MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9
+            ).build()
+            try {
+                backup.openHelper.writableDatabase
+            } finally {
+                backup.close()
+            }
+        }
+
         fun getInstance(context: Context): GestionProDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(

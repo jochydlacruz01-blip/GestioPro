@@ -42,6 +42,9 @@ object DatabaseTransfer {
 
         try {
             incoming.outputStream().buffered().use { output -> input.buffered().use { it.copyTo(output) } }
+            GestionProDatabase.migrateBackupFile(context, incoming.name)
+            File(parent, incoming.name + "-wal").delete()
+            File(parent, incoming.name + "-shm").delete()
             validate(incoming)
             GestionProDatabase.closeInstance()
             wal.delete()

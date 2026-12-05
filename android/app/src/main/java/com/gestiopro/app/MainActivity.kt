@@ -686,6 +686,19 @@ private fun GestionProApp(database: GestionProDatabase) {
                 item { Text("GestiónPro Android · almacenamiento local", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
             }
         }
+        if (transferBusy) {
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Procesando respaldo") },
+                text = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator()
+                        Text("No cierres la aplicación ni registres operaciones hasta que termine el proceso.")
+                    }
+                },
+                confirmButton = { }
+            )
+        }
     }
 }
 
