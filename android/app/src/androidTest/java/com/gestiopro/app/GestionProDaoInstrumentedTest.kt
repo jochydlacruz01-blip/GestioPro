@@ -44,6 +44,9 @@ class GestionProDaoInstrumentedTest {
         assertTrue(payment is PaymentValidation.Accepted)
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
         assertEquals(6_000L, dao.saleById("sale-1")!!.balanceCents)
+        val overpayment = dao.registerPayment("sale-1", 6_001L, now(), "Sobrepago")
+        assertTrue(overpayment !is PaymentValidation.Accepted)
+        assertEquals(6_000L, dao.saleById("sale-1")!!.balanceCents)
         assertEquals(1, dao.paymentHistoryForSale("sale-1").size)
         assertEquals(
             setOf("OPENING_BALANCE", "SALE"),
@@ -93,6 +96,22 @@ class GestionProDaoInstrumentedTest {
         assertTrue(secondAttempt.isFailure)
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
         assertEquals("cancelled", dao.saleById("sale-3")!!.status)
+    }
+
+    @Test
+    fun purchaseCancellationIsRejectedAfterPurchasedStockHasBeenSold() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-1", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-line-1", "purchase-1", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        dao.createSaleWithLines(sale("sale-from-purchase", 10_000L), listOf(saleLine("sale-from-purchase")))
+
+        val cancellation = runCatching { dao.cancelUnpaidPurchase("purchase-1", now()) }
+
+        assertTrue(cancellation.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals("open", dao.purchaseById("purchase-1")!!.status)
     }
 
     @Test
