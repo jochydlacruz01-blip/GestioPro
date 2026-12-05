@@ -25,7 +25,7 @@ import java.io.File
         PeriodClosingEntity::class,
         ExpenseEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -214,6 +214,12 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE products ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         private const val DATABASE_NAME = "gestiopro-local.db"
@@ -255,7 +261,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 databaseName
             ).addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
             ).build()
             try {
                 backup.openHelper.writableDatabase
