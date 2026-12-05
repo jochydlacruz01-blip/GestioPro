@@ -154,6 +154,7 @@ abstract class GestionProDatabase : RoomDatabase() {
         private val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE period_closings ADD COLUMN refundsTotalCents INTEGER NOT NULL DEFAULT 0")
+                backfillClosingSalesAndRefunds(db)
             }
         }
 
@@ -161,7 +162,42 @@ abstract class GestionProDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE expenses ADD COLUMN voidedAt TEXT")
                 db.execSQL("ALTER TABLE expenses ADD COLUMN voidReason TEXT")
+                backfillClosingSalesAndRefunds(db)
             }
+        }
+
+        /** Rebuilds historical net sales and cash flow from immutable sale/return/payment ledgers. */
+        private fun backfillClosingSalesAndRefunds(db: SupportSQLiteDatabase) {
+            db.execSQL("""
+                UPDATE period_closings
+                SET salesTotalCents =
+                    COALESCE((
+                        SELECT SUM(s.subtotalCents - s.discountCents)
+                        FROM sales s
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
+                          AND s.status != 'cancelled'
+                    ), 0) -
+                    COALESCE((
+                        SELECT SUM(sr.amountCents)
+                        FROM sales_returns sr
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
+                    ), 0)
+            """.trimIndent())
+            db.execSQL("""
+                UPDATE period_closings
+                SET refundsTotalCents = COALESCE((
+                    SELECT SUM(sr.amountCents)
+                    FROM sales_returns sr
+                    WHERE substr(sr.createdAt, 1, 7) = period_closings.month
+                      AND sr.settlement = 'refund'
+                ), 0)
+            """.trimIndent())
+            db.execSQL("""
+                UPDATE period_closings
+                SET netCashFlowCents =
+                    collectionsCents - refundsTotalCents -
+                    supplierPaymentsCents - expensesTotalCents
+            """.trimIndent())
         }
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
