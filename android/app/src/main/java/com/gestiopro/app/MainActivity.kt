@@ -1381,16 +1381,31 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
         Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
-        Field("Pago inicial (RD$)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
-        Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
+        val occasionalSale = isSale && partyId.isBlank()
+        if (occasionalSale) {
+            val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
+            Text(
+                "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
+                color = Gold,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text("Total a pagar ahora: " + money(subtotal - discountPreview), color = Color.White, fontWeight = FontWeight.Bold)
+        } else {
+            Field("Pago inicial (RD$)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+            Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
+        }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = cart.isNotEmpty() && !busy, onClick = {
             busy = true; error = null
             scope.launch { try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
-                val initial = cents(initialPayment); require(initial <= subtotal - off) { "El pago inicial supera el total." }
-                require(due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
-                save(partyId.ifBlank { null }, cart, discount, initialPayment, due.ifBlank { null })
+                val total = subtotal - off
+                val initial = if (occasionalSale) total else cents(initialPayment)
+                require(initial <= total) { "El pago inicial supera el total." }
+                require(occasionalSale || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                val paymentToSave = if (occasionalSale) BigDecimal.valueOf(total, 2).toPlainString() else initialPayment
+                save(partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null })
                 cart = emptyList(); discount = "0"; initialPayment = "0"; due = ""
             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
