@@ -10,7 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -1773,6 +1780,14 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
 
 @Composable
 private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "module-card-press"
+    )
+    val haptic = LocalHapticFeedback.current
     val accent = when (label) {
         "Clientes" -> Color(0xFF35C98A)
         "Productos" -> Color(0xFF20C5C7)
@@ -1787,11 +1802,23 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
         else -> Blue
     }
     Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 82.dp),
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onClick()
+        },
+        modifier = modifier
+            .heightIn(min = 82.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        interactionSource = interactionSource,
         shape = RoundedCornerShape(16.dp),
         color = Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (pressed) 1.8.dp else 1.dp,
+            color = accent.copy(alpha = if (pressed) 0.95f else 0.55f)
+        )
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
