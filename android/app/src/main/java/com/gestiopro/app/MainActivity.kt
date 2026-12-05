@@ -456,11 +456,11 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
-                        item { PanelCard("Copias de seguridad", "La copia incluye la base de datos local. La restauración comprueba la integridad y exige la misma versión de esquema; reemplaza los datos actuales.") }
+                        item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(onClick = { backupLauncher.launch("GestionPro-respaldo-" + LocalDate.now() + ".db") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Crear respaldo") }
-                                OutlinedButton(onClick = { restoreLauncher.launch("application/octet-stream") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar") }
+                                OutlinedButton(onClick = { restoreLauncher.launch("*/*") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar") }
                             }
                         }
                         item {
