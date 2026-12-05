@@ -3,6 +3,7 @@ package com.gestiopro.app.data.local
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import com.gestiopro.app.ProductPhotoSharing
+import com.gestiopro.app.BusinessProfile
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
@@ -20,6 +21,8 @@ object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val SUPPORTED_SCHEMA_VERSION = 12
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
+    private const val PROFILE_ENTRY = "business_profile/profile.json"
+    private const val MAX_PROFILE_BYTES = 32_768L
     private const val MAX_PHOTO_FILES = 500
     private const val MAX_PHOTO_BYTES = 15_000_000L
     private const val MAX_TOTAL_PHOTO_BYTES = 250_000_000L
@@ -56,6 +59,9 @@ object DatabaseTransfer {
                     photo.inputStream().buffered().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
+                zip.putNextEntry(ZipEntry(PROFILE_ENTRY))
+                zip.write(BusinessProfile.exportForBackup(context).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
             }
             payload.inputStream().buffered().use { BackupEncryption.encrypt(it, output, passphrase) }
         } finally {
@@ -71,6 +77,7 @@ object DatabaseTransfer {
         check(parent.exists() || parent.mkdirs()) { "No se pudo preparar el almacenamiento local." }
         val incoming = File(parent, "$DATABASE_NAME.incoming")
         val payload = File(parent, "$DATABASE_NAME.payload")
+        val stagedProfile = File(parent, "$DATABASE_NAME.profile.incoming")
         val rollback = File(parent, "$DATABASE_NAME.rollback")
         val wal = File(parent, "$DATABASE_NAME-wal")
         val shm = File(parent, "$DATABASE_NAME-shm")
@@ -86,7 +93,8 @@ object DatabaseTransfer {
             check(stagedPhotos.mkdirs() || stagedPhotos.isDirectory) {
                 "No se pudo preparar la restauración de fotografías."
             }
-            extractPayload(payload, incoming, stagedPhotos)
+            stagedProfile.delete()
+            extractPayload(payload, incoming, stagedPhotos, stagedProfile)
             GestionProDatabase.migrateBackupFile(context, incoming.name)
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
@@ -114,6 +122,9 @@ object DatabaseTransfer {
                 newDatabaseInstalled = true
                 check(stagedPhotos.renameTo(photoDirectory)) { "No se pudieron instalar las fotografías restauradas." }
                 newPhotosInstalled = true
+                if (stagedProfile.isFile) {
+                    BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
+                }
                 rollback.delete()
                 photoRollback.deleteRecursively()
             } catch (error: Exception) {
@@ -126,12 +137,13 @@ object DatabaseTransfer {
         } finally {
             incoming.delete()
             payload.delete()
+            stagedProfile.delete()
             stagedPhotos.deleteRecursively()
             passphrase.fill(0.toChar())
         }
     }
 
-    private fun extractPayload(payload: File, databaseOutput: File, photosOutput: File) {
+    private fun extractPayload(payload: File, databaseOutput: File, photosOutput: File, profileOutput: File) {
         val buffered = BufferedInputStream(payload.inputStream())
         buffered.mark(4)
         val prefix = ByteArray(4)
@@ -160,6 +172,9 @@ object DatabaseTransfer {
                         check(!databaseFound) { "El respaldo contiene más de una base de datos." }
                         zip.copyToBounded(databaseOutput.outputStream().buffered(), MAX_DATABASE_BYTES)
                         databaseFound = true
+                    }
+                    entry.name == PROFILE_ENTRY -> {
+                        zip.copyToBounded(profileOutput.outputStream().buffered(), MAX_PROFILE_BYTES)
                     }
                     entry.name.startsWith("product_images/") -> {
                         val filename = entry.name.removePrefix("product_images/")
