@@ -47,7 +47,8 @@ data class SaleEntity(
     val paidCents: Long,
     val balanceCents: Long,
     val status: String = "open",
-    val createdAt: String
+    val createdAt: String,
+    val dueAt: String? = null
 )
 
 @Entity(
@@ -125,7 +126,8 @@ data class PurchaseEntity(
     val paidCents: Long,
     val balanceCents: Long,
     val status: String,
-    val createdAt: String
+    val createdAt: String,
+    val dueAt: String? = null
 )
 
 @Entity(
