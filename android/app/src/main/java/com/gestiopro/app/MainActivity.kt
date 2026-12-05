@@ -258,7 +258,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.RECEIVABLES -> {
                         item {
-                            PaymentEditor { saleId, amount, note ->
+                            PaymentEditor(receivables) { saleId, amount, note ->
                                 val result = withContext(Dispatchers.IO) {
                                     database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note)
                                 }
@@ -277,7 +277,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.PAYABLES -> {
                         item {
-                            SupplierPaymentEditor { purchaseId, amount, note ->
+                            SupplierPaymentEditor(payables) { purchaseId, amount, note ->
                                 val result = withContext(Dispatchers.IO) {
                                     database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note)
                                 }
@@ -484,15 +484,24 @@ private fun SupplierEditor(save: suspend (String, String, String, String) -> Uni
     }
 }
 @Composable
-private fun SupplierPaymentEditor(save: suspend (String, String, String) -> Unit) {
+private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend (String, String, String) -> Unit) {
     var purchaseId by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     EditorCard("Registrar pago a proveedor") {
-        Field("ID de compra *", purchaseId, { purchaseId = it })
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = purchases.isNotEmpty()) {
+                val selected = purchases.firstOrNull { it.id == purchaseId }
+                Text(selected?.let { "Compra " + it.id.take(8) + " · saldo " + money(it.balanceCents) } ?: "Seleccionar compra pendiente")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                purchases.forEach { p -> DropdownMenuItem(text = { Text("Compra " + p.id.take(8) + " · " + money(p.balanceCents)) }, onClick = { purchaseId = p.id; expanded = false }) }
+            }
+        }
         Field("Importe del pago (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
@@ -508,15 +517,24 @@ private fun SupplierPaymentEditor(save: suspend (String, String, String) -> Unit
     }
 }
 @Composable
-private fun PaymentEditor(save: suspend (String, String, String) -> Unit) {
+private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String, String) -> Unit) {
     var saleId by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     EditorCard("Registrar abono a una venta") {
-        Field("ID de venta *", saleId, { saleId = it })
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = sales.isNotEmpty()) {
+                val selected = sales.firstOrNull { it.id == saleId }
+                Text(selected?.let { "Venta " + it.id.take(8) + " · saldo " + money(it.balanceCents) } ?: "Seleccionar venta pendiente")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                sales.forEach { s -> DropdownMenuItem(text = { Text("Venta " + s.id.take(8) + " · " + money(s.balanceCents)) }, onClick = { saleId = s.id; expanded = false }) }
+            }
+        }
         Field("Importe del abono (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
