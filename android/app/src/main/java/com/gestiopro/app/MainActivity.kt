@@ -457,8 +457,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 val qty = milli(qtyText); val price = cents(priceText)
                 require(qty > 0L && price > 0L) { "Cantidad y precio deben ser mayores que cero." }
                 val alreadyInCart = cart.filter { it.product.id == selected!!.id }.sumOf { it.quantityMilliUnits }
-                if (isSale) require(Math.addExact(alreadyInCart, qty) <= selected!!.stockMilliUnits) { "La cantidad supera la existencia disponible." }
-                val line = DraftTransactionLine(selected!!, qty, price)
+                val combinedQuantity = Math.addExact(alreadyInCart, qty)
+                if (isSale) require(combinedQuantity <= selected!!.stockMilliUnits) { "La cantidad supera la existencia disponible." }
+                val line = DraftTransactionLine(selected!!, combinedQuantity, price)
                 cart = cart.filterNot { it.product.id == selected.id } + line
                 productId = ""; qtyText = "1"; priceText = ""; error = null
             } catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
