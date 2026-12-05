@@ -57,18 +57,25 @@ object ProductPhotoSharing {
         val directory = File(context.filesDir, "product_images")
         val staged = File(context.filesDir, "product_images.incoming")
         val rollback = File(context.filesDir, "product_images.rollback")
-        val databaseIncoming = File(
-            context.getDatabasePath("gestiopro-local.db").parentFile,
-            "gestiopro-local.db.incoming"
-        )
+        val databaseDirectory = context.getDatabasePath("gestiopro-local.db").parentFile
+        val databaseIncoming = File(databaseDirectory, "gestiopro-local.db.incoming")
+        val stagedProfile = File(databaseDirectory, "gestiopro-local.db.profile.incoming")
 
         if (databaseIncoming.exists()) {
             if (!directory.exists() && rollback.exists()) rollback.renameTo(directory)
             staged.deleteRecursively()
+            stagedProfile.delete()
         } else {
             if (!directory.exists() && staged.exists()) staged.renameTo(directory)
             rollback.deleteRecursively()
             staged.deleteRecursively()
+            if (stagedProfile.isFile) {
+                try {
+                    BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
+                } finally {
+                    stagedProfile.delete()
+                }
+            }
         }
     }
 
