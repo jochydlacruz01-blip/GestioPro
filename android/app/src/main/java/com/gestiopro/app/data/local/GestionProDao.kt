@@ -256,7 +256,7 @@ abstract class GestionProDao {
         require(lines.isNotEmpty())
         require(lines.all {
             it.saleId == sale.id && it.quantityMilliUnits > 0 &&
-                it.unitPriceCents >= 0 && it.lineTotalCents >= 0 &&
+                it.unitPriceCents >= 0 && it.unitCostCents >= 0 && it.lineTotalCents >= 0 &&
                 it.lineTotalCents == calculateLineTotalCents(it.quantityMilliUnits, it.unitPriceCents)
         }) { "El detalle contiene cantidades o importes inconsistentes." }
         val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
