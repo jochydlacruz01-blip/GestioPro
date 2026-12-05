@@ -73,7 +73,9 @@ data class SaleLineEntity(
     val description: String,
     val quantityMilliUnits: Long,
     val unitPriceCents: Long,
-    val lineTotalCents: Long
+    val lineTotalCents: Long,
+    /** Cost snapshot captured at sale time for historical margin reports. */
+    val unitCostCents: Long = 0L
 )
 
 @Entity(
