@@ -563,7 +563,7 @@ class GestionProDaoInstrumentedTest {
 
             val reopened = GestionProDatabase.getInstance(context)
             val savedProduct = reopened.gestionProDao().findProduct("product-1")
-            assertNotNull("El producto debe sobrevivir al cierre y reapertura de la base de datos.", savedProduct)
+            assertTrue("El producto debe sobrevivir al cierre y reapertura de la base de datos.", savedProduct != null)
             assertEquals("El inventario debe conservarse después de reabrir.", 2_375L, savedProduct!!.stockMilliUnits)
         } finally {
             GestionProDatabase.closeInstance()
