@@ -164,7 +164,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             } else {
                 try {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                        writer.write(buildMonthlyReportCsv(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot))
+                        writer.write(monthlyReportCsv(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot))
                     } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
                     message = "Reporte CSV exportado correctamente."
                     failure = null
@@ -879,25 +879,6 @@ private fun PanelCard(title: String, detail: String) {
         }
     }
 }
-
-private fun buildMonthlyReportCsv(month: String, report: PeriodReport): String {
-    fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
-    val cashNet = report.collectionsCents - report.supplierPaymentsCents - report.expensesCents
-    return buildString {
-        appendLine("Concepto,Período,Importe (DOP)")
-        appendLine("Ventas registradas," + csvCell(month) + "," + amount(report.salesCents))
-        appendLine("Cobros recibidos," + csvCell(month) + "," + amount(report.collectionsCents))
-        appendLine("Compras registradas," + csvCell(month) + "," + amount(report.purchasesCents))
-        appendLine("Pagos a proveedores," + csvCell(month) + "," + amount(report.supplierPaymentsCents))
-        appendLine("Gastos operativos," + csvCell(month) + "," + amount(report.expensesCents))
-        appendLine("Flujo neto de caja," + csvCell(month) + "," + amount(cashNet))
-        appendLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
-        appendLine("Saldo actual por pagar,," + amount(report.payablesCents))
-        appendLine("Nota," + csvCell("Flujo neto no equivale a utilidad contable") + ",")
-    }
-}
-
-private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
 
 private fun cents(value: String): Long {
     val parsed = BigDecimal(value.trim().replace(",", "."))
