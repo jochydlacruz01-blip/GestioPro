@@ -56,6 +56,24 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class DashboardLoad(
+    val summary: DashboardSummary,
+    val customers: List<CustomerEntity>,
+    val products: List<ProductEntity>,
+    val suppliers: List<SupplierEntity>,
+    val sales: List<SaleEntity>,
+    val purchases: List<PurchaseEntity>,
+    val expenses: List<ExpenseEntity>,
+    val receivables: List<SaleEntity>,
+    val payables: List<PurchaseEntity>,
+    val productDemand: List<ProductDemand>,
+    val report: PeriodReport,
+    val previousClosing: PeriodClosingEntity?,
+    val closingHistory: List<PeriodClosingEntity>,
+    val forecast: SalesForecast?,
+    val stockMovements: List<StockMovementEntity>
+)
+
 @Composable
 private fun GestionProApp(database: GestionProDatabase) {
     var section by remember { mutableStateOf(Section.HOME) }
@@ -199,28 +217,40 @@ private fun GestionProApp(database: GestionProDatabase) {
             val demandStart = today.minusDays(90).toString()
             val loaded = withContext(Dispatchers.IO) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents.coerceAtLeast(0L) }
-                Triple(
-                    listOf(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.allProducts(), dao.allSuppliers(), dao.recentSales(), dao.recentPurchases()),
-                    listOf(dao.expensesBetween(monthStart, nextMonth), dao.openReceivables(), dao.openPayables(), dao.productDemandBetween(demandStart, today.plusDays(1).toString())),
-                    forecastNextMonth(monthlySales)
+                DashboardLoad(
+                    summary = dao.dashboardSummary(today.toString()),
+                    customers = dao.allCustomers(),
+                    products = dao.allProducts(),
+                    suppliers = dao.allSuppliers(),
+                    sales = dao.recentSales(),
+                    purchases = dao.recentPurchases(),
+                    expenses = dao.expensesBetween(monthStart, nextMonth),
+                    receivables = dao.openReceivables(),
+                    payables = dao.openPayables(),
+                    productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
+                    report = dao.periodReport(monthStart, nextMonth),
+                    previousClosing = dao.periodClosingForMonth(previousMonth),
+                    closingHistory = dao.allPeriodClosings(),
+                    forecast = forecastNextMonth(monthlySales),
+                    stockMovements = dao.recentStockMovements(30)
                 )
             }
-            summary = loaded.first[0] as DashboardSummary
-            customers = loaded.first[1] as List<CustomerEntity>
-            products = loaded.first[2] as List<ProductEntity>
-            suppliers = loaded.first[3] as List<SupplierEntity>
-            sales = loaded.first[4] as List<SaleEntity>
-            purchases = loaded.first[5] as List<PurchaseEntity>
-            expenses = loaded.second[0] as List<ExpenseEntity>
+            summary = loaded.summary
+            customers = loaded.customers
+            products = loaded.products
+            suppliers = loaded.suppliers
+            sales = loaded.sales
+            purchases = loaded.purchases
+            expenses = loaded.expenses
             voidedExpenses = withContext(Dispatchers.IO) { dao.voidedExpensesBetween(monthStart, nextMonth) }
-            receivables = loaded.second[1] as List<SaleEntity>
-            payables = loaded.second[2] as List<PurchaseEntity>
-            productDemand = loaded.second[3] as List<ProductDemand>
-            report = withContext(Dispatchers.IO) { dao.periodReport(monthStart, nextMonth) }
-            previousClosing = withContext(Dispatchers.IO) { dao.periodClosingForMonth(previousMonth) }
-            closingHistory = withContext(Dispatchers.IO) { dao.allPeriodClosings() }
-            forecast = loaded.third
-            stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
+            receivables = loaded.receivables
+            payables = loaded.payables
+            productDemand = loaded.productDemand
+            report = loaded.report
+            previousClosing = loaded.previousClosing
+            closingHistory = loaded.closingHistory
+            forecast = loaded.forecast
+            stockMovements = loaded.stockMovements
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
