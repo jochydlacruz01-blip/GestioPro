@@ -1860,7 +1860,7 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
             Text("NEXORA", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
             Box(Modifier.width(86.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
             Text(
-                "Inteligencia para administrar.\\nControl para crecer.",
+                "Inteligencia para administrar.\nControl para crecer.",
                 color = Color(0xFFE4F3F0),
                 fontSize = 17.sp,
                 lineHeight = 25.sp,
