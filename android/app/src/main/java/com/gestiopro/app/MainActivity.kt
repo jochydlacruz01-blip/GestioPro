@@ -455,7 +455,34 @@ private fun GestionProApp(database: GestionProDatabase) {
                             }
                         }
                         item { Text("Últimas ventas: ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold) }
-                        items(sales.take(25), key = { it.id }) { sale -> PanelCard("Venta " + sale.id.take(8), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status) }
+                        items(sales.take(25), key = { it.id }) { sale ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                PanelCard("Venta " + sale.id.take(8), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
+                                if (sale.status != "cancelled") {
+                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L) { Text("Anular venta sin pagos") }
+                                }
+                            }
+                        }
+                        if (saleCancelTarget != null) item {
+                            AlertDialog(
+                                onDismissRequest = { saleCancelTarget = null },
+                                title = { Text("Confirmar anulación") },
+                                text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidSale(saleCancelTarget!!.id, LocalDateTime.now().toString()) }
+                                                saleCancelTarget = null
+                                                message = "Venta anulada e inventario restaurado."
+                                                refresh++
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
+                                        }
+                                    }) { Text("Confirmar anulación") }
+                                },
+                                dismissButton = { TextButton(onClick = { saleCancelTarget = null }) { Text("Volver") } }
+                            )
+                        }
                     }
                     Section.PURCHASES -> {
                         item {
@@ -473,7 +500,34 @@ private fun GestionProApp(database: GestionProDatabase) {
                             }
                         }
                         item { Text("Últimas compras: ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold) }
-                        items(purchases.take(25), key = { it.id }) { purchase -> PanelCard("Compra " + purchase.id.take(8), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status) }
+                        items(purchases.take(25), key = { it.id }) { purchase ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                PanelCard("Compra " + purchase.id.take(8), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
+                                if (purchase.status != "cancelled") {
+                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L) { Text("Anular compra sin pagos") }
+                                }
+                            }
+                        }
+                        if (purchaseCancelTarget != null) item {
+                            AlertDialog(
+                                onDismissRequest = { purchaseCancelTarget = null },
+                                title = { Text("Confirmar anulación") },
+                                text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidPurchase(purchaseCancelTarget!!.id, LocalDateTime.now().toString()) }
+                                                purchaseCancelTarget = null
+                                                message = "Compra anulada e inventario revertido."
+                                                refresh++
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
+                                        }
+                                    }) { Text("Confirmar anulación") }
+                                },
+                                dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
+                            )
+                        }
                     }
                     Section.RETURNS -> {
                         item {
