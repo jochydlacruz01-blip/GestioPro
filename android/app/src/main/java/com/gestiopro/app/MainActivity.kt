@@ -609,7 +609,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(
                                 "Cierre del mes anterior",
                                 if (closed == null) "Período $previousMonth pendiente de cierre."
-                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Resultado bruto: " +
+                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Gastos: ${money(closed.expensesTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
                                     if (closed.profitReliable) money(closed.grossProfitCents) else "No disponible: existen costos históricos sin verificar."
                             )
                         }
