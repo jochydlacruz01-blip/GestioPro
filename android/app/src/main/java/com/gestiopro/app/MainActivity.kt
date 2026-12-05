@@ -40,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RECEIVABLES, PAYABLES, EXPENSES }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +110,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Proveedores", section == Section.SUPPLIERS, Modifier.weight(1f)) { section = Section.SUPPLIERS }
                         NavItem("Ventas", section == Section.SALES, Modifier.weight(1f)) { section = Section.SALES }
                         NavItem("Compras", section == Section.PURCHASES, Modifier.weight(1f)) { section = Section.PURCHASES }
+                        NavItem("Devoluciones", section == Section.RETURNS, Modifier.weight(1f)) { section = Section.RETURNS }
                         NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
                         NavItem("Por pagar", section == Section.PAYABLES, Modifier.weight(1f)) { section = Section.PAYABLES }
                         NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
@@ -256,6 +257,23 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Últimas compras: ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold) }
                         items(purchases.take(25), key = { it.id }) { purchase -> PanelCard("Compra " + purchase.id.take(8), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status) }
                     }
+                    Section.RETURNS -> {
+                        item {
+                            SaleReturnEditor(
+                                sales = sales,
+                                loadLines = { saleId -> withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(saleId) } },
+                                save = { sale, line, qty, amount, reason, settlement, condition ->
+                                    val id = UUID.randomUUID().toString()
+                                    val now = LocalDateTime.now().toString()
+                                    val ret = SaleReturnEntity(id, sale.id, cents(amount), settlement, reason, now)
+                                    val returnLine = SaleReturnLineEntity(UUID.randomUUID().toString(), id, line.id, line.productId, milli(qty), cents(amount), 0L, condition)
+                                    withContext(Dispatchers.IO) { database.gestionProDao().createSaleReturn(ret, listOf(returnLine)) }
+                                    message = "Devolución registrada y saldos/inventario actualizados."
+                                    refresh++
+                                }
+                            )
+                        }
+                    }
                     Section.RECEIVABLES -> {
                         item {
                             PaymentEditor(receivables) { saleId, amount, note ->
@@ -327,6 +345,55 @@ private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click:
     else TextButton(onClick = click, modifier = modifier) { Text(label, fontSize = 11.sp) }
 }
 
+@Composable
+private fun SaleReturnEditor(sales: List<SaleEntity>, loadLines: suspend (String) -> List<SaleLineEntity>, save: suspend (SaleEntity, SaleLineEntity, String, String, String, String, String) -> Unit) {
+    var saleId by remember { mutableStateOf("") }
+    var lineId by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf(emptyList<SaleLineEntity>()) }
+    var qty by remember { mutableStateOf("1") }
+    var amount by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var settlement by remember { mutableStateOf("credit") }
+    var condition by remember { mutableStateOf("restock") }
+    var saleExpanded by remember { mutableStateOf(false) }
+    var lineExpanded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val sale = sales.firstOrNull { it.id == saleId }
+    val line = lines.firstOrNull { it.id == lineId }
+    LaunchedEffect(saleId) { lines = if (saleId.isBlank()) emptyList() else loadLines(saleId); lineId = "" }
+    EditorCard("Registrar devolución") {
+        Box {
+            OutlinedButton(onClick = { saleExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = sales.isNotEmpty()) { Text(sale?.let { "Venta " + it.id.take(8) + " · total " + money(it.totalCents) } ?: "Seleccionar venta") }
+            DropdownMenu(expanded = saleExpanded, onDismissRequest = { saleExpanded = false }) { sales.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { s -> DropdownMenuItem(text = { Text("Venta " + s.id.take(8) + " · " + money(s.totalCents)) }, onClick = { saleId = s.id; saleExpanded = false }) } }
+        }
+        Box {
+            OutlinedButton(onClick = { lineExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = lines.isNotEmpty()) { Text(line?.description ?: "Seleccionar artículo vendido") }
+            DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) { lines.forEach { l -> DropdownMenuItem(text = { Text(l.description + " · vendido " + quantity(l.quantityMilliUnits)) }, onClick = { lineId = l.id; lineExpanded = false }) } }
+        }
+        Field("Cantidad devuelta", qty, { qty = it }, KeyboardType.Decimal)
+        Field("Importe de devolución (RD$)", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Motivo", reason, { reason = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = settlement == "credit", onClick = { settlement = "credit" }, label = { Text("Crédito") })
+            FilterChip(selected = settlement == "refund", onClick = { settlement = "refund" }, label = { Text("Reembolso") })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = condition == "restock", onClick = { condition = "restock" }, label = { Text("Reintegrar stock") })
+            FilterChip(selected = condition == "damaged", onClick = { condition = "damaged" }, label = { Text("Dañado") })
+        }
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = sale != null && line != null && amount.isNotBlank() && reason.isNotBlank() && !busy, onClick = {
+            busy = true; error = null
+            scope.launch { try {
+                val q = milli(qty); require(q > 0L) { "La cantidad debe ser positiva." }
+                save(sale!!, line!!, qty, amount, reason, settlement, condition)
+                qty = "1"; amount = ""; reason = ""
+            } catch (e: Exception) { error = e.message ?: "No se pudo registrar la devolución." } finally { busy = false } }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Registrar devolución") }
+    }
+}
 @Composable
 private fun SingleItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, ProductEntity, Long, Long, String, String?) -> Unit) {
     var partyId by remember { mutableStateOf("") }
