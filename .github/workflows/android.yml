@@ -33,6 +33,9 @@ jobs:
       - name: Run unit tests
         working-directory: android
         run: gradle :app:testDebugUnitTest
+      - name: Compile instrumented tests without launching an emulator
+        working-directory: android
+        run: gradle :app:compileDebugAndroidTestKotlin
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
