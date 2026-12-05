@@ -42,12 +42,12 @@ import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 
-private val Navy = Color(0xFF07152F)
-private val Panel = Color(0xFF10264A)
-private val Blue = Color(0xFF1677F8)
-private val Gold = Color(0xFFFFC629)
-private val Muted = Color(0xFFB9C8DF)
-private val Green = Color(0xFF28C987)
+private val Navy = Color(0xFF062F32)
+private val Panel = Color(0xFF0B4143)
+private val Blue = Color(0xFF19B6AE)
+private val Gold = Color(0xFFE3B84B)
+private val Muted = Color(0xFFB8D2D0)
+private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
 
 private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS }
@@ -81,6 +81,7 @@ private data class DashboardLoad(
 @Composable
 private fun GestionProApp(database: GestionProDatabase) {
     var section by remember { mutableStateOf(Section.HOME) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
@@ -281,18 +282,29 @@ private fun GestionProApp(database: GestionProDatabase) {
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Header() }
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         NavItem("Inicio", section == Section.HOME, Modifier.weight(1f)) { section = Section.HOME }
-                        NavItem("Clientes", section == Section.CUSTOMERS, Modifier.weight(1f)) { section = Section.CUSTOMERS }
-                        NavItem("Productos", section == Section.PRODUCTS, Modifier.weight(1f)) { section = Section.PRODUCTS }
-                        NavItem("Proveedores", section == Section.SUPPLIERS, Modifier.weight(1f)) { section = Section.SUPPLIERS }
                         NavItem("Ventas", section == Section.SALES, Modifier.weight(1f)) { section = Section.SALES }
-                        NavItem("Compras", section == Section.PURCHASES, Modifier.weight(1f)) { section = Section.PURCHASES }
-                        NavItem("Devoluciones", section == Section.RETURNS, Modifier.weight(1f)) { section = Section.RETURNS }
-                        NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
-                        NavItem("Por pagar", section == Section.PAYABLES, Modifier.weight(1f)) { section = Section.PAYABLES }
-                        NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
-                        NavItem("Reportes", section == Section.REPORTS, Modifier.weight(1f)) { section = Section.REPORTS }
+                        NavItem("Inventario", section == Section.PRODUCTS, Modifier.weight(1.15f)) { section = Section.PRODUCTS }
+                        Box(Modifier.weight(0.9f)) {
+                            OutlinedButton(onClick = { showMoreMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                                Text("Más", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                listOf(
+                                    "Clientes" to Section.CUSTOMERS,
+                                    "Proveedores" to Section.SUPPLIERS,
+                                    "Compras" to Section.PURCHASES,
+                                    "Devoluciones" to Section.RETURNS,
+                                    "Por cobrar" to Section.RECEIVABLES,
+                                    "Por pagar" to Section.PAYABLES,
+                                    "Gastos" to Section.EXPENSES,
+                                    "Reportes" to Section.REPORTS
+                                ).forEach { (label, destination) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
+                                }
+                            }
+                        }
                     }
                 }
                 if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) }
@@ -905,8 +917,8 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
 
 @Composable
 private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click: () -> Unit) {
-    if (selected) Button(onClick = click, modifier = modifier) { Text(label, fontSize = 11.sp) }
-    else TextButton(onClick = click, modifier = modifier) { Text(label, fontSize = 11.sp) }
+    if (selected) Button(onClick = click, modifier = modifier, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    else TextButton(onClick = click, modifier = modifier, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 11.dp)) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
 }
 
 @Composable
@@ -1333,8 +1345,8 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
 private fun Header() {
     Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Column {
-            Text("GestiónPro", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Tu negocio en control", color = Muted, fontSize = 13.sp)
+            Text("GestiónPro", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp)
+            Text("Tu negocio en control", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
         Text("●", color = Green, fontSize = 18.sp, modifier = Modifier.background(Panel, RoundedCornerShape(12.dp)).padding(12.dp))
     }
