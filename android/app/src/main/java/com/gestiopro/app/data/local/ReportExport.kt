@@ -6,7 +6,7 @@ import java.math.BigDecimal
 fun monthlyReportCsv(month: String, report: PeriodReport): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     val cashNet = Math.subtractExact(
-        Math.subtractExact(report.collectionsCents, report.supplierPaymentsCents),
+        Math.subtractExact(Math.subtractExact(report.collectionsCents, report.refundsCents), report.supplierPaymentsCents),
         report.expensesCents
     )
     return buildString {
@@ -16,6 +16,7 @@ fun monthlyReportCsv(month: String, report: PeriodReport): String {
         appendLine("Compras registradas," + csvCell(month) + "," + amount(report.purchasesCents))
         appendLine("Pagos a proveedores," + csvCell(month) + "," + amount(report.supplierPaymentsCents))
         appendLine("Gastos operativos," + csvCell(month) + "," + amount(report.expensesCents))
+        appendLine("Reembolsos a clientes," + csvCell(month) + "," + amount(report.refundsCents))
         appendLine("Flujo neto de caja," + csvCell(month) + "," + amount(cashNet))
         appendLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
         appendLine("Saldo actual por pagar,," + amount(report.payablesCents))

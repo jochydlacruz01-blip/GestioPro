@@ -142,7 +142,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         "Compras registradas" to snapshot.purchasesCents,
                         "Pagos a proveedores" to snapshot.supplierPaymentsCents,
                         "Gastos operativos" to snapshot.expensesCents,
-                        "Flujo neto de caja" to (snapshot.collectionsCents - snapshot.supplierPaymentsCents - snapshot.expensesCents),
+                        "Reembolsos a clientes" to snapshot.refundsCents,
+                        "Flujo neto de caja" to Math.subtractExact(Math.subtractExact(Math.subtractExact(snapshot.collectionsCents, snapshot.refundsCents), snapshot.supplierPaymentsCents), snapshot.expensesCents),
                         "Saldo actual por cobrar" to snapshot.receivablesCents,
                         "Saldo actual por pagar" to snapshot.payablesCents
                     )
@@ -611,7 +612,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(
                                 "Cierre del mes anterior",
                                 if (closed == null) "Período $previousMonth pendiente de cierre."
-                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Gastos: ${money(closed.expensesTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
+                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
                                     if (closed.profitReliable) money(closed.grossProfitCents) else "No disponible: existen costos históricos sin verificar."
                             )
                         }

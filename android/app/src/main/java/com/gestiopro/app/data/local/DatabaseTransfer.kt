@@ -12,7 +12,7 @@ import java.io.OutputStream
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
-    private const val SUPPORTED_SCHEMA_VERSION = 8
+    private const val SUPPORTED_SCHEMA_VERSION = 9
 
     fun export(context: Context, output: OutputStream) {
         val database = GestionProDatabase.getInstance(context)
@@ -92,7 +92,7 @@ object DatabaseTransfer {
             }
             val requiredColumns = mapOf(
                 "sale_lines" to setOf("costSnapshotKnown", "unitCostCents"),
-                "period_closings" to setOf("profitReliable", "grossProfitCents", "expensesTotalCents", "netCashFlowCents"),
+                "period_closings" to setOf("profitReliable", "grossProfitCents", "expensesTotalCents", "netCashFlowCents", "refundsTotalCents"),
                 "customers" to setOf("active"),
                 "suppliers" to setOf("active")
             )

@@ -20,6 +20,7 @@ data class PeriodReport(
     val purchasesCents: Long,
     val supplierPaymentsCents: Long,
     val expensesCents: Long,
+    val refundsCents: Long,
     val receivablesCents: Long,
     val payablesCents: Long
 )
@@ -103,7 +104,7 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-          COALESCE((SELECT SUM(s.totalCents) FROM sales s
+          COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
           - COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000) FROM sale_lines sl
             INNER JOIN sales s ON s.id = sl.saleId
@@ -149,7 +150,8 @@ abstract class GestionProDao {
             payablesCents = totals.payablesCents,
             grossProfitCents = profit.grossProfitCents,
             expensesTotalCents = totals.expensesCents,
-            netCashFlowCents = Math.subtractExact(Math.subtractExact(totals.collectionsCents, totals.supplierPaymentsCents), totals.expensesCents),
+            refundsTotalCents = totals.refundsCents,
+            netCashFlowCents = Math.subtractExact(Math.subtractExact(Math.subtractExact(totals.collectionsCents, totals.refundsCents), totals.supplierPaymentsCents), totals.expensesCents),
             closedAt = closedAt,
             profitReliable = profit.profitReliable
         )
@@ -164,9 +166,13 @@ abstract class GestionProDao {
     abstract suspend fun expensesTotalBetween(startInclusive: String, endExclusive: String): Long
 
     @Query("""
-        SELECT substr(createdAt, 1, 7) AS month, COALESCE(SUM(totalCents), 0) AS totalCents
-        FROM sales WHERE status != 'cancelled'
-        GROUP BY substr(createdAt, 1, 7) ORDER BY month ASC
+        SELECT month, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
+            FROM sales WHERE status != 'cancelled'
+            UNION ALL
+            SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
+            FROM sales_returns
+        ) GROUP BY month ORDER BY month ASC
     """)
     abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
 
@@ -231,11 +237,13 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-          (SELECT COALESCE(SUM(totalCents), 0) FROM sales WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled') AS salesCents,
+          ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled')
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)) AS salesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
           (SELECT COALESCE(SUM(totalCents), 0) FROM purchases WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled') AS purchasesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive) AS expensesCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled') AS receivablesCents,
           (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases WHERE status != 'cancelled') AS payablesCents
     """)
