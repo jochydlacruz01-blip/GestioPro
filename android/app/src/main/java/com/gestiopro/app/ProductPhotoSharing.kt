@@ -17,7 +17,7 @@ object ProductPhotoSharing {
         photoFile(context, productId)?.isFile == true
 
     fun saveProductPhoto(context: Context, productId: String, source: Uri) {
-        require(productId.isNotBlank()) { "Producto no válido." }
+        require(productId.matches(Regex("[0-9a-fA-F-]{36}"))) { "Producto no válido." }
         val mime = context.contentResolver.getType(source).orEmpty()
         val extension = when (mime.lowercase()) {
             "image/png" -> "png"
@@ -30,11 +30,28 @@ object ProductPhotoSharing {
         val destination = File(directory, "${productId}.$extension")
         val temporary = File(directory, "${productId}.$extension.tmp")
         try {
-            context.contentResolver.openInputStream(source)?.use { input ->
-                temporary.outputStream().use { output -> input.copyTo(output) }
-            } ?: throw IllegalStateException("No se pudo leer la fotografía seleccionada.")
-            check(temporary.length() in 1..15_000_000L) {
-                "La fotografía está vacía o supera el límite de 15 MB."
+            val input = context.contentResolver.openInputStream(source)
+                ?: throw IllegalStateException("No se pudo leer la fotografía seleccionada.")
+            input.use { sourceStream ->
+                temporary.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    try {
+                        while (true) {
+                            val count = sourceStream.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            total += count
+                            require(total <= 15_000_000L) {
+                                "La fotografía supera el límite de 15 MB."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    } finally {
+                        buffer.fill(0)
+                    }
+                    require(total > 0L) { "La fotografía seleccionada está vacía." }
+                }
             }
             check(temporary.renameTo(destination)) { "No se pudo guardar la fotografía del producto." }
             directory.listFiles()?.filter {
