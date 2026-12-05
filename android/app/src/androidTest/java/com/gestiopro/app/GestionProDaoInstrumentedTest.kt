@@ -1,5 +1,7 @@
 package com.gestiopro.app
 
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -135,6 +137,120 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1, voided.size)
         assertEquals("Registro duplicado", voided.single().voidReason)
         assertEquals(0L, dao.periodReport(monthStart(), nextMonthStart()).expensesCents)
+    }
+
+    @Test
+    fun versionEightBackupMigratesAndRebuildsHistoricalNetSalesAndRefunds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "gestiopro-migration-test.db"
+        context.deleteDatabase(databaseName)
+
+        val current = Room.databaseBuilder(
+            context,
+            GestionProDatabase::class.java,
+            databaseName
+        ).build()
+        current.openHelper.writableDatabase
+        current.close()
+
+        val file = context.getDatabasePath(databaseName)
+        val legacy = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+        try {
+            val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+            legacy.execSQL(
+                """INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt, dueAt)
+                   VALUES(?, NULL, 10000, 0, 5000, 5000, 0, 'paid', ?, NULL)""",
+                arrayOf<Any>("migration-sale", "$month-10T10:00:00")
+            )
+            legacy.execSQL(
+                """INSERT INTO sales_returns(id, saleId, amountCents, settlement, reason, createdAt)
+                   VALUES('migration-return', 'migration-sale', 5000, 'refund', 'Prueba', ?)""",
+                arrayOf<Any>("$month-20T10:00:00")
+            )
+            legacy.execSQL(
+                """INSERT INTO period_closings(
+                    id, month, salesTotalCents, collectionsCents, receivablesCents,
+                    purchasesTotalCents, supplierPaymentsCents, payablesCents,
+                    grossProfitCents, expensesTotalCents, netCashFlowCents, closedAt, profitReliable
+                ) VALUES('migration-closing', ?, 5000, 10000, 0, 0, 0, 0, 0, 1000, 9000, ?, 0)""",
+                arrayOf<Any>(month, now())
+            )
+
+            legacy.execSQL("ALTER TABLE period_closings RENAME TO period_closings_current")
+            legacy.execSQL("""
+                CREATE TABLE period_closings (
+                    id TEXT NOT NULL, month TEXT NOT NULL, salesTotalCents INTEGER NOT NULL,
+                    collectionsCents INTEGER NOT NULL, receivablesCents INTEGER NOT NULL,
+                    purchasesTotalCents INTEGER NOT NULL, supplierPaymentsCents INTEGER NOT NULL,
+                    payablesCents INTEGER NOT NULL, grossProfitCents INTEGER NOT NULL,
+                    expensesTotalCents INTEGER NOT NULL DEFAULT 0,
+                    netCashFlowCents INTEGER NOT NULL DEFAULT 0,
+                    closedAt TEXT NOT NULL, profitReliable INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(id)
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO period_closings(
+                    id, month, salesTotalCents, collectionsCents, receivablesCents,
+                    purchasesTotalCents, supplierPaymentsCents, payablesCents,
+                    grossProfitCents, expensesTotalCents, netCashFlowCents, closedAt, profitReliable
+                )
+                SELECT id, month, salesTotalCents, collectionsCents, receivablesCents,
+                    purchasesTotalCents, supplierPaymentsCents, payablesCents,
+                    grossProfitCents, expensesTotalCents, netCashFlowCents, closedAt, profitReliable
+                FROM period_closings_current
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE period_closings_current")
+            legacy.execSQL("CREATE UNIQUE INDEX index_period_closings_month ON period_closings(month)")
+
+            legacy.execSQL("ALTER TABLE expenses RENAME TO expenses_current")
+            legacy.execSQL("""
+                CREATE TABLE expenses (
+                    id TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL, occurredAt TEXT NOT NULL,
+                    paymentMethod TEXT NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id)
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO expenses(id, category, description, amountCents, occurredAt, paymentMethod, note, createdAt)
+                SELECT id, category, description, amountCents, occurredAt, paymentMethod, note, createdAt
+                FROM expenses_current
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE expenses_current")
+            legacy.execSQL("CREATE INDEX index_expenses_occurredAt ON expenses(occurredAt)")
+            legacy.execSQL("CREATE INDEX index_expenses_category ON expenses(category)")
+            legacy.execSQL("PRAGMA user_version = 8")
+        } finally {
+            legacy.close()
+        }
+
+        GestionProDatabase.migrateBackupFile(context, databaseName)
+
+        val migrated = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(10, cursor.getInt(0))
+            }
+            migrated.rawQuery(
+                "SELECT salesTotalCents, refundsTotalCents, netCashFlowCents FROM period_closings WHERE id = 'migration-closing'",
+                null
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(5_000L, cursor.getLong(0))
+                assertEquals(5_000L, cursor.getLong(1))
+                assertEquals(4_000L, cursor.getLong(2))
+            }
+            migrated.rawQuery("PRAGMA table_info(expenses)", null).use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                assertTrue(columns.containsAll(setOf("voidedAt", "voidReason")))
+            }
+        } finally {
+            migrated.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 
     @Test
