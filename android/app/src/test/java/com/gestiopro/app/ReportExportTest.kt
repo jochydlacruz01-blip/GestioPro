@@ -23,7 +23,7 @@ class ReportExportTest {
 
         assertTrue(csv.contains("Ventas registradas,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Cobros recibidos,\"diciembre, \"\"2026\"\""))
-        assertTrue(csv.contains("Reembolsos a clientes,\"diciembre, \"\"2026\"\",12.00"))
+        assertTrue(csv.contains("Reembolsos a clientes,\"diciembre, \"\"2026\"\"\",12.00"))
         assertTrue(csv.contains("Flujo neto de caja,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Saldo actual por cobrar,,250.50"))
         assertTrue(csv.contains("Saldo actual por pagar,,150.00"))
