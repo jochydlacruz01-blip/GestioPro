@@ -465,8 +465,8 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val backupPassword = "GestioPro-backup-2026".toCharArray()
-        val wrongPassword = "GestioPro-wrong-2026".toCharArray()
+        val backupPassword = "N3x!6a".toCharArray()
+        val wrongPassword = "X8#p2Q".toCharArray()
         GestionProDatabase.closeInstance()
         context.deleteDatabase("gestiopro-local.db")
         try {
@@ -491,7 +491,7 @@ class GestionProDaoInstrumentedTest {
             DatabaseTransfer.restore(
                 context,
                 ByteArrayInputStream(backup.toByteArray()),
-                "GestioPro-backup-2026".toCharArray()
+                "N3x!6a".toCharArray()
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
