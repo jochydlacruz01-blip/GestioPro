@@ -19,6 +19,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.*
+import com.gestiopro.app.domain.SalesForecast
+import com.gestiopro.app.domain.forecastNextMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, EXPENSES }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,18 +56,30 @@ private fun GestionProApp(database: GestionProDatabase) {
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
+    var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
+    var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refresh) {
         try {
             val dao = database.gestionProDao()
+            val today = LocalDate.now()
+            val monthStart = today.withDayOfMonth(1).toString()
+            val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val loaded = withContext(Dispatchers.IO) {
-                Triple(dao.dashboardSummary(LocalDate.now().toString()), dao.allCustomers(), dao.activeProducts())
+                val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
+                Triple(
+                    Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts()),
+                    dao.expensesBetween(monthStart, nextMonth),
+                    forecastNextMonth(monthlySales)
+                )
             }
-            summary = loaded.first
-            customers = loaded.second
-            products = loaded.third
+            summary = loaded.first.first
+            customers = loaded.first.second
+            products = loaded.first.third
+            expenses = loaded.second
+            forecast = loaded.third
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
@@ -81,6 +95,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Inicio", section == Section.HOME, Modifier.weight(1f)) { section = Section.HOME }
                         NavItem("Clientes", section == Section.CUSTOMERS, Modifier.weight(1f)) { section = Section.CUSTOMERS }
                         NavItem("Productos", section == Section.PRODUCTS, Modifier.weight(1f)) { section = Section.PRODUCTS }
+                        NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
                     }
                 }
                 if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) }
@@ -99,7 +114,16 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 }
                             }
                         }
-                        item { PanelCard("Datos locales", "El panel lee directamente la base Room de este dispositivo. Clientes y productos se guardan y consultan desde sus módulos.") }
+                        item {
+                            val predicted = forecast
+                            PanelCard(
+                                "Predicción de ventas",
+                                if (predicted == null) "Aún no hay tres meses de ventas registrados. La predicción aparecerá cuando exista historial suficiente."
+                                else "Próximo mes: ${money(predicted.expectedCents)} · rango orientativo ${money(predicted.lowerBoundCents)}–${money(predicted.upperBoundCents)}. Calculado con los últimos ${predicted.monthsUsed} meses; no es una garantía."
+                            )
+                        }
+                        item { PanelCard("Gastos del mes", money(expenses.sumOf { it.amountCents }) + " · " + expenses.size + " registros") }
+                        item { PanelCard("Datos locales", "El panel consulta la base de datos local. Las predicciones solo usan ventas históricas registradas.") }
                         item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar resumen") } }
                     }
                     Section.CUSTOMERS -> {
@@ -146,6 +170,26 @@ private fun GestionProApp(database: GestionProDatabase) {
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         items(products, key = { it.id }) { p ->
                             PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits))
+                        }
+                    }
+                    Section.EXPENSES -> {
+                        item {
+                            ExpenseEditor { category, description, amount, method, note ->
+                                withContext(Dispatchers.IO) {
+                                    val now = LocalDateTime.now().toString()
+                                    database.gestionProDao().recordExpense(ExpenseEntity(
+                                        UUID.randomUUID().toString(), category, description, cents(amount),
+                                        now, method, note, now
+                                    ))
+                                }
+                                message = "Gasto registrado."
+                                refresh++
+                            }
+                        }
+                        item { Text("Gastos de este mes: ${expenses.size}", color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
+                        items(expenses, key = { it.id }) { expense ->
+                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
                         }
                     }
                 }
@@ -200,6 +244,35 @@ private fun ProductEditor(save: suspend (String, String, String, String, String)
             busy = true
             scope.launch { try { save(sku, name, cost, price, stock) } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar producto") }
+    }
+}
+
+@Composable
+private fun ExpenseEditor(save: suspend (String, String, String, String, String) -> Unit) {
+    var category by remember { mutableStateOf("Operativo") }
+    var description by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf("Efectivo") }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    EditorCard("Registrar gasto") {
+        Field("Categoría", category, { category = it })
+        Field("Descripción *", description, { description = it })
+        Field("Importe (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Método de pago", method, { method = it })
+        Field("Nota", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = description.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+            busy = true
+            error = null
+            scope.launch {
+                try { save(category, description, amount, method, note) }
+                catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
+                finally { busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Registrar gasto") }
     }
 }
 
