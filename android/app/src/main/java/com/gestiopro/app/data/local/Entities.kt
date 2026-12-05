@@ -36,7 +36,7 @@ data class ProductEntity(
         childColumns = ["customerId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("customerId"), Index("createdAt"), Index("status")]
+    indices = [Index("customerId"), Index("createdAt"), Index("status"), Index("dueAt")]
 )
 data class SaleEntity(
     @PrimaryKey val id: String,
@@ -115,7 +115,7 @@ data class SupplierEntity(
         childColumns = ["supplierId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("supplierId"), Index("createdAt"), Index("status")]
+    indices = [Index("supplierId"), Index("createdAt"), Index("status"), Index("dueAt")]
 )
 data class PurchaseEntity(
     @PrimaryKey val id: String,
