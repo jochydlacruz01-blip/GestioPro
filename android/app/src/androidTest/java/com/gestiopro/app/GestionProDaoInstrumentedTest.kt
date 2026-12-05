@@ -475,6 +475,34 @@ class GestionProDaoInstrumentedTest {
         }
     }
 
+    @Test
+    fun interruptedRestoreRecoversPreviousDatabaseOnNextOpen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseFile = context.getDatabasePath("gestiopro-local.db")
+        val rollbackFile = java.io.File(databaseFile.parentFile, "gestiopro-local.db.rollback")
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        rollbackFile.delete()
+        try {
+            val original = GestionProDatabase.getInstance(context)
+            original.gestionProDao().createProductWithOpeningStock(product(stock = 1_750L))
+            GestionProDatabase.closeInstance()
+
+            assertTrue("La base original debe existir.", databaseFile.isFile)
+            assertTrue("Debe simularse el movimiento de la base original.", databaseFile.renameTo(rollbackFile))
+            assertTrue(!databaseFile.exists() && rollbackFile.exists())
+
+            val recovered = GestionProDatabase.getInstance(context)
+            assertEquals(1_750L, recovered.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
+            assertTrue("La base recuperada debe volver a su ruta original.", databaseFile.isFile)
+            assertTrue("El archivo rollback debe limpiarse tras recuperar.", !rollbackFile.exists())
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
+            rollbackFile.delete()
+        }
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
