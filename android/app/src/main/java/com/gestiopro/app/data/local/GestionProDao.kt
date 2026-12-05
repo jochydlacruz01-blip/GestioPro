@@ -65,6 +65,24 @@ abstract class GestionProDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertExpense(expense: ExpenseEntity)
+
+    @Query("UPDATE customers SET name = :name, document = :document, phone = :phone, address = :address WHERE id = :customerId")
+    abstract suspend fun updateCustomerDetails(customerId: String, name: String, document: String?, phone: String, address: String): Int
+
+    @Query("UPDATE customers SET active = :active WHERE id = :customerId")
+    abstract suspend fun setCustomerActive(customerId: String, active: Boolean): Int
+
+    @Query("UPDATE suppliers SET name = :name, document = :document, phone = :phone, address = :address WHERE id = :supplierId")
+    abstract suspend fun updateSupplierDetails(supplierId: String, name: String, document: String?, phone: String, address: String): Int
+
+    @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
+    abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
+
+    @Query("UPDATE products SET sku = :sku, name = :name, costCents = :costCents, priceCents = :priceCents, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun updateProductDetails(productId: String, sku: String, name: String, costCents: Long, priceCents: Long, updatedAt: String): Int
+
+    @Query("UPDATE products SET active = :active, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPeriodClosing(closing: PeriodClosingEntity)
 
@@ -282,7 +300,7 @@ abstract class GestionProDao {
              WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled') AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled') AS receivablesCents,
-            (SELECT COUNT(*) FROM customers) AS customerCount,
+            (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
             (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
     """)
     abstract suspend fun dashboardSummary(localDate: String): DashboardSummary
