@@ -30,14 +30,19 @@ object DatabaseTransfer {
 
     fun export(context: Context, output: OutputStream, passphrase: CharArray) {
         val database = GestionProDatabase.getInstance(context)
-        database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
-            check(cursor.moveToFirst()) { "No se pudo completar el checkpoint de SQLite." }
-            val busy = cursor.getInt(0)
-            val logFrames = cursor.getInt(1)
-            val checkpointedFrames = cursor.getInt(2)
-            check(busy == 0 && (logFrames < 0 || checkpointedFrames >= logFrames)) {
-                "No se pudo consolidar todo el registro de SQLite; inténtalo de nuevo."
+        try {
+            database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
+                check(cursor.moveToFirst()) { "No se pudo completar el checkpoint de SQLite." }
+                val busy = cursor.getInt(0)
+                val logFrames = cursor.getInt(1)
+                val checkpointedFrames = cursor.getInt(2)
+                check(busy == 0 && (logFrames < 0 || checkpointedFrames >= logFrames)) {
+                    "No se pudo consolidar todo el registro de SQLite; inténtalo de nuevo."
+                }
             }
+        } catch (error: Exception) {
+            passphrase.fill(0.toChar())
+            throw error
         }
         GestionProDatabase.closeInstance()
         val payload = File(context.cacheDir, "nexora-backup-${UUID.randomUUID()}.zip")
