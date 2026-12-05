@@ -415,6 +415,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun malformedTransactionDatesAreRejectedWithoutChangingFinancialData() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(sale("sale-invalid-date", 10_000L), listOf(saleLine("sale-invalid-date")))
+
+        val invalidPayment = runCatching {
+            dao.registerPayment("sale-invalid-date", 2_000L, "mañana", "Fecha inválida")
+        }
+        val invalidExpense = runCatching {
+            dao.recordExpense(ExpenseEntity(
+                id = "expense-invalid-date",
+                category = "Transporte",
+                description = "Fecha inválida",
+                amountCents = 500L,
+                occurredAt = "ayer",
+                paymentMethod = "Efectivo",
+                note = "",
+                createdAt = now()
+            ))
+        }
+
+        assertTrue("No debe aceptarse una fecha inválida para un cobro.", invalidPayment.isFailure)
+        assertTrue("No debe aceptarse una fecha inválida para un gasto.", invalidExpense.isFailure)
+        assertEquals(0L, dao.saleById("sale-invalid-date")!!.paidCents)
+        assertTrue(dao.expensesBetween(monthStart(), nextMonthStart()).isEmpty())
+    }
+
+    @Test
     fun duplicateExternalPaymentReferenceCannotApplyTheSameCollectionTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-idempotent", 10_000L), listOf(saleLine("sale-idempotent")))
