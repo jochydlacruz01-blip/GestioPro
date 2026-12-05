@@ -291,7 +291,10 @@ abstract class GestionProDao {
         SELECT sl.productId AS productId,
                COALESCE(SUM(sl.quantityMilliUnits - (
                    SELECT COALESCE(SUM(srl.quantityMilliUnits), 0)
-                   FROM sale_return_lines srl WHERE srl.saleLineId = sl.id
+                   FROM sale_return_lines srl
+                   INNER JOIN sales_returns sr ON sr.id = srl.returnId
+                   WHERE srl.saleLineId = sl.id
+                     AND sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
                )), 0) AS soldMilliUnits
         FROM sales s
         INNER JOIN sale_lines sl ON sl.saleId = s.id
