@@ -75,6 +75,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val previousMonth = LocalDate.now().minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))
     val transferScope = rememberCoroutineScope()
     var transferBusy by remember { mutableStateOf(false) }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -87,6 +88,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                 }
                 message = "Copia de seguridad creada. Guárdala en un lugar seguro."
                 failure = null
+                (context as? Activity)?.recreate()
             } catch (error: Exception) {
                 failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
             } finally { transferBusy = false }
@@ -201,6 +203,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             payables = loaded.second[2] as List<PurchaseEntity>
             productDemand = loaded.second[3] as List<ProductDemand>
             report = withContext(Dispatchers.IO) { dao.periodReport(monthStart, nextMonth) }
+            previousClosing = withContext(Dispatchers.IO) { dao.periodClosingForMonth(previousMonth) }
             forecast = loaded.third
             stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
             failure = null
@@ -361,7 +364,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
-                                val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents) }
+                                val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
                                 withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now) }
                                 message = "Venta registrada; inventario descontado."
                                 refresh++
@@ -456,6 +459,37 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
+                        item {
+                            val closed = previousClosing
+                            PanelCard(
+                                "Cierre del mes anterior",
+                                if (closed == null) "Período $previousMonth pendiente de cierre."
+                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Resultado bruto: " +
+                                    if (closed.profitReliable) money(closed.grossProfitCents) else "No disponible: existen costos históricos sin verificar."
+                            )
+                        }
+                        item {
+                            OutlinedButton(
+                                onClick = {
+                                    transferScope.launch {
+                                        try {
+                                            val result = withContext(Dispatchers.IO) {
+                                                database.gestionProDao().closePeriod(previousMonth, LocalDateTime.now().toString())
+                                            }
+                                            previousClosing = result
+                                            message = if (result.profitReliable) "Cierre $previousMonth registrado con costos verificables."
+                                                else "Cierre $previousMonth registrado; utilidad bruta marcada como no disponible por costos históricos incompletos."
+                                            failure = null
+                                            refresh++
+                                        } catch (error: Exception) {
+                                            failure = error.message ?: "No se pudo cerrar el período."
+                                        }
+                                    }
+                                },
+                                enabled = previousClosing == null && !transferBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (previousClosing == null) "Cerrar $previousMonth" else "Período cerrado") }
+                        }
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
