@@ -105,6 +105,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val previousMonth = LocalDate.now().minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))
+    var closingMonth by remember { mutableStateOf(previousMonth) }
     val transferScope = rememberCoroutineScope()
     var transferBusy by remember { mutableStateOf(false) }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -653,16 +654,29 @@ private fun GestionProApp(database: GestionProDatabase) {
                             )
                         }
                         item {
+                            OutlinedTextField(
+                                value = closingMonth,
+                                onValueChange = { closingMonth = it.take(7) },
+                                label = { Text("Mes a cerrar (AAAA-MM)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            val validMonth = runCatching {
+                                closingMonth.matches(Regex("\\d{4}-\\d{2}")) &&
+                                    LocalDate.parse("$closingMonth-01").isBefore(LocalDate.now().withDayOfMonth(1))
+                            }.getOrDefault(false)
+                            val alreadyClosed = closingHistory.any { it.month == closingMonth }
                             OutlinedButton(
                                 onClick = {
+                                    val selectedMonth = closingMonth
                                     transferScope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
-                                                database.gestionProDao().closePeriod(previousMonth, LocalDateTime.now().toString())
+                                                database.gestionProDao().closePeriod(selectedMonth, LocalDateTime.now().toString())
                                             }
-                                            previousClosing = result
-                                            message = if (result.profitReliable) "Cierre $previousMonth registrado con costos verificables."
-                                                else "Cierre $previousMonth registrado; utilidad bruta marcada como no disponible por costos históricos incompletos."
+                                            if (result.month == previousMonth) previousClosing = result
+                                            message = if (result.profitReliable) "Cierre $selectedMonth registrado con costos verificables."
+                                                else "Cierre $selectedMonth registrado; utilidad bruta marcada como no disponible por costos históricos incompletos."
                                             failure = null
                                             refresh++
                                         } catch (error: Exception) {
@@ -670,9 +684,10 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         }
                                     }
                                 },
-                                enabled = previousClosing == null && !transferBusy,
+                                enabled = validMonth && !alreadyClosed && !transferBusy,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (previousClosing == null) "Cerrar $previousMonth" else "Período cerrado") }
+                            ) { Text(if (alreadyClosed) "Período ya cerrado" else "Cerrar $closingMonth") }
+                            Text("Puedes cerrar cualquier mes anterior que todavía no tenga un cierre registrado.", color = Muted, fontSize = 12.sp)
                         }
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
