@@ -693,6 +693,9 @@ private fun GestionProApp(database: GestionProDatabase) {
                                                     if (businessProfile.ownerName.isNotBlank()) append("Atendido por: ${businessProfile.ownerName}\n")
                                                     if (businessProfile.phone.isNotBlank()) append("Tel.: ${businessProfile.phone}\n")
                                                     if (businessProfile.address.isNotBlank()) append("${businessProfile.address}\n")
+                                                    if (businessProfile.taxId.isNotBlank()) append("RNC: ${businessProfile.taxId}\n")
+                                                    if (businessProfile.email.isNotBlank()) append("Correo: ${businessProfile.email}\n")
+                                                    if (businessProfile.whatsapp.isNotBlank()) append("WhatsApp del negocio: ${businessProfile.whatsapp}\n")
                                                     append("\nCliente: ${saleCustomer?.name ?: "Cliente"}\n")
                                                     append("Documento: ${sale.id.take(8)}\nFecha: ${sale.createdAt.take(10)}\n")
                                                     if (detail.isNotBlank()) append("\nDETALLE\n${detail}\n")
@@ -832,6 +835,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                             val reminder = buildString {
                                                 append("Hola ${customer?.name ?: "cliente"}, te escribimos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
                                                 append("Este es un recordatorio amable de tu saldo pendiente.\n")
+                                                if (businessProfile.whatsapp.isNotBlank()) append("Puedes comunicarte con nosotros al ${businessProfile.whatsapp}.\n")
                                                 append("Venta: ${sale.id.take(8)}\n")
                                                 append("Total: ${money(sale.totalCents)}\nPagado: ${money(sale.paidCents)}\nSaldo pendiente: ${money(sale.balanceCents)}\n")
                                                 if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: ${sale.dueAt.take(10)}\n")
