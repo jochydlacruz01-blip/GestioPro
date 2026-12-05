@@ -11,6 +11,8 @@ import com.gestiopro.app.domain.applyPayment
 import com.gestiopro.app.domain.calculateLineTotalCents
 import java.util.UUID
 
+data class MonthlyAmount(val month: String, val totalCents: Long)
+
 data class DashboardSummary(
     val salesTodayCents: Long,
     val receivablesCents: Long,
@@ -49,6 +51,42 @@ abstract class GestionProDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertStockMovements(movements: List<StockMovementEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertExpense(expense: ExpenseEntity)
+
+    @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt DESC")
+    abstract suspend fun expensesBetween(startInclusive: String, endExclusive: String): List<ExpenseEntity>
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive")
+    abstract suspend fun expensesTotalBetween(startInclusive: String, endExclusive: String): Long
+
+    @Query("""
+        SELECT substr(createdAt, 1, 7) AS month, COALESCE(SUM(totalCents), 0) AS totalCents
+        FROM sales WHERE status != 'cancelled'
+        GROUP BY substr(createdAt, 1, 7) ORDER BY month ASC
+    """)
+    abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
+
+    @Query("""
+        SELECT substr(occurredAt, 1, 7) AS month, COALESCE(SUM(amountCents), 0) AS totalCents
+        FROM expenses GROUP BY substr(occurredAt, 1, 7) ORDER BY month ASC
+    """)
+    abstract suspend fun monthlyExpenseTotals(): List<MonthlyAmount>
+
+    @Transaction
+    open suspend fun recordExpense(expense: ExpenseEntity) {
+        require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
+        require(expense.description.isNotBlank()) { "Describe el gasto." }
+        require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
+        require(expense.occurredAt.isNotBlank() && expense.createdAt.isNotBlank())
+        insertExpense(expense.copy(
+            category = expense.category.trim(),
+            description = expense.description.trim(),
+            paymentMethod = expense.paymentMethod.trim(),
+            note = expense.note.trim()
+        ))
+    }
 
     @Query("""
         UPDATE products
