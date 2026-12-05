@@ -339,9 +339,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                             unselectedIconColor = Muted, unselectedTextColor = Muted
                         )
                     )
-                    Box {
-                        NavigationBarItem(
-                            selected = section !in setOf(Section.HOME, Section.SALES, Section.PRODUCTS),
+                    NavigationBarItem(
+                        selected = section !in setOf(Section.HOME, Section.SALES, Section.PRODUCTS),
                             onClick = { showMoreMenu = true },
                             icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null) },
                             label = { Text("Más") },
@@ -365,7 +364,6 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
                         }
-                    }
                 }
             }
         ) { innerPadding ->
