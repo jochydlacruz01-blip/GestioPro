@@ -8,7 +8,7 @@ import java.io.OutputStream
 
 /**
  * Offline database backup/restore.
- * Restores only validated databases from the exact current Room schema version.
+ * Older backups are migrated with Room, then validated against the current schema and integrity checks.
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
