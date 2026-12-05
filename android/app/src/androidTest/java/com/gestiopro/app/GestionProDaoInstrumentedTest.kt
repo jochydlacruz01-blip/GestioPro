@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertArrayEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -499,6 +500,45 @@ class GestionProDaoInstrumentedTest {
         } finally {
             GestionProDatabase.closeInstance()
             context.deleteDatabase("gestiopro-local.db")
+        }
+    }
+
+    @Test
+    fun encryptedBackupRestoresProductReferencePhotosAndDescription() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val productId = "123e4567-e89b-12d3-a456-426614174000"
+        val photoDirectory = java.io.File(context.filesDir, "product_images")
+        val photoFile = java.io.File(photoDirectory, "$productId.jpg")
+        val originalPhoto = byteArrayOf(12, 34, 56, 78, 90, 11)
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        photoDirectory.deleteRecursively()
+        try {
+            photoDirectory.mkdirs()
+            photoFile.writeBytes(originalPhoto)
+            val persistent = GestionProDatabase.getInstance(context)
+            persistent.gestionProDao().createProductWithOpeningStock(
+                product(stock = 1_000L).copy(id = productId, description = "Referencia azul, talla mediana")
+            )
+            val backup = ByteArrayOutputStream()
+            DatabaseTransfer.export(context, backup, "N3x!6a".toCharArray())
+
+            photoFile.writeBytes(byteArrayOf(1, 1, 1))
+            DatabaseTransfer.restore(
+                context,
+                ByteArrayInputStream(backup.toByteArray()),
+                "N3x!6a".toCharArray()
+            )
+            GestionProDatabase.closeInstance()
+            val restored = GestionProDatabase.getInstance(context)
+            assertEquals("Referencia azul, talla mediana", restored.gestionProDao().findProduct(productId)!!.description)
+            assertArrayEquals(originalPhoto, photoFile.readBytes())
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
+            photoDirectory.deleteRecursively()
+            java.io.File(context.filesDir, "product_images.incoming").deleteRecursively()
+            java.io.File(context.filesDir, "product_images.rollback").deleteRecursively()
         }
     }
 
