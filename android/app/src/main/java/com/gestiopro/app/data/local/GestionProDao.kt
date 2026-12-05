@@ -290,7 +290,10 @@ abstract class GestionProDao {
 
     @Query("UPDATE products SET stockMilliUnits = stockMilliUnits + :quantity, updatedAt = :updatedAt WHERE id = :productId")
     abstract suspend fun addStockForReversal(productId: String, quantity: Long, updatedAt: String): Int
-\n    @Query("UPDATE products SET stockMilliUnits = stockMilliUnits - :quantity, updatedAt = :updatedAt WHERE id = :productId AND stockMilliUnits >= :quantity")\n    abstract suspend fun subtractStockForReversal(productId: String, quantity: Long, updatedAt: String): Int\n
+
+    @Query("UPDATE products SET stockMilliUnits = stockMilliUnits - :quantity, updatedAt = :updatedAt WHERE id = :productId AND stockMilliUnits >= :quantity")
+    abstract suspend fun subtractStockForReversal(productId: String, quantity: Long, updatedAt: String): Int
+
     @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
     abstract suspend fun purchaseById(purchaseId: String): PurchaseEntity?
 
