@@ -14,7 +14,7 @@ object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val SUPPORTED_SCHEMA_VERSION = 11
 
-    fun export(context: Context, output: OutputStream) {
+    fun export(context: Context, output: OutputStream, passphrase: CharArray) {
         val database = GestionProDatabase.getInstance(context)
         database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
             check(cursor.moveToFirst()) { "No se pudo completar el checkpoint de SQLite." }
@@ -24,14 +24,13 @@ object DatabaseTransfer {
         try {
             val source = context.getDatabasePath(DATABASE_NAME)
             check(source.isFile) { "No se encontró la base de datos local." }
-            source.inputStream().buffered().use { input -> input.copyTo(output) }
-            output.flush()
+            source.inputStream().buffered().use { input -> BackupEncryption.encrypt(input, output, passphrase) }
         } finally {
             GestionProDatabase.getInstance(context)
         }
     }
 
-    fun restore(context: Context, input: InputStream) {
+    fun restore(context: Context, input: InputStream, passphrase: CharArray) {
         val databaseFile = context.getDatabasePath(DATABASE_NAME)
         val parent = databaseFile.parentFile ?: error("No se encontró el directorio de datos.")
         check(parent.exists() || parent.mkdirs()) { "No se pudo preparar el almacenamiento local." }
@@ -41,7 +40,7 @@ object DatabaseTransfer {
         val shm = File(parent, "$DATABASE_NAME-shm")
 
         try {
-            incoming.outputStream().buffered().use { output -> input.buffered().use { it.copyTo(output) } }
+            incoming.outputStream().buffered().use { output -> BackupEncryption.decrypt(input.buffered(), output, passphrase) }
             GestionProDatabase.migrateBackupFile(context, incoming.name)
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
