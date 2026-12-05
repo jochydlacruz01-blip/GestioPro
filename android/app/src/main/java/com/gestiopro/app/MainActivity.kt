@@ -1,6 +1,8 @@
 package com.gestiopro.app
 
 import android.os.Bundle
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +74,53 @@ private fun GestionProApp(database: GestionProDatabase) {
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) {
+            val snapshot = report
+            if (snapshot == null) {
+                failure = "No hay datos del reporte para exportar."
+            } else {
+                val document = PdfDocument()
+                try {
+                    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
+                    val page = document.startPage(pageInfo)
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f; color = android.graphics.Color.BLACK }
+                    var y = 64f
+                    page.canvas.drawText("GestionPro - Reporte mensual", 40f, y, paint)
+                    paint.textSize = 12f
+                    y += 32f
+                    page.canvas.drawText("Período: " + LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
+                    y += 34f
+                    val rows = listOf(
+                        "Ventas registradas" to snapshot.salesCents,
+                        "Cobros recibidos" to snapshot.collectionsCents,
+                        "Compras registradas" to snapshot.purchasesCents,
+                        "Pagos a proveedores" to snapshot.supplierPaymentsCents,
+                        "Gastos operativos" to snapshot.expensesCents,
+                        "Flujo neto de caja" to (snapshot.collectionsCents - snapshot.supplierPaymentsCents - snapshot.expensesCents),
+                        "Saldo actual por cobrar" to snapshot.receivablesCents,
+                        "Saldo actual por pagar" to snapshot.payablesCents
+                    )
+                    rows.forEach { (label, value) ->
+                        page.canvas.drawText(label, 40f, y, paint)
+                        page.canvas.drawText(money(value), 390f, y, paint)
+                        y += 28f
+                    }
+                    y += 24f
+                    page.canvas.drawText("Nota: el flujo neto no equivale a utilidad contable.", 40f, y, paint)
+                    document.finishPage(page)
+                    context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
+                        ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                    message = "Reporte PDF exportado correctamente."
+                    failure = null
+                } catch (error: Exception) {
+                    failure = "No se pudo exportar el PDF: " + (error.message ?: "error de escritura")
+                } finally {
+                    document.close()
+                }
+            }
+        }
+    }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             val snapshot = report
@@ -375,7 +424,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { reportExportLauncher.launch("GestionPro-reporte-" + LocalDate.now() + ".csv") }, enabled = r != null, modifier = Modifier.weight(1f)) { Text("Exportar CSV") }
+                                OutlinedButton(onClick = { reportExportLauncher.launch("GestionPro-reporte-" + LocalDate.now() + ".csv") }, enabled = r != null, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { reportPdfLauncher.launch("GestionPro-reporte-" + LocalDate.now() + ".pdf") }, enabled = r != null, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                     }
