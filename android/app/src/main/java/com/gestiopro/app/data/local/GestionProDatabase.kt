@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PeriodClosingEntity::class,
         ExpenseEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -130,6 +130,13 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sale_lines ADD COLUMN costSnapshotKnown INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE period_closings ADD COLUMN profitReliable INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         fun closeInstance() = synchronized(this) {
@@ -143,7 +150,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                     context.applicationContext,
                     GestionProDatabase::class.java,
                     "gestiopro-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
             }
     }
 }
