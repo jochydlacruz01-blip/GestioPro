@@ -315,6 +315,41 @@ private fun GestionProApp(database: GestionProDatabase) {
                 when (section) {
                     Section.HOME -> {
                         item {
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = Panel)
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                                listOf(Color(0xFF0D5B58), Color(0xFF0B4143), Color(0xFF173F54))
+                                            )
+                                        )
+                                        .padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text("GESTIÓN SIMPLE. NEGOCIO BAJO CONTROL.", color = Color(0xFFB8F0E6), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                                    Text("Todo tu negocio,
+en un solo lugar.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(
+                                        "Registra tus ventas, controla tu inventario y ten claro quién te debe y cuánto debes.",
+                                        color = Color(0xFFE0F0EE), fontSize = 13.sp, lineHeight = 19.sp
+                                    )
+                                    Button(
+                                        onClick = { section = Section.SALES },
+                                        shape = RoundedCornerShape(13.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE3B84B), contentColor = Color(0xFF173B3B))
+                                    ) {
+                                        Icon(Icons.Filled.AddShoppingCart, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Registrar una venta", fontWeight = FontWeight.Bold)
+                                    }
+                                    Text("Ventas · Inventario · Créditos · Reportes", color = Color(0xFFC5DEDA), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                        item {
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Ventas hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Blue)
