@@ -59,13 +59,20 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun customerRefundIsIncludedInTheReturnMonthCashAndSalesReports() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        dao.createSaleWithLines(sale("sale-2", 10_000L), listOf(saleLine("sale-2")))
-        val payment = dao.registerPayment("sale-2", 10_000L, now(), "Pago completo")
+        val saleDate = LocalDate.now().minusDays(2)
+        val returnDate = LocalDate.now().minusDays(1)
+        val saleTimestamp = saleDate.atTime(10, 0).toString()
+        val returnTimestamp = returnDate.atTime(10, 0).toString()
+        dao.createSaleWithLines(
+            sale("sale-2", 10_000L).copy(createdAt = saleTimestamp),
+            listOf(saleLine("sale-2"))
+        )
+        val payment = dao.registerPayment("sale-2", 10_000L, returnDate.atTime(9, 0).toString(), "Pago completo")
         assertTrue(payment is PaymentValidation.Accepted)
 
         val returnId = "return-1"
         dao.createSaleReturn(
-            SaleReturnEntity(returnId, "sale-2", 5_000L, "refund", "Producto devuelto", now()),
+            SaleReturnEntity(returnId, "sale-2", 5_000L, "refund", "Producto devuelto", returnTimestamp),
             listOf(SaleReturnLineEntity(
                 id = "return-line-1",
                 returnId = returnId,
@@ -78,13 +85,17 @@ class GestionProDaoInstrumentedTest {
             ))
         )
 
-        val report = dao.periodReport(monthStart(), nextMonthStart())
+        val reportStart = saleDate.withDayOfMonth(1).toString()
+        val reportEnd = saleDate.withDayOfMonth(1).plusMonths(1).toString()
+        val report = dao.periodReport(reportStart, reportEnd)
+        val demandBeforeReturn = dao.productDemandBetween(saleDate.toString(), returnDate.toString())
 
+        assertEquals(1_000L, demandBeforeReturn.single().soldMilliUnits)
         assertEquals(5_000L, report.salesCents)
         assertEquals(10_000L, report.collectionsCents)
         assertEquals(5_000L, report.refundsCents)
         assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
-        assertEquals(2_500L, dao.periodProfit(monthStart(), nextMonthStart()).grossProfitCents)
+        assertEquals(2_500L, dao.periodProfit(reportStart, reportEnd).grossProfitCents)
     }
 
     @Test
