@@ -116,6 +116,20 @@ private fun GestionProApp(database: GestionProDatabase) {
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
+    var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
+    val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val productId = pendingProductPhotoId
+        pendingProductPhotoId = null
+        if (uri != null && productId != null) {
+            try {
+                ProductPhotoSharing.saveProductPhoto(context, productId, uri)
+                message = "Fotografía del producto guardada."
+                failure = null
+            } catch (error: Exception) {
+                failure = error.message ?: "No se pudo guardar la fotografía."
+            }
+        }
+    }
     val previousMonth = LocalDate.now().minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))
     var closingMonth by remember { mutableStateOf(previousMonth) }
     val transferScope = rememberCoroutineScope()
@@ -607,6 +621,21 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + if (p.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { editingProduct = p }) { Text("Editar") }
+                                    TextButton(onClick = {
+                                        pendingProductPhotoId = p.id
+                                        productPhotoPicker.launch("image/*")
+                                    }) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto") }
+                                    TextButton(
+                                        enabled = ProductPhotoSharing.hasProductPhoto(context, p.id),
+                                        onClick = {
+                                            try {
+                                                ProductPhotoSharing.shareToWhatsAppStatus(context, p.id, p.name)
+                                                failure = null
+                                            } catch (error: Exception) {
+                                                failure = error.message ?: "No se pudo compartir la fotografía."
+                                            }
+                                        }
+                                    ) { Text("Estado de WhatsApp") }
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
