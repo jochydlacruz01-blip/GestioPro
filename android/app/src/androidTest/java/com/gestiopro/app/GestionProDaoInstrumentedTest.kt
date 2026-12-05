@@ -260,14 +260,27 @@ class GestionProDaoInstrumentedTest {
         try {
             val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
             legacy.execSQL(
+                """INSERT INTO products(id, sku, name, costCents, priceCents, stockMilliUnits, active, updatedAt, leadTimeDays, safetyStockDays)
+                   VALUES('migration-product', 'MIG-1', 'Producto migración', 5000, 10000, 0, 1, ?, 7, 7)""",
+                arrayOf<Any>(now())
+            )
+            legacy.execSQL(
                 """INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt, dueAt)
                    VALUES(?, NULL, 10000, 0, 5000, 5000, 0, 'paid', ?, NULL)""",
                 arrayOf<Any>("migration-sale", "$month-10T10:00:00")
             )
             legacy.execSQL(
+                """INSERT INTO sale_lines(id, saleId, productId, description, quantityMilliUnits, unitPriceCents, lineTotalCents, unitCostCents, costSnapshotKnown)
+                   VALUES('migration-line', 'migration-sale', 'migration-product', 'Producto migración', 1000, 10000, 10000, 5000, 1)"""
+            )
+            legacy.execSQL(
                 """INSERT INTO sales_returns(id, saleId, amountCents, settlement, reason, createdAt)
                    VALUES('migration-return', 'migration-sale', 5000, 'refund', 'Prueba', ?)""",
                 arrayOf<Any>("$month-20T10:00:00")
+            )
+            legacy.execSQL(
+                """INSERT INTO sale_return_lines(id, returnId, saleLineId, productId, quantityMilliUnits, amountCents, costCents, condition)
+                   VALUES('migration-return-line', 'migration-return', 'migration-line', 'migration-product', 500, 5000, 2500, 'restock')"""
             )
             legacy.execSQL(
                 """INSERT INTO period_closings(
@@ -351,13 +364,15 @@ class GestionProDaoInstrumentedTest {
                 assertEquals(11, cursor.getInt(0))
             }
             migrated.rawQuery(
-                "SELECT salesTotalCents, refundsTotalCents, netCashFlowCents FROM period_closings WHERE id = 'migration-closing'",
+                "SELECT salesTotalCents, refundsTotalCents, netCashFlowCents, grossProfitCents, profitReliable FROM period_closings WHERE id = 'migration-closing'",
                 null
             ).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals(5_000L, cursor.getLong(0))
                 assertEquals(5_000L, cursor.getLong(1))
                 assertEquals(4_000L, cursor.getLong(2))
+                assertEquals(2_500L, cursor.getLong(3))
+                assertEquals(1, cursor.getInt(4))
             }
             migrated.rawQuery("PRAGMA table_info(expenses)", null).use { cursor ->
                 val columns = mutableSetOf<String>()
