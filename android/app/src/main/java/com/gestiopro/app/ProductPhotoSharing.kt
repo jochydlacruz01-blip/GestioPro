@@ -54,6 +54,7 @@ object ProductPhotoSharing {
             ?: throw IllegalStateException("Agrega primero una fotografía a este producto.")
         check(file.isFile && file.length() > 0L) { "La fotografía del producto ya no está disponible." }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        require(productName.isNotBlank()) { "El producto debe tener un nombre para compartirlo." }
         val share = Intent(Intent.ACTION_SEND).apply {
             type = "image/*"
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -61,7 +62,23 @@ object ProductPhotoSharing {
             clipData = ClipData.newUri(context.contentResolver, "Producto NEXORA", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(share, "Compartir producto en WhatsApp"))
+
+        // Target WhatsApp directly so the user can choose "Mi estado" inside
+        // WhatsApp instead of being sent through Android's generic share sheet.
+        val targets = listOf("com.whatsapp", "com.whatsapp.w4b")
+        var lastError: Exception? = null
+        for (packageName in targets) {
+            try {
+                context.startActivity(Intent(share).setPackage(packageName))
+                return
+            } catch (error: android.content.ActivityNotFoundException) {
+                lastError = error
+            }
+        }
+        throw IllegalStateException(
+            "Instala WhatsApp o WhatsApp Business para publicar el producto en tu estado.",
+            lastError
+        )
     }
 
     private fun photoFile(context: Context, productId: String): File? {
