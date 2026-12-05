@@ -1,19 +1,17 @@
 # GestiónPro Android
 
-Native Android application scaffold using Kotlin and Jetpack Compose.
+Aplicación nativa Android con Kotlin, Jetpack Compose y Room.
 
-## Current scope
-- Native launcher activity and responsive dashboard shell.
-- No production data persistence or financial operations are connected yet.
-- The dashboard currently displays placeholders, not live business totals.
+## Estado
+La rama `playstore-production` amplía el esquema Room desde la versión 1 a la 2 mediante una migración explícita. Se han definido tablas para proveedores, compras, pagos a proveedores, movimientos de inventario, devoluciones de ventas y cierres mensuales. La definición de tablas no significa que los flujos de interfaz estén completos: las operaciones, consultas, pruebas de migración y respaldo/restauración siguen siendo parte del trabajo de producción.
 
-## Build requirements
+## Build de validación
 - JDK 17
+- Android Gradle Plugin 8.7.3
+- Gradle 8.9
 - Android SDK 35
-- Gradle 8.9 compatible wrapper (to be added and verified in the build environment)
 
-## Build
-From this directory, once a Gradle wrapper is installed:
-`./gradlew :app:assembleDebug`
+La CI ejecuta pruebas unitarias, Android Lint y genera una APK debug para pruebas internas. Esa APK no es una entrega de Google Play.
 
-Do not distribute this scaffold as a finished APK. Database, business rules, authentication, backup/restore, signing, and device testing remain pending.
+## Publicación
+La publicación requiere un AAB release firmado, pruebas reales, política de privacidad, declaración de Seguridad de datos y configuración de Play Console. Las claves de firma no se guardarán en el repositorio.
