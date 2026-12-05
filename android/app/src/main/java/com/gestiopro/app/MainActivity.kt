@@ -187,7 +187,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             val loaded = withContext(Dispatchers.IO) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
                 Triple(
-                    listOf(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts(), dao.allSuppliers(), dao.recentSales(), dao.recentPurchases()),
+                    listOf(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.allProducts(), dao.allSuppliers(), dao.recentSales(), dao.recentPurchases()),
                     listOf(dao.expensesBetween(monthStart, nextMonth), dao.openReceivables(), dao.openPayables(), dao.productDemandBetween(demandStart, today.plusDays(1).toString())),
                     forecastNextMonth(monthlySales)
                 )
@@ -332,7 +332,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.PRODUCTS -> {
                         item {
-                            StockAdjustmentEditor(products) { productId, delta, reason ->
+                            StockAdjustmentEditor(products.filter { it.active }) { productId, delta, reason ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString())
                                 }
@@ -364,7 +364,35 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Productos activos: " + products.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         items(products, key = { it.id }) { p ->
-                            PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits))
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + if (p.active) "\nActivo" else "\nArchivado")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { editingProduct = p }) { Text("Editar") }
+                                    TextButton(onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { database.gestionProDao().setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
+                                                message = if (p.active) "Producto archivado; se conserva su historial." else "Producto reactivado."
+                                                refresh++
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el producto." }
+                                        }
+                                    }) { Text(if (p.active) "Archivar" else "Reactivar") }
+                                }
+                            }
+                        }
+                        if (editingProduct != null) item {
+                            ProductEditDialog(editingProduct!!, onDismiss = { editingProduct = null }) { sku, name, cost, price ->
+                                transferScope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            database.gestionProDao().updateProductDetails(editingProduct!!.id, sku, name, cents(cost), cents(price), LocalDateTime.now().toString())
+                                        }
+                                        editingProduct = null
+                                        message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
+                                        refresh++
+                                    } catch (error: Exception) { failure = if (error.message.orEmpty().contains("UNIQUE", true)) "El SKU ya pertenece a otro producto." else error.message ?: "No se pudo actualizar." }
+                                }
+                            }
                         }
                     }
                     Section.SUPPLIERS -> {
@@ -413,7 +441,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.SALES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products, true) { partyId, cart, discount, initialPayment, due ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { partyId, cart, discount, initialPayment, due ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -431,7 +459,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.PURCHASES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products, false) { partyId, cart, discount, initialPayment, due ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { partyId, cart, discount, initialPayment, due ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -764,6 +792,28 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar ajuste") }
     }
 }
+@Composable
+private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var sku by remember(product.id) { mutableStateOf(product.sku) }
+    var name by remember(product.id) { mutableStateOf(product.name) }
+    var cost by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
+    var price by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar producto") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(sku, { sku = it }, label = { Text("Código SKU") }, singleLine = true)
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(cost, { cost = it }, label = { Text("Costo (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(price, { price = it }, label = { Text("Precio (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), cost, price) }, enabled = sku.isNotBlank() && name.isNotBlank()) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
 @Composable
 private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
     var name by remember(customer.id) { mutableStateOf(customer.name) }
