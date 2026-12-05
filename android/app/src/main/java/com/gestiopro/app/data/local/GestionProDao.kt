@@ -35,7 +35,21 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPayment(payment: PaymentEntity)
 
-    /** Decrements stock only when the product is active and sufficient stock remains. */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSupplier(supplier: SupplierEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPurchase(purchase: PurchaseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPurchaseLines(lines: List<PurchaseLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSupplierPayment(payment: SupplierPaymentEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertStockMovements(movements: List<StockMovementEntity>)
+
     @Query("""
         UPDATE products
         SET stockMilliUnits = stockMilliUnits - :quantityMilliUnits,
@@ -48,57 +62,22 @@ abstract class GestionProDao {
         updatedAt: String
     ): Int
 
-    /** Reads dashboard totals from persisted records; cancelled sales are excluded. */
     @Query("""
-        SELECT
-            (SELECT COALESCE(SUM(totalCents), 0) FROM sales
-             WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled') AS salesTodayCents,
-            (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
-             WHERE status != 'cancelled') AS receivablesCents,
-            (SELECT COUNT(*) FROM customers) AS customerCount,
-            (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
+        UPDATE products SET stockMilliUnits = stockMilliUnits + :quantityMilliUnits,
+            updatedAt = :updatedAt
+        WHERE id = :productId AND active = 1
     """)
-    abstract suspend fun dashboardSummary(localDate: String): DashboardSummary
+    abstract suspend fun incrementStockIfActive(
+        productId: String,
+        quantityMilliUnits: Long,
+        updatedAt: String
+    ): Int
 
-    /** Creates a sale and its detail rows atomically after validating monetary totals. */
-    @Transaction
-    open suspend fun createSaleWithLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
-        require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
-        require(sale.discountCents <= sale.subtotalCents)
-        require(sale.totalCents == sale.subtotalCents - sale.discountCents)
-        require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
-        require(lines.isNotEmpty())
-        require(lines.all {
-            it.saleId == sale.id &&
-                it.quantityMilliUnits > 0 &&
-                it.unitPriceCents >= 0 &&
-                it.lineTotalCents >= 0 &&
-                it.lineTotalCents == calculateLineTotalCents(it.quantityMilliUnits, it.unitPriceCents)
-        }) { "El detalle contiene cantidades o importes inconsistentes." }
+    @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
+    abstract suspend fun findProduct(productId: String): ProductEntity?
 
-        val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
-        require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
-
-        // Aggregate repeated product rows so stock is checked and deducted once per product.
-        val quantitiesByProduct = linkedMapOf<String, Long>()
-        lines.forEach { line ->
-            quantitiesByProduct[line.productId] = Math.addExact(
-                quantitiesByProduct[line.productId] ?: 0L,
-                line.quantityMilliUnits
-            )
-        }
-        val timestamp = sale.createdAt
-        quantitiesByProduct.forEach { (productId, quantity) ->
-            val changed = decrementStockIfAvailable(productId, quantity, timestamp)
-            check(changed == 1) {
-                "Existencia insuficiente o producto inactivo: $productId"
-            }
-        }
-
-        // Stock, sale header and detail rows commit or roll back together.
-        insertSale(sale)
-        insertSaleLines(lines)
-    }
+    @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
+    abstract suspend fun findPurchase(purchaseId: String): PurchaseEntity?
 
     @Query("SELECT * FROM sales WHERE id = :saleId LIMIT 1")
     abstract suspend fun findSale(saleId: String): SaleEntity?
@@ -118,13 +97,147 @@ abstract class GestionProDao {
     @Query("SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled'")
     abstract suspend fun totalReceivablesCents(): Long
 
+    @Query("SELECT * FROM suppliers ORDER BY name COLLATE NOCASE")
+    abstract suspend fun allSuppliers(): List<SupplierEntity>
+
+    @Query("SELECT * FROM purchases ORDER BY createdAt DESC")
+    abstract suspend fun recentPurchases(): List<PurchaseEntity>
+
     @Query("UPDATE sales SET paidCents = :paidCents, balanceCents = :balanceCents, status = :status WHERE id = :saleId")
     abstract suspend fun updateSalePayment(saleId: String, paidCents: Long, balanceCents: Long, status: String): Int
 
+    @Query("UPDATE purchases SET paidCents = :paidCents, balanceCents = :balanceCents, status = :status WHERE id = :purchaseId")
+    abstract suspend fun updatePurchasePayment(purchaseId: String, paidCents: Long, balanceCents: Long, status: String): Int
+
+    @Query("""
+        SELECT
+            (SELECT COALESCE(SUM(totalCents), 0) FROM sales
+             WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled') AS salesTodayCents,
+            (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
+             WHERE status != 'cancelled') AS receivablesCents,
+            (SELECT COUNT(*) FROM customers) AS customerCount,
+            (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
+    """)
+    abstract suspend fun dashboardSummary(localDate: String): DashboardSummary
+
     /**
-     * Payment insert and sale balance update are one SQLite transaction.
-     * The sale is re-read inside the transaction to avoid stale UI balances.
+     * Records a sale, its lines, stock deductions and stock ledger entries atomically.
+     * Duplicate product lines are aggregated before stock is checked.
      */
+    @Transaction
+    open suspend fun createSaleWithLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
+        require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
+        require(sale.discountCents <= sale.subtotalCents)
+        require(sale.totalCents == sale.subtotalCents - sale.discountCents)
+        require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
+        require(sale.status == "open")
+        validateSaleLines(sale, lines)
+
+        val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        val movements = mutableListOf<StockMovementEntity>()
+        quantities.forEach { (productId, quantity) ->
+            val product = findProduct(productId)
+                ?: throw IllegalArgumentException("Producto inexistente: $productId")
+            require(product.active) { "El producto está inactivo: $productId" }
+            require(product.stockMilliUnits >= quantity) { "Existencia insuficiente: ${product.name}" }
+            val changed = decrementStockIfAvailable(productId, quantity, sale.createdAt)
+            check(changed == 1) { "No se pudo descontar el inventario: ${product.name}" }
+            movements += StockMovementEntity(
+                id = UUID.randomUUID().toString(), productId = productId,
+                movementType = "SALE", direction = "OUT", quantityMilliUnits = quantity,
+                balanceBeforeMilliUnits = product.stockMilliUnits,
+                balanceAfterMilliUnits = product.stockMilliUnits - quantity,
+                reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt
+            )
+        }
+        insertSale(sale)
+        insertSaleLines(lines)
+        if (movements.isNotEmpty()) insertStockMovements(movements)
+    }
+
+    private fun validateSaleLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
+        require(lines.isNotEmpty())
+        require(lines.all {
+            it.saleId == sale.id && it.quantityMilliUnits > 0 &&
+                it.unitPriceCents >= 0 && it.lineTotalCents >= 0 &&
+                it.lineTotalCents == calculateLineTotalCents(it.quantityMilliUnits, it.unitPriceCents)
+        }) { "El detalle contiene cantidades o importes inconsistentes." }
+        val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
+        require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
+    }
+
+    /** Records supplier purchase, detail, stock additions and ledger rows atomically. */
+    @Transaction
+    open suspend fun createPurchaseWithLines(purchase: PurchaseEntity, lines: List<PurchaseLineEntity>) {
+        require(purchase.subtotalCents >= 0 && purchase.discountCents >= 0)
+        require(purchase.discountCents <= purchase.subtotalCents)
+        require(purchase.totalCents == purchase.subtotalCents - purchase.discountCents)
+        require(purchase.paidCents == 0L && purchase.balanceCents == purchase.totalCents)
+        require(purchase.status == "open")
+        require(lines.isNotEmpty())
+        require(lines.all {
+            it.purchaseId == purchase.id && it.quantityMilliUnits > 0 &&
+                it.unitCostCents >= 0 && it.lineTotalCents >= 0 &&
+                it.lineTotalCents == calculateLineTotalCents(it.quantityMilliUnits, it.unitCostCents)
+        }) { "El detalle de compra contiene cantidades o importes inconsistentes." }
+        val subtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
+        require(subtotal == purchase.subtotalCents) { "El subtotal no coincide con el detalle de compra." }
+
+        val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        val movements = mutableListOf<StockMovementEntity>()
+        quantities.forEach { (productId, quantity) ->
+            val product = findProduct(productId)
+                ?: throw IllegalArgumentException("Producto inexistente: $productId")
+            require(product.active) { "El producto está inactivo: $productId" }
+            val after = Math.addExact(product.stockMilliUnits, quantity)
+            val changed = incrementStockIfActive(productId, quantity, purchase.createdAt)
+            check(changed == 1) { "No se pudo actualizar el inventario: ${product.name}" }
+            movements += StockMovementEntity(
+                id = UUID.randomUUID().toString(), productId = productId,
+                movementType = "PURCHASE", direction = "IN", quantityMilliUnits = quantity,
+                balanceBeforeMilliUnits = product.stockMilliUnits,
+                balanceAfterMilliUnits = after,
+                reference = "Compra ${purchase.id}", sourceId = purchase.id, createdAt = purchase.createdAt
+            )
+        }
+        insertPurchase(purchase)
+        insertPurchaseLines(lines)
+        if (movements.isNotEmpty()) insertStockMovements(movements)
+    }
+
+    /** Prevents overpayment and commits supplier payment and payable balance together. */
+    @Transaction
+    open suspend fun registerSupplierPayment(
+        purchaseId: String,
+        amountCents: Long,
+        paidAt: String,
+        note: String,
+        externalReference: String? = null
+    ): PaymentValidation {
+        if (amountCents <= 0) return PaymentValidation.InvalidAmount
+        val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
+        if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        val validation = applyPayment(
+            total = Cents(purchase.totalCents),
+            alreadyPaid = Cents(purchase.paidCents),
+            amount = Cents(amountCents)
+        )
+        if (validation !is PaymentValidation.Accepted) return validation
+        val result = validation.result
+        insertSupplierPayment(
+            SupplierPaymentEntity(
+                id = UUID.randomUUID().toString(), purchaseId = purchaseId,
+                amountCents = amountCents, paidAt = paidAt, note = note.trim(),
+                externalReference = externalReference
+            )
+        )
+        val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
+        check(updatePurchasePayment(
+            purchaseId, result.newPaid.value, result.remaining.value, nextStatus
+        ) == 1) { "La compra cambió durante el registro del pago." }
+        return validation
+    }
+
     @Transaction
     open suspend fun registerPayment(
         saleId: String,
@@ -142,26 +255,27 @@ abstract class GestionProDao {
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
-
         val result = validation.result
         insertPayment(
             PaymentEntity(
-                id = UUID.randomUUID().toString(),
-                saleId = saleId,
-                amountCents = amountCents,
-                paidAt = paidAt,
-                note = note.trim(),
+                id = UUID.randomUUID().toString(), saleId = saleId,
+                amountCents = amountCents, paidAt = paidAt, note = note.trim(),
                 externalReference = externalReference
             )
         )
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
-        val changed = updateSalePayment(
-            saleId = saleId,
-            paidCents = result.newPaid.value,
-            balanceCents = result.remaining.value,
-            status = nextStatus
-        )
-        check(changed == 1) { "La venta cambió durante el registro del abono." }
+        check(updateSalePayment(
+            saleId, result.newPaid.value, result.remaining.value, nextStatus
+        ) == 1) { "La venta cambió durante el registro del abono." }
         return validation
+    }
+
+    private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
+        val result = linkedMapOf<String, Long>()
+        items.forEach { (id, quantity) ->
+            require(quantity > 0)
+            result[id] = Math.addExact(result[id] ?: 0L, quantity)
+        }
+        return result
     }
 }
