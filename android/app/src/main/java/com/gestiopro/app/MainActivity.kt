@@ -359,7 +359,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             ProductEditor { sku, name, cost, price, stock ->
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().insertProduct(ProductEntity(
+                                        database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             UUID.randomUUID().toString(), sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString()
                                         ))

@@ -40,6 +40,31 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProduct(product: ProductEntity)
 
+    /** Creates a product and records its opening stock as an auditable inventory movement. */
+    @Transaction
+    open suspend fun createProductWithOpeningStock(product: ProductEntity) {
+        require(product.sku.isNotBlank()) { "El código SKU es obligatorio." }
+        require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
+        require(product.costCents >= 0L && product.priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
+        require(product.stockMilliUnits >= 0L) { "La existencia inicial no puede ser negativa." }
+        require(product.updatedAt.isNotBlank()) { "La fecha de registro es obligatoria." }
+        insertProduct(product.copy(sku = product.sku.trim(), name = product.name.trim()))
+        if (product.stockMilliUnits > 0L) {
+            insertStockMovements(listOf(StockMovementEntity(
+                id = UUID.randomUUID().toString(),
+                productId = product.id,
+                movementType = "OPENING_BALANCE",
+                direction = "IN",
+                quantityMilliUnits = product.stockMilliUnits,
+                balanceBeforeMilliUnits = 0L,
+                balanceAfterMilliUnits = product.stockMilliUnits,
+                reference = "Existencia inicial",
+                sourceId = product.id,
+                createdAt = product.updatedAt
+            )))
+        }
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertSale(sale: SaleEntity)
 
