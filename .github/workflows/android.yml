@@ -33,6 +33,14 @@ jobs:
       - name: Run unit tests
         working-directory: android
         run: gradle :app:testDebugUnitTest
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gestiopro-unit-test-reports
+          path: android/app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Run Android lint
         working-directory: android
         run: gradle :app:lintDebug
