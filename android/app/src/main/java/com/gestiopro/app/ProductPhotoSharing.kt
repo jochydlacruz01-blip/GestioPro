@@ -49,6 +49,29 @@ object ProductPhotoSharing {
         photoFilesForBackup(context).filter { it.name.startsWith("$productId.") }.forEach { it.delete() }
     }
 
+    /**
+     * Completes or rolls back an interrupted photo-directory swap after process death.
+     * The database incoming file tells us whether the database swap had committed.
+     */
+    fun recoverInterruptedRestore(context: Context) {
+        val directory = File(context.filesDir, "product_images")
+        val staged = File(context.filesDir, "product_images.incoming")
+        val rollback = File(context.filesDir, "product_images.rollback")
+        val databaseIncoming = File(
+            context.getDatabasePath("gestiopro-local.db").parentFile,
+            "gestiopro-local.db.incoming"
+        )
+
+        if (databaseIncoming.exists()) {
+            if (!directory.exists() && rollback.exists()) rollback.renameTo(directory)
+            staged.deleteRecursively()
+        } else {
+            if (!directory.exists() && staged.exists()) staged.renameTo(directory)
+            rollback.deleteRecursively()
+            staged.deleteRecursively()
+        }
+    }
+
     /** Private product images included in the encrypted portable backup. */
     fun photoFilesForBackup(context: Context): List<File> =
         File(context.filesDir, "product_images").listFiles()
