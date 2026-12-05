@@ -539,7 +539,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     Section.RETURNS -> {
                         item {
                             SaleReturnEditor(
-                                sales = sales,
+                                sales = sales.filter { it.status != "cancelled" },
                                 loadLines = { saleId -> withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(saleId) } },
                                 save = { sale, line, qty, amount, reason, settlement, condition ->
                                     val id = UUID.randomUUID().toString()
