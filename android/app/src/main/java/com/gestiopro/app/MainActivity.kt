@@ -318,11 +318,21 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(
                                 "Predicción de reposición",
                                 if (recommendations.isEmpty()) "No hay productos que hayan alcanzado su punto de pedido según las ventas netas de los últimos 90 días."
-                                else recommendations.joinToString("\\n") { (p, demand, prediction) ->
-                                    p.name + ": pedir " + quantity(prediction.suggestedOrderMilliUnits) +
-                                        " · cobertura " + (prediction.daysOfCover?.let { "$it días" } ?: "sin demanda") +
-                                        " · punto de pedido " + quantity(prediction.reorderPointMilliUnits) +
-                                        " · ventas 90 días: " + quantity(demand.soldMilliUnits)
+                                else recommendations.joinToString("\\n") { recommendation ->
+                                    val product = recommendation.first
+                                    val soldUnits = recommendation.second.soldMilliUnits
+                                    val prediction = recommendation.third
+                                    buildString {
+                                        append(product.name)
+                                        append(": pedir ")
+                                        append(quantity(prediction.suggestedOrderMilliUnits))
+                                        append(" · cobertura ")
+                                        append(prediction.daysOfCover?.let { "$it días" } ?: "sin demanda")
+                                        append(" · punto de pedido ")
+                                        append(quantity(prediction.reorderPointMilliUnits))
+                                        append(" · ventas 90 días: ")
+                                        append(quantity(soldUnits))
+                                    }
                                 } + "\\nCálculo: plazo de entrega + seguridad + 30 días de planificación + 20% de margen."
                             )
                         }
