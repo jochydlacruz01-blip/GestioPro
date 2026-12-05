@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.*
 import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonth
+import com.gestiopro.app.domain.calculateNetCashFlowCents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,7 +144,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         "Pagos a proveedores" to snapshot.supplierPaymentsCents,
                         "Gastos operativos" to snapshot.expensesCents,
                         "Reembolsos a clientes" to snapshot.refundsCents,
-                        "Flujo neto de caja" to Math.subtractExact(Math.subtractExact(Math.subtractExact(snapshot.collectionsCents, snapshot.refundsCents), snapshot.supplierPaymentsCents), snapshot.expensesCents),
+                        "Flujo neto de caja" to calculateNetCashFlowCents(snapshot.collectionsCents, snapshot.refundsCents, snapshot.supplierPaymentsCents, snapshot.expensesCents),
                         "Saldo actual por cobrar" to snapshot.receivablesCents,
                         "Saldo actual por pagar" to snapshot.payablesCents
                     )
@@ -194,7 +195,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val demandStart = today.minusDays(90).toString()
             val loaded = withContext(Dispatchers.IO) {
-                val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
+                val monthlySales = dao.monthlySalesTotals().map { it.totalCents.coerceAtLeast(0L) }
                 Triple(
                     listOf(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.allProducts(), dao.allSuppliers(), dao.recentSales(), dao.recentPurchases()),
                     listOf(dao.expensesBetween(monthStart, nextMonth), dao.openReceivables(), dao.openPayables(), dao.productDemandBetween(demandStart, today.plusDays(1).toString())),

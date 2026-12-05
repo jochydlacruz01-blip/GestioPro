@@ -1,14 +1,12 @@
 package com.gestiopro.app.data.local
 
 import java.math.BigDecimal
+import com.gestiopro.app.domain.calculateNetCashFlowCents
 
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
 fun monthlyReportCsv(month: String, report: PeriodReport): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
-    val cashNet = Math.subtractExact(
-        Math.subtractExact(Math.subtractExact(report.collectionsCents, report.refundsCents), report.supplierPaymentsCents),
-        report.expensesCents
-    )
+    val cashNet = calculateNetCashFlowCents(report.collectionsCents, report.refundsCents, report.supplierPaymentsCents, report.expensesCents)
     return buildString {
         appendLine("Concepto,Período,Importe (DOP)")
         appendLine("Ventas registradas," + csvCell(month) + "," + amount(report.salesCents))

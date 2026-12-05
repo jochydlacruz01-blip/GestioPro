@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import com.gestiopro.app.domain.Cents
 import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
+import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateLineTotalCents
 import java.util.UUID
 
@@ -176,7 +177,7 @@ abstract class GestionProDao {
             grossProfitCents = profit.grossProfitCents,
             expensesTotalCents = totals.expensesCents,
             refundsTotalCents = totals.refundsCents,
-            netCashFlowCents = Math.subtractExact(Math.subtractExact(Math.subtractExact(totals.collectionsCents, totals.refundsCents), totals.supplierPaymentsCents), totals.expensesCents),
+            netCashFlowCents = calculateNetCashFlowCents(totals.collectionsCents, totals.refundsCents, totals.supplierPaymentsCents, totals.expensesCents),
             closedAt = closedAt,
             profitReliable = profit.profitReliable
         )
@@ -361,8 +362,10 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-            (SELECT COALESCE(SUM(totalCents), 0) FROM sales
-             WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled') AS salesTodayCents,
+            ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales
+             WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled')
+             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
+                WHERE substr(createdAt, 1, 10) = :localDate)) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled') AS receivablesCents,
             (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
