@@ -97,6 +97,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                 (context as? Activity)?.recreate()
             } catch (error: Exception) {
                 failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
+                (context as? Activity)?.recreate()
             } finally { transferBusy = false }
         }
     }
