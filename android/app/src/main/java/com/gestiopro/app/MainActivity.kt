@@ -830,18 +830,43 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     onClick = {
                                         try {
                                             val reminder = buildString {
-                                                append("Hola ${customer?.name ?: "cliente"}, te escribimos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\\n\\n")
-                                                append("Este es un recordatorio amable de tu saldo pendiente.\\n")
-                                                append("Venta: ${sale.id.take(8)}\\n")
-                                                append("Total: ${money(sale.totalCents)}\\nPagado: ${money(sale.paidCents)}\\nSaldo pendiente: ${money(sale.balanceCents)}\\n")
-                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: ${sale.dueAt.take(10)}\\n")
-                                                append("\\nSi ya realizaste el pago, por favor ignora este mensaje. ¡Gracias!")
+                                                append("Hola ${customer?.name ?: "cliente"}, te escribimos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
+                                                append("Este es un recordatorio amable de tu saldo pendiente.\n")
+                                                append("Venta: ${sale.id.take(8)}\n")
+                                                append("Total: ${money(sale.totalCents)}\nPagado: ${money(sale.paidCents)}\nSaldo pendiente: ${money(sale.balanceCents)}\n")
+                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: ${sale.dueAt.take(10)}\n")
+                                                append("\nSi ya realizaste el pago, por favor ignora este mensaje. ¡Gracias!")
                                             }
                                             openWhatsAppMessage(context, customer?.phone.orEmpty(), reminder)
                                             failure = null
                                         } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                     }
                                 ) { Text("Enviar recordatorio de cobro por WhatsApp") }
+                                TextButton(
+                                    enabled = !customer?.phone.isNullOrBlank(),
+                                    onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                val history = withContext(Dispatchers.IO) { database.gestionProDao().paymentHistoryForSale(sale.id) }
+                                                val latestPayment = history.maxByOrNull { it.paidAt }
+                                                require(latestPayment != null) { "Esta venta todavía no tiene abonos registrados." }
+                                                val receipt = buildString {
+                                                    append("RECIBO DE ABONO · ${businessProfile.businessName.ifBlank { "NEXORA" }}\n")
+                                                    append("Cliente: ${customer?.name ?: "Cliente"}\n")
+                                                    append("Venta: ${sale.id.take(8)}\n")
+                                                    append("Fecha del abono: ${latestPayment.paidAt.take(10)}\n")
+                                                    append("Importe recibido: ${money(latestPayment.amountCents)}\n")
+                                                    append("Total de la venta: ${money(sale.totalCents)}\n")
+                                                    append("Saldo pendiente registrado: ${money(sale.balanceCents)}\n")
+                                                    if (businessProfile.whatsapp.isNotBlank()) append("Contacto del negocio: ${businessProfile.whatsapp}\n")
+                                                    append("\nGracias por tu pago.")
+                                                }
+                                                openWhatsAppMessage(context, customer?.phone.orEmpty(), receipt)
+                                                failure = null
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recibo." }
+                                        }
+                                    }
+                                ) { Text("Enviar recibo del último abono") }
                             }
                         }
                     }
