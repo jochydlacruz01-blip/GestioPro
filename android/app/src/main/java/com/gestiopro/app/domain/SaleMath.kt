@@ -19,8 +19,8 @@ fun calculateLineTotalCents(quantityMilliUnits: Long, unitPriceCents: Long): Lon
     } else {
         parts[0]
     }
-    require(rounded <= BigInteger.valueOf(Long.MAX_VALUE)) {
-        "El importe calculado supera el límite permitido."
+    if (rounded > BigInteger.valueOf(Long.MAX_VALUE)) {
+        throw ArithmeticException("El importe calculado supera el límite permitido.")
     }
     return rounded.toLong()
 }
