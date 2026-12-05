@@ -1595,9 +1595,6 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
         if (imageUri != null) {
             Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
         }
-        if (imageUri != null) {
-            Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
-        }
         Field("Costo (RD$)", cost, { cost = it }, KeyboardType.Decimal)
         Field("Precio de venta (RD$)", price, { price = it }, KeyboardType.Decimal)
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
