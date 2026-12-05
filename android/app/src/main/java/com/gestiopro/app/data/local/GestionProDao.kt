@@ -185,10 +185,19 @@ abstract class GestionProDao {
         return closing
     }
 
-    @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt DESC")
+    @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL ORDER BY occurredAt DESC")
     abstract suspend fun expensesBetween(startInclusive: String, endExclusive: String): List<ExpenseEntity>
 
-    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive")
+    @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NOT NULL ORDER BY voidedAt DESC")
+    abstract suspend fun voidedExpensesBetween(startInclusive: String, endExclusive: String): List<ExpenseEntity>
+
+    @Query("SELECT * FROM expenses WHERE id = :expenseId LIMIT 1")
+    abstract suspend fun expenseById(expenseId: String): ExpenseEntity?
+
+    @Query("UPDATE expenses SET voidedAt = :voidedAt, voidReason = :reason WHERE id = :expenseId AND voidedAt IS NULL")
+    abstract suspend fun markExpenseVoided(expenseId: String, voidedAt: String, reason: String): Int
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL")
     abstract suspend fun expensesTotalBetween(startInclusive: String, endExclusive: String): Long
 
     @Query("""
@@ -204,9 +213,21 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT substr(occurredAt, 1, 7) AS month, COALESCE(SUM(amountCents), 0) AS totalCents
-        FROM expenses GROUP BY substr(occurredAt, 1, 7) ORDER BY month ASC
+        FROM expenses WHERE voidedAt IS NULL GROUP BY substr(occurredAt, 1, 7) ORDER BY month ASC
     """)
     abstract suspend fun monthlyExpenseTotals(): List<MonthlyAmount>
+
+    @Transaction
+    open suspend fun voidExpense(expenseId: String, reason: String, voidedAt: String) {
+        require(reason.trim().length >= 3) { "Explica el motivo de la anulación." }
+        requireOpenPeriod(voidedAt)
+        val expense = expenseById(expenseId) ?: throw IllegalArgumentException("El gasto no existe.")
+        require(expense.voidedAt == null) { "El gasto ya fue anulado." }
+        requireOpenPeriod(expense.occurredAt)
+        check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
+            "No se pudo anular el gasto."
+        }
+    }
 
     @Transaction
     open suspend fun recordExpense(expense: ExpenseEntity) {
@@ -268,7 +289,7 @@ abstract class GestionProDao {
           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
           (SELECT COALESCE(SUM(totalCents), 0) FROM purchases WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled') AS purchasesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive) AS expensesCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled') AS receivablesCents,
           (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases WHERE status != 'cancelled') AS payablesCents

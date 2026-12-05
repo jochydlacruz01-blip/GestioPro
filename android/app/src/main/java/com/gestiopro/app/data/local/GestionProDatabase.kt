@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PeriodClosingEntity::class,
         ExpenseEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -157,6 +157,13 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN voidedAt TEXT")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN voidReason TEXT")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         fun closeInstance() = synchronized(this) {
@@ -172,7 +179,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 databaseName
             ).addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
             ).build()
             try {
                 backup.openHelper.writableDatabase
@@ -187,7 +194,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                     context.applicationContext,
                     GestionProDatabase::class.java,
                     "gestiopro-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
             }
     }
 }

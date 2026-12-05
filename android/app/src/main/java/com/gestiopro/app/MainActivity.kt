@@ -75,6 +75,9 @@ private fun GestionProApp(database: GestionProDatabase) {
     var sales by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
+    var voidedExpenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
+    var expenseToVoid by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var expenseVoidReason by remember { mutableStateOf("") }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var stockMovements by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
@@ -209,6 +212,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             sales = loaded.first[4] as List<SaleEntity>
             purchases = loaded.first[5] as List<PurchaseEntity>
             expenses = loaded.second[0] as List<ExpenseEntity>
+            voidedExpenses = withContext(Dispatchers.IO) { dao.voidedExpensesBetween(monthStart, nextMonth) }
             receivables = loaded.second[1] as List<SaleEntity>
             payables = loaded.second[2] as List<PurchaseEntity>
             productDemand = loaded.second[3] as List<ProductDemand>
@@ -573,7 +577,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Cuentas pendientes: " + receivables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (receivables.isEmpty()) item { PanelCard("Todo al día", "No hay ventas con saldo pendiente.") }
                         items(receivables, key = { it.id }) { sale ->
-                            PanelCard("Venta " + sale.id.take(8), "Total: " + money(sale.totalCents) + " · Pagado: " + money(sale.paidCents) + "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha"))
+                            SaleReceivableHistoryCard(sale, database.gestionProDao())
                         }
                     }
                     Section.PAYABLES -> {
@@ -592,7 +596,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Compras pendientes: " + payables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (payables.isEmpty()) item { PanelCard("Sin cuentas pendientes", "No hay compras con saldo pendiente.") }
                         items(payables, key = { it.id }) { purchase ->
-                            PanelCard("Compra " + purchase.id.take(8), "Total: " + money(purchase.totalCents) + " · Pagado: " + money(purchase.paidCents) + "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha"))
+                            SupplierPayableHistoryCard(purchase, database.gestionProDao())
                         }
                     }
                     Section.REPORTS -> {
@@ -606,7 +610,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
                         item {
                             val cashNet = r?.let { calculateNetCashFlowCents(it.collectionsCents, it.refundsCents, it.supplierPaymentsCents, it.expensesCents) }
-                            PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
+                            PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos reembolsos, pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item {
@@ -681,7 +685,54 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Gastos de este mes: ${expenses.size}", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
                         items(expenses, key = { it.id }) { expense ->
-                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
+                                TextButton(onClick = { expenseToVoid = expense; expenseVoidReason = "" }) { Text("Anular gasto") }
+                            }
+                        }
+                        if (expenseToVoid != null) item {
+                            AlertDialog(
+                                onDismissRequest = { expenseToVoid = null },
+                                title = { Text("Anular gasto") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("El gasto dejará de afectar los reportes, pero su registro y motivo se conservarán en el historial.")
+                                        OutlinedTextField(
+                                            value = expenseVoidReason,
+                                            onValueChange = { expenseVoidReason = it },
+                                            label = { Text("Motivo de anulación") },
+                                            minLines = 2
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    TextButton(
+                                        enabled = expenseVoidReason.trim().length >= 3,
+                                        onClick = {
+                                            val target = expenseToVoid ?: return@TextButton
+                                            transferScope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) {
+                                                        database.gestionProDao().voidExpense(target.id, expenseVoidReason, LocalDateTime.now().toString())
+                                                    }
+                                                    expenseToVoid = null
+                                                    message = "Gasto anulado; el movimiento quedó en el historial."
+                                                    refresh++
+                                                } catch (error: Exception) {
+                                                    failure = error.message ?: "No se pudo anular el gasto."
+                                                    expenseToVoid = null
+                                                }
+                                            }
+                                        }
+                                    ) { Text("Confirmar anulación") }
+                                },
+                                dismissButton = { TextButton(onClick = { expenseToVoid = null }) { Text("Volver") } }
+                            )
+                        }
+                        item { Text("Gastos anulados del mes", color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
+                        items(voidedExpenses, key = { it.id }) { expense ->
+                            PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
                         }
                     }
                 }
@@ -700,6 +751,48 @@ private fun GestionProApp(database: GestionProDatabase) {
                 },
                 confirmButton = { }
             )
+        }
+    }
+}
+
+@Composable
+private fun SaleReceivableHistoryCard(sale: SaleEntity, dao: GestionProDao) {
+    var payments by remember(sale.id) { mutableStateOf(emptyList<PaymentEntity>()) }
+    LaunchedEffect(sale.id) {
+        payments = withContext(Dispatchers.IO) { dao.paymentHistoryForSale(sale.id) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PanelCard(
+            "Venta " + sale.id.take(8),
+            "Total: " + money(sale.totalCents) + " · Pagado: " + money(sale.paidCents) +
+                "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha")
+        )
+        if (payments.isNotEmpty()) {
+            Text("Historial de abonos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            payments.forEach { payment ->
+                Text("${payment.paidAt.take(10)} · ${money(payment.amountCents)} · ${payment.note.ifBlank { "Abono" }}", color = Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, dao: GestionProDao) {
+    var payments by remember(purchase.id) { mutableStateOf(emptyList<SupplierPaymentEntity>()) }
+    LaunchedEffect(purchase.id) {
+        payments = withContext(Dispatchers.IO) { dao.supplierPaymentsForPurchase(purchase.id) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        PanelCard(
+            "Compra " + purchase.id.take(8),
+            "Total: " + money(purchase.totalCents) + " · Pagado: " + money(purchase.paidCents) +
+                "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha")
+        )
+        if (payments.isNotEmpty()) {
+            Text("Historial de pagos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            payments.forEach { payment ->
+                Text("${payment.paidAt.take(10)} · ${money(payment.amountCents)} · ${payment.note.ifBlank { "Pago" }}", color = Muted, fontSize = 12.sp)
+            }
         }
     }
 }

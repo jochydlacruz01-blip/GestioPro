@@ -278,5 +278,7 @@ data class ExpenseEntity(
     val occurredAt: String,
     val paymentMethod: String,
     val note: String,
-    val createdAt: String
+    val createdAt: String,
+    val voidedAt: String? = null,
+    val voidReason: String? = null
 )
