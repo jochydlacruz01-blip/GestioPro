@@ -644,6 +644,38 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2, dao.stockMovementsForProduct("product-1").count { it.movementType == "SALE_RETURN" })
     }
 
+    @Test
+    fun occasionalSaleMustBePaidInFullAndCannotCreateReceivable() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+
+        val unpaidAttempt = runCatching {
+            dao.createSaleWithInitialPayment(
+                sale("sale-occasional-unpaid", 10_000L),
+                listOf(saleLine("sale-occasional-unpaid")),
+                initialPaymentCents = 0L,
+                paidAt = now()
+            )
+        }
+
+        assertTrue("No debe permitirse crédito para un cliente ocasional.", unpaidAttempt.isFailure)
+        assertTrue(dao.saleById("sale-occasional-unpaid") == null)
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        dao.createSaleWithInitialPayment(
+            sale("sale-occasional-paid", 10_000L),
+            listOf(saleLine("sale-occasional-paid")),
+            initialPaymentCents = 10_000L,
+            paidAt = now()
+        )
+
+        val saved = dao.saleById("sale-occasional-paid")!!
+        assertEquals(10_000L, saved.paidCents)
+        assertEquals(0L, saved.balanceCents)
+        assertEquals("paid", saved.status)
+        assertEquals(1, dao.paymentHistoryForSale("sale-occasional-paid").size)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
