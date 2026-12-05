@@ -32,39 +32,47 @@ internal object BackupEncryption {
     private const val MIN_PASSPHRASE_LENGTH = 12
 
     fun encrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
-        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
-            "La contraseña del respaldo debe tener al menos 12 caracteres."
+        try {
+            require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
+                "La contraseña del respaldo debe tener al menos 12 caracteres."
+            }
+            val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+            val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
+            val cipher = cipher(Cipher.ENCRYPT_MODE, passphrase, salt, nonce)
+            val header = DataOutputStream(output)
+            header.write(MAGIC)
+            header.writeInt(FORMAT_VERSION)
+            header.writeInt(ITERATIONS)
+            header.write(salt)
+            header.write(nonce)
+            header.flush()
+            CipherOutputStream(output, cipher).use { encrypted -> input.copyTo(encrypted) }
+        } finally {
+            passphrase.fill(0.toChar())
         }
-        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-        val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
-        val cipher = cipher(Cipher.ENCRYPT_MODE, passphrase, salt, nonce)
-        val header = DataOutputStream(output)
-        header.write(MAGIC)
-        header.writeInt(FORMAT_VERSION)
-        header.writeInt(ITERATIONS)
-        header.write(salt)
-        header.write(nonce)
-        header.flush()
-        CipherOutputStream(output, cipher).use { encrypted -> input.copyTo(encrypted) }
     }
 
     fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
-        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
-            "La contraseña del respaldo no es válida."
+        try {
+            require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
+                "La contraseña del respaldo no es válida."
+            }
+            val header = DataInputStream(input)
+            val magic = ByteArray(MAGIC.size)
+            header.readFully(magic)
+            require(magic.contentEquals(MAGIC)) { "El archivo no es un respaldo cifrado de GestiónPro." }
+            val version = header.readInt()
+            require(version == FORMAT_VERSION) { "La versión del respaldo no es compatible." }
+            val iterations = header.readInt()
+            require(iterations in 100_000..1_000_000) { "El respaldo contiene parámetros de cifrado no permitidos." }
+            val salt = ByteArray(SALT_BYTES).also(header::readFully)
+            val nonce = ByteArray(NONCE_BYTES).also(header::readFully)
+            val cipher = cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce, iterations)
+            CipherInputStream(header, cipher).use { decrypted -> decrypted.copyTo(output) }
+            output.flush()
+        } finally {
+            passphrase.fill(0.toChar())
         }
-        val header = DataInputStream(input)
-        val magic = ByteArray(MAGIC.size)
-        header.readFully(magic)
-        require(magic.contentEquals(MAGIC)) { "El archivo no es un respaldo cifrado de GestiónPro." }
-        val version = header.readInt()
-        require(version == FORMAT_VERSION) { "La versión del respaldo no es compatible." }
-        val iterations = header.readInt()
-        require(iterations in 100_000..1_000_000) { "El respaldo contiene parámetros de cifrado no permitidos." }
-        val salt = ByteArray(SALT_BYTES).also(header::readFully)
-        val nonce = ByteArray(NONCE_BYTES).also(header::readFully)
-        val cipher = cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce, iterations)
-        CipherInputStream(header, cipher).use { decrypted -> decrypted.copyTo(output) }
-        output.flush()
     }
 
     private fun cipher(
