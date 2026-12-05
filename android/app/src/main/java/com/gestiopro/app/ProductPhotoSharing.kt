@@ -100,8 +100,11 @@ object ProductPhotoSharing {
                 }
             }
         }
-        directory.listFiles()?.filter { it.isFile && it.name.startsWith("capture-") && it.name.endsWith(".jpg") }
-            ?.forEach { it.delete() }
+        val staleCaptureCutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        directory.listFiles()?.filter {
+            it.isFile && it.name.startsWith("capture-") && it.name.endsWith(".jpg") &&
+                it.lastModified() < staleCaptureCutoff
+        }?.forEach { it.delete() }
     }
 
     /** Private product images included in the encrypted portable backup. */
