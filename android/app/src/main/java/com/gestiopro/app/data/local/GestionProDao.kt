@@ -143,7 +143,12 @@ abstract class GestionProDao {
     abstract suspend fun closedPeriodCountForDate(date: String): Int
 
     private suspend fun requireOpenPeriod(date: String) {
-        require(date.length >= 7 && closedPeriodCountForDate(date) == 0) {
+        val localDate = runCatching { java.time.LocalDateTime.parse(date).toLocalDate() }
+            .recoverCatching { java.time.LocalDate.parse(date) }
+            .getOrElse {
+                throw IllegalArgumentException("La fecha debe tener un formato válido (AAAA-MM-DD).")
+            }
+        require(closedPeriodCountForDate(localDate.toString()) == 0) {
             "Este período ya fue cerrado. No se permiten movimientos retroactivos."
         }
     }
