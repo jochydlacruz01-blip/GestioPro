@@ -395,7 +395,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text("GESTIÓN SIMPLE. NEGOCIO BAJO CONTROL.", color = Color(0xFFB8F0E6), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-                                    Text("Todo tu negocio,\\nen un solo lugar.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("Todo tu negocio,\nen un solo lugar.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
                                     Text(
                                         "Registra tus ventas, controla tu inventario y ten claro quién te debe y cuánto debes.",
                                         color = Color(0xFFE0F0EE), fontSize = 13.sp, lineHeight = 19.sp
@@ -475,7 +475,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(
                                 "Predicción de reposición",
                                 if (recommendations.isEmpty()) "No hay productos que hayan alcanzado su punto de pedido según las ventas netas de los últimos 90 días."
-                                else recommendations.joinToString("\\n") { recommendation ->
+                                else recommendations.joinToString("\n") { recommendation ->
                                     val product = recommendation.first
                                     val soldUnits = recommendation.second
                                     val prediction = recommendation.third
@@ -490,7 +490,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         append(" · ventas 90 días: ")
                                         append(quantity(soldUnits))
                                     }
-                                } + "\\nCálculo: plazo de entrega + seguridad + 30 días de planificación + 20% de margen."
+                                } + "\nCálculo: plazo de entrega + seguridad + 30 días de planificación + 20% de margen."
                             )
                         }
                         item {
@@ -526,6 +526,22 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { editingCustomer = c }) { Text("Editar") }
+                                    TextButton(
+                                        enabled = c.phone.isNotBlank(),
+                                        onClick = {
+                                            try {
+                                                val greeting = buildString {
+                                                    append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "NEXORA" }}.\n\n")
+                                                    append("Estamos a tu disposición para atenderte, compartir nuestro catálogo o ayudarte con tus pedidos.\n")
+                                                    if (businessProfile.whatsapp.isNotBlank()) append("WhatsApp del negocio: ${businessProfile.whatsapp}\n")
+                                                    if (businessProfile.phone.isNotBlank()) append("Teléfono: ${businessProfile.phone}\n")
+                                                    append("\n¡Gracias por preferirnos!")
+                                                }
+                                                openWhatsAppMessage(context, c.phone, greeting)
+                                                failure = null
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
+                                        }
+                                    ) { Text("Mensaje por WhatsApp") }
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
@@ -923,7 +939,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
                             val operating = if (p == null || r == null) "—" else if (p.profitReliable) money(calculateOperatingResultCents(p.grossProfitCents, r.expensesCents)) else "No disponible"
-                            PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
+                            PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
                         }
                         item {
                             val cashNet = r?.let { calculateNetCashFlowCents(it.collectionsCents, it.refundsCents, it.supplierPaymentsCents, it.expensesCents) }
