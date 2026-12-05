@@ -1,0 +1,91 @@
+package com.gestiopro.app.data.local
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Portable authenticated backup encryption.
+ *
+ * A user-supplied passphrase derives the AES key, so a backup can be restored
+ * on another device without exporting an Android Keystore key. The salt and
+ * nonce are stored in the file header; the encrypted payload is authenticated
+ * by AES-GCM. Never log or persist the passphrase.
+ */
+internal object BackupEncryption {
+    private val MAGIC = byteArrayOf(0x47, 0x50, 0x42, 0x4B, 0x41, 0x50, 0x31, 0x00) // GPBKAP1\0
+    private const val FORMAT_VERSION = 1
+    private const val ITERATIONS = 210_000
+    private const val SALT_BYTES = 16
+    private const val NONCE_BYTES = 12
+    private const val KEY_BITS = 256
+    private const val TAG_BITS = 128
+    private const val MIN_PASSPHRASE_LENGTH = 12
+
+    fun encrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
+        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
+            "La contraseña del respaldo debe tener al menos 12 caracteres."
+        }
+        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+        val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
+        val cipher = cipher(Cipher.ENCRYPT_MODE, passphrase, salt, nonce)
+        val header = DataOutputStream(output)
+        header.write(MAGIC)
+        header.writeInt(FORMAT_VERSION)
+        header.writeInt(ITERATIONS)
+        header.write(salt)
+        header.write(nonce)
+        header.flush()
+        CipherOutputStream(output, cipher).use { encrypted -> input.copyTo(encrypted) }
+    }
+
+    fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
+        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
+            "La contraseña del respaldo no es válida."
+        }
+        val header = DataInputStream(input)
+        val magic = ByteArray(MAGIC.size)
+        header.readFully(magic)
+        require(magic.contentEquals(MAGIC)) { "El archivo no es un respaldo cifrado de GestiónPro." }
+        val version = header.readInt()
+        require(version == FORMAT_VERSION) { "La versión del respaldo no es compatible." }
+        val iterations = header.readInt()
+        require(iterations in 100_000..1_000_000) { "El respaldo contiene parámetros de cifrado no permitidos." }
+        val salt = ByteArray(SALT_BYTES).also(header::readFully)
+        val nonce = ByteArray(NONCE_BYTES).also(header::readFully)
+        val cipher = cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce, iterations)
+        CipherInputStream(header, cipher).use { decrypted -> decrypted.copyTo(output) }
+        output.flush()
+    }
+
+    private fun cipher(
+        mode: Int,
+        passphrase: CharArray,
+        salt: ByteArray,
+        nonce: ByteArray,
+        iterations: Int = ITERATIONS
+    ): Cipher {
+        val spec = PBEKeySpec(passphrase, salt, iterations, KEY_BITS)
+        val keyBytes = try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+        return try {
+            Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(mode, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+            }
+        } finally {
+            keyBytes.fill(0)
+        }
+    }
+}
