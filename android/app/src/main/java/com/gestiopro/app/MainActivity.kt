@@ -315,6 +315,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             val recommendations = productDemand.mapNotNull { demand ->
                                 val product = products.firstOrNull { it.id == demand.productId } ?: return@mapNotNull null
+                                if (!product.active) return@mapNotNull null
                                 val prediction = forecastReplenishment(
                                     demand.soldMilliUnits,
                                     product.stockMilliUnits,
