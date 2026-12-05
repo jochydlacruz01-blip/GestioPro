@@ -21,9 +21,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StockMovementEntity::class,
         SaleReturnEntity::class,
         SaleReturnLineEntity::class,
-        PeriodClosingEntity::class
+        PeriodClosingEntity::class,
+        ExpenseEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -100,6 +101,19 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS expenses (
+                    id TEXT NOT NULL, category TEXT NOT NULL, description TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL, occurredAt TEXT NOT NULL,
+                    paymentMethod TEXT NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id))""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_occurredAt ON expenses(occurredAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_expenses_category ON expenses(category)")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         fun getInstance(context: Context): GestionProDatabase =
@@ -108,7 +122,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                     context.applicationContext,
                     GestionProDatabase::class.java,
                     "gestiopro-local.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
