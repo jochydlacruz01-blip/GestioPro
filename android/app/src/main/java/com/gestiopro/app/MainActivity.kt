@@ -40,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, RECEIVABLES, PAYABLES, EXPENSES }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RECEIVABLES, PAYABLES, EXPENSES }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +57,8 @@ private fun GestionProApp(database: GestionProDatabase) {
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
     var suppliers by remember { mutableStateOf(emptyList<SupplierEntity>()) }
+    var sales by remember { mutableStateOf(emptyList<SaleEntity>()) }
+    var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
@@ -73,26 +75,22 @@ private fun GestionProApp(database: GestionProDatabase) {
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val loaded = withContext(Dispatchers.IO) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
-                Pair(
-                    Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), Pair(dao.activeProducts(), dao.allSuppliers())),
-                    Pair(
-                        Triple(
-                            dao.expensesBetween(monthStart, nextMonth),
-                            forecastNextMonth(monthlySales),
-                            dao.openReceivables()
-                        ),
-                        dao.openPayables()
-                    )
+                Triple(
+                    listOf(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts(), dao.allSuppliers(), dao.recentSales(), dao.recentPurchases()),
+                    listOf(dao.expensesBetween(monthStart, nextMonth), dao.openReceivables(), dao.openPayables()),
+                    forecastNextMonth(monthlySales)
                 )
             }
-            summary = loaded.first.first
-            customers = loaded.first.second
-            products = loaded.first.third.first
-            suppliers = loaded.first.third.second
-            expenses = loaded.second.first.first
-            forecast = loaded.second.first.second
-            receivables = loaded.second.first.third
-            payables = loaded.second.second
+            summary = loaded.first[0] as DashboardSummary
+            customers = loaded.first[1] as List<CustomerEntity>
+            products = loaded.first[2] as List<ProductEntity>
+            suppliers = loaded.first[3] as List<SupplierEntity>
+            sales = loaded.first[4] as List<SaleEntity>
+            purchases = loaded.first[5] as List<PurchaseEntity>
+            expenses = loaded.second[0] as List<ExpenseEntity>
+            receivables = loaded.second[1] as List<SaleEntity>
+            payables = loaded.second[2] as List<PurchaseEntity>
+            forecast = loaded.third
             stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
             failure = null
         } catch (e: Exception) {
@@ -110,6 +108,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Clientes", section == Section.CUSTOMERS, Modifier.weight(1f)) { section = Section.CUSTOMERS }
                         NavItem("Productos", section == Section.PRODUCTS, Modifier.weight(1f)) { section = Section.PRODUCTS }
                         NavItem("Proveedores", section == Section.SUPPLIERS, Modifier.weight(1f)) { section = Section.SUPPLIERS }
+                        NavItem("Ventas", section == Section.SALES, Modifier.weight(1f)) { section = Section.SALES }
+                        NavItem("Compras", section == Section.PURCHASES, Modifier.weight(1f)) { section = Section.PURCHASES }
                         NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
                         NavItem("Por pagar", section == Section.PAYABLES, Modifier.weight(1f)) { section = Section.PAYABLES }
                         NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
@@ -219,6 +219,43 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address)
                         }
                     }
+                    Section.SALES -> {
+                        item {
+                            SingleItemTransactionEditor("Registrar venta", customers.map { it.id to it.name }, products, true) { partyId, product, qty, unitPrice, discount, due ->
+                                val id = UUID.randomUUID().toString()
+                                val lineTotal = com.gestiopro.app.domain.calculateLineTotalCents(qty, unitPrice)
+                                val subtotal = lineTotal
+                                val discountCents = cents(discount)
+                                require(discountCents <= subtotal) { "El descuento supera el subtotal." }
+                                val now = LocalDateTime.now().toString()
+                                val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
+                                val line = SaleLineEntity(UUID.randomUUID().toString(), id, product.id, product.name, qty, unitPrice, lineTotal)
+                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithLines(sale, listOf(line)) }
+                                message = "Venta registrada; inventario descontado."
+                                refresh++
+                            }
+                        }
+                        item { Text("Últimas ventas: ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold) }
+                        items(sales.take(25), key = { it.id }) { sale -> PanelCard("Venta " + sale.id.take(8), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status) }
+                    }
+                    Section.PURCHASES -> {
+                        item {
+                            SingleItemTransactionEditor("Registrar compra", suppliers.map { it.id to it.name }, products, false) { partyId, product, qty, unitPrice, discount, due ->
+                                val id = UUID.randomUUID().toString()
+                                val lineTotal = com.gestiopro.app.domain.calculateLineTotalCents(qty, unitPrice)
+                                val discountCents = cents(discount)
+                                require(discountCents <= lineTotal) { "El descuento supera el subtotal." }
+                                val now = LocalDateTime.now().toString()
+                                val purchase = PurchaseEntity(id, partyId, lineTotal, discountCents, lineTotal - discountCents, 0L, lineTotal - discountCents, "open", now, due)
+                                val line = PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, product.name, qty, unitPrice, lineTotal)
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithLines(purchase, listOf(line)) }
+                                message = "Compra registrada; inventario incrementado."
+                                refresh++
+                            }
+                        }
+                        item { Text("Últimas compras: ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold) }
+                        items(purchases.take(25), key = { it.id }) { purchase -> PanelCard("Compra " + purchase.id.take(8), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status) }
+                    }
                     Section.RECEIVABLES -> {
                         item {
                             PaymentEditor { saleId, amount, note ->
@@ -290,6 +327,54 @@ private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click:
     else TextButton(onClick = click, modifier = modifier) { Text(label, fontSize = 11.sp) }
 }
 
+@Composable
+private fun SingleItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, ProductEntity, Long, Long, String, String?) -> Unit) {
+    var partyId by remember { mutableStateOf("") }
+    var partyExpanded by remember { mutableStateOf(false) }
+    var productId by remember { mutableStateOf("") }
+    var productExpanded by remember { mutableStateOf(false) }
+    var qtyText by remember { mutableStateOf("1") }
+    var priceText by remember { mutableStateOf("") }
+    var discount by remember { mutableStateOf("0") }
+    var due by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val selected = products.firstOrNull { it.id == productId }
+    EditorCard(title) {
+        Box {
+            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Seleccionar proveedor") }
+            DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
+                DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor") }, onClick = { partyId = ""; partyExpanded = false })
+                parties.forEach { p -> DropdownMenuItem(text = { Text(p.second) }, onClick = { partyId = p.first; partyExpanded = false }) }
+            }
+        }
+        Box {
+            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty()) { Text(selected?.name ?: "Seleccionar producto") }
+            DropdownMenu(expanded = productExpanded, onDismissRequest = { productExpanded = false }) {
+                products.forEach { p -> DropdownMenuItem(text = { Text(p.name + " · stock " + quantity(p.stockMilliUnits)) }, onClick = { productId = p.id; priceText = BigDecimal.valueOf(if (isSale) p.priceCents else p.costCents, 2).toPlainString(); productExpanded = false }) }
+            }
+        }
+        Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
+        Field(if (isSale) "Precio unitario (RD$)" else "Costo unitario (RD$)", priceText, { priceText = it }, KeyboardType.Decimal)
+        Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
+        Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank() && !busy, onClick = {
+            busy = true; error = null
+            scope.launch {
+                try {
+                    val qty = milli(qtyText); val price = cents(priceText); val off = cents(discount)
+                    require(qty > 0L && price > 0L) { "Cantidad y precio deben ser mayores que cero." }
+                    if (isSale) require(qty <= selected!!.stockMilliUnits) { "No hay existencia suficiente." }
+                    require(due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                    save(partyId.ifBlank { null }, selected!!, qty, price, discount, due.ifBlank { null })
+                    qtyText = "1"; priceText = ""; discount = "0"; due = ""; productId = ""
+                } catch (e: Exception) { error = e.message ?: "No se pudo guardar." } finally { busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar") }
+    }
+}
 @Composable
 private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (String, Long, String) -> Unit) {
     var selectedId by remember { mutableStateOf("") }
