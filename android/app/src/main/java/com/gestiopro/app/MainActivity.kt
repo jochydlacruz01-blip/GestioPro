@@ -40,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, RECEIVABLES, EXPENSES }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, RECEIVABLES, PAYABLES, EXPENSES }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +58,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
+    var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -72,19 +73,23 @@ private fun GestionProApp(database: GestionProDatabase) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
                 Pair(
                     Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts()),
-                    Triple(
-                        dao.expensesBetween(monthStart, nextMonth),
-                        forecastNextMonth(monthlySales),
-                        dao.openReceivables()
+                    Pair(
+                        Triple(
+                            dao.expensesBetween(monthStart, nextMonth),
+                            forecastNextMonth(monthlySales),
+                            dao.openReceivables()
+                        ),
+                        dao.openPayables()
                     )
                 )
             }
             summary = loaded.first.first
             customers = loaded.first.second
             products = loaded.first.third
-            expenses = loaded.second.first
-            forecast = loaded.second.second
-            receivables = loaded.second.third
+            expenses = loaded.second.first.first
+            forecast = loaded.second.first.second
+            receivables = loaded.second.first.third
+            payables = loaded.second.second
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
@@ -101,6 +106,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Clientes", section == Section.CUSTOMERS, Modifier.weight(1f)) { section = Section.CUSTOMERS }
                         NavItem("Productos", section == Section.PRODUCTS, Modifier.weight(1f)) { section = Section.PRODUCTS }
                         NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
+                        NavItem("Por pagar", section == Section.PAYABLES, Modifier.weight(1f)) { section = Section.PAYABLES }
                         NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
                     }
                 }
@@ -197,6 +203,25 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard("Venta " + sale.id.take(8), "Total: " + money(sale.totalCents) + " · Pagado: " + money(sale.paidCents) + "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha"))
                         }
                     }
+                    Section.PAYABLES -> {
+                        item {
+                            SupplierPaymentEditor { purchaseId, amount, note ->
+                                val result = withContext(Dispatchers.IO) {
+                                    database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note)
+                                }
+                                message = when (result) {
+                                    is com.gestiopro.app.domain.PaymentValidation.Accepted -> "Pago registrado. Saldo pendiente: " + money(result.result.remaining.value)
+                                    else -> "No se pudo registrar el pago: importe inválido o superior al saldo."
+                                }
+                                refresh++
+                            }
+                        }
+                        item { Text("Compras pendientes: " + payables.size, color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (payables.isEmpty()) item { PanelCard("Sin cuentas pendientes", "No hay compras con saldo pendiente.") }
+                        items(payables, key = { it.id }) { purchase ->
+                            PanelCard("Compra " + purchase.id.take(8), "Total: " + money(purchase.totalCents) + " · Pagado: " + money(purchase.paidCents) + "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha"))
+                        }
+                    }
                     Section.EXPENSES -> {
                         item {
                             ExpenseEditor { category, description, amount, method, note ->
@@ -272,6 +297,30 @@ private fun ProductEditor(save: suspend (String, String, String, String, String)
     }
 }
 
+@Composable
+private fun SupplierPaymentEditor(save: suspend (String, String, String) -> Unit) {
+    var purchaseId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    EditorCard("Registrar pago a proveedor") {
+        Field("ID de compra *", purchaseId, { purchaseId = it })
+        Field("Importe del pago (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Nota", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+            busy = true
+            error = null
+            scope.launch {
+                try { save(purchaseId.trim(), amount, note) }
+                catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
+                finally { busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar pago") }
+    }
+}
 @Composable
 private fun PaymentEditor(save: suspend (String, String, String) -> Unit) {
     var saleId by remember { mutableStateOf("") }
