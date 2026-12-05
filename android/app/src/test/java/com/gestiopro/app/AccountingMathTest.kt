@@ -17,6 +17,6 @@ class AccountingMathTest {
 
     @Test(expected = ArithmeticException::class)
     fun netCashFlowRejectsOverflow() {
-        calculateNetCashFlowCents(Long.MAX_VALUE, 0L, 0L, 1L)
+        calculateNetCashFlowCents(0L, Long.MAX_VALUE, 1L, 1L)
     }
 }
