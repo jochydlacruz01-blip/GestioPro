@@ -290,7 +290,7 @@ abstract class GestionProDao {
 
     @Query("UPDATE products SET stockMilliUnits = stockMilliUnits + :quantity, updatedAt = :updatedAt WHERE id = :productId")
     abstract suspend fun addStockForReversal(productId: String, quantity: Long, updatedAt: String): Int
-
+\n    @Query("UPDATE products SET stockMilliUnits = stockMilliUnits - :quantity, updatedAt = :updatedAt WHERE id = :productId AND stockMilliUnits >= :quantity")\n    abstract suspend fun subtractStockForReversal(productId: String, quantity: Long, updatedAt: String): Int\n
     @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
     abstract suspend fun purchaseById(purchaseId: String): PurchaseEntity?
 
@@ -407,7 +407,7 @@ abstract class GestionProDao {
                 "No se puede anular: parte del inventario comprado ya no está disponible."
             }
             val after = product.stockMilliUnits - quantity
-            check(decrementStockIfAvailable(productId, quantity, cancelledAt) == 1) {
+            check(subtractStockForReversal(productId, quantity, cancelledAt) == 1) {
                 "No se pudo revertir el inventario de la compra."
             }
             insertStockMovements(listOf(StockMovementEntity(
