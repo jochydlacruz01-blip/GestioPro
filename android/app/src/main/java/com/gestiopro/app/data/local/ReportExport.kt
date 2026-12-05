@@ -9,7 +9,7 @@ fun monthlyReportCsv(month: String, report: PeriodReport): String {
     val cashNet = calculateNetCashFlowCents(report.collectionsCents, report.refundsCents, report.supplierPaymentsCents, report.expensesCents)
     return buildString {
         appendLine("Concepto,Período,Importe (DOP)")
-        appendLine("Ventas registradas," + csvCell(month) + "," + amount(report.salesCents))
+        appendLine("Ventas netas," + csvCell(month) + "," + amount(report.salesCents))
         appendLine("Cobros recibidos," + csvCell(month) + "," + amount(report.collectionsCents))
         appendLine("Compras registradas," + csvCell(month) + "," + amount(report.purchasesCents))
         appendLine("Pagos a proveedores," + csvCell(month) + "," + amount(report.supplierPaymentsCents))

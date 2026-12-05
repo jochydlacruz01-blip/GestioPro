@@ -21,7 +21,7 @@ class ReportExportTest {
 
         val csv = monthlyReportCsv("diciembre, \"2026\"", report)
 
-        assertTrue(csv.contains("Ventas registradas,\"diciembre, \"\"2026\"\""))
+        assertTrue(csv.contains("Ventas netas,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Cobros recibidos,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Reembolsos a clientes,\"diciembre, \"\"2026\"\"\",12.00"))
         assertTrue(csv.contains("Flujo neto de caja,\"diciembre, \"\"2026\"\"\",638.00"))
