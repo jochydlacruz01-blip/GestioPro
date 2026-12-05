@@ -12,7 +12,6 @@ import java.io.File
  * content-URI mechanism. No public storage permission is required.
  */
 object ProductPhotoSharing {
-    private const val PREFS = "nexora_product_photos"
 
     fun hasProductPhoto(context: Context, productId: String): Boolean =
         photoFile(context, productId)?.isFile == true
@@ -41,21 +40,21 @@ object ProductPhotoSharing {
             directory.listFiles()?.filter {
                 it.name.startsWith("$productId.") && it != destination && !it.name.endsWith(".tmp")
             }?.forEach { it.delete() }
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(productId, destination.name)
-                .apply()
         } finally {
             temporary.delete()
         }
     }
 
     fun deleteProductPhoto(context: Context, productId: String) {
-        val file = photoFile(context, productId)
-        file?.delete()
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .remove(productId)
-            .apply()
+        photoFilesForBackup(context).filter { it.name.startsWith("$productId.") }.forEach { it.delete() }
     }
+
+    /** Private product images included in the encrypted portable backup. */
+    fun photoFilesForBackup(context: Context): List<File> =
+        File(context.filesDir, "product_images").listFiles()
+            ?.filter { it.isFile && it.length() in 1..15_000_000L &&
+                it.name.matches(Regex("[0-9a-fA-F-]{36}\\.(jpg|png|webp|gif)")) }
+            .orEmpty()
 
     fun shareToWhatsAppStatus(context: Context, productId: String, productName: String) {
         val file = photoFile(context, productId)
@@ -90,9 +89,11 @@ object ProductPhotoSharing {
     }
 
     private fun photoFile(context: Context, productId: String): File? {
-        val filename = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(productId, null) ?: return null
-        if (filename != File(filename).name) return null
-        return File(File(context.filesDir, "product_images"), filename)
+        if (!productId.matches(Regex("[0-9a-fA-F-]{36}"))) return null
+        val directory = File(context.filesDir, "product_images")
+        return listOf("jpg", "png", "webp", "gif")
+            .asSequence()
+            .map { File(directory, "$productId.$it") }
+            .firstOrNull { it.isFile }
     }
 }
