@@ -324,6 +324,31 @@ private fun GestionProApp(database: GestionProDatabase) {
                             }
                         }
                         item {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Módulos del negocio", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                val shortcuts = listOf(
+                                    Triple("Clientes", "C", Section.CUSTOMERS),
+                                    Triple("Productos", "P", Section.PRODUCTS),
+                                    Triple("Proveedores", "S", Section.SUPPLIERS),
+                                    Triple("Ventas", "V", Section.SALES),
+                                    Triple("Compras", "C", Section.PURCHASES),
+                                    Triple("Devoluciones", "D", Section.RETURNS),
+                                    Triple("Por cobrar", "$", Section.RECEIVABLES),
+                                    Triple("Por pagar", "$", Section.PAYABLES),
+                                    Triple("Gastos", "G", Section.EXPENSES),
+                                    Triple("Reportes", "R", Section.REPORTS)
+                                )
+                                shortcuts.chunked(2).forEach { pair ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pair.forEach { (label, symbol, destination) ->
+                                            ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                        item {
                             val predicted = forecast
                             PanelCard(
                                 "Predicción de ventas",
@@ -1339,6 +1364,31 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
 private fun Field(label: String, value: String, change: (String) -> Unit, type: KeyboardType = KeyboardType.Text) {
     OutlinedTextField(value, change, modifier = Modifier.fillMaxWidth(), label = { Text(label) },
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type))
+}
+
+@Composable
+private fun ModuleShortcut(label: String, symbol: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 82.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = Panel,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.38f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier.size(38.dp).background(Blue.copy(alpha = 0.18f), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(symbol, color = Blue, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        }
+    }
 }
 
 @Composable
