@@ -725,11 +725,17 @@ abstract class GestionProDao {
                 "El costo devuelto no coincide con el costo histórico de la venta."
             }
             val alreadyReturned = returnedQuantityForSaleLine(original.id)
-            require(Math.addExact(alreadyReturned, line.quantityMilliUnits) <= original.quantityMilliUnits) {
+            val cumulativeReturnedQuantity = Math.addExact(alreadyReturned, line.quantityMilliUnits)
+            require(cumulativeReturnedQuantity <= original.quantityMilliUnits) {
                 "La cantidad devuelta supera la cantidad vendida."
             }
-            require(Math.addExact(returnedAmountForSaleLine(original.id), line.amountCents) <= original.lineTotalCents) {
-                "El importe devuelto supera el valor de esa línea."
+            val cumulativeReturnedAmount = Math.addExact(returnedAmountForSaleLine(original.id), line.amountCents)
+            val proportionalAmountLimit = calculateLineTotalCents(
+                cumulativeReturnedQuantity,
+                original.unitPriceCents
+            )
+            require(cumulativeReturnedAmount <= minOf(original.lineTotalCents, proportionalAmountLimit)) {
+                "El importe devuelto supera el valor correspondiente a la cantidad devuelta."
             }
             if (line.condition == "restock") {
                 val product = findProduct(line.productId) ?: throw IllegalArgumentException("El producto no existe.")
