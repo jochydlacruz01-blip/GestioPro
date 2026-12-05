@@ -42,6 +42,8 @@ data class BusinessProfile(
 
         internal fun exportForBackup(context: Context): String {
             val profile = load(context)
+            listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
+                .forEach { require(it.length <= 2_048) { "Un dato del negocio supera el tamaño permitido para el respaldo." } }
             return JSONObject()
                 .put("businessName", profile.businessName)
                 .put("ownerName", profile.ownerName)
@@ -51,6 +53,7 @@ data class BusinessProfile(
                 .put("email", profile.email)
                 .put("taxId", profile.taxId)
                 .toString()
+                .also { require(it.length <= 32_768) { "Los datos del negocio superan el tamaño permitido para el respaldo." } }
         }
 
         internal fun restoreFromBackup(context: Context, serialized: String) {
