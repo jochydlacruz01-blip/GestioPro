@@ -638,7 +638,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
                                             }
-                                        ) { Text("Estado de WhatsApp") }
+                                        ) { Text("Publicar en estado de WhatsApp") }
                                         TextButton(onClick = {
                                             transferScope.launch {
                                                 try {
