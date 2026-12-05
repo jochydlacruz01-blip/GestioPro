@@ -330,6 +330,93 @@ abstract class GestionProDao {
         return validation
     }
 
+
+    @Query("SELECT * FROM sale_lines WHERE saleId = :saleId")
+    abstract suspend fun saleLinesForSale(saleId: String): List<SaleLineEntity>
+    @Query("SELECT * FROM sale_lines WHERE id = :lineId LIMIT 1")
+    abstract suspend fun saleLineById(lineId: String): SaleLineEntity?
+    @Query("SELECT COALESCE(SUM(quantityMilliUnits), 0) FROM sale_return_lines WHERE saleLineId = :lineId")
+    abstract suspend fun returnedQuantityForSaleLine(lineId: String): Long
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE saleId = :saleId")
+    abstract suspend fun totalReturnsForSale(saleId: String): Long
+    @Query("UPDATE products SET stockMilliUnits = stockMilliUnits + :quantity, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun addReturnedStock(productId: String, quantity: Long, updatedAt: String): Int
+    @Query("UPDATE sales SET totalCents = :total, paidCents = :paid, balanceCents = :balance, status = :status WHERE id = :saleId")
+    abstract suspend fun applyReturnToSale(saleId: String, total: Long, paid: Long, balance: Long, status: String): Int
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSaleReturn(saleReturn: SaleReturnEntity)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSaleReturnLines(lines: List<SaleReturnLineEntity>)
+
+    /** Atomically registers a return. settlement is "credit" or "refund". */
+    @Transaction
+    open suspend fun createSaleReturn(saleReturn: SaleReturnEntity, lines: List<SaleReturnLineEntity>) {
+        require(saleReturn.amountCents > 0 && lines.isNotEmpty())
+        require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
+        require(saleReturn.reason.isNotBlank())
+        val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
+        require(lines.all { it.returnId == saleReturn.id && it.quantityMilliUnits > 0 &&
+            it.amountCents > 0 && it.costCents >= 0 && (it.condition == "restock" || it.condition == "damaged") }) {
+            "El detalle de devolución contiene datos inválidos."
+        }
+        require(lines.fold(0L) { acc, line -> Math.addExact(acc, line.amountCents) } == saleReturn.amountCents) {
+            "El importe no coincide con el detalle de la devolución."
+        }
+        require(Math.addExact(totalReturnsForSale(sale.id), saleReturn.amountCents) <= sale.totalCents) {
+            "La devolución supera el importe original disponible."
+        }
+        lines.forEach { line ->
+            val original = saleLineById(line.saleLineId) ?: throw IllegalArgumentException("La línea original no existe.")
+            require(original.saleId == sale.id && original.productId == line.productId) {
+                "La línea no pertenece a esta venta."
+            }
+            val alreadyReturned = returnedQuantityForSaleLine(original.id)
+            require(Math.addExact(alreadyReturned, line.quantityMilliUnits) <= original.quantityMilliUnits) {
+                "La cantidad devuelta supera la cantidad vendida."
+            }
+            if (line.condition == "restock") {
+                val product = findProduct(line.productId) ?: throw IllegalArgumentException("El producto no existe.")
+                val after = Math.addExact(product.stockMilliUnits, line.quantityMilliUnits)
+                check(addReturnedStock(line.productId, line.quantityMilliUnits, saleReturn.createdAt) == 1) {
+                    "No se pudo reponer el inventario."
+                }
+                insertStockMovements(listOf(StockMovementEntity(
+                    id = UUID.randomUUID().toString(), productId = line.productId,
+                    movementType = "SALE_RETURN", direction = "IN",
+                    quantityMilliUnits = line.quantityMilliUnits,
+                    balanceBeforeMilliUnits = product.stockMilliUnits,
+                    balanceAfterMilliUnits = after, reference = "Devolución " + saleReturn.id,
+                    sourceId = saleReturn.id, createdAt = saleReturn.createdAt
+                )))
+            }
+        }
+        val nextTotal: Long
+        val nextPaid: Long
+        val nextBalance: Long
+        if (saleReturn.settlement == "credit") {
+            require(saleReturn.amountCents <= sale.balanceCents) {
+                "El crédito de devolución no puede superar el saldo pendiente."
+            }
+            nextTotal = sale.totalCents - saleReturn.amountCents
+            nextPaid = sale.paidCents
+            nextBalance = sale.balanceCents - saleReturn.amountCents
+        } else {
+            require(saleReturn.amountCents <= sale.paidCents) {
+                "El reembolso no puede superar lo que el cliente ha pagado."
+            }
+            nextTotal = sale.totalCents - saleReturn.amountCents
+            nextPaid = sale.paidCents - saleReturn.amountCents
+            nextBalance = sale.balanceCents
+        }
+        insertSaleReturn(saleReturn.copy(reason = saleReturn.reason.trim()))
+        insertSaleReturnLines(lines)
+        val nextStatus = if (nextBalance == 0L) "paid" else "partial"
+        check(applyReturnToSale(sale.id, nextTotal, nextPaid, nextBalance, nextStatus) == 1) {
+            "No se pudo actualizar el saldo de la venta."
+        }
+    }
+
     private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
         val result = linkedMapOf<String, Long>()
         items.forEach { (id, quantity) ->
