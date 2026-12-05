@@ -126,6 +126,40 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun archivedCustomerCannotReceiveNewSale() = runBlocking {
+        dao.insertCustomer(CustomerEntity("customer-archived", "Cliente archivado", null, "", "", now(), false))
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+
+        val attempt = runCatching {
+            dao.createSaleWithLines(
+                sale("sale-archived-customer", 10_000L).copy(customerId = "customer-archived"),
+                listOf(saleLine("sale-archived-customer"))
+            )
+        }
+
+        assertTrue(attempt.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.saleById("sale-archived-customer") == null)
+    }
+
+    @Test
+    fun archivedSupplierCannotReceiveNewPurchase() = runBlocking {
+        dao.insertSupplier(SupplierEntity("supplier-archived", "Proveedor archivado", null, "", "", now(), false))
+        dao.createProductWithOpeningStock(product(stock = 0L))
+
+        val attempt = runCatching {
+            dao.createPurchaseWithLines(
+                PurchaseEntity("purchase-archived-supplier", "supplier-archived", 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+                listOf(PurchaseLineEntity("purchase-archived-line", "purchase-archived-supplier", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+            )
+        }
+
+        assertTrue(attempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.purchaseById("purchase-archived-supplier") == null)
+    }
+
+    @Test
     fun supplierPaymentsUpdatePayableAndKeepPaymentHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(

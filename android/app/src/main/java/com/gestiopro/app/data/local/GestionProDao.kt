@@ -296,6 +296,12 @@ abstract class GestionProDao {
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
+    @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
+    abstract suspend fun findCustomer(customerId: String): CustomerEntity?
+
+    @Query("SELECT * FROM suppliers WHERE id = :supplierId LIMIT 1")
+    abstract suspend fun findSupplier(supplierId: String): SupplierEntity?
+
     @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
     abstract suspend fun findProduct(productId: String): ProductEntity?
 
@@ -406,6 +412,10 @@ abstract class GestionProDao {
         require(sale.totalCents == sale.subtotalCents - sale.discountCents)
         require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
         require(sale.status == "open")
+        sale.customerId?.let { customerId ->
+            val customer = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
+            require(customer.active) { "No se pueden registrar ventas a un cliente archivado." }
+        }
         validateSaleLines(sale, lines)
 
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
@@ -500,6 +510,10 @@ abstract class GestionProDao {
         require(purchase.totalCents == purchase.subtotalCents - purchase.discountCents)
         require(purchase.paidCents == 0L && purchase.balanceCents == purchase.totalCents)
         require(purchase.status == "open")
+        purchase.supplierId?.let { supplierId ->
+            val supplier = findSupplier(supplierId) ?: throw IllegalArgumentException("El proveedor no existe.")
+            require(supplier.active) { "No se pueden registrar compras a un proveedor archivado." }
+        }
         require(lines.isNotEmpty())
         require(lines.all {
             it.purchaseId == purchase.id && it.quantityMilliUnits > 0 &&

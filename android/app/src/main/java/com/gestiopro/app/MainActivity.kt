@@ -160,7 +160,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     page.canvas.drawText("Período: " + LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
                     y += 34f
                     val rows = listOf(
-                        "Ventas registradas" to snapshot.salesCents,
+                        "Ventas netas" to snapshot.salesCents,
                         "Cobros recibidos" to snapshot.collectionsCents,
                         "Compras registradas" to snapshot.purchasesCents,
                         "Pagos a proveedores" to snapshot.supplierPaymentsCents,
