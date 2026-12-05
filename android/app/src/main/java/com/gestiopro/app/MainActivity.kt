@@ -386,7 +386,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     Modifier.fillMaxWidth()
                                         .background(
                                             androidx.compose.ui.graphics.Brush.linearGradient(
-                                                listOf(Color(0xFF0D5B58), Color(0xFF0B4143), Color(0xFF173F54))
+                                                listOf(Color(0xFF0D5B58), Color(0xFF0B4143), Color(0xFF174B62), Color(0xFF3A315F))
                                             )
                                         )
                                         .padding(18.dp),
@@ -1542,12 +1542,25 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
 
 @Composable
 private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val accent = when (label) {
+        "Clientes" -> Color(0xFF35C98A)
+        "Productos" -> Color(0xFF20C5C7)
+        "Proveedores" -> Color(0xFFFFB454)
+        "Ventas" -> Color(0xFF35C98A)
+        "Compras" -> Color(0xFF55A7FF)
+        "Devoluciones" -> Color(0xFFFF7777)
+        "Por cobrar" -> Color(0xFFE3B84B)
+        "Por pagar" -> Color(0xFFFF8A65)
+        "Gastos" -> Color(0xFFB18CFF)
+        "Reportes" -> Color(0xFF9C83FF)
+        else -> Blue
+    }
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 82.dp),
         shape = RoundedCornerShape(16.dp),
         color = Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.38f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f))
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1555,10 +1568,10 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(38.dp).background(Blue.copy(alpha = 0.18f), RoundedCornerShape(11.dp)),
+                modifier = Modifier.size(40.dp).background(accent.copy(alpha = 0.19f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(symbol, contentDescription = null, tint = Blue, modifier = Modifier.size(22.dp))
+                Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
             }
             Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         }
@@ -1578,8 +1591,14 @@ private fun Header() {
 
 @Composable
 private fun Metric(title: String, value: String, modifier: Modifier, accent: Color) {
-    Card(modifier, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+    Card(
+        modifier,
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.42f))
+    ) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.width(30.dp).height(4.dp).background(accent, RoundedCornerShape(4.dp)))
             Text(title, color = Muted, fontSize = 11.sp)
             Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             Text("Datos registrados", color = accent, fontSize = 10.sp)
