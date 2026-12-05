@@ -13,6 +13,7 @@ import java.util.UUID
 
 data class MonthlyAmount(val month: String, val totalCents: Long)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
+data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
 data class PeriodReport(
     val salesCents: Long,
     val collectionsCents: Long,
@@ -64,6 +65,74 @@ abstract class GestionProDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertExpense(expense: ExpenseEntity)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPeriodClosing(closing: PeriodClosingEntity)
+
+    @Query("SELECT * FROM period_closings WHERE month = :month LIMIT 1")
+    abstract suspend fun periodClosingForMonth(month: String): PeriodClosingEntity?
+
+    @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
+    abstract suspend fun closedPeriodCountForDate(date: String): Int
+
+    private suspend fun requireOpenPeriod(date: String) {
+        require(date.length >= 7 && closedPeriodCountForDate(date) == 0) {
+            "Este período ya fue cerrado. No se permiten movimientos retroactivos."
+        }
+    }
+
+    @Query("""
+        SELECT
+          COALESCE((SELECT SUM(s.totalCents) FROM sales s
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
+          - COALESCE((SELECT SUM(sl.quantityMilliUnits * sl.unitCostCents / 1000) FROM sale_lines sl
+            INNER JOIN sales s ON s.id = sl.saleId
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
+          - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+            WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
+          + COALESCE((SELECT SUM(srl.costCents) FROM sale_return_lines srl
+            INNER JOIN sales_returns sr ON sr.id = srl.returnId
+            WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
+          AS grossProfitCents,
+          CASE WHEN
+            EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
+              WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+                AND s.status != 'cancelled' AND sl.costSnapshotKnown = 0)
+            OR EXISTS(SELECT 1 FROM sale_return_lines srl
+              INNER JOIN sales_returns sr ON sr.id = srl.returnId
+              INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
+              WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
+                AND sl.costSnapshotKnown = 0)
+          THEN 0 ELSE 1 END AS profitReliable
+    """)
+    abstract suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit
+
+    @Transaction
+    open suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity {
+        require(month.matches(Regex("\\d{4}-\\d{2}"))) { "El período debe tener formato AAAA-MM." }
+        require(month < java.time.LocalDate.now().toString().take(7)) {
+            "Solo se puede cerrar un mes que ya haya terminado."
+        }
+        require(periodClosingForMonth(month) == null) { "Este período ya fue cerrado." }
+        val start = "$month-01"
+        val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
+        val totals = periodReport(start, end)
+        val profit = periodProfit(start, end)
+        val closing = PeriodClosingEntity(
+            id = UUID.randomUUID().toString(),
+            month = month,
+            salesTotalCents = totals.salesCents,
+            collectionsCents = totals.collectionsCents,
+            receivablesCents = totals.receivablesCents,
+            purchasesTotalCents = totals.purchasesCents,
+            supplierPaymentsCents = totals.supplierPaymentsCents,
+            payablesCents = totals.payablesCents,
+            grossProfitCents = profit.grossProfitCents,
+            closedAt = closedAt,
+            profitReliable = profit.profitReliable
+        )
+        insertPeriodClosing(closing)
+        return closing
+    }
 
     @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt DESC")
     abstract suspend fun expensesBetween(startInclusive: String, endExclusive: String): List<ExpenseEntity>
@@ -86,6 +155,7 @@ abstract class GestionProDao {
 
     @Transaction
     open suspend fun recordExpense(expense: ExpenseEntity) {
+        requireOpenPeriod(expense.occurredAt)
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
@@ -223,6 +293,7 @@ abstract class GestionProDao {
      */
     @Transaction
     open suspend fun createSaleWithLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
+        requireOpenPeriod(sale.createdAt)
         require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
         require(sale.discountCents <= sale.subtotalCents)
         require(sale.totalCents == sale.subtotalCents - sale.discountCents)
@@ -266,6 +337,7 @@ abstract class GestionProDao {
     /** Records supplier purchase, detail, stock additions and ledger rows atomically. */
     @Transaction
     open suspend fun createPurchaseWithLines(purchase: PurchaseEntity, lines: List<PurchaseLineEntity>) {
+        requireOpenPeriod(purchase.createdAt)
         require(purchase.subtotalCents >= 0 && purchase.discountCents >= 0)
         require(purchase.discountCents <= purchase.subtotalCents)
         require(purchase.totalCents == purchase.subtotalCents - purchase.discountCents)
@@ -347,6 +419,7 @@ abstract class GestionProDao {
         note: String,
         externalReference: String? = null
     ): PaymentValidation {
+        requireOpenPeriod(paidAt)
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -379,6 +452,7 @@ abstract class GestionProDao {
         note: String,
         externalReference: String? = null
     ): PaymentValidation {
+        requireOpenPeriod(paidAt)
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -426,6 +500,7 @@ abstract class GestionProDao {
     /** Atomically registers a return. settlement is "credit" or "refund". */
     @Transaction
     open suspend fun createSaleReturn(saleReturn: SaleReturnEntity, lines: List<SaleReturnLineEntity>) {
+        requireOpenPeriod(saleReturn.createdAt)
         require(saleReturn.amountCents > 0 && lines.isNotEmpty())
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
         require(saleReturn.reason.isNotBlank())
@@ -517,6 +592,7 @@ abstract class GestionProDao {
         reason: String,
         occurredAt: String
     ) {
+        requireOpenPeriod(occurredAt)
         require(deltaMilliUnits != 0L) { "Indica una cantidad distinta de cero." }
         require(reason.isNotBlank()) { "Indica el motivo del ajuste." }
         require(occurredAt.isNotBlank()) { "La fecha del ajuste es obligatoria." }
