@@ -89,6 +89,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM period_closings WHERE month = :month LIMIT 1")
     abstract suspend fun periodClosingForMonth(month: String): PeriodClosingEntity?
 
+    @Query("SELECT * FROM period_closings ORDER BY month DESC")
+    abstract suspend fun allPeriodClosings(): List<PeriodClosingEntity>
+
     @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
     abstract suspend fun closedPeriodCountForDate(date: String): Int
 
