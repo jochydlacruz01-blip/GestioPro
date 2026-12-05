@@ -132,6 +132,11 @@ abstract class GestionProDatabase : RoomDatabase() {
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
+        fun closeInstance() = synchronized(this) {
+            INSTANCE?.close()
+            INSTANCE = null
+        }
+
         fun getInstance(context: Context): GestionProDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
