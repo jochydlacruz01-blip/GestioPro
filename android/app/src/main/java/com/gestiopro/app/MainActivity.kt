@@ -40,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, EXPENSES }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, RECEIVABLES, EXPENSES }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +57,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
+    var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -72,7 +73,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                 Triple(
                     Triple(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts()),
                     dao.expensesBetween(monthStart, nextMonth),
-                    forecastNextMonth(monthlySales)
+                    forecastNextMonth(monthlySales),
+                    dao.openReceivables()
                 )
             }
             summary = loaded.first.first
@@ -80,6 +82,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             products = loaded.first.third
             expenses = loaded.second
             forecast = loaded.third
+            receivables = loaded.fourth
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
@@ -95,6 +98,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Inicio", section == Section.HOME, Modifier.weight(1f)) { section = Section.HOME }
                         NavItem("Clientes", section == Section.CUSTOMERS, Modifier.weight(1f)) { section = Section.CUSTOMERS }
                         NavItem("Productos", section == Section.PRODUCTS, Modifier.weight(1f)) { section = Section.PRODUCTS }
+                        NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
                         NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
                     }
                 }
@@ -172,6 +176,25 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits))
                         }
                     }
+                    Section.RECEIVABLES -> {
+                        item {
+                            PaymentEditor { saleId, amount, note ->
+                                val result = withContext(Dispatchers.IO) {
+                                    database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note)
+                                }
+                                message = when (result) {
+                                    is com.gestiopro.app.domain.PaymentValidation.Accepted -> "Abono registrado. Saldo pendiente: " + money(result.result.remaining.value)
+                                    else -> "No se pudo registrar el abono: importe inválido o superior al saldo."
+                                }
+                                refresh++
+                            }
+                        }
+                        item { Text("Cuentas pendientes: " + receivables.size, color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (receivables.isEmpty()) item { PanelCard("Todo al día", "No hay ventas con saldo pendiente.") }
+                        items(receivables, key = { it.id }) { sale ->
+                            PanelCard("Venta " + sale.id.take(8), "Total: " + money(sale.totalCents) + " · Pagado: " + money(sale.paidCents) + "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha"))
+                        }
+                    }
                     Section.EXPENSES -> {
                         item {
                             ExpenseEditor { category, description, amount, method, note ->
@@ -247,6 +270,30 @@ private fun ProductEditor(save: suspend (String, String, String, String, String)
     }
 }
 
+@Composable
+private fun PaymentEditor(save: suspend (String, String, String) -> Unit) {
+    var saleId by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    EditorCard("Registrar abono a una venta") {
+        Field("ID de venta *", saleId, { saleId = it })
+        Field("Importe del abono (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Nota", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+            busy = true
+            error = null
+            scope.launch {
+                try { save(saleId.trim(), amount, note) }
+                catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
+                finally { busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar abono") }
+    }
+}
 @Composable
 private fun ExpenseEditor(save: suspend (String, String, String, String, String) -> Unit) {
     var category by remember { mutableStateOf("Operativo") }
