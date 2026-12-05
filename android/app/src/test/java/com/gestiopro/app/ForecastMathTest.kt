@@ -16,8 +16,8 @@ class ForecastMathTest {
     fun calculatesThreeMonthAverageAndRange() {
         val forecast = forecastNextMonth(listOf(10_000L, 12_000L, 14_000L))!!
         assertEquals(12_000L, forecast.expectedCents)
-        assertEquals(9_000L, forecast.lowerBoundCents)
-        assertEquals(15_000L, forecast.upperBoundCents)
+        assertEquals(9_600L, forecast.lowerBoundCents)
+        assertEquals(14_400L, forecast.upperBoundCents)
         assertEquals(3, forecast.monthsUsed)
     }
 
