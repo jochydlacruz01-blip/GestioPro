@@ -11,7 +11,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.net.URLEncoder
 
@@ -83,7 +82,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
 }
 
 fun openWhatsAppMessage(context: Context, recipientPhone: String, message: String) {
-    val digits = recipientPhone.filter { it.isDigit() }
+    val rawDigits = recipientPhone.filter { it.isDigit() }
+    val digits = if (rawDigits.length == 10) "1$rawDigits" else rawDigits
     require(digits.length in 8..15) { "El teléfono del cliente debe incluir el código de país y tener entre 8 y 15 dígitos." }
     val encodedMessage = URLEncoder.encode(message, Charsets.UTF_8.name())
     val uri = Uri.parse("https://wa.me/$digits?text=$encodedMessage")
