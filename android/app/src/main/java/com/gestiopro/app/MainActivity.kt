@@ -185,7 +185,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     val page = document.startPage(pageInfo)
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f; color = android.graphics.Color.BLACK }
                     var y = 64f
-                    page.canvas.drawText("GestionPro - Reporte mensual", 40f, y, paint)
+                    page.canvas.drawText("NEXORA - Reporte mensual", 40f, y, paint)
                     paint.textSize = 12f
                     y += 32f
                     page.canvas.drawText("Período: " + YearMonth.parse(reportMonth).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
@@ -906,8 +906,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { reportExportLauncher.launch("GestionPro-reporte-" + reportMonth + ".csv") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("CSV") }
-                                OutlinedButton(onClick = { reportPdfLauncher.launch("GestionPro-reporte-" + reportMonth + ".pdf") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("PDF") }
+                                OutlinedButton(onClick = { reportExportLauncher.launch("NEXORA-reporte-" + reportMonth + ".csv") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { reportPdfLauncher.launch("NEXORA-reporte-" + reportMonth + ".pdf") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                     }
@@ -979,7 +979,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         }
                     }
                 }
-                    item { Text("GestiónPro Android · almacenamiento local", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
+                    item { Text("NEXORA · Gestión inteligente de negocios", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
                 }
             }
         }
@@ -1018,7 +1018,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             backupPassword = ""
                             backupPasswordConfirm = ""
                             showBackupPasswordDialog = false
-                            backupLauncher.launch("GestionPro-respaldo-cifrado-" + LocalDate.now() + ".gpb")
+                            backupLauncher.launch("NEXORA-respaldo-cifrado-" + LocalDate.now() + ".gpb")
                         }
                     ) { Text("Continuar") }
                 },
@@ -1569,7 +1569,7 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
 private fun Header() {
     Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Column {
-            Text("GestiónPro", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp)
+            Text("NEXORA", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp)
             Text("Tu negocio en control", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
         Text("●", color = Green, fontSize = 18.sp, modifier = Modifier.background(Panel, RoundedCornerShape(12.dp)).padding(12.dp))
