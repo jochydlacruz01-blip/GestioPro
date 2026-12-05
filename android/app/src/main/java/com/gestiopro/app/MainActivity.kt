@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import android.os.Bundle
+import android.net.Uri
 import android.app.Activity
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
@@ -599,18 +600,22 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(productName, movement.movementType + " · " + (if (movement.direction == "IN") "+" else "−") + quantity(movement.quantityMilliUnits) + " · " + movement.reference + "\n" + movement.createdAt.take(16) + " · " + quantity(movement.balanceBeforeMilliUnits) + " → " + quantity(movement.balanceAfterMilliUnits))
                         }
                         item {
-                            ProductEditor { sku, name, cost, price, stock, leadTimeDays, safetyStockDays ->
+                            ProductEditor { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri ->
+                                val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
+                                        if (imageUri != null) ProductPhotoSharing.saveProductPhoto(context, productId, imageUri)
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
-                                            UUID.randomUUID().toString(), sku.trim(), name.trim(),
-                                            cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(), leadTimeDays.toInt(), safetyStockDays.toInt()
+                                            productId, sku.trim(), name.trim(),
+                                            cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
+                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim()
                                         ))
                                     }
-                                    message = "Producto guardado."
+                                    message = "Producto guardado con su descripción" + if (imageUri != null) " e imagen de referencia." else "."
                                     refresh++
                                 } catch (e: Exception) {
-                                    message = if (e.message.orEmpty().contains("UNIQUE", true)) "El SKU ya está registrado." else "No se pudo guardar. Revisa importes y existencia."
+                                    withContext(Dispatchers.IO) { ProductPhotoSharing.deleteProductPhoto(context, productId) }
+                                    failure = if (e.message.orEmpty().contains("UNIQUE", true)) "El SKU ya está registrado." else e.message ?: "No se pudo guardar. Revisa importes y existencia."
                                 }
                             }
                         }
@@ -618,7 +623,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         items(products, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + if (p.active) "\nActivo" else "\nArchivado")
+                                PanelCard(p.name, "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado")
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = { editingProduct = p }) { Text("Editar") }
@@ -653,11 +658,11 @@ private fun GestionProApp(database: GestionProDatabase) {
                             }
                         }
                         if (editingProduct != null) item {
-                            ProductEditDialog(editingProduct!!, onDismiss = { editingProduct = null }) { sku, name, cost, price, leadTimeDays, safetyStockDays ->
+                            ProductEditDialog(editingProduct!!, onDismiss = { editingProduct = null }) { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
                                 transferScope.launch {
                                     try {
                                         withContext(Dispatchers.IO) {
-                                            database.gestionProDao().updateProductDetails(editingProduct!!.id, sku, name, cents(cost), cents(price), leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString())
+                                            database.gestionProDao().updateProductDetails(editingProduct!!.id, sku, name, description, cents(cost), cents(price), leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString())
                                         }
                                         editingProduct = null
                                         message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
@@ -1428,9 +1433,10 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     }
 }
 @Composable
-private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
+private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String) -> Unit) {
     var sku by remember(product.id) { mutableStateOf(product.sku) }
     var name by remember(product.id) { mutableStateOf(product.name) }
+    var description by remember(product.id) { mutableStateOf(product.description) }
     var cost by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
     var price by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
     var leadTimeDays by remember(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
@@ -1442,13 +1448,14 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(sku, { sku = it }, label = { Text("Código SKU") }, singleLine = true)
                 OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, minLines = 2)
                 OutlinedTextField(cost, { cost = it }, label = { Text("Costo (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(price, { price = it }, label = { Text("Precio (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(leadTimeDays, { leadTimeDays = it }, label = { Text("Plazo de entrega (días)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 OutlinedTextField(safetyStockDays, { safetyStockDays = it }, label = { Text("Días de seguridad") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true)) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true)) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }
@@ -1518,19 +1525,38 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
 }
 
 @Composable
-private fun ProductEditor(save: suspend (String, String, String, String, String, String, String) -> Unit) {
+private fun ProductEditor(save: suspend (String, String, String, String, String, String, String, String, Uri?) -> Unit) {
     var sku by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
     var cost by remember { mutableStateOf("0.00") }
     var price by remember { mutableStateOf("0.00") }
     var stock by remember { mutableStateOf("0") }
     var leadTimeDays by remember { mutableStateOf("7") }
     var safetyStockDays by remember { mutableStateOf("7") }
+    var imageUri by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        imageUri = uri
+    }
     EditorCard("Registrar producto") {
         Field("Código SKU *", sku, { sku = it })
         Field("Nombre del producto *", name, { name = it })
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Descripción del producto") },
+            placeholder = { Text("Características, tamaño, color, presentación…") },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (imageUri == null) "Agregar imagen de referencia" else "Cambiar imagen seleccionada")
+        }
+        if (imageUri != null) {
+            Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
+        }
         Field("Costo (RD$)", cost, { cost = it }, KeyboardType.Decimal)
         Field("Precio de venta (RD$)", price, { price = it }, KeyboardType.Decimal)
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
@@ -1540,7 +1566,10 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
         val safetyValid = safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true
         Button(enabled = sku.isNotBlank() && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
             busy = true
-            scope.launch { try { save(sku, name, cost, price, stock, leadTimeDays, safetyStockDays) } finally { busy = false } }
+            scope.launch {
+                try { save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri) }
+                finally { busy = false }
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar producto") }
     }
 }
