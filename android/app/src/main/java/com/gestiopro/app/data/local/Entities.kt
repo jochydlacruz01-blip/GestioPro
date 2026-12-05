@@ -94,3 +94,164 @@ data class PaymentEntity(
     /** Optional idempotency key supplied by import/sync clients. */
     val externalReference: String? = null
 )
+
+
+@Entity(tableName = "suppliers", indices = [Index(value = ["document"], unique = true)])
+data class SupplierEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val document: String?,
+    val phone: String,
+    val address: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "purchases",
+    foreignKeys = [ForeignKey(
+        entity = SupplierEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["supplierId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("supplierId"), Index("createdAt"), Index("status")]
+)
+data class PurchaseEntity(
+    @PrimaryKey val id: String,
+    val supplierId: String?,
+    val subtotalCents: Long,
+    val discountCents: Long,
+    val totalCents: Long,
+    val paidCents: Long,
+    val balanceCents: Long,
+    val status: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "purchase_lines",
+    foreignKeys = [ForeignKey(
+        entity = PurchaseEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["purchaseId"],
+        onDelete = ForeignKey.CASCADE
+    ), ForeignKey(
+        entity = ProductEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["productId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("purchaseId"), Index("productId")]
+)
+data class PurchaseLineEntity(
+    @PrimaryKey val id: String,
+    val purchaseId: String,
+    val productId: String,
+    val description: String,
+    val quantityMilliUnits: Long,
+    val unitCostCents: Long,
+    val lineTotalCents: Long
+)
+
+@Entity(
+    tableName = "supplier_payments",
+    foreignKeys = [ForeignKey(
+        entity = PurchaseEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["purchaseId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("purchaseId"), Index("paidAt"), Index(value = ["externalReference"], unique = true)]
+)
+data class SupplierPaymentEntity(
+    @PrimaryKey val id: String,
+    val purchaseId: String,
+    val amountCents: Long,
+    val paidAt: String,
+    val note: String,
+    val externalReference: String?
+)
+
+@Entity(
+    tableName = "stock_movements",
+    foreignKeys = [ForeignKey(
+        entity = ProductEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["productId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("productId"), Index("createdAt"), Index("sourceId")]
+)
+data class StockMovementEntity(
+    @PrimaryKey val id: String,
+    val productId: String,
+    val movementType: String,
+    val direction: String,
+    val quantityMilliUnits: Long,
+    val balanceBeforeMilliUnits: Long,
+    val balanceAfterMilliUnits: Long,
+    val reference: String,
+    val sourceId: String?,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "sales_returns",
+    foreignKeys = [ForeignKey(
+        entity = SaleEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["saleId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("saleId"), Index("createdAt")]
+)
+data class SaleReturnEntity(
+    @PrimaryKey val id: String,
+    val saleId: String,
+    val amountCents: Long,
+    /** credit reduces receivables; refund represents money returned to the customer. */
+    val settlement: String,
+    val reason: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "sale_return_lines",
+    foreignKeys = [ForeignKey(
+        entity = SaleReturnEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["returnId"],
+        onDelete = ForeignKey.CASCADE
+    ), ForeignKey(
+        entity = ProductEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["productId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("returnId"), Index("productId"), Index("saleLineId")]
+)
+data class SaleReturnLineEntity(
+    @PrimaryKey val id: String,
+    val returnId: String,
+    val saleLineId: String,
+    val productId: String,
+    val quantityMilliUnits: Long,
+    val amountCents: Long,
+    val costCents: Long,
+    /** restock or damaged */
+    val condition: String
+)
+
+@Entity(tableName = "period_closings", indices = [Index(value = ["month"], unique = true)])
+data class PeriodClosingEntity(
+    @PrimaryKey val id: String,
+    val month: String,
+    val salesTotalCents: Long,
+    val collectionsCents: Long,
+    val receivablesCents: Long,
+    val purchasesTotalCents: Long,
+    val supplierPaymentsCents: Long,
+    val payablesCents: Long,
+    val grossProfitCents: Long,
+    val closedAt: String
+)
