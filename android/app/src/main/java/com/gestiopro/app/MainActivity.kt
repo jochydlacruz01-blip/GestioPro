@@ -1582,6 +1582,7 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
             OutlinedButton(onClick = {
                 val directory = File(context.filesDir, "product_images")
                 check(directory.exists() || directory.mkdirs()) { "No se pudo preparar la cámara." }
+                if (imageUri == cameraUri) imageUri = null
                 cameraFile?.delete()
                 val file = File(directory, "capture-${UUID.randomUUID()}.jpg")
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
