@@ -558,13 +558,52 @@ class GestionProDaoInstrumentedTest {
         context.deleteDatabase("gestiopro-local.db")
         try {
             val firstOpen = GestionProDatabase.getInstance(context)
-            firstOpen.gestionProDao().createProductWithOpeningStock(product(stock = 2_375L))
+            val dao = firstOpen.gestionProDao()
+            val createdAt = now()
+            dao.createProductWithOpeningStock(product(stock = 2_375L))
+            dao.insertCustomer(
+                CustomerEntity(
+                    id = "customer-persistence",
+                    name = "Cliente de persistencia",
+                    createdAt = createdAt
+                )
+            )
+            dao.createSaleWithInitialPayment(
+                sale("sale-persistence", 10_000L).copy(customerId = "customer-persistence"),
+                listOf(saleLine("sale-persistence")),
+                initialPaymentCents = 4_000L,
+                paidAt = createdAt
+            )
+            dao.insertExpense(
+                ExpenseEntity(
+                    id = "expense-persistence",
+                    category = "operativo",
+                    description = "Gasto de prueba de persistencia",
+                    amountCents = 1_234L,
+                    occurredAt = createdAt,
+                    paymentMethod = "cash",
+                    note = "Prueba de cierre y reapertura",
+                    createdAt = createdAt
+                )
+            )
             GestionProDatabase.closeInstance()
 
             val reopened = GestionProDatabase.getInstance(context)
-            val savedProduct = reopened.gestionProDao().findProduct("product-1")
+            val reopenedDao = reopened.gestionProDao()
+            val savedProduct = reopenedDao.findProduct("product-1")
             assertTrue("El producto debe sobrevivir al cierre y reapertura de la base de datos.", savedProduct != null)
-            assertEquals("El inventario debe conservarse después de reabrir.", 2_375L, savedProduct!!.stockMilliUnits)
+            assertEquals("El inventario debe conservar el descuento de la venta.", 1_375L, savedProduct!!.stockMilliUnits)
+            assertEquals("El cliente debe conservarse.", "Cliente de persistencia", reopenedDao.findCustomer("customer-persistence")!!.name)
+
+            val savedSale = reopenedDao.saleById("sale-persistence")!!
+            assertEquals("La venta debe conservar su total.", 10_000L, savedSale.totalCents)
+            assertEquals("La venta debe conservar el abono.", 4_000L, savedSale.paidCents)
+            assertEquals("La venta debe conservar el saldo pendiente.", 6_000L, savedSale.balanceCents)
+            assertEquals("El historial de abonos debe conservarse.", 1, reopenedDao.paymentHistoryForSale("sale-persistence").size)
+            assertEquals("El detalle de la venta debe conservarse.", 1, reopenedDao.saleLinesForSale("sale-persistence").size)
+
+            val savedExpense = reopenedDao.expenseById("expense-persistence")!!
+            assertEquals("El gasto debe conservar su importe.", 1_234L, savedExpense.amountCents)
         } finally {
             GestionProDatabase.closeInstance()
             context.deleteDatabase("gestiopro-local.db")
