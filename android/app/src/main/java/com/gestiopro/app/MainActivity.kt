@@ -60,6 +60,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
+    var stockMovements by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -92,6 +93,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             forecast = loaded.second.first.second
             receivables = loaded.second.first.third
             payables = loaded.second.second
+            stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
@@ -165,6 +167,20 @@ private fun GestionProApp(database: GestionProDatabase) {
                         }
                     }
                     Section.PRODUCTS -> {
+                        item {
+                            StockAdjustmentEditor(products) { productId, delta, reason ->
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString())
+                                }
+                                message = "Ajuste de inventario registrado."
+                                refresh++
+                            }
+                        }
+                        item { Text("Movimientos recientes", color = Color.White, fontWeight = FontWeight.Bold) }
+                        items(stockMovements.take(10), key = { it.id }) { movement ->
+                            val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
+                            PanelCard(productName, movement.movementType + " · " + (if (movement.direction == "IN") "+" else "−") + quantity(movement.quantityMilliUnits) + " · " + movement.reference + "\n" + movement.createdAt.take(16) + " · " + quantity(movement.balanceBeforeMilliUnits) + " → " + quantity(movement.balanceAfterMilliUnits))
+                        }
                         item {
                             ProductEditor { sku, name, cost, price, stock ->
                                 try {
@@ -274,6 +290,51 @@ private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click:
     else TextButton(onClick = click, modifier = modifier) { Text(label, fontSize = 11.sp) }
 }
 
+@Composable
+private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (String, Long, String) -> Unit) {
+    var selectedId by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf(false) }
+    var increase by remember { mutableStateOf(true) }
+    var amount by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val selected = products.firstOrNull { it.id == selectedId }
+    EditorCard("Ajustar inventario") {
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty()) {
+                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                products.forEach { product ->
+                    DropdownMenuItem(text = { Text(product.name + " · " + quantity(product.stockMilliUnits)) }, onClick = { selectedId = product.id; expanded = false })
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Entrada") })
+            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Salida") })
+        }
+        Field("Cantidad *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Motivo del ajuste *", reason, { reason = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(enabled = selected != null && amount.isNotBlank() && reason.isNotBlank() && !busy, onClick = {
+            busy = true
+            error = null
+            scope.launch {
+                try {
+                    val value = BigDecimal(amount.trim().replace(",", ".")).setScale(3, RoundingMode.HALF_UP).movePointRight(3).longValueExact()
+                    require(value > 0L) { "La cantidad debe ser mayor que cero." }
+                    save(selectedId, if (increase) value else -value, reason.trim())
+                    amount = ""
+                    reason = ""
+                } catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
+                finally { busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar ajuste") }
+    }
+}
 @Composable
 private fun CustomerEditor(save: suspend (String, String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
