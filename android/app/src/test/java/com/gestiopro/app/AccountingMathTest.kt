@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import com.gestiopro.app.domain.calculateNetCashFlowCents
+import com.gestiopro.app.domain.calculateOperatingResultCents
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -13,6 +14,12 @@ class AccountingMathTest {
     @Test
     fun netCashFlowCanBeNegative() {
         assertEquals(-2300L, calculateNetCashFlowCents(1000L, 300L, 2500L, 500L))
+    }
+
+    @Test
+    fun operatingResultSubtractsRecordedExpensesFromGrossProfit() {
+        assertEquals(30_000L, calculateOperatingResultCents(35_000L, 5_000L))
+        assertEquals(-2_000L, calculateOperatingResultCents(3_000L, 5_000L))
     }
 
     @Test(expected = ArithmeticException::class)

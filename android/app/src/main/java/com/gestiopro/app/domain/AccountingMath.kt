@@ -19,3 +19,10 @@ fun calculateNetCashFlowCents(
         expensesCents
     )
 }
+
+
+/** Gross profit less expenses entered for the same period; excludes unrecorded costs and taxes. */
+fun calculateOperatingResultCents(grossProfitCents: Long, expensesCents: Long): Long {
+    require(expensesCents >= 0L) { "Los gastos no pueden ser negativos." }
+    return Math.subtractExact(grossProfitCents, expensesCents)
+}

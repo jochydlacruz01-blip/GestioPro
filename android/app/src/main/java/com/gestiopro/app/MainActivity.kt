@@ -29,6 +29,7 @@ import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonth
 import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
+import com.gestiopro.app.domain.calculateOperatingResultCents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,6 +70,7 @@ private data class DashboardLoad(
     val payables: List<PurchaseEntity>,
     val productDemand: List<ProductDemand>,
     val report: PeriodReport,
+    val profit: PeriodProfit,
     val previousClosing: PeriodClosingEntity?,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
@@ -81,6 +83,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
+    var profit by remember { mutableStateOf<PeriodProfit?>(null) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -160,24 +163,27 @@ private fun GestionProApp(database: GestionProDatabase) {
                     y += 32f
                     page.canvas.drawText("Período: " + LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
                     y += 34f
+                    val profitSnapshot = profit
                     val rows = listOf(
-                        "Ventas netas" to snapshot.salesCents,
-                        "Cobros recibidos" to snapshot.collectionsCents,
-                        "Compras registradas" to snapshot.purchasesCents,
-                        "Pagos a proveedores" to snapshot.supplierPaymentsCents,
-                        "Gastos operativos" to snapshot.expensesCents,
-                        "Reembolsos a clientes" to snapshot.refundsCents,
-                        "Flujo neto de caja" to calculateNetCashFlowCents(snapshot.collectionsCents, snapshot.refundsCents, snapshot.supplierPaymentsCents, snapshot.expensesCents),
-                        "Saldo actual por cobrar" to snapshot.receivablesCents,
-                        "Saldo actual por pagar" to snapshot.payablesCents
+                        "Ventas netas" to money(snapshot.salesCents),
+                        "Cobros recibidos" to money(snapshot.collectionsCents),
+                        "Compras registradas" to money(snapshot.purchasesCents),
+                        "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
+                        "Gastos operativos" to money(snapshot.expensesCents),
+                        "Reembolsos a clientes" to money(snapshot.refundsCents),
+                        "Flujo neto de caja" to money(calculateNetCashFlowCents(snapshot.collectionsCents, snapshot.refundsCents, snapshot.supplierPaymentsCents, snapshot.expensesCents)),
+                        "Utilidad bruta estimada" to if (profitSnapshot?.profitReliable == true) money(profitSnapshot.grossProfitCents) else "No disponible",
+                        "Resultado tras gastos registrados" to if (profitSnapshot?.profitReliable == true) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
+                        "Saldo actual por cobrar" to money(snapshot.receivablesCents),
+                        "Saldo actual por pagar" to money(snapshot.payablesCents)
                     )
                     rows.forEach { (label, value) ->
                         page.canvas.drawText(label, 40f, y, paint)
-                        page.canvas.drawText(money(value), 390f, y, paint)
+                        page.canvas.drawText(value, 390f, y, paint)
                         y += 28f
                     }
                     y += 24f
-                    page.canvas.drawText("Nota: el flujo neto no equivale a utilidad contable.", 40f, y, paint)
+                    page.canvas.drawText("El resultado tras gastos no incluye impuestos ni costos no registrados.", 40f, y, paint)
                     document.finishPage(page)
                     context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
                         ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
@@ -199,7 +205,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             } else {
                 try {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                        writer.write(monthlyReportCsv(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot))
+                        writer.write(monthlyReportCsv(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot, profit ?: throw IllegalStateException("No hay datos de utilidad para exportar.")))
                     } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
                     message = "Reporte CSV exportado correctamente."
                     failure = null
@@ -231,6 +237,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     payables = dao.openPayables(),
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
                     report = dao.periodReport(monthStart, nextMonth),
+                    profit = dao.periodProfit(monthStart, nextMonth),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonth(monthlySales),
@@ -249,6 +256,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             payables = loaded.payables
             productDemand = loaded.productDemand
             report = loaded.report
+            profit = loaded.profit
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
@@ -660,6 +668,12 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
                         item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
                         item {
+                            val p = profit
+                            val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
+                            val operating = if (p == null || r == null) "—" else if (p.profitReliable) money(calculateOperatingResultCents(p.grossProfitCents, r.expensesCents)) else "No disponible"
+                            PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
+                        }
+                        item {
                             val cashNet = r?.let { calculateNetCashFlowCents(it.collectionsCents, it.refundsCents, it.supplierPaymentsCents, it.expensesCents) }
                             PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos reembolsos, pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
@@ -670,7 +684,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 "Cierre del mes anterior",
                                 if (closed == null) "Período $previousMonth pendiente de cierre."
                                 else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closed.profitReliable) money(closed.grossProfitCents) else "No disponible: existen costos históricos sin verificar."
+                                    if (closed.profitReliable) money(closed.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents)) else "No disponible: existen costos históricos sin verificar."
                             )
                         }
                         item {
@@ -722,7 +736,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(
                                 closing.month,
                                 "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras: ${money(closing.purchasesTotalCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closing.profitReliable) money(closing.grossProfitCents) else "No disponible por costos históricos no verificados."
+                                    if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
                             )
                         }
                         item {
