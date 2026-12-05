@@ -13,7 +13,8 @@ data class CustomerEntity(
     val document: String? = null,
     val phone: String = "",
     val address: String = "",
-    val createdAt: String
+    val createdAt: String,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true
 )
 
 @Entity(tableName = "products", indices = [Index(value = ["sku"], unique = true)])
@@ -108,7 +109,8 @@ data class SupplierEntity(
     val document: String?,
     val phone: String,
     val address: String,
-    val createdAt: String
+    val createdAt: String,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true
 )
 
 @Entity(
