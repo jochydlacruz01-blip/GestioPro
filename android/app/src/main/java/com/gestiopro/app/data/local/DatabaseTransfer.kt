@@ -20,7 +20,6 @@ object DatabaseTransfer {
             check(cursor.moveToFirst()) { "No se pudo completar el checkpoint de SQLite." }
             check(cursor.getInt(0) == 0) { "La base de datos está ocupada; inténtalo de nuevo." }
         }
-        GestionProDatabase.closeInstance()
         val source = context.getDatabasePath(DATABASE_NAME)
         check(source.isFile) { "No se encontró la base de datos local." }
         source.inputStream().buffered().use { input -> input.copyTo(output) }
