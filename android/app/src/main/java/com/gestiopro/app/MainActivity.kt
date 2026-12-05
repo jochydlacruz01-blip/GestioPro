@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,6 +39,7 @@ import com.gestiopro.app.domain.calculateOperatingResultCents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.NumberFormat
@@ -605,7 +607,10 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        if (imageUri != null) ProductPhotoSharing.saveProductPhoto(context, productId, imageUri)
+                                        if (imageUri != null) {
+                                            ProductPhotoSharing.saveProductPhoto(context, productId, imageUri)
+                                            ProductPhotoSharing.deleteTemporaryCapture(context, imageUri)
+                                        }
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
@@ -615,7 +620,10 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     message = "Producto guardado con su descripción" + if (imageUri != null) " e imagen de referencia." else "."
                                     refresh++
                                 } catch (e: Exception) {
-                                    withContext(Dispatchers.IO) { ProductPhotoSharing.deleteProductPhoto(context, productId) }
+                                    withContext(Dispatchers.IO) {
+                                        ProductPhotoSharing.deleteProductPhoto(context, productId)
+                                        if (imageUri != null) ProductPhotoSharing.deleteTemporaryCapture(context, imageUri)
+                                    }
                                     failure = if (e.message.orEmpty().contains("UNIQUE", true)) "El SKU ya está registrado." else e.message ?: "No se pudo guardar. Revisa importes y existencia."
                                 }
                             }
@@ -1536,10 +1544,25 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
     var leadTimeDays by remember { mutableStateOf("7") }
     var safetyStockDays by remember { mutableStateOf("7") }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        cameraFile?.delete()
+        cameraFile = null
+        cameraUri = null
         imageUri = uri
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        if (success && cameraUri != null) {
+            imageUri = cameraUri
+        } else {
+            cameraFile?.delete()
+            cameraFile = null
+            cameraUri = null
+        }
     }
     EditorCard("Registrar producto") {
         Field("Código SKU *", sku, { sku = it })
@@ -1552,8 +1575,25 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
             minLines = 3,
             modifier = Modifier.fillMaxWidth()
         )
-        OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (imageUri == null) "Agregar imagen de referencia" else "Cambiar imagen seleccionada")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                Text("Elegir imagen")
+            }
+            OutlinedButton(onClick = {
+                val directory = File(context.filesDir, "product_images")
+                check(directory.exists() || directory.mkdirs()) { "No se pudo preparar la cámara." }
+                cameraFile?.delete()
+                val file = File(directory, "capture-${UUID.randomUUID()}.jpg")
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                cameraFile = file
+                cameraUri = uri
+                cameraLauncher.launch(uri)
+            }, modifier = Modifier.weight(1f)) {
+                Text("Tomar foto")
+            }
+        }
+        if (imageUri != null) {
+            Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
         }
         if (imageUri != null) {
             Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
