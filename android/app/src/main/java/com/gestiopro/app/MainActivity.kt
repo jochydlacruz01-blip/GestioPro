@@ -299,7 +299,35 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Clientes registrados: " + customers.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (customers.isEmpty()) item { PanelCard("Sin clientes", "Todavía no hay clientes registrados.") }
                         items(customers, key = { it.id }) { c ->
-                            PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { editingCustomer = c }) { Text("Editar") }
+                                    TextButton(onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { database.gestionProDao().setCustomerActive(c.id, !c.active) }
+                                                message = if (c.active) "Cliente archivado; su historial se conserva." else "Cliente reactivado."
+                                                refresh++
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el cliente." }
+                                        }
+                                    }) { Text(if (c.active) "Archivar" else "Reactivar") }
+                                }
+                            }
+                        }
+                        if (editingCustomer != null) item {
+                            CustomerEditDialog(editingCustomer!!, onDismiss = { editingCustomer = null }) { name, document, phone, address ->
+                                transferScope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            database.gestionProDao().updateCustomerDetails(editingCustomer!!.id, name, document.ifBlank { null }, phone, address)
+                                        }
+                                        editingCustomer = null
+                                        message = "Cliente actualizado."
+                                        refresh++
+                                    } catch (error: Exception) { failure = if (error.message.orEmpty().contains("UNIQUE", true)) "El documento ya pertenece a otro cliente." else error.message ?: "No se pudo actualizar." }
+                                }
+                            }
                         }
                     }
                     Section.PRODUCTS -> {
@@ -352,12 +380,40 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Proveedores registrados: " + suppliers.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (suppliers.isEmpty()) item { PanelCard("Sin proveedores", "Registra tus suplidores para controlar compras y pagos.") }
                         items(suppliers, key = { it.id }) { supplier ->
-                            PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address + if (supplier.active) "\nActivo" else "\nArchivado")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { editingSupplier = supplier }) { Text("Editar") }
+                                    TextButton(onClick = {
+                                        transferScope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { database.gestionProDao().setSupplierActive(supplier.id, !supplier.active) }
+                                                message = if (supplier.active) "Proveedor archivado; su historial se conserva." else "Proveedor reactivado."
+                                                refresh++
+                                            } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
+                                        }
+                                    }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
+                                }
+                            }
+                        }
+                        if (editingSupplier != null) item {
+                            SupplierEditDialog(editingSupplier!!, onDismiss = { editingSupplier = null }) { name, document, phone, address ->
+                                transferScope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            database.gestionProDao().updateSupplierDetails(editingSupplier!!.id, name, document.ifBlank { null }, phone, address)
+                                        }
+                                        editingSupplier = null
+                                        message = "Proveedor actualizado."
+                                        refresh++
+                                    } catch (error: Exception) { failure = if (error.message.orEmpty().contains("UNIQUE", true)) "El documento ya pertenece a otro proveedor." else error.message ?: "No se pudo actualizar." }
+                                }
+                            }
                         }
                     }
                     Section.SALES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.map { it.id to it.name }, products, true) { partyId, cart, discount, initialPayment, due ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products, true) { partyId, cart, discount, initialPayment, due ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -375,7 +431,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.PURCHASES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.map { it.id to it.name }, products, false) { partyId, cart, discount, initialPayment, due ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products, false) { partyId, cart, discount, initialPayment, due ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -708,6 +764,50 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar ajuste") }
     }
 }
+@Composable
+private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var name by remember(customer.id) { mutableStateOf(customer.name) }
+    var document by remember(customer.id) { mutableStateOf(customer.document.orEmpty()) }
+    var phone by remember(customer.id) { mutableStateOf(customer.phone) }
+    var address by remember(customer.id) { mutableStateOf(customer.address) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar cliente") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
+                OutlinedTextField(document, { document = it }, label = { Text("Documento") }, singleLine = true)
+                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true)
+                OutlinedTextField(address, { address = it }, label = { Text("Dirección") })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+@Composable
+private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var name by remember(supplier.id) { mutableStateOf(supplier.name) }
+    var document by remember(supplier.id) { mutableStateOf(supplier.document.orEmpty()) }
+    var phone by remember(supplier.id) { mutableStateOf(supplier.phone) }
+    var address by remember(supplier.id) { mutableStateOf(supplier.address) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar proveedor") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre o razón social") }, singleLine = true)
+                OutlinedTextField(document, { document = it }, label = { Text("RNC / documento") }, singleLine = true)
+                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true)
+                OutlinedTextField(address, { address = it }, label = { Text("Dirección") })
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
 @Composable
 private fun CustomerEditor(save: suspend (String, String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
