@@ -158,11 +158,12 @@ private fun GestionProApp(database: GestionProDatabase) {
                     context.contentResolver.openInputStream(uri)?.use { DatabaseTransfer.restore(context, it, secret) }
                         ?: throw IllegalStateException("No se pudo leer el archivo seleccionado.")
                 }
-                message = "Respaldo restaurado correctamente."
+                message = "Respaldo restaurado correctamente. La aplicación se reiniciará."
                 failure = null
-                refresh++
+                (context as? Activity)?.recreate()
             } catch (error: Exception) {
                 failure = "No se pudo restaurar el respaldo: " + (error.message ?: "contraseña incorrecta o archivo inválido")
+                (context as? Activity)?.recreate()
             } finally {
                 secret.fill(0.toChar())
                 pendingTransferPassword = ""
