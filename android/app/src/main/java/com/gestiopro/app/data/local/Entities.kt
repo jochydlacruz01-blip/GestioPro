@@ -261,6 +261,8 @@ data class PeriodClosingEntity(
     val supplierPaymentsCents: Long,
     val payablesCents: Long,
     val grossProfitCents: Long,
+    @ColumnInfo(defaultValue = "0") val expensesTotalCents: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val netCashFlowCents: Long = 0L,
     val closedAt: String,
     @ColumnInfo(defaultValue = "0") val profitReliable: Boolean = false
 )
