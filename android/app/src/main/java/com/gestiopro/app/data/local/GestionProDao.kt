@@ -13,6 +13,15 @@ import java.util.UUID
 
 data class MonthlyAmount(val month: String, val totalCents: Long)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
+data class PeriodReport(
+    val salesCents: Long,
+    val collectionsCents: Long,
+    val purchasesCents: Long,
+    val supplierPaymentsCents: Long,
+    val expensesCents: Long,
+    val receivablesCents: Long,
+    val payablesCents: Long
+)
 
 data class DashboardSummary(
     val salesTodayCents: Long,
@@ -126,6 +135,18 @@ abstract class GestionProDao {
         ORDER BY soldMilliUnits DESC
     """)
     abstract suspend fun productDemandBetween(startInclusive: String, endExclusive: String): List<ProductDemand>
+
+    @Query("""
+        SELECT
+          (SELECT COALESCE(SUM(totalCents), 0) FROM sales WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled') AS salesCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
+          (SELECT COALESCE(SUM(totalCents), 0) FROM purchases WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled') AS purchasesCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive) AS expensesCents,
+          (SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled') AS receivablesCents,
+          (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases WHERE status != 'cancelled') AS payablesCents
+    """)
+    abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
     @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
     abstract suspend fun findProduct(productId: String): ProductEntity?
