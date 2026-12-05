@@ -15,6 +15,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -327,16 +330,16 @@ private fun GestionProApp(database: GestionProDatabase) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Módulos del negocio", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 val shortcuts = listOf(
-                                    Triple("Clientes", "C", Section.CUSTOMERS),
-                                    Triple("Productos", "P", Section.PRODUCTS),
-                                    Triple("Proveedores", "S", Section.SUPPLIERS),
-                                    Triple("Ventas", "V", Section.SALES),
-                                    Triple("Compras", "C", Section.PURCHASES),
-                                    Triple("Devoluciones", "D", Section.RETURNS),
-                                    Triple("Por cobrar", "$", Section.RECEIVABLES),
-                                    Triple("Por pagar", "$", Section.PAYABLES),
-                                    Triple("Gastos", "G", Section.EXPENSES),
-                                    Triple("Reportes", "R", Section.REPORTS)
+                                    Triple("Clientes", Icons.Filled.Person, Section.CUSTOMERS),
+                                    Triple("Productos", Icons.Filled.Inventory, Section.PRODUCTS),
+                                    Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
+                                    Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
+                                    Triple("Compras", Icons.Filled.ShoppingBag, Section.PURCHASES),
+                                    Triple("Devoluciones", Icons.Filled.AssignmentReturn, Section.RETURNS),
+                                    Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
+                                    Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
+                                    Triple("Gastos", Icons.Filled.Receipt, Section.EXPENSES),
+                                    Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS)
                                 )
                                 shortcuts.chunked(2).forEach { pair ->
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1367,7 +1370,7 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
 }
 
 @Composable
-private fun ModuleShortcut(label: String, symbol: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 82.dp),
@@ -1384,7 +1387,7 @@ private fun ModuleShortcut(label: String, symbol: String, modifier: Modifier = M
                 modifier = Modifier.size(38.dp).background(Blue.copy(alpha = 0.18f), RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(symbol, color = Blue, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                Icon(symbol, contentDescription = null, tint = Blue, modifier = Modifier.size(22.dp))
             }
             Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         }
