@@ -49,6 +49,14 @@ object ProductPhotoSharing {
         }
     }
 
+    fun deleteProductPhoto(context: Context, productId: String) {
+        val file = photoFile(context, productId)
+        file?.delete()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(productId)
+            .apply()
+    }
+
     fun shareToWhatsAppStatus(context: Context, productId: String, productName: String) {
         val file = photoFile(context, productId)
             ?: throw IllegalStateException("Agrega primero una fotografía a este producto.")
