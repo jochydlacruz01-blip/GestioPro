@@ -109,7 +109,7 @@ fun forecastNextMonthFromHistory(
     if (earliestRecordedMonth.isAfter(firstRequiredMonth)) return null
 
     val completedMonths = (3 downTo 1).map { offset ->
-        monthlySalesByMonth[currentMonth.minusMonths(offset)] ?: 0L
+        monthlySalesByMonth[currentMonth.minusMonths(offset.toLong())] ?: 0L
     }
     return forecastNextMonth(completedMonths)
 }
