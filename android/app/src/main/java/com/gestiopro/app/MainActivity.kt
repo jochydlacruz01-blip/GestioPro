@@ -61,6 +61,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
+    var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
     var suppliers by remember { mutableStateOf(emptyList<SupplierEntity>()) }
