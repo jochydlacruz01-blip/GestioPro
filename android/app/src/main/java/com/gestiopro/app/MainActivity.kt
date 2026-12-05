@@ -245,16 +245,15 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.SALES -> {
                         item {
-                            SingleItemTransactionEditor("Registrar venta", customers.map { it.id to it.name }, products, true) { partyId, product, qty, unitPrice, discount, due ->
+                            MultiItemTransactionEditor("Registrar venta", customers.map { it.id to it.name }, products, true) { partyId, cart, discount, due ->
                                 val id = UUID.randomUUID().toString()
-                                val lineTotal = com.gestiopro.app.domain.calculateLineTotalCents(qty, unitPrice)
-                                val subtotal = lineTotal
+                                val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
-                                val line = SaleLineEntity(UUID.randomUUID().toString(), id, product.id, product.name, qty, unitPrice, lineTotal, product.costCents)
-                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithLines(sale, listOf(line)) }
+                                val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithLines(sale, lines) }
                                 message = "Venta registrada; inventario descontado."
                                 refresh++
                             }
@@ -264,15 +263,15 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.PURCHASES -> {
                         item {
-                            SingleItemTransactionEditor("Registrar compra", suppliers.map { it.id to it.name }, products, false) { partyId, product, qty, unitPrice, discount, due ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.map { it.id to it.name }, products, false) { partyId, cart, discount, due ->
                                 val id = UUID.randomUUID().toString()
-                                val lineTotal = com.gestiopro.app.domain.calculateLineTotalCents(qty, unitPrice)
+                                val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
-                                require(discountCents <= lineTotal) { "El descuento supera el subtotal." }
+                                require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
-                                val purchase = PurchaseEntity(id, partyId, lineTotal, discountCents, lineTotal - discountCents, 0L, lineTotal - discountCents, "open", now, due)
-                                val line = PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, product.name, qty, unitPrice, lineTotal)
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithLines(purchase, listOf(line)) }
+                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
+                                val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithLines(purchase, lines) }
                                 message = "Compra registrada; inventario incrementado."
                                 refresh++
                             }
@@ -417,8 +416,12 @@ private fun SaleReturnEditor(sales: List<SaleEntity>, loadLines: suspend (String
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Registrar devolución") }
     }
 }
+private data class DraftTransactionLine(val product: ProductEntity, val quantityMilliUnits: Long, val unitPriceCents: Long) {
+    val lineTotalCents: Long get() = com.gestiopro.app.domain.calculateLineTotalCents(quantityMilliUnits, unitPriceCents)
+}
+
 @Composable
-private fun SingleItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, ProductEntity, Long, Long, String, String?) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, List<DraftTransactionLine>, String, String?) -> Unit) {
     var partyId by remember { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by remember { mutableStateOf("") }
@@ -427,13 +430,15 @@ private fun SingleItemTransactionEditor(title: String, parties: List<Pair<String
     var priceText by remember { mutableStateOf("") }
     var discount by remember { mutableStateOf("0") }
     var due by remember { mutableStateOf("") }
+    var cart by remember { mutableStateOf(emptyList<DraftTransactionLine>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == productId }
+    val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     EditorCard(title) {
         Box {
-            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Seleccionar proveedor") }
+            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor") }
             DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
                 DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor") }, onClick = { partyId = ""; partyExpanded = false })
                 parties.forEach { p -> DropdownMenuItem(text = { Text(p.second) }, onClick = { partyId = p.first; partyExpanded = false }) }
@@ -447,22 +452,40 @@ private fun SingleItemTransactionEditor(title: String, parties: List<Pair<String
         }
         Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
         Field(if (isSale) "Precio unitario (RD$)" else "Costo unitario (RD$)", priceText, { priceText = it }, KeyboardType.Decimal)
+        Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
+            try {
+                val qty = milli(qtyText); val price = cents(priceText)
+                require(qty > 0L && price > 0L) { "Cantidad y precio deben ser mayores que cero." }
+                val alreadyInCart = cart.filter { it.product.id == selected!!.id }.sumOf { it.quantityMilliUnits }
+                if (isSale) require(Math.addExact(alreadyInCart, qty) <= selected!!.stockMilliUnits) { "La cantidad supera la existencia disponible." }
+                val line = DraftTransactionLine(selected!!, qty, price)
+                cart = cart.filterNot { it.product.id == selected.id } + line
+                productId = ""; qtyText = "1"; priceText = ""; error = null
+            } catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Agregar al detalle") }
+        if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
+        cart.forEach { item ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.product.name, color = Color.White)
+                    Text(quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents) + " = " + money(item.lineTotalCents), color = Muted, fontSize = 11.sp)
+                }
+                TextButton(onClick = { cart = cart.filterNot { it.product.id == item.product.id } }) { Text("Quitar") }
+            }
+        }
+        Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
         Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
         Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
-        Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank() && !busy, onClick = {
+        Button(enabled = cart.isNotEmpty() && !busy, onClick = {
             busy = true; error = null
-            scope.launch {
-                try {
-                    val qty = milli(qtyText); val price = cents(priceText); val off = cents(discount)
-                    require(qty > 0L && price > 0L) { "Cantidad y precio deben ser mayores que cero." }
-                    if (isSale) require(qty <= selected!!.stockMilliUnits) { "No hay existencia suficiente." }
-                    require(due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
-                    save(partyId.ifBlank { null }, selected!!, qty, price, discount, due.ifBlank { null })
-                    qtyText = "1"; priceText = ""; discount = "0"; due = ""; productId = ""
-                } catch (e: Exception) { error = e.message ?: "No se pudo guardar." } finally { busy = false }
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar") }
+            scope.launch { try {
+                val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
+                require(due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                save(partyId.ifBlank { null }, cart, discount, due.ifBlank { null })
+                cart = emptyList(); discount = "0"; due = ""
+            } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
     }
 }
 @Composable
