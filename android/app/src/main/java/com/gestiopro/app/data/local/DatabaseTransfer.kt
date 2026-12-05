@@ -72,6 +72,22 @@ object DatabaseTransfer {
                     "La copia no corresponde a esta versión de GestiónPro."
                 }
             }
+            val requiredTables = setOf(
+                "customers", "products", "sales", "sale_lines", "payments",
+                "suppliers", "purchases", "purchase_lines", "supplier_payments",
+                "stock_movements", "sales_returns", "sale_return_lines",
+                "period_closings", "expenses"
+            )
+            val foundTables = mutableSetOf<String>()
+            database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
+                while (cursor.moveToNext()) foundTables += cursor.getString(0)
+            }
+            check(foundTables.containsAll(requiredTables)) {
+                "La copia no contiene todas las tablas necesarias de GestiónPro."
+            }
+            database.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
+                check(!cursor.moveToFirst()) { "La copia contiene relaciones de datos inválidas." }
+            }
         } finally {
             database.close()
         }
