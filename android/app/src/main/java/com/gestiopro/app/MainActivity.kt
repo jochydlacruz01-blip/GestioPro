@@ -313,14 +313,14 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     product.leadTimeDays,
                                     product.safetyStockDays
                                 )
-                                if (prediction.suggestedOrderMilliUnits > 0L) Triple(product, demand, prediction) else null
+                                if (prediction.suggestedOrderMilliUnits > 0L) Triple(product, demand.soldMilliUnits, prediction) else null
                             }.sortedBy { it.third.daysOfCover ?: Long.MAX_VALUE }.take(5)
                             PanelCard(
                                 "Predicción de reposición",
                                 if (recommendations.isEmpty()) "No hay productos que hayan alcanzado su punto de pedido según las ventas netas de los últimos 90 días."
                                 else recommendations.joinToString("\\n") { recommendation ->
                                     val product = recommendation.first
-                                    val soldUnits = recommendation.second.soldMilliUnits
+                                    val soldUnits = recommendation.second
                                     val prediction = recommendation.third
                                     buildString {
                                         append(product.name)
