@@ -245,7 +245,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.SALES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.map { it.id to it.name }, products, true) { partyId, cart, discount, due ->
+                            MultiItemTransactionEditor("Registrar venta", customers.map { it.id to it.name }, products, true) { partyId, cart, discount, initialPayment, due ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -253,7 +253,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
                                 val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithLines(sale, lines) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now) }
                                 message = "Venta registrada; inventario descontado."
                                 refresh++
                             }
@@ -263,7 +263,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.PURCHASES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.map { it.id to it.name }, products, false) { partyId, cart, discount, due ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.map { it.id to it.name }, products, false) { partyId, cart, discount, initialPayment, due ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -271,7 +271,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val now = LocalDateTime.now().toString()
                                 val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
                                 val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithLines(purchase, lines) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now) }
                                 message = "Compra registrada; inventario incrementado."
                                 refresh++
                             }
@@ -421,7 +421,7 @@ private data class DraftTransactionLine(val product: ProductEntity, val quantity
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, List<DraftTransactionLine>, String, String?) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, List<DraftTransactionLine>, String, String, String?) -> Unit) {
     var partyId by remember { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by remember { mutableStateOf("") }
@@ -429,6 +429,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var qtyText by remember { mutableStateOf("1") }
     var priceText by remember { mutableStateOf("") }
     var discount by remember { mutableStateOf("0") }
+    var initialPayment by remember { mutableStateOf("0") }
     var due by remember { mutableStateOf("") }
     var cart by remember { mutableStateOf(emptyList<DraftTransactionLine>()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -476,15 +477,17 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
         Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
+        Field("Pago inicial (RD$)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
         Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = cart.isNotEmpty() && !busy, onClick = {
             busy = true; error = null
             scope.launch { try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
+                val initial = cents(initialPayment); require(initial <= subtotal - off) { "El pago inicial supera el total." }
                 require(due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
-                save(partyId.ifBlank { null }, cart, discount, due.ifBlank { null })
-                cart = emptyList(); discount = "0"; due = ""
+                save(partyId.ifBlank { null }, cart, discount, initialPayment, due.ifBlank { null })
+                cart = emptyList(); discount = "0"; initialPayment = "0"; due = ""
             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
     }
