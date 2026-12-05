@@ -490,7 +490,11 @@ abstract class GestionProDao {
         }
         insertSaleReturn(saleReturn.copy(reason = saleReturn.reason.trim()))
         insertSaleReturnLines(lines)
-        val nextStatus = if (nextBalance == 0L) "paid" else "partial"
+        val nextStatus = when {
+            nextBalance == 0L -> "paid"
+            nextPaid == 0L -> "open"
+            else -> "partial"
+        }
         check(applyReturnToSale(sale.id, nextTotal, nextPaid, nextBalance, nextStatus) == 1) {
             "No se pudo actualizar el saldo de la venta."
         }
