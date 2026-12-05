@@ -12,6 +12,7 @@ import com.gestiopro.app.domain.calculateLineTotalCents
 import java.util.UUID
 
 data class MonthlyAmount(val month: String, val totalCents: Long)
+data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 
 data class DashboardSummary(
     val salesTodayCents: Long,
@@ -110,6 +111,21 @@ abstract class GestionProDao {
         quantityMilliUnits: Long,
         updatedAt: String
     ): Int
+
+    @Query("""
+        SELECT sl.productId AS productId,
+               COALESCE(SUM(sl.quantityMilliUnits - (
+                   SELECT COALESCE(SUM(srl.quantityMilliUnits), 0)
+                   FROM sale_return_lines srl WHERE srl.saleLineId = sl.id
+               )), 0) AS soldMilliUnits
+        FROM sales s
+        INNER JOIN sale_lines sl ON sl.saleId = s.id
+        WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+          AND s.status != 'cancelled'
+        GROUP BY sl.productId
+        ORDER BY soldMilliUnits DESC
+    """)
+    abstract suspend fun productDemandBetween(startInclusive: String, endExclusive: String): List<ProductDemand>
 
     @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
     abstract suspend fun findProduct(productId: String): ProductEntity?
