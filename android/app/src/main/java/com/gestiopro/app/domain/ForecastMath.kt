@@ -1,6 +1,7 @@
 package com.gestiopro.app.domain
 
 import kotlin.math.sqrt
+import java.time.YearMonth
 
 /**
  * Conservative, explainable forecast from completed monthly sales totals.
@@ -91,4 +92,24 @@ fun forecastReplenishment(
             .longValueExact()
     }
     return ReplenishmentForecast(reorderPoint, target, suggested, cover)
+}
+
+
+/**
+ * Forecasts the next month from the three most recent completed calendar months.
+ * Missing months count as zero; the current partial month is always excluded.
+ */
+fun forecastNextMonthFromHistory(
+    monthlySalesByMonth: Map<YearMonth, Long>,
+    currentMonth: YearMonth
+): SalesForecast? {
+    if (monthlySalesByMonth.isEmpty()) return null
+    val firstRequiredMonth = currentMonth.minusMonths(3)
+    val earliestRecordedMonth = monthlySalesByMonth.keys.minOrNull() ?: return null
+    if (earliestRecordedMonth.isAfter(firstRequiredMonth)) return null
+
+    val completedMonths = (3 downTo 1).map { offset ->
+        monthlySalesByMonth[currentMonth.minusMonths(offset)] ?: 0L
+    }
+    return forecastNextMonth(completedMonths)
 }

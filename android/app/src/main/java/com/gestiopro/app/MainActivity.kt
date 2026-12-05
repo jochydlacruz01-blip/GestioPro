@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.*
 import com.gestiopro.app.domain.SalesForecast
-import com.gestiopro.app.domain.forecastNextMonth
+import com.gestiopro.app.domain.forecastNextMonthFromHistory
 import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
@@ -38,6 +38,7 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.LocalDateTime
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 
@@ -224,7 +225,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val demandStart = today.minusDays(90).toString()
             val loaded = withContext(Dispatchers.IO) {
-                val monthlySales = dao.monthlySalesTotals().map { it.totalCents.coerceAtLeast(0L) }
+                val monthlySales = dao.monthlySalesTotals().associate { YearMonth.parse(it.month) to it.totalCents.coerceAtLeast(0L) }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
                     customers = dao.allCustomers(),
@@ -240,7 +241,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     profit = dao.periodProfit(monthStart, nextMonth),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
-                    forecast = forecastNextMonth(monthlySales),
+                    forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
                     stockMovements = dao.recentStockMovements(30)
                 )
             }
