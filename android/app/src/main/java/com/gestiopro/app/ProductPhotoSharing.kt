@@ -62,6 +62,12 @@ object ProductPhotoSharing {
         }
     }
 
+    fun deleteTemporaryCapture(context: Context, uri: Uri) {
+        val filename = uri.lastPathSegment ?: return
+        if (!filename.matches(Regex("capture-[0-9a-fA-F-]{36}\\.jpg"))) return
+        File(File(context.filesDir, "product_images"), filename).delete()
+    }
+
     fun deleteProductPhoto(context: Context, productId: String) {
         photoFilesForBackup(context).filter { it.name.startsWith("$productId.") }.forEach { it.delete() }
     }
@@ -94,6 +100,8 @@ object ProductPhotoSharing {
                 }
             }
         }
+        directory.listFiles()?.filter { it.isFile && it.name.startsWith("capture-") && it.name.endsWith(".jpg") }
+            ?.forEach { it.delete() }
     }
 
     /** Private product images included in the encrypted portable backup. */
