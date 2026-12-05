@@ -281,6 +281,42 @@ abstract class GestionProDao {
         if (movements.isNotEmpty()) insertStockMovements(movements)
     }
 
+    /** Creates a sale and its optional initial collection atomically. */
+    @Transaction
+    open suspend fun createSaleWithInitialPayment(
+        sale: SaleEntity,
+        lines: List<SaleLineEntity>,
+        initialPaymentCents: Long,
+        paidAt: String
+    ) {
+        require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
+            "El pago inicial no puede superar el total de la venta."
+        }
+        createSaleWithLines(sale, lines)
+        if (initialPaymentCents > 0L) {
+            val result = registerPayment(sale.id, initialPaymentCents, paidAt, "Pago inicial")
+            check(result is PaymentValidation.Accepted) { "No se pudo registrar el pago inicial." }
+        }
+    }
+
+    /** Creates a purchase and its optional initial supplier payment atomically. */
+    @Transaction
+    open suspend fun createPurchaseWithInitialPayment(
+        purchase: PurchaseEntity,
+        lines: List<PurchaseLineEntity>,
+        initialPaymentCents: Long,
+        paidAt: String
+    ) {
+        require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
+            "El pago inicial no puede superar el total de la compra."
+        }
+        createPurchaseWithLines(purchase, lines)
+        if (initialPaymentCents > 0L) {
+            val result = registerSupplierPayment(purchase.id, initialPaymentCents, paidAt, "Pago inicial")
+            check(result is PaymentValidation.Accepted) { "No se pudo registrar el pago inicial al proveedor." }
+        }
+    }
+
     /** Prevents overpayment and commits supplier payment and payable balance together. */
     @Transaction
     open suspend fun registerSupplierPayment(
