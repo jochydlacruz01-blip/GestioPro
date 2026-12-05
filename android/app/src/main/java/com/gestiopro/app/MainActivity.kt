@@ -3,6 +3,8 @@ package com.gestiopro.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,6 +71,25 @@ private fun GestionProApp(database: GestionProDatabase) {
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            val snapshot = report
+            if (snapshot == null) {
+                failure = "No hay datos del reporte para exportar."
+            } else {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                        writer.write(buildMonthlyReportCsv(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot))
+                    } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                    message = "Reporte CSV exportado correctamente."
+                    failure = null
+                } catch (error: Exception) {
+                    failure = "No se pudo exportar el reporte: " + (error.message ?: "error de escritura")
+                }
+            }
+        }
+    }
 
     LaunchedEffect(refresh) {
         try {
@@ -350,7 +372,12 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
-                        item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar reporte") } }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
+                                OutlinedButton(onClick = { reportExportLauncher.launch("GestionPro-reporte-" + LocalDate.now() + ".csv") }, enabled = r != null, modifier = Modifier.weight(1f)) { Text("Exportar CSV") }
+                            }
+                        }
                     }
                     Section.EXPENSES -> {
                         item {
@@ -760,6 +787,25 @@ private fun PanelCard(title: String, detail: String) {
         }
     }
 }
+
+private fun buildMonthlyReportCsv(month: String, report: PeriodReport): String {
+    fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
+    val cashNet = report.collectionsCents - report.supplierPaymentsCents - report.expensesCents
+    return buildString {
+        appendLine("Concepto,Período,Importe (DOP)")
+        appendLine("Ventas registradas," + csvCell(month) + "," + amount(report.salesCents))
+        appendLine("Cobros recibidos," + csvCell(month) + "," + amount(report.collectionsCents))
+        appendLine("Compras registradas," + csvCell(month) + "," + amount(report.purchasesCents))
+        appendLine("Pagos a proveedores," + csvCell(month) + "," + amount(report.supplierPaymentsCents))
+        appendLine("Gastos operativos," + csvCell(month) + "," + amount(report.expensesCents))
+        appendLine("Flujo neto de caja," + csvCell(month) + "," + amount(cashNet))
+        appendLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
+        appendLine("Saldo actual por pagar,," + amount(report.payablesCents))
+        appendLine("Nota," + csvCell("Flujo neto no equivale a utilidad contable") + ",")
+    }
+}
+
+private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
 
 private fun cents(value: String): Long {
     val parsed = BigDecimal(value.trim().replace(",", "."))
