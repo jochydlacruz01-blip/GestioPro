@@ -541,7 +541,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Últimas ventas: ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold) }
                         items(sales.take(25), key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                PanelCard("Venta " + sale.id.take(8), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
+                                PanelCard("Venta " + sale.id.take(8) + " · " + (customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
                                 if (sale.status != "cancelled") {
                                     TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L) { Text("Anular venta sin pagos") }
                                 }
@@ -586,7 +586,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Últimas compras: ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold) }
                         items(purchases.take(25), key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                PanelCard("Compra " + purchase.id.take(8), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
+                                PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
                                 if (purchase.status != "cancelled") {
                                     TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L) { Text("Anular compra sin pagos") }
                                 }
@@ -646,7 +646,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Cuentas pendientes: " + receivables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (receivables.isEmpty()) item { PanelCard("Todo al día", "No hay ventas con saldo pendiente.") }
                         items(receivables, key = { it.id }) { sale ->
-                            SaleReceivableHistoryCard(sale, database.gestionProDao())
+                            SaleReceivableHistoryCard(sale, customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa", database.gestionProDao())
                         }
                     }
                     Section.PAYABLES -> {
@@ -665,7 +665,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Text("Compras pendientes: " + payables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (payables.isEmpty()) item { PanelCard("Sin cuentas pendientes", "No hay compras con saldo pendiente.") }
                         items(payables, key = { it.id }) { purchase ->
-                            SupplierPayableHistoryCard(purchase, database.gestionProDao())
+                            SupplierPayableHistoryCard(purchase, suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor", database.gestionProDao())
                         }
                     }
                     Section.REPORTS -> {
@@ -862,14 +862,14 @@ private fun GestionProApp(database: GestionProDatabase) {
 }
 
 @Composable
-private fun SaleReceivableHistoryCard(sale: SaleEntity, dao: GestionProDao) {
+private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, dao: GestionProDao) {
     var payments by remember(sale.id) { mutableStateOf(emptyList<PaymentEntity>()) }
     LaunchedEffect(sale.id) {
         payments = withContext(Dispatchers.IO) { dao.paymentHistoryForSale(sale.id) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PanelCard(
-            "Venta " + sale.id.take(8),
+            "Venta " + sale.id.take(8) + " · " + customerName,
             "Total: " + money(sale.totalCents) + " · Pagado: " + money(sale.paidCents) +
                 "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha")
         )
@@ -883,14 +883,14 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, dao: GestionProDao) {
 }
 
 @Composable
-private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, dao: GestionProDao) {
+private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: String, dao: GestionProDao) {
     var payments by remember(purchase.id) { mutableStateOf(emptyList<SupplierPaymentEntity>()) }
     LaunchedEffect(purchase.id) {
         payments = withContext(Dispatchers.IO) { dao.supplierPaymentsForPurchase(purchase.id) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PanelCard(
-            "Compra " + purchase.id.take(8),
+            "Compra " + purchase.id.take(8) + " · " + supplierName,
             "Total: " + money(purchase.totalCents) + " · Pagado: " + money(purchase.paidCents) +
                 "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha")
         )
