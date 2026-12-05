@@ -436,7 +436,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 }
                             }
                         }
-                        item { Text("Productos activos: " + products.size, color = Color.White, fontWeight = FontWeight.Bold) }
+                        item { Text("Productos: " + products.count { it.active } + " activos · " + products.count { !it.active } + " archivados", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         items(products, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
