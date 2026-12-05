@@ -126,6 +126,38 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierPaymentsUpdatePayableAndKeepPaymentHistory() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-payment", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-payment-line", "purchase-payment", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+
+        val payment = dao.registerSupplierPayment("purchase-payment", 2_000L, now(), "Abono proveedor")
+        val overpayment = dao.registerSupplierPayment("purchase-payment", 3_001L, now(), "Sobrepago")
+
+        assertTrue(payment is PaymentValidation.Accepted)
+        assertTrue(overpayment !is PaymentValidation.Accepted)
+        assertEquals(3_000L, dao.purchaseById("purchase-payment")!!.balanceCents)
+        assertEquals(1, dao.supplierPaymentsForPurchase("purchase-payment").size)
+    }
+
+    @Test
+    fun unpaidPurchaseCanBeCancelledAndStockLedgerIsReversed() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-cancel-line", "purchase-cancel", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+
+        dao.cancelUnpaidPurchase("purchase-cancel", now())
+
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals("cancelled", dao.purchaseById("purchase-cancel")!!.status)
+        assertTrue(dao.stockMovementsForProduct("product-1").any { it.movementType == "PURCHASE_CANCEL" })
+    }
+
+    @Test
     fun purchaseCancellationIsRejectedAfterPurchasedStockHasBeenSold() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
