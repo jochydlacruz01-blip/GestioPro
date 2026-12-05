@@ -330,8 +330,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text("GESTIÓN SIMPLE. NEGOCIO BAJO CONTROL.", color = Color(0xFFB8F0E6), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-                                    Text("Todo tu negocio,
-en un solo lugar.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("Todo tu negocio,\\nen un solo lugar.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
                                     Text(
                                         "Registra tus ventas, controla tu inventario y ten claro quién te debe y cuánto debes.",
                                         color = Color(0xFFE0F0EE), fontSize = 13.sp, lineHeight = 19.sp
