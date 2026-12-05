@@ -619,32 +619,36 @@ private fun GestionProApp(database: GestionProDatabase) {
                         items(products, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(p.name, "SKU: " + p.sku + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + if (p.active) "\nActivo" else "\nArchivado")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { editingProduct = p }) { Text("Editar") }
-                                    TextButton(onClick = {
-                                        pendingProductPhotoId = p.id
-                                        productPhotoPicker.launch("image/*")
-                                    }) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto") }
-                                    TextButton(
-                                        enabled = ProductPhotoSharing.hasProductPhoto(context, p.id),
-                                        onClick = {
-                                            try {
-                                                ProductPhotoSharing.shareToWhatsAppStatus(context, p.id, p.name)
-                                                failure = null
-                                            } catch (error: Exception) {
-                                                failure = error.message ?: "No se pudo compartir la fotografía."
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { editingProduct = p }) { Text("Editar") }
+                                        TextButton(onClick = {
+                                            pendingProductPhotoId = p.id
+                                            productPhotoPicker.launch("image/*")
+                                        }) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto") }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            enabled = ProductPhotoSharing.hasProductPhoto(context, p.id),
+                                            onClick = {
+                                                try {
+                                                    ProductPhotoSharing.shareToWhatsAppStatus(context, p.id, p.name)
+                                                    failure = null
+                                                } catch (error: Exception) {
+                                                    failure = error.message ?: "No se pudo compartir la fotografía."
+                                                }
                                             }
-                                        }
-                                    ) { Text("Estado de WhatsApp") }
-                                    TextButton(onClick = {
-                                        transferScope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { database.gestionProDao().setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
-                                                message = if (p.active) "Producto archivado; se conserva su historial." else "Producto reactivado."
-                                                refresh++
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el producto." }
-                                        }
-                                    }) { Text(if (p.active) "Archivar" else "Reactivar") }
+                                        ) { Text("Estado de WhatsApp") }
+                                        TextButton(onClick = {
+                                            transferScope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) { database.gestionProDao().setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
+                                                    message = if (p.active) "Producto archivado; se conserva su historial." else "Producto reactivado."
+                                                    refresh++
+                                                } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el producto." }
+                                            }
+                                        }) { Text(if (p.active) "Archivar" else "Reactivar") }
+                                    }
                                 }
                             }
                         }
