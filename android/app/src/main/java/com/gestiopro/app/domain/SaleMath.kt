@@ -19,5 +19,8 @@ fun calculateLineTotalCents(quantityMilliUnits: Long, unitPriceCents: Long): Lon
     } else {
         parts[0]
     }
-    return rounded.longValueExact()
+    if (rounded > BigInteger.valueOf(Long.MAX_VALUE)) {
+        throw ArithmeticException("El total de la línea excede el importe máximo permitido.")
+    }
+    return rounded.toLong()
 }
