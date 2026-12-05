@@ -412,6 +412,27 @@ class GestionProDaoInstrumentedTest {
         assertTrue(attempt.exceptionOrNull()?.message.orEmpty().contains("período ya fue cerrado", ignoreCase = true))
     }
 
+    @Test
+    fun duplicateExternalPaymentReferenceCannotApplyTheSameCollectionTwice() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(sale("sale-idempotent", 10_000L), listOf(saleLine("sale-idempotent")))
+
+        val first = dao.registerPayment(
+            "sale-idempotent", 2_500L, now(), "Cobro externo", externalReference = "gateway-payment-001"
+        )
+        val duplicate = runCatching {
+            dao.registerPayment(
+                "sale-idempotent", 2_500L, now(), "Reintento duplicado", externalReference = "gateway-payment-001"
+            )
+        }
+
+        assertTrue(first is PaymentValidation.Accepted)
+        assertTrue("El identificador externo duplicado debe rechazarse.", duplicate.isFailure)
+        assertEquals(2_500L, dao.saleById("sale-idempotent")!!.paidCents)
+        assertEquals(7_500L, dao.saleById("sale-idempotent")!!.balanceCents)
+        assertEquals(1, dao.paymentHistoryForSale("sale-idempotent").size)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
