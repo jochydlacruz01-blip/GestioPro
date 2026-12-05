@@ -102,7 +102,7 @@ abstract class GestionProDao {
         SELECT
           COALESCE((SELECT SUM(s.totalCents) FROM sales s
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
-          - COALESCE((SELECT SUM(sl.quantityMilliUnits * sl.unitCostCents / 1000) FROM sale_lines sl
+          - COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000) FROM sale_lines sl
             INNER JOIN sales s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
@@ -378,6 +378,7 @@ abstract class GestionProDao {
     open suspend fun cancelUnpaidSale(saleId: String, cancelledAt: String) {
         requireOpenPeriod(cancelledAt)
         val sale = findSale(saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        requireOpenPeriod(sale.createdAt)
         require(sale.status != "cancelled") { "La venta ya está anulada." }
         require(sale.paidCents == 0L) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
         require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
@@ -400,6 +401,7 @@ abstract class GestionProDao {
     open suspend fun cancelUnpaidPurchase(purchaseId: String, cancelledAt: String) {
         requireOpenPeriod(cancelledAt)
         val purchase = findPurchase(purchaseId) ?: throw IllegalArgumentException("La compra no existe.")
+        requireOpenPeriod(purchase.createdAt)
         require(purchase.status != "cancelled") { "La compra ya está anulada." }
         require(purchase.paidCents == 0L) { "No se puede anular una compra con pagos registrados." }
         val lines = purchaseLinesForPurchase(purchaseId)
