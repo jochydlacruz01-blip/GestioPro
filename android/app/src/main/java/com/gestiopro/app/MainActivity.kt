@@ -37,6 +37,7 @@ import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -120,6 +121,11 @@ private fun GestionProApp(database: GestionProDatabase) {
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
+    var showWelcomeIntro by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(2_400)
+        showWelcomeIntro = false
+    }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val productId = pendingProductPhotoId
@@ -318,6 +324,11 @@ private fun GestionProApp(database: GestionProDatabase) {
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
         }
+    }
+
+    if (showWelcomeIntro) {
+        NexoraWelcomeIntro(ownerName = businessProfile.ownerName, onContinue = { showWelcomeIntro = false })
+        return
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Gold, background = Navy, surface = Panel, onSurface = Color.White)) {
@@ -1794,6 +1805,48 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
                 Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
             }
             Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(Color(0xFF062F32), Color(0xFF0B4143), Color(0xFF174B62), Color(0xFF302A50))
+            )
+        ).padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(92.dp).background(Gold.copy(alpha = 0.12f), RoundedCornerShape(28.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("N", color = Gold, fontSize = 58.sp, fontWeight = FontWeight.Black)
+            }
+            Text("NEXORA", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+            Box(Modifier.width(74.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
+            Text(
+                "Inteligencia para administrar.\\nControl para crecer.",
+                color = Color(0xFFE4F3F0),
+                fontSize = 17.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            if (ownerName.isNotBlank()) {
+                Spacer(Modifier.height(14.dp))
+                Text("UNA SOLUCIÓN DE", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text(ownerName.trim(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            Spacer(Modifier.height(22.dp))
+            TextButton(onClick = onContinue) { Text("Continuar", color = Color.White, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
