@@ -129,6 +129,28 @@ abstract class GestionProDao {
     @Query("SELECT * FROM products WHERE active = 1 ORDER BY name COLLATE NOCASE")
     abstract suspend fun activeProducts(): List<ProductEntity>
 
+
+    @Query("SELECT * FROM sales WHERE balanceCents > 0 AND status != 'cancelled' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt ASC, createdAt DESC")
+    abstract suspend fun openReceivables(): List<SaleEntity>
+
+    @Query("SELECT * FROM sales WHERE balanceCents > 0 AND status != 'cancelled' AND dueAt IS NOT NULL AND dueAt < :today ORDER BY dueAt ASC")
+    abstract suspend fun overdueReceivables(today: String): List<SaleEntity>
+
+    @Query("SELECT * FROM purchases WHERE balanceCents > 0 AND status != 'cancelled' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt ASC, createdAt DESC")
+    abstract suspend fun openPayables(): List<PurchaseEntity>
+
+    @Query("SELECT * FROM supplier_payments WHERE purchaseId = :purchaseId ORDER BY paidAt DESC")
+    abstract suspend fun supplierPaymentsForPurchase(purchaseId: String): List<SupplierPaymentEntity>
+
+    @Query("SELECT * FROM payments WHERE saleId = :saleId ORDER BY paidAt DESC")
+    abstract suspend fun paymentHistoryForSale(saleId: String): List<PaymentEntity>
+
+    @Query("SELECT * FROM sales WHERE id = :saleId LIMIT 1")
+    abstract suspend fun saleById(saleId: String): SaleEntity?
+
+    @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
+    abstract suspend fun purchaseById(purchaseId: String): PurchaseEntity?
+
     @Query("SELECT * FROM sales ORDER BY createdAt DESC")
     abstract suspend fun recentSales(): List<SaleEntity>
 
