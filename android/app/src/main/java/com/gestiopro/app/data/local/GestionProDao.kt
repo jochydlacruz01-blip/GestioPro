@@ -254,6 +254,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM products WHERE active = 1 ORDER BY name COLLATE NOCASE")
     abstract suspend fun activeProducts(): List<ProductEntity>
 
+    @Query("SELECT * FROM products ORDER BY active DESC, name COLLATE NOCASE")
+    abstract suspend fun allProducts(): List<ProductEntity>
+
 
     @Query("SELECT * FROM sales WHERE balanceCents > 0 AND status != 'cancelled' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt ASC, createdAt DESC")
     abstract suspend fun openReceivables(): List<SaleEntity>
