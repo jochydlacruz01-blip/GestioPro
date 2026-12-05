@@ -40,7 +40,7 @@ private val Muted = Color(0xFFB9C8DF)
 private val Green = Color(0xFF28C987)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +54,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var section by remember { mutableStateOf(Section.HOME) }
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
+    var report by remember { mutableStateOf<PeriodReport?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var products by remember { mutableStateOf(emptyList<ProductEntity>()) }
     var suppliers by remember { mutableStateOf(emptyList<SupplierEntity>()) }
@@ -93,6 +94,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             receivables = loaded.second[1] as List<SaleEntity>
             payables = loaded.second[2] as List<PurchaseEntity>
             productDemand = loaded.second[3] as List<ProductDemand>
+            report = withContext(Dispatchers.IO) { dao.periodReport(monthStart, nextMonth) }
             forecast = loaded.third
             stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
             failure = null
@@ -117,6 +119,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         NavItem("Por cobrar", section == Section.RECEIVABLES, Modifier.weight(1f)) { section = Section.RECEIVABLES }
                         NavItem("Por pagar", section == Section.PAYABLES, Modifier.weight(1f)) { section = Section.PAYABLES }
                         NavItem("Gastos", section == Section.EXPENSES, Modifier.weight(1f)) { section = Section.EXPENSES }
+                        NavItem("Reportes", section == Section.REPORTS, Modifier.weight(1f)) { section = Section.REPORTS }
                     }
                 }
                 if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) }
@@ -333,6 +336,21 @@ private fun GestionProApp(database: GestionProDatabase) {
                         items(payables, key = { it.id }) { purchase ->
                             PanelCard("Compra " + purchase.id.take(8), "Total: " + money(purchase.totalCents) + " · Pagado: " + money(purchase.paidCents) + "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha"))
                         }
+                    }
+                    Section.REPORTS -> {
+                        val r = report
+                        item { PanelCard("Reporte del mes", LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO")))) }
+                        item { Metric("Ventas registradas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
+                        item { Metric("Dinero cobrado", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
+                        item { Metric("Compras registradas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
+                        item { Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
+                        item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
+                        item {
+                            val cashNet = r?.let { it.collectionsCents - it.supplierPaymentsCents - it.expensesCents }
+                            PanelCard("Flujo neto de caja del período", cashNet?.let { money(it) } ?: "—" + "\\nCalculado como cobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
+                        }
+                        item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
+                        item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar reporte") } }
                     }
                     Section.EXPENSES -> {
                         item {
