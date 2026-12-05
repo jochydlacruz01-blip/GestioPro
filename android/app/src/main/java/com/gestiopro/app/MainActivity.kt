@@ -1825,13 +1825,13 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Box(
-                modifier = Modifier.size(92.dp).background(Gold.copy(alpha = 0.12f), RoundedCornerShape(28.dp)),
+                modifier = Modifier.size(112.dp).background(Gold.copy(alpha = 0.12f), RoundedCornerShape(34.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("N", color = Gold, fontSize = 58.sp, fontWeight = FontWeight.Black)
+                Text("∞", color = Gold, fontSize = 82.sp, fontWeight = FontWeight.Light, lineHeight = 82.sp)
             }
-            Text("NEXORA", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-            Box(Modifier.width(74.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
+            Text("NEXORA", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+            Box(Modifier.width(86.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
             Text(
                 "Inteligencia para administrar.\\nControl para crecer.",
                 color = Color(0xFFE4F3F0),
@@ -1842,11 +1842,10 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
             )
             if (ownerName.isNotBlank()) {
                 Spacer(Modifier.height(14.dp))
-                Text("UNA SOLUCIÓN DE", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Text(ownerName.trim(), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text("PROPIETARIO", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text(ownerName.trim(), color = Gold, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             Spacer(Modifier.height(22.dp))
-            TextButton(onClick = onContinue) { Text("Continuar", color = Color.White, fontWeight = FontWeight.SemiBold) }
         }
     }
 }
