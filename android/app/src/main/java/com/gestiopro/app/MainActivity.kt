@@ -347,7 +347,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
                         item {
                             val cashNet = r?.let { it.collectionsCents - it.supplierPaymentsCents - it.expensesCents }
-                            PanelCard("Flujo neto de caja del período", cashNet?.let { money(it) } ?: "—" + "\\nCalculado como cobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
+                            PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar reporte") } }
