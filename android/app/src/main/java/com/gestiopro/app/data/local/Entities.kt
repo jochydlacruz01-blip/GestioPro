@@ -1,5 +1,6 @@
 package com.gestiopro.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -75,7 +76,7 @@ data class SaleLineEntity(
     val unitPriceCents: Long,
     val lineTotalCents: Long,
     /** Cost snapshot captured at sale time for historical margin reports. */
-    val unitCostCents: Long = 0L
+    @ColumnInfo(defaultValue = "0") val unitCostCents: Long = 0L
 )
 
 @Entity(
