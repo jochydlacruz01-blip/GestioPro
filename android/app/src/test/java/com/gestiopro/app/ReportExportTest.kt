@@ -20,9 +20,9 @@ class ReportExportTest {
 
         val csv = monthlyReportCsv("diciembre, \"2026\"", report)
 
-        assertTrue(csv.contains("Ventas registradas,\"diciembre, \"\"2026\"\"", "))
-        assertTrue(csv.contains("Cobros recibidos,\"diciembre, \"\"2026\"\"", ""))
-        assertTrue(csv.contains("Flujo neto de caja,\"diciembre, \"\"2026\"\"", ""))
+        assertTrue(csv.contains("Ventas registradas,\"diciembre, \"\"2026\"\""))
+        assertTrue(csv.contains("Cobros recibidos,\"diciembre, \"\"2026\"\""))
+        assertTrue(csv.contains("Flujo neto de caja,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Saldo actual por cobrar,,250.50"))
         assertTrue(csv.contains("Saldo actual por pagar,,150.00"))
         assertTrue(csv.contains("Flujo neto no equivale a utilidad contable"))
