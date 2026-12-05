@@ -255,3 +255,16 @@ data class PeriodClosingEntity(
     val grossProfitCents: Long,
     val closedAt: String
 )
+
+
+@Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
+data class ExpenseEntity(
+    @PrimaryKey val id: String,
+    val category: String,
+    val description: String,
+    val amountCents: Long,
+    val occurredAt: String,
+    val paymentMethod: String,
+    val note: String,
+    val createdAt: String
+)
