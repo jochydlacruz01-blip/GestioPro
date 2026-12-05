@@ -989,7 +989,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                 title = { Text("Proteger copia de seguridad") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Crea una contraseña de al menos 12 caracteres. La copia se cifra y podrás restaurarla en otro dispositivo. Si pierdes la contraseña, no podremos recuperar los datos.")
+                        Text("Crea una contraseña de exactamente 6 caracteres. Puedes combinar letras, números y símbolos. Por seguridad, mezcla distintos tipos de caracteres. La copia se cifra y podrás restaurarla en otro dispositivo. Si pierdes la contraseña, no podremos recuperar los datos.")
                         OutlinedTextField(
                             value = backupPassword,
                             onValueChange = { backupPassword = it },
@@ -1006,13 +1006,13 @@ private fun GestionProApp(database: GestionProDatabase) {
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        if (backupPassword.isNotEmpty() && backupPassword.length < 12) Text("Usa al menos 12 caracteres.", color = Red, fontSize = 12.sp)
+                        if (backupPassword.isNotEmpty() && backupPassword.length != 6) Text("La contraseña debe tener exactamente 6 caracteres.", color = Red, fontSize = 12.sp)
                         if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = backupPassword.length >= 12 && backupPassword == backupPasswordConfirm,
+                        enabled = backupPassword.length == 6 && backupPassword == backupPasswordConfirm,
                         onClick = {
                             pendingTransferPassword = backupPassword
                             backupPassword = ""
@@ -1044,7 +1044,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = restorePassword.length >= 12,
+                        enabled = restorePassword.length >= 6,
                         onClick = {
                             pendingTransferPassword = restorePassword
                             restorePassword = ""
