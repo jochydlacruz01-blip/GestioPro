@@ -145,6 +145,8 @@ abstract class GestionProDao {
             supplierPaymentsCents = totals.supplierPaymentsCents,
             payablesCents = totals.payablesCents,
             grossProfitCents = profit.grossProfitCents,
+            expensesTotalCents = totals.expensesCents,
+            netCashFlowCents = Math.subtractExact(Math.subtractExact(totals.collectionsCents, totals.supplierPaymentsCents), totals.expensesCents),
             closedAt = closedAt,
             profitReliable = profit.profitReliable
         )
