@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
 
 @Database(
     entities = [
@@ -37,7 +38,6 @@ abstract class GestionProDatabase : RoomDatabase() {
                     id TEXT NOT NULL, name TEXT NOT NULL, document TEXT, phone TEXT NOT NULL,
                     address TEXT NOT NULL, createdAt TEXT NOT NULL, PRIMARY KEY(id))""")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_suppliers_document ON suppliers(document)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS purchases (
                     id TEXT NOT NULL, supplierId TEXT, subtotalCents INTEGER NOT NULL,
                     discountCents INTEGER NOT NULL, totalCents INTEGER NOT NULL, paidCents INTEGER NOT NULL,
@@ -46,7 +46,6 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_purchases_supplierId ON purchases(supplierId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_purchases_createdAt ON purchases(createdAt)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_purchases_status ON purchases(status)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS purchase_lines (
                     id TEXT NOT NULL, purchaseId TEXT NOT NULL, productId TEXT NOT NULL,
                     description TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
@@ -55,7 +54,6 @@ abstract class GestionProDatabase : RoomDatabase() {
                     FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_lines_purchaseId ON purchase_lines(purchaseId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_lines_productId ON purchase_lines(productId)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS supplier_payments (
                     id TEXT NOT NULL, purchaseId TEXT NOT NULL, amountCents INTEGER NOT NULL,
                     paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT,
@@ -63,7 +61,6 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_purchaseId ON supplier_payments(purchaseId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_payments_paidAt ON supplier_payments(paidAt)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_supplier_payments_externalReference ON supplier_payments(externalReference)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS stock_movements (
                     id TEXT NOT NULL, productId TEXT NOT NULL, movementType TEXT NOT NULL,
                     direction TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
@@ -73,14 +70,12 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_productId ON stock_movements(productId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_createdAt ON stock_movements(createdAt)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_movements_sourceId ON stock_movements(sourceId)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS sales_returns (
                     id TEXT NOT NULL, saleId TEXT NOT NULL, amountCents INTEGER NOT NULL,
                     settlement TEXT NOT NULL, reason TEXT NOT NULL, createdAt TEXT NOT NULL,
                     PRIMARY KEY(id), FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sales_returns_saleId ON sales_returns(saleId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sales_returns_createdAt ON sales_returns(createdAt)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS sale_return_lines (
                     id TEXT NOT NULL, returnId TEXT NOT NULL, saleLineId TEXT NOT NULL,
                     productId TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
@@ -90,7 +85,6 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_return_lines_returnId ON sale_return_lines(returnId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_return_lines_productId ON sale_return_lines(productId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_return_lines_saleLineId ON sale_return_lines(saleLineId)")
-
                 db.execSQL("""CREATE TABLE IF NOT EXISTS period_closings (
                     id TEXT NOT NULL, month TEXT NOT NULL, salesTotalCents INTEGER NOT NULL,
                     collectionsCents INTEGER NOT NULL, receivablesCents INTEGER NOT NULL,
@@ -100,7 +94,6 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_period_closings_month ON period_closings(month)")
             }
         }
-
 
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -125,7 +118,6 @@ abstract class GestionProDatabase : RoomDatabase() {
 
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Historical rows cannot be reconstructed; legacy cost snapshots default to zero.
                 db.execSQL("ALTER TABLE sale_lines ADD COLUMN unitCostCents INTEGER NOT NULL DEFAULT 0")
             }
         }
@@ -171,77 +163,45 @@ abstract class GestionProDatabase : RoomDatabase() {
             db.execSQL("""
                 UPDATE period_closings
                 SET salesTotalCents =
-                    COALESCE((
-                        SELECT SUM(s.subtotalCents - s.discountCents)
-                        FROM sales s
-                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
-                          AND s.status != 'cancelled'
-                    ), 0) -
-                    COALESCE((
-                        SELECT SUM(sr.amountCents)
-                        FROM sales_returns sr
-                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
-                    ), 0)
+                    COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month AND s.status != 'cancelled'), 0) -
+                    COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month), 0)
             """.trimIndent())
             db.execSQL("""
                 UPDATE period_closings
-                SET refundsTotalCents = COALESCE((
-                    SELECT SUM(sr.amountCents)
-                    FROM sales_returns sr
-                    WHERE substr(sr.createdAt, 1, 7) = period_closings.month
-                      AND sr.settlement = 'refund'
-                ), 0)
+                SET refundsTotalCents = COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+                    WHERE substr(sr.createdAt, 1, 7) = period_closings.month AND sr.settlement = 'refund'), 0)
             """.trimIndent())
             db.execSQL("""
                 UPDATE period_closings
-                SET netCashFlowCents =
-                    collectionsCents - refundsTotalCents -
-                    supplierPaymentsCents - expensesTotalCents
+                SET netCashFlowCents = collectionsCents - refundsTotalCents - supplierPaymentsCents - expensesTotalCents
             """.trimIndent())
             db.execSQL("""
                 UPDATE period_closings
                 SET grossProfitCents =
-                    COALESCE((
-                        SELECT SUM(s.subtotalCents - s.discountCents)
-                        FROM sales s
-                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
-                          AND s.status != 'cancelled'
-                    ), 0) -
-                    COALESCE((
-                        SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000)
-                        FROM sale_lines sl
-                        INNER JOIN sales s ON s.id = sl.saleId
-                        WHERE substr(s.createdAt, 1, 7) = period_closings.month
-                          AND s.status != 'cancelled'
-                    ), 0) -
-                    COALESCE((
-                        SELECT SUM(sr.amountCents)
-                        FROM sales_returns sr
-                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
-                    ), 0) +
-                    COALESCE((
-                        SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END)
-                        FROM sale_return_lines srl
-                        INNER JOIN sales_returns sr ON sr.id = srl.returnId
-                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month
-                    ), 0)
+                    COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month AND s.status != 'cancelled'), 0) -
+                    COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000)
+                        FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
+                        WHERE substr(s.createdAt, 1, 7) = period_closings.month AND s.status != 'cancelled'), 0) -
+                    COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month), 0) +
+                    COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END)
+                        FROM sale_return_lines srl INNER JOIN sales_returns sr ON sr.id = srl.returnId
+                        WHERE substr(sr.createdAt, 1, 7) = period_closings.month), 0)
             """.trimIndent())
             db.execSQL("""
                 UPDATE period_closings
                 SET profitReliable = CASE WHEN
-                    EXISTS(
-                        SELECT 1 FROM sale_lines sl
-                        INNER JOIN sales s ON s.id = sl.saleId
+                    EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
                         WHERE substr(s.createdAt, 1, 7) = period_closings.month
-                          AND s.status != 'cancelled' AND sl.costSnapshotKnown = 0
-                    )
-                    OR EXISTS(
-                        SELECT 1 FROM sale_return_lines srl
+                          AND s.status != 'cancelled' AND sl.costSnapshotKnown = 0)
+                    OR EXISTS(SELECT 1 FROM sale_return_lines srl
                         INNER JOIN sales_returns sr ON sr.id = srl.returnId
                         INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
                         WHERE substr(sr.createdAt, 1, 7) = period_closings.month
-                          AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0
-                    )
+                          AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0)
                     THEN 0 ELSE 1 END
             """.trimIndent())
         }
@@ -256,9 +216,35 @@ abstract class GestionProDatabase : RoomDatabase() {
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
+        private const val DATABASE_NAME = "gestiopro-local.db"
+        private const val ROLLBACK_NAME = "$DATABASE_NAME.rollback"
+
         fun closeInstance() = synchronized(this) {
             INSTANCE?.close()
             INSTANCE = null
+        }
+
+        /**
+         * Recovers the old database if the process stopped after moving it aside
+         * but before installing the validated incoming database. If the new
+         * database is already in place, the rollback copy is stale and can be removed.
+         */
+        private fun recoverInterruptedRestore(context: Context) {
+            val database = context.getDatabasePath(DATABASE_NAME)
+            val rollback = File(database.parentFile, ROLLBACK_NAME)
+            if (!database.exists() && rollback.exists()) {
+                check(rollback.renameTo(database)) {
+                    "No se pudo recuperar la base de datos anterior después de una restauración interrumpida."
+                }
+            } else if (database.exists() && rollback.exists()) {
+                check(rollback.delete()) {
+                    "No se pudo limpiar el respaldo temporal de una restauración anterior."
+                }
+            }
+            if (database.exists()) {
+                File(database.parentFile, "$DATABASE_NAME-wal").delete()
+                File(database.parentFile, "$DATABASE_NAME-shm").delete()
+            }
         }
 
         /** Opens an imported database under Room so all registered migrations run before restore. */
@@ -280,11 +266,17 @@ abstract class GestionProDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): GestionProDatabase =
             INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    GestionProDatabase::class.java,
-                    "gestiopro-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
+                INSTANCE ?: run {
+                    recoverInterruptedRestore(context.applicationContext)
+                    Room.databaseBuilder(
+                        context.applicationContext,
+                        GestionProDatabase::class.java,
+                        DATABASE_NAME
+                    ).addMigrations(
+                        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11
+                    ).build().also { INSTANCE = it }
+                }
             }
     }
 }
