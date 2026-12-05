@@ -302,35 +302,79 @@ private fun GestionProApp(database: GestionProDatabase) {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Gold, background = Navy, surface = Panel, onSurface = Color.White)) {
-        Surface(Modifier.fillMaxSize(), color = Navy) {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { Header() }
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NavItem("Inicio", section == Section.HOME, Modifier.weight(1f)) { section = Section.HOME }
-                        NavItem("Ventas", section == Section.SALES, Modifier.weight(1f)) { section = Section.SALES }
-                        NavItem("Inventario", section == Section.PRODUCTS, Modifier.weight(1.15f)) { section = Section.PRODUCTS }
-                        Box(Modifier.weight(0.9f)) {
-                            OutlinedButton(onClick = { showMoreMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                                Text("Más", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                listOf(
-                                    "Clientes" to Section.CUSTOMERS,
-                                    "Proveedores" to Section.SUPPLIERS,
-                                    "Compras" to Section.PURCHASES,
-                                    "Devoluciones" to Section.RETURNS,
-                                    "Por cobrar" to Section.RECEIVABLES,
-                                    "Por pagar" to Section.PAYABLES,
-                                    "Gastos" to Section.EXPENSES,
-                                    "Reportes" to Section.REPORTS
-                                ).forEach { (label, destination) ->
-                                    DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
-                                }
+        Scaffold(
+            containerColor = Navy,
+            bottomBar = {
+                NavigationBar(containerColor = Panel, contentColor = Color.White) {
+                    NavigationBarItem(
+                        selected = section == Section.HOME,
+                        onClick = { section = Section.HOME },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        label = { Text("Inicio") },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Gold, selectedTextColor = Gold,
+                            indicatorColor = Blue.copy(alpha = 0.18f),
+                            unselectedIconColor = Muted, unselectedTextColor = Muted
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = section == Section.SALES,
+                        onClick = { section = Section.SALES },
+                        icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = null) },
+                        label = { Text("Ventas") },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Gold, selectedTextColor = Gold,
+                            indicatorColor = Blue.copy(alpha = 0.18f),
+                            unselectedIconColor = Muted, unselectedTextColor = Muted
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = section == Section.PRODUCTS,
+                        onClick = { section = Section.PRODUCTS },
+                        icon = { Icon(Icons.Filled.Inventory, contentDescription = null) },
+                        label = { Text("Inventario") },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Gold, selectedTextColor = Gold,
+                            indicatorColor = Blue.copy(alpha = 0.18f),
+                            unselectedIconColor = Muted, unselectedTextColor = Muted
+                        )
+                    )
+                    Box {
+                        NavigationBarItem(
+                            selected = section !in setOf(Section.HOME, Section.SALES, Section.PRODUCTS),
+                            onClick = { showMoreMenu = true },
+                            icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null) },
+                            label = { Text("Más") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Gold, selectedTextColor = Gold,
+                                indicatorColor = Blue.copy(alpha = 0.18f),
+                                unselectedIconColor = Muted, unselectedTextColor = Muted
+                            )
+                        )
+                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            listOf(
+                                "Clientes" to Section.CUSTOMERS,
+                                "Proveedores" to Section.SUPPLIERS,
+                                "Compras" to Section.PURCHASES,
+                                "Devoluciones" to Section.RETURNS,
+                                "Por cobrar" to Section.RECEIVABLES,
+                                "Por pagar" to Section.PAYABLES,
+                                "Gastos" to Section.EXPENSES,
+                                "Reportes" to Section.REPORTS
+                            ).forEach { (label, destination) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
                         }
                     }
                 }
+            }
+        ) { innerPadding ->
+            Surface(Modifier.fillMaxSize(), color = Navy) {
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                item { Header() }
                 if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) }
                 if (failure != null) item { Text("Error: " + failure, color = Red) }
                 when (section) {
@@ -937,7 +981,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         }
                     }
                 }
-                item { Text("GestiónPro Android · almacenamiento local", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
+                    item { Text("GestiónPro Android · almacenamiento local", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
+                }
             }
         }
         if (showBackupPasswordDialog) {
