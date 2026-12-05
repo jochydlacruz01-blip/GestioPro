@@ -8,8 +8,8 @@ import java.io.ByteArrayOutputStream
 
 class BackupEncryptionTest {
     @Test
-    fun encryptedBackupRoundTripsWithCorrectPassphrase() {
-        val original = ByteArray(32_768) { index -> (index % 251).toByte() }
+    fun encryptedBackupRoundTripsAcrossMultipleStreamingChunks() {
+        val original = ByteArray(200_000) { index -> (index % 251).toByte() }
         val encrypted = ByteArrayOutputStream()
         BackupEncryption.encrypt(ByteArrayInputStream(original), encrypted, "Clave-segura-2026".toCharArray())
 
@@ -20,9 +20,20 @@ class BackupEncryptionTest {
     }
 
     @Test
+    fun emptyBackupRoundTrips() {
+        val encrypted = ByteArrayOutputStream()
+        BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf()), encrypted, "Clave-segura-2026".toCharArray())
+
+        val restored = ByteArrayOutputStream()
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Clave-segura-2026".toCharArray())
+
+        assertArrayEquals(byteArrayOf(), restored.toByteArray())
+    }
+
+    @Test
     fun wrongPassphraseIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("datos financieros".toByteArray()), encrypted, "Clave-segura-2026".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(100_000) { it.toByte() }), encrypted, "Clave-segura-2026".toCharArray())
 
         assertThrows(Exception::class.java) {
             BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "Otra-clave-incorrecta".toCharArray())
@@ -37,6 +48,17 @@ class BackupEncryptionTest {
 
         assertThrows(Exception::class.java) {
             BackupEncryption.decrypt(ByteArrayInputStream(corrupted), ByteArrayOutputStream(), "Clave-segura-2026".toCharArray())
+        }
+    }
+
+    @Test
+    fun truncatedCiphertextIsRejected() {
+        val encrypted = ByteArrayOutputStream()
+        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(150_000) { (it % 239).toByte() }), encrypted, "Clave-segura-2026".toCharArray())
+        val truncated = encrypted.toByteArray().copyOf(encrypted.size() - 1)
+
+        assertThrows(Exception::class.java) {
+            BackupEncryption.decrypt(ByteArrayInputStream(truncated), ByteArrayOutputStream(), "Clave-segura-2026".toCharArray())
         }
     }
 
