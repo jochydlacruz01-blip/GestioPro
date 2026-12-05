@@ -1137,8 +1137,8 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Field("Plazo de entrega del proveedor (días)", leadTimeDays, { leadTimeDays = it }, KeyboardType.Number)
         Field("Días de inventario de seguridad", safetyStockDays, { safetyStockDays = it }, KeyboardType.Number)
-        val leadValid = leadTimeDays.toIntOrNull() in 1..365
-        val safetyValid = safetyStockDays.toIntOrNull() in 0..365
+        val leadValid = leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true
+        val safetyValid = safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true
         Button(enabled = sku.isNotBlank() && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
             busy = true
             scope.launch { try { save(sku, name, cost, price, stock, leadTimeDays, safetyStockDays) } finally { busy = false } }
