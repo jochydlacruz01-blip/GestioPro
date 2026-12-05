@@ -29,7 +29,8 @@ data class ProductEntity(
     val active: Boolean = true,
     val updatedAt: String,
     @ColumnInfo(defaultValue = "7") val leadTimeDays: Int = 7,
-    @ColumnInfo(defaultValue = "7") val safetyStockDays: Int = 7
+    @ColumnInfo(defaultValue = "7") val safetyStockDays: Int = 7,
+    @ColumnInfo(defaultValue = "''") val description: String = ""
 )
 
 @Entity(
