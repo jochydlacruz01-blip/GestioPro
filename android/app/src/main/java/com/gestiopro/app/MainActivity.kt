@@ -62,6 +62,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
+    var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -211,6 +212,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             productDemand = loaded.second[3] as List<ProductDemand>
             report = withContext(Dispatchers.IO) { dao.periodReport(monthStart, nextMonth) }
             previousClosing = withContext(Dispatchers.IO) { dao.periodClosingForMonth(previousMonth) }
+            closingHistory = withContext(Dispatchers.IO) { dao.allPeriodClosings() }
             forecast = loaded.third
             stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
             failure = null
@@ -641,6 +643,15 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 OutlinedButton(onClick = { backupLauncher.launch("GestionPro-respaldo-" + LocalDate.now() + ".db") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Crear respaldo") }
                                 OutlinedButton(onClick = { restoreLauncher.launch("*/*") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar") }
                             }
+                        }
+                        item { Text("Historial de cierres", color = Color.White, fontWeight = FontWeight.Bold) }
+                        if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
+                        items(closingHistory, key = { it.id }) { closing ->
+                            PanelCard(
+                                closing.month,
+                                "Cerrado: ${closing.closedAt.take(10)} · Ventas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras: ${money(closing.purchasesTotalCents)} · Gastos: ${money(closing.expensesTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
+                                    if (closing.profitReliable) money(closing.grossProfitCents) else "No disponible por costos históricos no verificados."
+                            )
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
