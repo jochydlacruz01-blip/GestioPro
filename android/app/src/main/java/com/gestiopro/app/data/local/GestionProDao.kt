@@ -107,14 +107,15 @@ abstract class GestionProDao {
     @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
     abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
 
-    @Query("UPDATE products SET sku = :sku, name = :name, costCents = :costCents, priceCents = :priceCents, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
-    abstract suspend fun updateProductRecord(productId: String, sku: String, name: String, costCents: Long, priceCents: Long, leadTimeDays: Int, safetyStockDays: Int, updatedAt: String): Int
+    @Query("UPDATE products SET sku = :sku, name = :name, description = :description, costCents = :costCents, priceCents = :priceCents, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun updateProductRecord(productId: String, sku: String, name: String, description: String, costCents: Long, priceCents: Long, leadTimeDays: Int, safetyStockDays: Int, updatedAt: String): Int
 
     @Transaction
     open suspend fun updateProductDetails(
         productId: String,
         sku: String,
         name: String,
+        description: String,
         costCents: Long,
         priceCents: Long,
         leadTimeDays: Int,
@@ -125,7 +126,7 @@ abstract class GestionProDao {
         require(costCents >= 0L && priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
         require(leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
-        return updateProductRecord(productId, sku.trim(), name.trim(), costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt)
+        return updateProductRecord(productId, sku.trim(), name.trim(), description.trim(), costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt)
     }
 
     @Query("UPDATE products SET active = :active, updatedAt = :updatedAt WHERE id = :productId")
