@@ -552,6 +552,26 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun businessDataPersistsAfterDatabaseIsClosedAndReopened() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        try {
+            val firstOpen = GestionProDatabase.getInstance(context)
+            firstOpen.gestionProDao().createProductWithOpeningStock(product(stock = 2_375L))
+            GestionProDatabase.closeInstance()
+
+            val reopened = GestionProDatabase.getInstance(context)
+            val savedProduct = reopened.gestionProDao().findProduct("product-1")
+            assertNotNull("El producto debe sobrevivir al cierre y reapertura de la base de datos.", savedProduct)
+            assertEquals("El inventario debe conservarse después de reabrir.", 2_375L, savedProduct!!.stockMilliUnits)
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
+        }
+    }
+
+    @Test
     fun interruptedRestoreRecoversPreviousDatabaseOnNextOpen() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseFile = context.getDatabasePath("gestiopro-local.db")
