@@ -247,10 +247,8 @@ abstract class GestionProDatabase : RoomDatabase() {
                     "No se pudo limpiar el respaldo temporal de una restauración anterior."
                 }
             }
-            if (database.exists()) {
-                File(database.parentFile, "$DATABASE_NAME-wal").delete()
-                File(database.parentFile, "$DATABASE_NAME-shm").delete()
-            }
+            // SQLite owns the -wal and -shm lifecycle. Never delete these files
+            // during ordinary startup: committed transactions may still live in the WAL.
         }
 
         /** Opens an imported database under Room so all registered migrations run before restore. */
@@ -280,7 +278,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                         DATABASE_NAME
                     ).addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
                     ).build().also { INSTANCE = it }
                 }
             }
