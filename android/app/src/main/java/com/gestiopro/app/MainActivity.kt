@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import android.os.Bundle
+import android.app.Activity
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
@@ -74,6 +75,40 @@ private fun GestionProApp(database: GestionProDatabase) {
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val transferScope = rememberCoroutineScope()
+    var transferBusy by remember { mutableStateOf(false) }
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) transferScope.launch {
+            transferBusy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { DatabaseTransfer.export(context, it) }
+                        ?: throw IllegalStateException("No se pudo crear el archivo de respaldo.")
+                }
+                message = "Copia de seguridad creada. Guárdala en un lugar seguro."
+                failure = null
+            } catch (error: Exception) {
+                failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
+            } finally { transferBusy = false }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) transferScope.launch {
+            transferBusy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { DatabaseTransfer.restore(context, it) }
+                        ?: throw IllegalStateException("No se pudo leer el archivo seleccionado.")
+                }
+                message = "Respaldo restaurado. La aplicación se reiniciará."
+                failure = null
+                (context as? Activity)?.recreate()
+            } catch (error: Exception) {
+                failure = "No se pudo restaurar el respaldo: " + (error.message ?: "archivo inválido")
+                (context as? Activity)?.recreate()
+            } finally { transferBusy = false }
+        }
+    }
     val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) {
             val snapshot = report
@@ -421,6 +456,13 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
+                        item { PanelCard("Copias de seguridad", "La copia incluye la base de datos local. La restauración comprueba la integridad y exige la misma versión de esquema; reemplaza los datos actuales.") }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { backupLauncher.launch("GestionPro-respaldo-" + LocalDate.now() + ".db") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Crear respaldo") }
+                                OutlinedButton(onClick = { restoreLauncher.launch("application/octet-stream") }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar") }
+                            }
+                        }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
