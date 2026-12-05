@@ -63,6 +63,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var stockMovements by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
+    var productDemand by remember { mutableStateOf(emptyList<ProductDemand>()) }
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -73,11 +74,12 @@ private fun GestionProApp(database: GestionProDatabase) {
             val today = LocalDate.now()
             val monthStart = today.withDayOfMonth(1).toString()
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
+            val demandStart = today.minusDays(90).toString()
             val loaded = withContext(Dispatchers.IO) {
                 val monthlySales = dao.monthlySalesTotals().map { it.totalCents }
                 Triple(
                     listOf(dao.dashboardSummary(today.toString()), dao.allCustomers(), dao.activeProducts(), dao.allSuppliers(), dao.recentSales(), dao.recentPurchases()),
-                    listOf(dao.expensesBetween(monthStart, nextMonth), dao.openReceivables(), dao.openPayables()),
+                    listOf(dao.expensesBetween(monthStart, nextMonth), dao.openReceivables(), dao.openPayables(), dao.productDemandBetween(demandStart, today.plusDays(1).toString())),
                     forecastNextMonth(monthlySales)
                 )
             }
@@ -90,6 +92,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             expenses = loaded.second[0] as List<ExpenseEntity>
             receivables = loaded.second[1] as List<SaleEntity>
             payables = loaded.second[2] as List<PurchaseEntity>
+            productDemand = loaded.second[3] as List<ProductDemand>
             forecast = loaded.third
             stockMovements = withContext(Dispatchers.IO) { dao.recentStockMovements(30) }
             failure = null
@@ -142,6 +145,26 @@ private fun GestionProApp(database: GestionProDatabase) {
                         }
                         item { PanelCard("Gastos del mes", money(expenses.sumOf { it.amountCents }) + " · " + expenses.size + " registros") }
                         item { PanelCard("Datos locales", "El panel consulta la base de datos local. Las predicciones solo usan ventas históricas registradas.") }
+                        item {
+                            val recommendations = productDemand.mapNotNull { demand ->
+                                val product = products.firstOrNull { it.id == demand.productId } ?: return@mapNotNull null
+                                val monthlyNeed = (demand.soldMilliUnits / 3.0 * 1.2).toLong()
+                                val suggested = (monthlyNeed - product.stockMilliUnits).coerceAtLeast(0L)
+                                if (suggested > 0L) Triple(product, demand.soldMilliUnits, suggested) else null
+                            }.take(5)
+                            PanelCard(
+                                "Predicción de reposición",
+                                if (recommendations.isEmpty()) "No hay reposiciones sugeridas con los datos actuales de los últimos 90 días."
+                                else recommendations.joinToString("\\n") { (p, sold, suggested) -> p.name + ": sugerir " + quantity(suggested) + " unidades · vendidas en 90 días: " + quantity(sold) }
+                            )
+                        }
+                        item {
+                            val todayText = LocalDate.now().toString()
+                            val next30 = LocalDate.now().plusDays(30).toString()
+                            val dueSoon = receivables.filter { !it.dueAt.isNullOrBlank() && it.dueAt >= todayText && it.dueAt < next30 }.sumOf { it.balanceCents }
+                            val overdue = receivables.filter { !it.dueAt.isNullOrBlank() && it.dueAt < todayText }.sumOf { it.balanceCents }
+                            PanelCard("Pronóstico de cobros", "Vencido: " + money(overdue) + " · vence en los próximos 30 días: " + money(dueSoon))
+                        }
                         item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar resumen") } }
                     }
                     Section.CUSTOMERS -> {
