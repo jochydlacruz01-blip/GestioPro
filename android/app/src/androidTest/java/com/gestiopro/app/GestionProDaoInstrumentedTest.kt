@@ -516,6 +516,11 @@ class GestionProDaoInstrumentedTest {
         try {
             photoDirectory.mkdirs()
             photoFile.writeBytes(originalPhoto)
+            BusinessProfile(
+                businessName = "Negocio de respaldo",
+                ownerName = "Propietario de prueba",
+                whatsapp = "18095550123"
+            ).save(context)
             val persistent = GestionProDatabase.getInstance(context)
             persistent.gestionProDao().createProductWithOpeningStock(
                 product(stock = 1_000L).copy(id = productId, description = "Referencia azul, talla mediana")
@@ -524,6 +529,7 @@ class GestionProDaoInstrumentedTest {
             DatabaseTransfer.export(context, backup, "N3x!6a".toCharArray())
 
             photoFile.writeBytes(byteArrayOf(1, 1, 1))
+            BusinessProfile(businessName = "Perfil temporal").save(context)
             DatabaseTransfer.restore(
                 context,
                 ByteArrayInputStream(backup.toByteArray()),
@@ -533,10 +539,13 @@ class GestionProDaoInstrumentedTest {
             val restored = GestionProDatabase.getInstance(context)
             assertEquals("Referencia azul, talla mediana", restored.gestionProDao().findProduct(productId)!!.description)
             assertArrayEquals(originalPhoto, photoFile.readBytes())
+            assertEquals("Negocio de respaldo", BusinessProfile.load(context).businessName)
+            assertEquals("18095550123", BusinessProfile.load(context).whatsapp)
         } finally {
             GestionProDatabase.closeInstance()
             context.deleteDatabase("gestiopro-local.db")
             photoDirectory.deleteRecursively()
+            BusinessProfile().save(context)
             java.io.File(context.filesDir, "product_images.incoming").deleteRecursively()
             java.io.File(context.filesDir, "product_images.rollback").deleteRecursively()
         }
