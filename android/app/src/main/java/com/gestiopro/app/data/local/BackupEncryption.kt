@@ -23,19 +23,19 @@ import javax.crypto.spec.SecretKeySpec
 internal object BackupEncryption {
     private val MAGIC = byteArrayOf(0x47, 0x50, 0x42, 0x4B, 0x41, 0x50, 0x31, 0x00) // GPBKAP1\0
     private const val FORMAT_VERSION = 1
-    private const val ITERATIONS = 210_000
+    private const val ITERATIONS = 600_000
     private const val SALT_BYTES = 16
     private const val NONCE_BYTES = 12
     private const val KEY_BITS = 256
     private const val TAG_BITS = 128
-    private const val MIN_PASSPHRASE_LENGTH = 12
+    private const val PASSPHRASE_LENGTH = 6
     private const val BUFFER_BYTES = 64 * 1024
 
     fun encrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
-                "La contraseña del respaldo debe tener al menos 12 caracteres."
+            require(passphrase.size == PASSPHRASE_LENGTH) {
+                "La contraseña del respaldo debe tener exactamente 6 caracteres."
             }
             val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
             val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
@@ -65,7 +65,7 @@ internal object BackupEncryption {
     fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            require(passphrase.size >= MIN_PASSPHRASE_LENGTH) {
+            require(passphrase.size >= PASSPHRASE_LENGTH) {
                 "La contraseña del respaldo no es válida."
             }
             val header = DataInputStream(input)
