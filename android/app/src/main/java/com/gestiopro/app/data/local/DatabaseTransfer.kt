@@ -90,6 +90,20 @@ object DatabaseTransfer {
             check(foundTables.containsAll(requiredTables)) {
                 "La copia no contiene todas las tablas necesarias de GestiónPro."
             }
+            val requiredColumns = mapOf(
+                "sale_lines" to setOf("costSnapshotKnown", "unitCostCents"),
+                "period_closings" to setOf("profitReliable", "grossProfitCents")
+            )
+            requiredColumns.forEach { (table, columns) ->
+                val foundColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(" + table + ")", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) foundColumns += cursor.getString(nameIndex)
+                }
+                check(foundColumns.containsAll(columns)) {
+                    "La copia tiene una estructura incompleta en $table."
+                }
+            }
             database.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
                 check(!cursor.moveToFirst()) { "La copia contiene relaciones de datos inválidas." }
             }
