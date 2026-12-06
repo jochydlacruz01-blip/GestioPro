@@ -2,6 +2,8 @@ package com.gestiopro.app
 
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.PeriodProfit
+import com.gestiopro.app.data.local.ReportTransactionRow
+import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,6 +34,48 @@ class ReportExportTest {
         assertTrue(csv.contains("Saldo actual por cobrar,,250.50"))
         assertTrue(csv.contains("Saldo actual por pagar,,150.00"))
         assertTrue(csv.contains("no incluye impuestos ni costos no registrados"))
+    }
+
+    @Test
+    fun csvIncludesSupplierRefundsInCashFlow() {
+        val report = PeriodReport(
+            salesCents = 0L,
+            collectionsCents = 0L,
+            purchasesCents = 2_500L,
+            supplierPaymentsCents = 5_000L,
+            expensesCents = 0L,
+            refundsCents = 0L,
+            receivablesCents = 0L,
+            payablesCents = 0L,
+            supplierRefundsCents = 2_500L
+        )
+        val csv = monthlyReportCsv("2026-12", report, PeriodProfit(0L, true))
+
+        assertTrue(csv.contains("Reembolsos recibidos de proveedores,\"2026-12\",25.00"))
+        assertTrue(csv.contains("Flujo neto de caja,\"2026-12\",-25.00"))
+    }
+
+    @Test
+    fun transactionCsvEscapesDetailsAndIncludesCashAndBalanceImpacts() {
+        val csv = reportTransactionsCsv(
+            listOf(
+                ReportTransactionRow(
+                    occurredAt = "2026-12-05T10:00",
+                    operationType = "Devolución a proveedor",
+                    referenceId = "return-123",
+                    counterparty = "Proveedor \"A\"",
+                    details = "Camisa, azul",
+                    amountCents = 2_500L,
+                    cashImpactCents = 2_500L,
+                    balanceImpactCents = 0L,
+                    status = "refund"
+                )
+            )
+        )
+
+        assertTrue(csv.contains("\"Proveedor \"\"A\"\"\""))
+        assertTrue(csv.contains("\"Camisa, azul\""))
+        assertTrue(csv.contains("\"25.00\",\"25.00\",\"0.00\",\"refund\""))
     }
 
     @Test
