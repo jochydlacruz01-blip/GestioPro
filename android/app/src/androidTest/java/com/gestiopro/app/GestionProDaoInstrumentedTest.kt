@@ -366,7 +366,10 @@ class GestionProDaoInstrumentedTest {
             product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
         val sale = SaleEntity("sale-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
-        val first = saleLine("sale-discount-return")
+        val first = saleLine("sale-discount-return").copy(
+            unitPriceCents = 5_000L,
+            lineTotalCents = 5_000L
+        )
         val second = SaleLineEntity(
             "line-sale-discount-return-2", sale.id, "product-2", "Segundo producto",
             1_000L, 5_000L, 5_000L, 2_500L, true
