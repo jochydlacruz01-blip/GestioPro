@@ -559,8 +559,14 @@ abstract class GestionProDao {
     @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
     abstract suspend fun purchaseById(purchaseId: String): PurchaseEntity?
 
-    @Query("SELECT * FROM sales ORDER BY createdAt DESC")
-    abstract suspend fun recentSales(): List<SaleEntity>
+    @Query("SELECT * FROM sales ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun salesPage(limit: Int, offset: Int): List<SaleEntity>
+
+    @Query("SELECT COUNT(*) FROM sales")
+    abstract suspend fun salesCount(): Int
+
+    @Query("SELECT * FROM sales WHERE status != 'cancelled' ORDER BY createdAt DESC, id DESC")
+    abstract suspend fun salesForReturnSelection(): List<SaleEntity>
 
     @Query("SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled'")
     abstract suspend fun totalReceivablesCents(): Long
@@ -568,8 +574,14 @@ abstract class GestionProDao {
     @Query("SELECT * FROM suppliers ORDER BY name COLLATE NOCASE")
     abstract suspend fun allSuppliers(): List<SupplierEntity>
 
-    @Query("SELECT * FROM purchases ORDER BY createdAt DESC")
-    abstract suspend fun recentPurchases(): List<PurchaseEntity>
+    @Query("SELECT * FROM purchases ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun purchasesPage(limit: Int, offset: Int): List<PurchaseEntity>
+
+    @Query("SELECT COUNT(*) FROM purchases")
+    abstract suspend fun purchasesCount(): Int
+
+    @Query("SELECT * FROM purchases WHERE status != 'cancelled' ORDER BY createdAt DESC, id DESC")
+    abstract suspend fun purchasesForReturnSelection(): List<PurchaseEntity>
 
     @Query("UPDATE sales SET paidCents = :paidCents, balanceCents = :balanceCents, status = :status WHERE id = :saleId")
     abstract suspend fun updateSalePayment(saleId: String, paidCents: Long, balanceCents: Long, status: String): Int
