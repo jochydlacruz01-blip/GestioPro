@@ -767,6 +767,41 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun expenseVoidedAfterOriginalMonthCloseKeepsOriginalAndDatedReversal() = runBlocking {
+        val originalMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val originalAt = originalMonth.plusDays(5).atTime(10, 0).toString()
+        val cancellationAt = now()
+        val originalMonthKey = originalMonth.format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        val originalStart = originalMonth.toString()
+        val cancellationStart = LocalDate.now().withDayOfMonth(1).toString()
+        val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+
+        dao.recordExpense(ExpenseEntity(
+            id = "expense-cross-period-void",
+            category = "Transporte",
+            description = "Gasto del mes anterior",
+            amountCents = 2_500L,
+            occurredAt = originalAt,
+            paymentMethod = "Efectivo",
+            note = "",
+            createdAt = originalAt
+        ))
+        val closing = dao.closePeriod(originalMonthKey, cancellationAt)
+
+        dao.voidExpense("expense-cross-period-void", "Anulación posterior", cancellationAt)
+
+        assertEquals(2_500L, closing.expensesTotalCents)
+        assertEquals(2_500L, dao.periodReport(originalStart, cancellationStart).expensesCents)
+        assertEquals(-2_500L, dao.periodReport(cancellationStart, nextMonthStart).expensesCents)
+        val rows = dao.periodTransactionsPage(cancellationStart, nextMonthStart, 50, 0)
+        assertTrue(rows.any {
+            it.referenceId == "expense-cross-period-void" &&
+                it.operationType.contains("anul", ignoreCase = true) &&
+                it.occurredAt == cancellationAt
+        })
+    }
+
+    @Test
     fun voidedExpenseRemainsAuditableButDoesNotAffectReports() = runBlocking {
         val timestamp = now()
         dao.recordExpense(ExpenseEntity(
