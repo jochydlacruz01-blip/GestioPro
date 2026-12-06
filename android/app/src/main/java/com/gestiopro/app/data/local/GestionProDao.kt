@@ -195,13 +195,15 @@ abstract class GestionProDao {
             INNER JOIN sales_returns sr ON sr.id = srl.returnId
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           - COALESCE((SELECT SUM(s.subtotalCents - s.discountCents)
-              FROM stock_movements sm INNER JOIN sales s ON s.id = sm.sourceId
-              WHERE sm.movementType = 'SALE_CANCEL'
-                AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
+              INNER JOIN sales s ON s.id = sm.sourceId
+              WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000)
-              FROM stock_movements sm INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
-              WHERE sm.movementType = 'SALE_CANCEL'
-                AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
+              INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
+              WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           AS grossProfitCents,
           CASE WHEN
             EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
@@ -284,15 +286,16 @@ abstract class GestionProDao {
     @Query("""
         SELECT month, SUM(amountCents) AS totalCents FROM (
             SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
-            FROM sales s WHERE NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
-                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < s.createdAt)
+            FROM sales s
             UNION ALL
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM sales_returns
             UNION ALL
             SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents)
-            FROM stock_movements sm INNER JOIN sales s ON s.id = sm.sourceId
-            WHERE sm.movementType = 'SALE_CANCEL'
+            FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
+            INNER JOIN sales s ON s.id = sm.sourceId
+            WHERE 1 = 1
         ) GROUP BY month ORDER BY month ASC
     """)
     abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
@@ -306,15 +309,16 @@ abstract class GestionProDao {
     @Query("""
         SELECT month, SUM(amountCents) AS totalCents FROM (
             SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
-            FROM purchases p WHERE NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
-                AND sm.movementType = 'PURCHASE_CANCEL' AND sm.createdAt < p.createdAt)
+            FROM purchases p
             UNION ALL
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM purchase_returns
             UNION ALL
             SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents)
-            FROM stock_movements sm INNER JOIN purchases p ON p.id = sm.sourceId
-            WHERE sm.movementType = 'PURCHASE_CANCEL'
+            FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
+            INNER JOIN purchases p ON p.id = sm.sourceId
+            WHERE 1 = 1
         ) GROUP BY month ORDER BY month ASC
     """)
     abstract suspend fun monthlyPurchaseTotals(): List<MonthlyAmount>
@@ -390,9 +394,10 @@ abstract class GestionProDao {
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
             UNION ALL
             SELECT sl.productId AS productId, -sl.quantityMilliUnits AS deltaMilliUnits
-            FROM stock_movements sm INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
-            WHERE sm.movementType = 'SALE_CANCEL'
-              AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+            FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
+            INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
+            WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
         )
         GROUP BY productId
         HAVING SUM(deltaMilliUnits) > 0
@@ -408,9 +413,10 @@ abstract class GestionProDao {
                   AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0)
-                FROM stock_movements sm INNER JOIN sales s ON s.id = sm.sourceId
-                WHERE sm.movementType = 'SALE_CANCEL'
-                  AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
+                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                  WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
+                INNER JOIN sales s ON s.id = sm.sourceId
+                WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
           ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
@@ -419,9 +425,10 @@ abstract class GestionProDao {
             - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
             - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
-                FROM stock_movements sm INNER JOIN purchases p ON p.id = sm.sourceId
-                WHERE sm.movementType = 'PURCHASE_CANCEL'
-                  AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
+                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                  WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
+                INNER JOIN purchases p ON p.id = sm.sourceId
+                WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
