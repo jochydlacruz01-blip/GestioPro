@@ -76,6 +76,9 @@ private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHA
 class MainActivity : FragmentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
     private var deviceSecureState: androidx.compose.runtime.MutableState<Boolean>? = null
+    // Android's system document/photo picker temporarily backgrounds this Activity.
+    // Keep the authenticated Compose tree alive until its Activity Result callback returns.
+    private var externalPhotoPickerInProgress: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,7 +117,11 @@ class MainActivity : FragmentActivity() {
             } else if (!unlocked.value) {
                 AppLockedScreen(onUnlock = { authenticateDevice { unlocked.value = it } })
             } else if (database != null) {
-                GestionProApp(database!!)
+                GestionProApp(
+                    database = database!!,
+                    onPhotoPickerStarted = { externalPhotoPickerInProgress = true },
+                    onPhotoPickerFinished = { externalPhotoPickerInProgress = false }
+                )
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize().background(Navy).padding(24.dp),
@@ -144,7 +151,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        unlockedState?.value = false
+        if (!externalPhotoPickerInProgress) {
+            unlockedState?.value = false
+        }
     }
 
     private fun authenticateDevice(onResult: (Boolean) -> Unit) {
@@ -194,7 +203,11 @@ private data class DashboardLoad(
 )
 
 @Composable
-private fun GestionProApp(database: GestionProDatabase) {
+private fun GestionProApp(
+    database: GestionProDatabase,
+    onPhotoPickerStarted: () -> Unit,
+    onPhotoPickerFinished: () -> Unit
+) {
     var section by remember { mutableStateOf(Section.HOME) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -241,6 +254,7 @@ private fun GestionProApp(database: GestionProDatabase) {
     }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        onPhotoPickerFinished()
         val productId = pendingProductPhotoId
         pendingProductPhotoId = null
         if (uri != null && productId != null) {
@@ -885,7 +899,11 @@ private fun GestionProApp(database: GestionProDatabase) {
                             }
                         }
                         item {
-                            ProductEditor(suppliers = suppliers) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
+                            ProductEditor(
+                                suppliers = suppliers,
+                                onPhotoPickerStarted = onPhotoPickerStarted,
+                                onPhotoPickerFinished = onPhotoPickerFinished
+                            ) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -921,7 +939,14 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         TextButton(onClick = { editingProduct = p }) { Text("Editar") }
                                         TextButton(onClick = {
                                             pendingProductPhotoId = p.id
-                                            productPhotoPicker.launch("image/*")
+                                            onPhotoPickerStarted()
+                                            try {
+                                                productPhotoPicker.launch("image/*")
+                                            } catch (error: Exception) {
+                                                onPhotoPickerFinished()
+                                                pendingProductPhotoId = null
+                                                failure = error.message ?: "No se pudo abrir el selector de fotografías."
+                                            }
                                         }) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto") }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2331,7 +2356,12 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
 }
 
 @Composable
-private fun ProductEditor(suppliers: List<SupplierEntity>, save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit) {
+private fun ProductEditor(
+    suppliers: List<SupplierEntity>,
+    onPhotoPickerStarted: () -> Unit,
+    onPhotoPickerFinished: () -> Unit,
+    save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
+) {
     var sku by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -2350,6 +2380,7 @@ private fun ProductEditor(suppliers: List<SupplierEntity>, save: suspend (String
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        onPhotoPickerFinished()
         cameraFile?.delete()
         cameraFile = null
         cameraUri = null
@@ -2376,7 +2407,15 @@ private fun ProductEditor(suppliers: List<SupplierEntity>, save: suspend (String
             modifier = Modifier.fillMaxWidth()
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { imagePicker.launch("image/*") }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = {
+                onPhotoPickerStarted()
+                try {
+                    imagePicker.launch("image/*")
+                } catch (error: Exception) {
+                    onPhotoPickerFinished()
+                    failure = error.message ?: "No se pudo abrir el selector de imágenes."
+                }
+            }, modifier = Modifier.weight(1f)) {
                 Text("Elegir imagen")
             }
             OutlinedButton(onClick = {
