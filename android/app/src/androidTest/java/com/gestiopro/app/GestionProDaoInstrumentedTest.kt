@@ -1,6 +1,8 @@
 package com.gestiopro.app
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -25,7 +27,12 @@ import java.io.ByteArrayOutputStream
 @RunWith(AndroidJUnit4::class)
 class GestionProDaoInstrumentedTest {
     private lateinit var database: GestionProDatabase
+    private val isolatedContexts = mutableListOf<IsolatedInstrumentedContext>()
     private val dao: GestionProDao get() = database.gestionProDao()
+
+    private fun isolatedTestContext(): Context =
+        IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
+            .also(isolatedContexts::add)
 
     @Before
     fun setUp() {
@@ -38,6 +45,9 @@ class GestionProDaoInstrumentedTest {
     @After
     fun tearDown() {
         database.close()
+        GestionProDatabase.closeInstance()
+        isolatedContexts.forEach(IsolatedInstrumentedContext::cleanup)
+        isolatedContexts.clear()
     }
 
     @Test
@@ -868,7 +878,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun versionEightBackupMigratesAndRebuildsHistoricalNetSalesAndRefunds() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedTestContext()
         val databaseName = "gestiopro-migration-test.db"
         context.deleteDatabase(databaseName)
 
@@ -1138,7 +1148,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedTestContext()
         val backupPassword = "N3x!6aSecureBackup".toCharArray()
         val wrongPassword = "X8#p2QWrongBackup".toCharArray()
         GestionProDatabase.closeInstance()
@@ -1195,7 +1205,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun encryptedBackupRestoresProductReferencePhotosAndDescription() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedTestContext()
         val productId = "123e4567-e89b-12d3-a456-426614174000"
         val photoDirectory = java.io.File(context.filesDir, "product_images")
         val photoFile = java.io.File(photoDirectory, "$productId.jpg")
@@ -1243,7 +1253,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun businessDataPersistsAfterDatabaseIsClosedAndReopened() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedTestContext()
         GestionProDatabase.closeInstance()
         context.deleteDatabase("gestiopro-local.db")
         try {
@@ -1302,7 +1312,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun interruptedRestoreRecoversPreviousDatabaseOnNextOpen() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedTestContext()
         val databaseFile = context.getDatabasePath("gestiopro-local.db")
         val rollbackFile = java.io.File(databaseFile.parentFile, "gestiopro-local.db.rollback")
         GestionProDatabase.closeInstance()
@@ -1578,4 +1588,44 @@ class GestionProDaoInstrumentedTest {
     private fun now(): String = LocalDateTime.now().withNano(0).toString()
     private fun monthStart(): String = LocalDate.now().withDayOfMonth(1).toString()
     private fun nextMonthStart(): String = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+}
+
+/**
+ * Persistent database/backup tests must never touch the installed app's real
+ * database, preferences, cache, or product photos. Every test gets a private
+ * directory and namespaced preferences, even when the instrumentation runs on
+ * a user's physical device.
+ */
+private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
+    private val root = java.io.File(base.cacheDir, "gestiopro-instrumented-${java.util.UUID.randomUUID()}").apply {
+        check(mkdirs() || isDirectory)
+    }
+    private val isolatedPreferences = mutableMapOf<String, SharedPreferences>()
+
+    override fun getApplicationContext(): Context = this
+
+    override fun getDatabasePath(name: String): java.io.File =
+        java.io.File(java.io.File(root, "databases").apply { mkdirs() }, name)
+
+    override fun getFilesDir(): java.io.File =
+        java.io.File(root, "files").apply { mkdirs() }
+
+    override fun getCacheDir(): java.io.File =
+        java.io.File(root, "cache").apply { mkdirs() }
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        isolatedPreferences.getOrPut(name) {
+            baseContext.getSharedPreferences("${root.name}-$name", mode)
+        }
+
+    override fun deleteDatabase(name: String): Boolean {
+        val file = getDatabasePath(name)
+        return listOf(file, java.io.File(file.path + "-wal"), java.io.File(file.path + "-shm"))
+            .all { !it.exists() || it.delete() }
+    }
+
+    fun cleanup() {
+        isolatedPreferences.values.forEach { it.edit().clear().commit() }
+        root.deleteRecursively()
+    }
 }
