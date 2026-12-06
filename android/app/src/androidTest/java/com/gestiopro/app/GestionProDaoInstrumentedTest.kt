@@ -1207,6 +1207,57 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
     }
 
+    @Test
+    fun cancelledSalesAndPurchasesRemainAuditableWithoutChangingCashFlow() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+
+        dao.createSaleWithLines(
+            sale("sale-cancelled-report", 10_000L).copy(createdAt = timestamp),
+            listOf(saleLine("sale-cancelled-report"))
+        )
+        dao.cancelUnpaidSale("sale-cancelled-report", timestamp)
+
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                id = "purchase-cancelled-report",
+                supplierId = null,
+                subtotalCents = 10_000L,
+                discountCents = 0L,
+                totalCents = 10_000L,
+                paidCents = 0L,
+                balanceCents = 10_000L,
+                status = "open",
+                createdAt = timestamp
+            ),
+            listOf(
+                PurchaseLineEntity(
+                    id = "line-purchase-cancelled-report",
+                    purchaseId = "purchase-cancelled-report",
+                    productId = "product-1",
+                    description = "Producto de prueba",
+                    quantityMilliUnits = 1_000L,
+                    unitPriceCents = 10_000L,
+                    lineTotalCents = 10_000L
+                )
+            )
+        )
+        dao.cancelUnpaidPurchase("purchase-cancelled-report", timestamp)
+
+        val rows = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 50, 0)
+        val cancelledSale = rows.single { it.referenceId == "sale-cancelled-report" }
+        val cancelledPurchase = rows.single { it.referenceId == "purchase-cancelled-report" }
+
+        assertEquals("cancelled", cancelledSale.status)
+        assertEquals("cancelled", cancelledPurchase.status)
+        assertEquals(10_000L, cancelledSale.amountCents)
+        assertEquals(10_000L, cancelledPurchase.amountCents)
+        assertEquals(0L, cancelledSale.cashImpactCents)
+        assertEquals(0L, cancelledPurchase.cashImpactCents)
+        assertEquals(0L, dao.totalReceivablesCents())
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
