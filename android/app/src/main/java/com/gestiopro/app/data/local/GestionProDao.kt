@@ -182,11 +182,15 @@ abstract class GestionProDao {
         SELECT
           COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
               AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
                 AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)), 0)
           - COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000) FROM sale_lines sl
             INNER JOIN sales s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
               AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
                 AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
@@ -293,6 +297,10 @@ abstract class GestionProDao {
         SELECT month, SUM(amountCents) AS totalCents FROM (
             SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
             FROM sales s
+            WHERE s.status != 'cancelled' OR EXISTS (
+                SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                  AND sm.movementType = 'SALE_CANCEL'
+            )
             UNION ALL
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM sales_returns
@@ -321,6 +329,10 @@ abstract class GestionProDao {
         SELECT month, SUM(amountCents) AS totalCents FROM (
             SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
             FROM purchases p
+            WHERE p.status != 'cancelled' OR EXISTS (
+                SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
+                  AND sm.movementType = 'PURCHASE_CANCEL'
+            )
             UNION ALL
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM purchase_returns
@@ -394,6 +406,8 @@ abstract class GestionProDao {
             FROM sales s
             INNER JOIN sale_lines sl ON sl.saleId = s.id
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
               AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
                 AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)
             UNION ALL
@@ -430,6 +444,8 @@ abstract class GestionProDao {
           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
           ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
+                AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                  WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
                 AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
                   AND sm.movementType = 'PURCHASE_CANCEL' AND sm.createdAt < :endExclusive))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
@@ -455,6 +471,8 @@ abstract class GestionProDao {
             ), 0)
             FROM sales s
             WHERE s.createdAt < :endExclusive
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
               AND NOT EXISTS (
                 SELECT 1 FROM stock_movements sm
                 WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
@@ -470,6 +488,8 @@ abstract class GestionProDao {
             ), 0)
             FROM purchases p
             WHERE p.createdAt < :endExclusive
+              AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
               AND NOT EXISTS (
                 SELECT 1 FROM stock_movements sm
                 WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
