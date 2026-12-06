@@ -27,6 +27,18 @@ data class PeriodReport(
     val supplierRefundsCents: Long = 0L
 )
 
+data class ReportTransactionRow(
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val counterparty: String,
+    val details: String,
+    val amountCents: Long,
+    val cashImpactCents: Long,
+    val balanceImpactCents: Long,
+    val status: String
+)
+
 data class DashboardSummary(
     val salesTodayCents: Long,
     val receivablesCents: Long,
@@ -344,6 +356,102 @@ abstract class GestionProDao {
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
+
+    @Query("""
+        SELECT * FROM (
+            SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
+                   COALESCE(c.name, 'Cliente ocasional') AS counterparty,
+                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') AS details,
+                   (s.subtotalCents - s.discountCents) AS amountCents,
+                   0 AS cashImpactCents, s.balanceCents AS balanceImpactCents, s.status AS status
+            FROM sales s
+            LEFT JOIN customers c ON c.id = s.customerId
+            LEFT JOIN sale_lines sl ON sl.saleId = s.id
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND s.status != 'cancelled'
+            GROUP BY s.id
+
+            UNION ALL
+
+            SELECT p.createdAt, 'Compra', p.id, COALESCE(sp.name, 'Sin proveedor'),
+                   COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
+                   (p.subtotalCents - p.discountCents), 0, p.balanceCents, p.status
+            FROM purchases p
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+            LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
+            WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
+              AND p.status != 'cancelled'
+            GROUP BY p.id
+
+            UNION ALL
+
+            SELECT sr.createdAt, 'Devolución de venta', sr.id,
+                   COALESCE(c.name, 'Cliente ocasional'),
+                   COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
+                   sr.amountCents,
+                   CASE WHEN sr.settlement = 'refund' THEN -sr.amountCents ELSE 0 END,
+                   CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
+                   sr.settlement
+            FROM sales_returns sr
+            INNER JOIN sales s ON s.id = sr.saleId
+            LEFT JOIN customers c ON c.id = s.customerId
+            LEFT JOIN sale_return_lines srl ON srl.returnId = sr.id
+            LEFT JOIN sale_lines sl ON sl.id = srl.saleLineId
+            WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
+            GROUP BY sr.id
+
+            UNION ALL
+
+            SELECT pr.createdAt, 'Devolución a proveedor', pr.id,
+                   COALESCE(sp.name, 'Sin proveedor'),
+                   COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
+                   pr.amountCents,
+                   CASE WHEN pr.settlement = 'refund' THEN pr.amountCents ELSE 0 END,
+                   CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
+                   pr.settlement
+            FROM purchase_returns pr
+            INNER JOIN purchases p ON p.id = pr.purchaseId
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+            LEFT JOIN purchase_return_lines prl ON prl.returnId = pr.id
+            LEFT JOIN purchase_lines pl ON pl.id = prl.purchaseLineId
+            WHERE pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive
+            GROUP BY pr.id
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Cobro', pay.id, COALESCE(c.name, 'Cliente ocasional'),
+                   COALESCE(pay.note, ''), pay.amountCents, pay.amountCents, 0, 'registrado'
+            FROM payments pay
+            INNER JOIN sales s ON s.id = pay.saleId
+            LEFT JOIN customers c ON c.id = s.customerId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
+                   COALESCE(pay.note, ''), pay.amountCents, -pay.amountCents, 0, 'registrado'
+            FROM supplier_payments pay
+            INNER JOIN purchases p ON p.id = pay.purchaseId
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+
+            UNION ALL
+
+            SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description, e.amountCents,
+                   CASE WHEN e.voidedAt IS NULL THEN -e.amountCents ELSE 0 END,
+                   0, CASE WHEN e.voidedAt IS NULL THEN 'registrado' ELSE 'anulado' END
+            FROM expenses e
+            WHERE e.occurredAt >= :startInclusive AND e.occurredAt < :endExclusive
+        )
+        ORDER BY occurredAt, operationType, referenceId
+        LIMIT :limit OFFSET :offset
+    """)
+    abstract suspend fun periodTransactionsPage(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int
+    ): List<ReportTransactionRow>
 
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
     abstract suspend fun findCustomer(customerId: String): CustomerEntity?
