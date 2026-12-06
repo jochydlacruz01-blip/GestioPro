@@ -1,0 +1,277 @@
+package com.gestiopro.app.data.local
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Protects the Room database with SQLCipher. The random database passphrase is
+ * wrapped by an AES-GCM key held by Android Keystore; only the wrapped value is
+ * persisted in private app preferences.
+ *
+ * The plaintext-to-encrypted transition is journaled and uses same-directory
+ * renames so an interrupted process can restore the original database or
+ * finish a verified swap without discarding user data.
+ */
+internal object DatabaseEncryption {
+    private const val KEY_ALIAS = "gestiopro.database.wrap.v1"
+    private const val PREFS = "database_encryption"
+    private const val PREF_IV = "wrapped_key_iv"
+    private const val PREF_CIPHERTEXT = "wrapped_database_key"
+    private const val PREF_ENCRYPTED = "database_encrypted"
+    private const val PREF_PHASE = "migration_phase"
+    private const val PHASE_SWAP = "swap_started"
+    private const val GCM_TAG_BITS = 128
+    private val lock = Any()
+
+    fun prepare(context: Context, databaseName: String): ByteArray = synchronized(lock) {
+        System.loadLibrary("sqlcipher")
+        val app = context.applicationContext
+        val preferences = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val passphrase = loadOrCreatePassphrase(preferences)
+
+        val database = app.getDatabasePath(databaseName)
+        val temporary = File(database.parentFile, "$databaseName.encrypted.tmp")
+        val rollback = File(database.parentFile, "$databaseName.plaintext.rollback")
+
+        recoverInterruptedSwap(database, temporary, rollback, passphrase, preferences)
+
+        if (preferences.getBoolean(PREF_ENCRYPTED, false)) {
+            if (database.exists() && !isValidEncryptedDatabase(database, passphrase)) {
+                throw IllegalStateException(
+                    "No se pudo abrir la base de datos cifrada. Los datos originales se conservaron; no se creará una base vacía."
+                )
+            }
+            return@synchronized passphrase
+        }
+
+        if (!database.exists()) {
+            check(preferences.edit().putBoolean(PREF_ENCRYPTED, true).commit()) {
+                "No se pudo guardar el estado de cifrado de la base de datos."
+            }
+            return@synchronized passphrase
+        }
+
+        database.parentFile?.let { check(it.exists() || it.mkdirs()) }
+        check(!temporary.exists() || temporary.delete()) {
+            "No se pudo limpiar una migración cifrada temporal anterior."
+        }
+
+        exportPlaintextDatabase(database, temporary, passphrase)
+        syncFile(temporary)
+        check(isValidEncryptedDatabase(temporary, passphrase)) {
+            "La verificación de integridad de la copia cifrada falló. La base original permanece intacta."
+        }
+
+        check(preferences.edit().putString(PREF_PHASE, PHASE_SWAP).commit()) {
+            "No se pudo registrar la fase de migración segura."
+        }
+
+        try {
+            check(!rollback.exists() || rollback.delete()) {
+                "No se pudo preparar la recuperación de la base de datos."
+            }
+            check(database.renameTo(rollback)) {
+                "No se pudo apartar la base original para proteger la migración."
+            }
+            check(temporary.renameTo(database)) {
+                "No se pudo instalar la base cifrada; se restaurará la base original."
+            }
+            syncFile(database)
+            check(isValidEncryptedDatabase(database, passphrase)) {
+                "La base cifrada instalada no superó la verificación."
+            }
+            check(preferences.edit()
+                .putBoolean(PREF_ENCRYPTED, true)
+                .remove(PREF_PHASE)
+                .commit()) {
+                "No se pudo confirmar el estado final del cifrado."
+            }
+            check(!rollback.exists() || rollback.delete()) {
+                "La base ya está cifrada, pero no se pudo limpiar la copia temporal de recuperación."
+            }
+            deleteSidecars(database)
+            passphrase
+        } catch (failure: Exception) {
+            if (rollback.exists()) {
+                if (database.exists()) database.delete()
+                check(rollback.renameTo(database)) {
+                    "Falló la migración y tampoco se pudo restaurar la base original. No se debe borrar ningún archivo de datos."
+                }
+            }
+            temporary.delete()
+            preferences.edit().remove(PREF_PHASE).commit()
+            throw failure
+        }
+    }
+
+    private fun loadOrCreatePassphrase(preferences: android.content.SharedPreferences): ByteArray {
+        val ivText = preferences.getString(PREF_IV, null)
+        val encryptedText = preferences.getString(PREF_CIPHERTEXT, null)
+        if (ivText != null || encryptedText != null) {
+            check(ivText != null && encryptedText != null) {
+                "El material de cifrado está incompleto. La base de datos no se modificará."
+            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                wrappingKey(),
+                GCMParameterSpec(GCM_TAG_BITS, Base64.decode(ivText, Base64.NO_WRAP))
+            )
+            return try {
+                cipher.doFinal(Base64.decode(encryptedText, Base64.NO_WRAP))
+            } catch (failure: AEADBadTagException) {
+                throw IllegalStateException(
+                    "La clave protegida de la base de datos no se pudo validar. No se generará otra clave ni se sobrescribirán los datos.",
+                    failure
+                )
+            }
+        }
+
+        val randomPassphrase = ByteArray(32).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, wrappingKey())
+        val encrypted = cipher.doFinal(randomPassphrase)
+        val saved = preferences.edit()
+            .putString(PREF_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString(PREF_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .commit()
+        check(saved) { "No se pudo proteger la clave de la base de datos." }
+        return randomPassphrase
+    }
+
+    private fun wrappingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        val generator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun exportPlaintextDatabase(source: File, destination: File, passphrase: ByteArray) {
+        val database = SQLiteDatabase.openDatabase(
+            source.absolutePath,
+            byteArrayOf(),
+            null,
+            SQLiteDatabase.OPEN_READWRITE,
+            null,
+            null
+        )
+        try {
+            database.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                check(cursor.moveToFirst() && cursor.getInt(0) == 0) {
+                    "No se pudieron consolidar las transacciones pendientes de la base original."
+                }
+            }
+            database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+            database.execSQL(
+                "ATTACH DATABASE ? AS encrypted KEY ?",
+                arrayOf(destination.absolutePath, String(passphrase, StandardCharsets.UTF_8))
+            )
+            try {
+                database.rawQuery("SELECT sqlcipher_export('encrypted')", null).use {
+                    check(it.moveToFirst()) { "SQLCipher no pudo exportar la base de datos." }
+                }
+            } finally {
+                database.execSQL("DETACH DATABASE encrypted")
+            }
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun isValidEncryptedDatabase(file: File, passphrase: ByteArray): Boolean {
+        if (!file.exists() || file.length() == 0L) return false
+        return try {
+            val encrypted = SQLiteDatabase.openDatabase(
+                file.absolutePath,
+                passphrase,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                encrypted.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    cursor.moveToFirst() && cursor.getString(0) == "ok"
+                }
+            } finally {
+                encrypted.close()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun recoverInterruptedSwap(
+        database: File,
+        temporary: File,
+        rollback: File,
+        passphrase: ByteArray,
+        preferences: android.content.SharedPreferences
+    ) {
+        if (preferences.getString(PREF_PHASE, null) == PHASE_SWAP) {
+            if (database.exists() && isValidEncryptedDatabase(database, passphrase)) {
+                check(preferences.edit().putBoolean(PREF_ENCRYPTED, true).remove(PREF_PHASE).commit()) {
+                    "No se pudo finalizar la recuperación del cifrado."
+                }
+                check(!rollback.exists() || rollback.delete()) {
+                    "No se pudo limpiar la copia temporal después de recuperar el cifrado."
+                }
+            } else if (rollback.exists()) {
+                if (database.exists()) check(database.delete()) {
+                    "No se pudo retirar una copia cifrada incompleta."
+                }
+                check(rollback.renameTo(database)) {
+                    "No se pudo restaurar la base original después de una interrupción."
+                }
+                preferences.edit().remove(PREF_PHASE).commit()
+            } else {
+                preferences.edit().remove(PREF_PHASE).commit()
+            }
+        } else if (preferences.getBoolean(PREF_ENCRYPTED, false) && rollback.exists()) {
+            check(rollback.delete()) { "No se pudo limpiar una copia de recuperación obsoleta." }
+        }
+        if (temporary.exists()) check(temporary.delete()) {
+            "No se pudo limpiar una base temporal incompleta."
+        }
+    }
+
+    private fun syncFile(file: File) {
+        RandomAccessFile(file, "rw").use { it.fd.sync() }
+    }
+
+    private fun deleteSidecars(database: File) {
+        listOf(File(database.path + "-wal"), File(database.path + "-shm")).forEach { sidecar ->
+            if (sidecar.exists()) check(sidecar.delete()) {
+                "No se pudo limpiar un archivo auxiliar de SQLite después de consolidar la base."
+            }
+        }
+    }
+}
