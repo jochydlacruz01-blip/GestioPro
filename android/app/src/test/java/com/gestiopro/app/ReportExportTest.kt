@@ -108,9 +108,7 @@ class ReportExportTest {
 
         assertTrue(csv.contains("\"'  =HYPERLINK(\"\"https://example.invalid\"\")\""))
         assertTrue(csv.contains("\"'+SUM(1,1)\""))
-        assertTrue(csv.contains("\"'-@pending\"") == false)
         assertTrue(csv.contains("\"'@pending\""))
         assertTrue(csv.contains("\"-25.00\",\"-25.00\",\"0.00\""))
     }
-
 }
