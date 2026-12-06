@@ -89,6 +89,7 @@ object DatabaseTransfer {
         val encryptedIncoming = File(parent, "$DATABASE_NAME.incoming.encrypted")
         val payload = File(parent, "$DATABASE_NAME.payload")
         val stagedProfile = File(parent, "$DATABASE_NAME.profile.incoming")
+        val profileRollback = File(parent, "$DATABASE_NAME.profile.rollback")
         val rollback = File(parent, "$DATABASE_NAME.rollback")
         val restoreInProgress = File(parent, "$DATABASE_NAME.restore.in_progress")
         val restoreCommitted = File(parent, "$DATABASE_NAME.restore.committed")
@@ -108,13 +109,15 @@ object DatabaseTransfer {
             check(!restoreInProgress.exists() && !restoreCommitted.exists() && !restoreCommitTemp.exists()) {
                 "Hay una restauración anterior pendiente de recuperación. Cierra y vuelve a abrir la aplicación."
             }
-            check(!rollback.exists() && !photoRollback.exists()) {
+            check(!rollback.exists() && !photoRollback.exists() && !profileRollback.exists()) {
                 "Hay archivos de recuperación pendientes. No se iniciará otra restauración."
             }
             check(restoreInProgress.createNewFile()) {
                 "No se pudo registrar el inicio de la restauración segura."
             }
             java.io.FileOutputStream(restoreInProgress, true).use { it.fd.sync() }
+            profileRollback.writeText(BusinessProfile.exportForBackup(context), Charsets.UTF_8)
+            java.io.RandomAccessFile(profileRollback, "rw").use { it.fd.sync() }
 
             payload.outputStream().buffered().use { output ->
                 BackupEncryption.decrypt(input.buffered(), output, passphrase)
@@ -173,6 +176,9 @@ object DatabaseTransfer {
             check(!photoRollback.exists() || photoRollback.deleteRecursively()) {
                 "La restauración quedó instalada; faltan limpiar las fotografías anteriores."
             }
+            check(!profileRollback.exists() || profileRollback.delete()) {
+                "La restauración quedó instalada; falta limpiar el perfil anterior."
+            }
             check(!incoming.exists() || incoming.delete()) {
                 "La restauración quedó instalada; falta eliminar la copia temporal sin cifrar."
             }
@@ -202,6 +208,10 @@ object DatabaseTransfer {
                         check(rollback.renameTo(databaseFile)) {
                             "No se pudo recuperar la base de datos anterior."
                         }
+                    }
+                    if (profileRollback.isFile) {
+                        BusinessProfile.restoreFromBackup(context, profileRollback.readText(Charsets.UTF_8))
+                        check(profileRollback.delete()) { "No se pudo recuperar el perfil anterior." }
                     }
                     check(restoreInProgress.delete() || !restoreInProgress.exists()) {
                         "La restauración fallida quedó marcada para recuperación al reiniciar."
