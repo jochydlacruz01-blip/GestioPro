@@ -50,10 +50,19 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
                     amount(row.cashImpactCents),
                     amount(row.balanceImpactCents),
                     row.status
-                ).joinToString(",") { csvCell(it) }
+                ).mapIndexed { index, value ->
+                    if (index in 0..4 || index == 8) csvTextCell(value) else csvCell(value)
+                }.joinToString(",")
             )
         }
     }
+}
+
+/** Prevents spreadsheet formula execution from untrusted text while preserving numeric CSV cells. */
+private fun csvTextCell(value: String): String {
+    val firstMeaningful = value.firstOrNull { it !in charArrayOf(' ', '\\t', '\\r', '\\n') }
+    val safeValue = if (firstMeaningful in setOf('=', '+', '-', '@')) "'$value" else value
+    return csvCell(safeValue)
 }
 
 private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
