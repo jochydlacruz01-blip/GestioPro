@@ -1327,6 +1327,75 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun failedMultiProductSaleRollsBackEveryEarlierStockMutation() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Sin existencias")
+        )
+        val sale = SaleEntity("sale-atomic-failure", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now())
+        val lines = listOf(
+            SaleLineEntity("sale-atomic-line-1", sale.id, "product-1", "Producto de prueba", 500L, 10_000L, 5_000L, 5_000L, true),
+            SaleLineEntity("sale-atomic-line-2", sale.id, "product-2", "Sin existencias", 500L, 10_000L, 5_000L, 5_000L, true)
+        )
+
+        val attempt = runCatching { dao.createSaleWithLines(sale, lines) }
+
+        assertTrue("La venta debe fallar por falta de stock en el segundo producto.", attempt.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct("product-2")!!.stockMilliUnits)
+        assertTrue(dao.saleById(sale.id) == null)
+        assertTrue(dao.saleLinesForSale(sale.id).isEmpty())
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "SALE" })
+    }
+
+    @Test
+    fun failedMultiProductPurchaseRollsBackEarlierStockAndCostChanges() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto archivado", active = false)
+        )
+        val purchase = PurchaseEntity(
+            "purchase-atomic-failure", null, 10_000L, 0L, 10_000L,
+            0L, 10_000L, "open", now()
+        )
+        val lines = listOf(
+            PurchaseLineEntity("purchase-atomic-line-1", purchase.id, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L),
+            PurchaseLineEntity("purchase-atomic-line-2", purchase.id, "product-2", "Producto archivado", 1_000L, 5_000L, 5_000L)
+        )
+
+        val attempt = runCatching { dao.createPurchaseWithLines(purchase, lines) }
+
+        assertTrue("La compra debe fallar al encontrar un producto archivado.", attempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(5_000L, dao.findProduct("product-1")!!.costCents)
+        assertTrue(dao.purchaseById(purchase.id) == null)
+        assertTrue(dao.purchaseLinesForPurchase(purchase.id).isEmpty())
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "PURCHASE" })
+    }
+
+    @Test
+    fun failedInitialPaymentRollsBackSaleAndInventory() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.insertCustomer(CustomerEntity("customer-atomic", "Cliente prueba", null, "", "", now()))
+        val saleId = "sale-initial-payment-atomic"
+        val attempt = runCatching {
+            dao.createSaleWithInitialPayment(
+                sale(saleId, 10_000L).copy(customerId = "customer-atomic"),
+                listOf(saleLine(saleId)),
+                initialPaymentCents = 2_500L,
+                paidAt = "fecha-invalida"
+            )
+        }
+
+        assertTrue("El pago inicial con fecha inválida debe hacer fallar toda la operación.", attempt.isFailure)
+        assertTrue(dao.saleById(saleId) == null)
+        assertTrue(dao.saleLinesForSale(saleId).isEmpty())
+        assertTrue(dao.paymentHistoryForSale(saleId).isEmpty())
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "SALE" })
+    }
+
+    @Test
     fun duplicateExternalPaymentReferenceCannotApplyTheSameCollectionTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-idempotent", 10_000L), listOf(saleLine("sale-idempotent")))
