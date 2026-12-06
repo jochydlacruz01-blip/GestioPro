@@ -63,16 +63,23 @@ class BackupEncryptionTest {
     }
 
     @Test
-    fun passwordsWithFewerThanSixCharactersAreRejected() {
+    fun newBackupsRejectPasswordsShorterThanTwelveCharacters() {
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "abc12".toCharArray())
+            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "Ab3#Xy78901".toCharArray())
+        }
+    }
+
+    @Test
+    fun newBackupsRejectPasswordsLongerThanSixtyFourCharacters() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "A".repeat(65).toCharArray())
         }
     }
 
     @Test
     fun decryptionRejectsPasswordsShorterThanSixCharacters() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "abc12".toCharArray())
@@ -80,22 +87,51 @@ class BackupEncryptionTest {
     }
 
     @Test
-    fun decryptionRejectsPasswordsLongerThanSixCharacters() {
+    fun decryptionRejectsPasswordsLongerThanSixtyFourCharacters() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
 
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "Ab3#Xy7".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "A".repeat(65).toCharArray())
         }
     }
 
     @Test
-    fun sixCharacterPasswordIsAcceptedForEncryptionAndDecryption() {
+    fun twelveCharacterPasswordIsAcceptedForNewBackupEncryptionAndDecryption() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
         assertArrayEquals("respaldo".toByteArray(), restored.toByteArray())
+    }
+
+    @Test
+    fun legacySixCharacterBackupCanStillBeRestored() {
+        val original = "respaldo antiguo".toByteArray()
+        val salt = ByteArray(16) { it.toByte() }
+        val nonce = ByteArray(12) { (it + 1).toByte() }
+        val spec = javax.crypto.spec.PBEKeySpec("Ab3#Xy".toCharArray(), salt, 600_000, 256)
+        val keyBytes = try {
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(keyBytes, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+        keyBytes.fill(0)
+        val legacy = ByteArrayOutputStream()
+        java.io.DataOutputStream(legacy).use { header ->
+            header.write(byteArrayOf(0x47, 0x50, 0x42, 0x4B, 0x41, 0x50, 0x31, 0x00))
+            header.writeInt(1)
+            header.writeInt(600_000)
+            header.write(salt)
+            header.write(nonce)
+            header.write(cipher.doFinal(original))
+        }
+
+        val restored = ByteArrayOutputStream()
+        BackupEncryption.decrypt(ByteArrayInputStream(legacy.toByteArray()), restored, "Ab3#Xy".toCharArray())
+        assertArrayEquals(original, restored.toByteArray())
     }
 
     @Test
