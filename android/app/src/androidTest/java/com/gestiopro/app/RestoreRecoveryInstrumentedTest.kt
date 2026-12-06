@@ -183,14 +183,32 @@ class RestoreRecoveryInstrumentedTest {
         }
         assertTrue("La verificación debe rechazar un PIN incorrecto.", verification.isFailure)
 
-        val restoration = runCatching {
+        val authenticatedInvalidVerification = runCatching {
+            com.gestiopro.app.data.local.DatabaseTransfer.verifyBackup(
+                context,
+                java.io.ByteArrayInputStream(payload),
+                "123456".toCharArray()
+            )
+        }
+        assertTrue("La verificación debe rechazar una base SQLite inválida aunque el PIN sea correcto.", authenticatedInvalidVerification.isFailure)
+
+        val wrongPinRestoration = runCatching {
             com.gestiopro.app.data.local.DatabaseTransfer.restore(
                 context,
                 java.io.ByteArrayInputStream(payload),
                 "654321".toCharArray()
             )
         }
-        assertTrue("La restauración debe rechazar un respaldo con autenticación inválida.", restoration.isFailure)
+        assertTrue("La restauración debe rechazar un PIN incorrecto.", wrongPinRestoration.isFailure)
+
+        val invalidDatabaseRestoration = runCatching {
+            com.gestiopro.app.data.local.DatabaseTransfer.restore(
+                context,
+                java.io.ByteArrayInputStream(payload),
+                "123456".toCharArray()
+            )
+        }
+        assertTrue("La restauración debe rechazar una base SQLite inválida antes de sustituir la actual.", invalidDatabaseRestoration.isFailure)
         assertEquals("original-database-sentinel", originalDatabase.readText())
         assertEquals("original-photo-sentinel", originalPhoto.readText())
         assertFalse(File(originalDatabase.parentFile, "gestiopro-local.db.restore.in_progress").exists())
