@@ -611,9 +611,13 @@ class GestionProDaoInstrumentedTest {
         val backdated = runCatching {
             dao.closePeriod(monthKey, month.plusDays(10).atTime(12, 0).toString())
         }
+        val future = runCatching {
+            dao.closePeriod(monthKey, LocalDate.now().plusDays(1).atTime(12, 0).toString())
+        }
 
         assertTrue("El cierre debe rechazar una fecha inválida.", malformed.isFailure)
         assertTrue("El cierre no puede registrarse dentro del mismo período cerrado.", backdated.isFailure)
+        assertTrue("El cierre no puede tener una fecha futura.", future.isFailure)
         assertEquals(null, dao.periodClosingForMonth(monthKey))
     }
 
