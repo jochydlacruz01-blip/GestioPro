@@ -84,20 +84,62 @@ class MainActivity : FragmentActivity() {
         setContent {
             val unlocked = remember { mutableStateOf(false) }
             val deviceSecure = remember { mutableStateOf(keyguard.isDeviceSecure) }
+            var database by remember { mutableStateOf<GestionProDatabase?>(null) }
+            var databaseLoadError by remember { mutableStateOf<String?>(null) }
+            var databaseRetry by remember { mutableIntStateOf(0) }
             androidx.compose.runtime.SideEffect {
                 unlockedState = unlocked
                 deviceSecureState = deviceSecure
+            }
+            LaunchedEffect(unlocked.value, deviceSecure.value, databaseRetry) {
+                if (unlocked.value && deviceSecure.value) {
+                    databaseLoadError = null
+                    try {
+                        database = withContext(Dispatchers.IO) {
+                            GestionProDatabase.getInstance(applicationContext)
+                        }
+                    } catch (failure: Exception) {
+                        database = null
+                        databaseLoadError = failure.message ?: "No se pudo preparar el almacenamiento cifrado."
+                    }
+                } else {
+                    database = null
+                    databaseLoadError = null
+                }
             }
             if (!deviceSecure.value) {
                 DeviceSecuritySetupScreen {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
-            } else if (unlocked.value) {
-                GestionProApp(GestionProDatabase.getInstance(applicationContext))
-            } else {
+            } else if (!unlocked.value) {
                 AppLockedScreen(onUnlock = { authenticateDevice { unlocked.value = it } })
+            } else if (database != null) {
+                GestionProApp(database!!)
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().background(Navy).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("Protegiendo y preparando tus datos", color = Color.White, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    if (databaseLoadError == null) {
+                        CircularProgressIndicator(color = Blue)
+                        Text("La primera protección puede tardar unos minutos. No cierres la aplicación.", color = Muted)
+                    } else {
+                        Text(databaseLoadError!!, color = Red)
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { databaseRetry++ }) { Text("Reintentar sin borrar mis datos") }
+                    }
+                }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        deviceSecureState?.value = keyguard.isDeviceSecure
     }
 
     override fun onStop() {
