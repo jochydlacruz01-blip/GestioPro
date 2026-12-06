@@ -232,7 +232,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                     val rows = listOf(
                         "Ventas netas" to money(snapshot.salesCents),
                         "Cobros recibidos" to money(snapshot.collectionsCents),
-                        "Compras registradas" to money(snapshot.purchasesCents),
+                        "Compras netas (después de devoluciones)" to money(snapshot.purchasesCents),
                         "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
                         "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
                         "Gastos operativos" to money(snapshot.expensesCents),
@@ -1122,7 +1122,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         }
                         item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
                         item { Metric("Dinero cobrado", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { Metric("Compras registradas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
+                        item { Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
                         item { Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
                         item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
