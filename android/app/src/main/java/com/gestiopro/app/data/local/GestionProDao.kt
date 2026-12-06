@@ -370,7 +370,6 @@ abstract class GestionProDao {
             LEFT JOIN customers c ON c.id = s.customerId
             LEFT JOIN sale_lines sl ON sl.saleId = s.id
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-              AND s.status != 'cancelled'
             GROUP BY s.id
 
             UNION ALL
@@ -382,7 +381,6 @@ abstract class GestionProDao {
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
             LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
             WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
-              AND p.status != 'cancelled'
             GROUP BY p.id
 
             UNION ALL
