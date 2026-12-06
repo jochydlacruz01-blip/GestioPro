@@ -1520,7 +1520,7 @@ private fun SaleReturnEditor(
     save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String) -> Unit
 ) {
     var saleId by remember { mutableStateOf("") }
-    var options by remember { mutableStateOf(emptyList<Pair<SaleLineEntity, Long>>()) }
+    var options by remember { mutableStateOf(emptyList<Triple<SaleLineEntity, Long, Long>>()) }
     var selectedLineId by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
     var reason by remember { mutableStateOf("") }
@@ -1675,7 +1675,7 @@ private fun PurchaseReturnEditor(
     save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String) -> Unit
 ) {
     var purchaseId by remember { mutableStateOf("") }
-    var options by remember { mutableStateOf(emptyList<Pair<PurchaseLineEntity, Long>>()) }
+    var options by remember { mutableStateOf(emptyList<Triple<PurchaseLineEntity, Long, Long>>()) }
     var history by remember { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
     var selectedLineId by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
