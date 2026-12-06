@@ -1214,7 +1214,11 @@ abstract class GestionProDao {
                 balanceAfterMilliUnits = after,
                 reference = "Devolución a proveedor ${purchaseReturn.id}",
                 sourceId = purchaseReturn.id,
-                createdAt = purchaseReturn.createdAt
+                createdAt = purchaseReturn.createdAt,
+                // A supplier return removes units at the current weighted-average
+                // carrying cost; the average of the remaining homogeneous stock is unchanged.
+                costBeforeCents = product.costCents,
+                costAfterCents = product.costCents
             )))
         }
 
@@ -1446,8 +1450,35 @@ abstract class GestionProDao {
             if (line.condition == "restock") {
                 val product = findProduct(line.productId) ?: throw IllegalArgumentException("El producto no existe.")
                 val after = Math.addExact(product.stockMilliUnits, line.quantityMilliUnits)
+                // Restocked goods re-enter inventory at their original sale cost snapshot.
+                // Recalculate the weighted average instead of retaining a later purchase's cost.
+                val costBefore = product.costCents
+                val returnedCostNumerator = BigInteger.valueOf(line.costCents)
+                    .multiply(BigInteger.valueOf(1_000L))
+                val averageCostNumerator = if (product.stockMilliUnits == 0L || costBefore == 0L) {
+                    returnedCostNumerator
+                } else {
+                    BigInteger.valueOf(product.stockMilliUnits)
+                        .multiply(BigInteger.valueOf(costBefore))
+                        .add(returnedCostNumerator)
+                }
+                val averageCostDenominator = if (product.stockMilliUnits == 0L || costBefore == 0L) {
+                    line.quantityMilliUnits
+                } else {
+                    after
+                }
+                val roundedAverageCost = averageCostNumerator
+                    .add(BigInteger.valueOf(averageCostDenominator / 2L))
+                    .divide(BigInteger.valueOf(averageCostDenominator))
+                check(roundedAverageCost.signum() >= 0 && roundedAverageCost <= BigInteger.valueOf(Long.MAX_VALUE)) {
+                    "El costo promedio de la devolución supera el rango permitido."
+                }
+                val costAfter = roundedAverageCost.toLong()
                 check(addReturnedStock(line.productId, line.quantityMilliUnits, saleReturn.createdAt) == 1) {
                     "No se pudo reponer el inventario."
+                }
+                check(updateProductCostIfActive(line.productId, costAfter, saleReturn.createdAt) == 1) {
+                    "No se pudo actualizar el costo promedio del producto devuelto."
                 }
                 insertStockMovements(listOf(StockMovementEntity(
                     id = UUID.randomUUID().toString(), productId = line.productId,
@@ -1455,7 +1486,9 @@ abstract class GestionProDao {
                     quantityMilliUnits = line.quantityMilliUnits,
                     balanceBeforeMilliUnits = product.stockMilliUnits,
                     balanceAfterMilliUnits = after, reference = "Devolución " + saleReturn.id,
-                    sourceId = saleReturn.id, createdAt = saleReturn.createdAt
+                    sourceId = saleReturn.id, createdAt = saleReturn.createdAt,
+                    costBeforeCents = costBefore,
+                    costAfterCents = costAfter
                 )))
             }
         }
