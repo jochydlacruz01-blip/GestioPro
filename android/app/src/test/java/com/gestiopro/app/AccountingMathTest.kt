@@ -2,6 +2,7 @@ package com.gestiopro.app
 
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
+import com.gestiopro.app.domain.calculateProportionalAmountCents
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,6 +20,18 @@ class AccountingMathTest {
     @Test
     fun supplierRefundsIncreaseNetCashFlow() {
         assertEquals(2_500L, calculateNetCashFlowCents(0L, 0L, 5_000L, 0L, 7_500L))
+    }
+
+    @Test
+    fun proportionalReturnAmountUsesHalfUpCentsAndRejectsExcessQuantity() {
+        assertEquals(2_250L, calculateProportionalAmountCents(4_500L, 1_000L, 500L))
+        assertEquals(2L, calculateProportionalAmountCents(5L, 2L, 1L))
+        assertEquals(4_500L, calculateProportionalAmountCents(4_500L, 1_000L, 1_000L))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun proportionalReturnCannotExceedOriginalQuantity() {
+        calculateProportionalAmountCents(4_500L, 1_000L, 1_001L)
     }
 
     @Test
