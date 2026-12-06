@@ -8,8 +8,8 @@ import com.gestiopro.app.domain.calculateOperatingResultCents
 fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     val cashNet = calculateNetCashFlowCents(
-        report.collectionsCents, report.refundsCents, report.supplierPaymentsCents,
-        report.expensesCents, report.supplierRefundsCents
+        report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
+        report.cashExpensesCents, report.cashSupplierRefundsCents
     )
     return buildString {
         appendLine("Concepto,Período,Importe (DOP)")
@@ -20,7 +20,14 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
         appendLine("Reembolsos recibidos de proveedores," + csvCell(month) + "," + amount(report.supplierRefundsCents))
         appendLine("Gastos operativos," + csvCell(month) + "," + amount(report.expensesCents))
         appendLine("Reembolsos a clientes," + csvCell(month) + "," + amount(report.refundsCents))
+        appendLine("Cobros en efectivo," + csvCell(month) + "," + amount(report.cashCollectionsCents))
+        appendLine("Reembolsos a clientes en efectivo," + csvCell(month) + "," + amount(report.cashRefundsCents))
+        appendLine("Pagos a proveedores en efectivo," + csvCell(month) + "," + amount(report.cashSupplierPaymentsCents))
+        appendLine("Gastos en efectivo," + csvCell(month) + "," + amount(report.cashExpensesCents))
+        appendLine("Reembolsos de proveedores en efectivo," + csvCell(month) + "," + amount(report.cashSupplierRefundsCents))
         appendLine("Flujo neto de caja," + csvCell(month) + "," + amount(cashNet))
+        appendLine("Saldo inicial de caja," + csvCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashOpeningBalanceCents) else csvCell("NO CONFIGURADO"))
+        appendLine("Efectivo disponible," + csvCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashAvailableCents) else csvCell("NO CONFIGURADO"))
         appendLine("Utilidad bruta estimada," + csvCell(month) + "," + if (profit.profitReliable) amount(profit.grossProfitCents) else csvCell("NO DISPONIBLE"))
         appendLine("Resultado después de gastos registrados," + csvCell(month) + "," + if (profit.profitReliable) amount(calculateOperatingResultCents(profit.grossProfitCents, report.expensesCents)) else csvCell("NO DISPONIBLE"))
         appendLine("Saldo actual por cobrar,," + amount(report.receivablesCents))

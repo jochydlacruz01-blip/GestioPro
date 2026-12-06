@@ -19,7 +19,11 @@ class ReportExportTest {
             expensesCents = 5000,
             refundsCents = 1200,
             receivablesCents = 25050,
-            payablesCents = 15000
+            payablesCents = 15000,
+            cashCollectionsCents = 100_000L,
+            cashRefundsCents = 1_200L,
+            cashSupplierPaymentsCents = 30_000L,
+            cashExpensesCents = 5_000L
         )
 
         val csv = monthlyReportCsv("diciembre, \"2026\"", report, PeriodProfit(35_000L, true))
@@ -47,7 +51,9 @@ class ReportExportTest {
             refundsCents = 0L,
             receivablesCents = 0L,
             payablesCents = 0L,
-            supplierRefundsCents = 2_500L
+            supplierRefundsCents = 2_500L,
+            cashSupplierPaymentsCents = 5_000L,
+            cashSupplierRefundsCents = 2_500L
         )
         val csv = monthlyReportCsv("2026-12", report, PeriodProfit(0L, true))
 
@@ -80,7 +86,13 @@ class ReportExportTest {
 
     @Test
     fun csvAllowsNegativeNetCashWithoutChangingReceivableBalances() {
-        val report = PeriodReport(0, 1000, 0, 2500, 500, 300, 700, 900)
+        val report = PeriodReport(
+            0, 1000, 0, 2500, 500, 300, 700, 900,
+            cashCollectionsCents = 1_000L,
+            cashSupplierPaymentsCents = 2_500L,
+            cashExpensesCents = 500L,
+            cashRefundsCents = 300L
+        )
         val csv = monthlyReportCsv("2026-12", report, PeriodProfit(0L, false))
 
         assertTrue(csv.contains("Flujo neto de caja,\"2026-12\",-23.00"))

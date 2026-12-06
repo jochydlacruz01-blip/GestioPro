@@ -397,6 +397,8 @@ private fun GestionProApp(
                                         snapshot.cashSupplierPaymentsCents, snapshot.cashExpensesCents,
                                         snapshot.cashSupplierRefundsCents
                                     )),
+                                    "Saldo inicial de caja" to if (snapshot.cashOpeningConfigured) money(snapshot.cashOpeningBalanceCents) else "No configurado",
+                                    "Efectivo disponible" to if (snapshot.cashOpeningConfigured) money(snapshot.cashAvailableCents) else "No configurado",
                                     "Utilidad bruta estimada" to if (profitSnapshot.profitReliable) money(profitSnapshot.grossProfitCents) else "No disponible",
                                     "Resultado tras gastos registrados" to if (profitSnapshot.profitReliable) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
                                     "Saldo actual por cobrar" to money(snapshot.receivablesCents),
