@@ -514,7 +514,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(11, cursor.getInt(0))
+                assertEquals(15, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT salesTotalCents, refundsTotalCents, netCashFlowCents, grossProfitCents, profitReliable FROM period_closings WHERE id = 'migration-closing'",
@@ -526,6 +526,18 @@ class GestionProDaoInstrumentedTest {
                 assertEquals(4_000L, cursor.getLong(2))
                 assertEquals(2_500L, cursor.getLong(3))
                 assertEquals(1, cursor.getInt(4))
+            }
+            migrated.rawQuery("PRAGMA table_info(period_closings)", null).use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                assertTrue("El cierre debe conservar el campo de reembolsos de proveedores.", columns.contains("supplierRefundsCents"))
+            }
+            migrated.rawQuery(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('purchase_returns', 'purchase_return_lines')",
+                null
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Las tablas de devoluciones deben crearse durante la migración.", 2, cursor.getInt(0))
             }
             migrated.rawQuery("PRAGMA table_info(expenses)", null).use { cursor ->
                 val columns = mutableSetOf<String>()
