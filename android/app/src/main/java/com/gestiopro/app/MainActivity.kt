@@ -758,28 +758,14 @@ private fun GestionProApp(
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
                                     val maxValue = months.maxOfOrNull { maxOf(salesByMonth[it]?.totalCents ?: 0L, purchasesByMonth[it]?.totalCents ?: 0L) }?.coerceAtLeast(1L) ?: 1L
-                                    months.forEach { month ->
-                                        val salesValue = (salesByMonth[month]?.totalCents ?: 0L).coerceAtLeast(0L)
-                                        val purchaseValue = (purchasesByMonth[month]?.totalCents ?: 0L).coerceAtLeast(0L)
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(month, color = Muted, fontSize = 10.sp)
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text("V", color = Color(0xFF20C7C2), fontSize = 10.sp)
-                                                Box(Modifier.weight(1f).height(9.dp).background(Navy, RoundedCornerShape(5.dp))) {
-                                                    Box(Modifier.fillMaxWidth((salesValue.toDouble() / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFF20C7C2), RoundedCornerShape(5.dp)))
-                                                }
-                                                Text(money(salesValue), color = Color.White, fontSize = 10.sp)
-                                            }
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text("C", color = Gold, fontSize = 10.sp)
-                                                Box(Modifier.weight(1f).height(9.dp).background(Navy, RoundedCornerShape(5.dp))) {
-                                                    Box(Modifier.fillMaxWidth((purchaseValue.toDouble() / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, RoundedCornerShape(5.dp)))
-                                                }
-                                                Text(money(purchaseValue), color = Color.White, fontSize = 10.sp)
-                                            }
-                                        }
+                                    val salesValues = months.map { (salesByMonth[it]?.totalCents ?: 0L).coerceAtLeast(0L) }
+                                    val purchaseValues = months.map { (purchasesByMonth[it]?.totalCents ?: 0L).coerceAtLeast(0L) }
+                                    NexoraFinancialChart(months, salesValues, purchaseValues)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("● Ventas", color = Color(0xFF20C7C2), fontSize = 11.sp)
+                                        Text("● Compras", color = Gold, fontSize = 11.sp)
                                     }
-                                    Text("V = ventas netas · C = compras netas. Importes obtenidos de operaciones registradas.", color = Muted, fontSize = 10.sp)
+                                    Text("Importes mensuales netos obtenidos de operaciones y devoluciones registradas.", color = Muted, fontSize = 10.sp)
                                 }
                             }
                         }
@@ -2735,6 +2721,42 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     }
 }
 
+
+
+@Composable
+private fun NexoraFinancialChart(months: List<String>, sales: List<Long>, purchases: List<Long>) {
+    val maximum = (sales + purchases).maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(168.dp)) {
+        val left = 12.dp.toPx()
+        val right = size.width - 10.dp.toPx()
+        val top = 12.dp.toPx()
+        val bottom = size.height - 12.dp.toPx()
+        repeat(4) { index ->
+            val y = top + (bottom - top) * index / 3f
+            drawLine(Color.White.copy(alpha = 0.13f), androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(right, y), strokeWidth = 1.dp.toPx())
+        }
+        fun point(index: Int, value: Long): androidx.compose.ui.geometry.Offset {
+            val x = if (months.size <= 1) (left + right) / 2f else left + (right - left) * index / (months.size - 1).toFloat()
+            val y = bottom - (bottom - top) * (value.toDouble() / maximum.toDouble()).toFloat()
+            return androidx.compose.ui.geometry.Offset(x, y)
+        }
+        fun drawSeries(values: List<Long>, color: Color) {
+            if (values.isEmpty()) return
+            val path = androidx.compose.ui.graphics.Path()
+            values.forEachIndexed { index, value ->
+                val p = point(index, value)
+                if (index == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+            }
+            drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            values.forEachIndexed { index, value -> drawCircle(color, radius = 3.5.dp.toPx(), center = point(index, value)) }
+        }
+        drawSeries(sales, Color(0xFF20C7C2))
+        drawSeries(purchases, Gold)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        months.forEach { month -> Text(month.takeLast(2), color = Muted, fontSize = 9.sp) }
+    }
+}
 
 @Composable
 private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
