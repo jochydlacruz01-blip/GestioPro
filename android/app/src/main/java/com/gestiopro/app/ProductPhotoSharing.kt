@@ -98,6 +98,19 @@ object ProductPhotoSharing {
         val wal = File(databaseDirectory, "gestiopro-local.db-wal")
         val shm = File(databaseDirectory, "gestiopro-local.db-shm")
 
+        // Recovery is invoked at process startup, before any new transfer can begin.
+        // Remove plaintext remnants first, even if a later database rollback needs attention.
+        check(!restorePayload.exists() || restorePayload.delete()) {
+            "No se pudo eliminar el archivo temporal sin cifrar de la restauración."
+        }
+        context.cacheDir.listFiles()?.filter {
+            it.isFile && it.name.matches(Regex("gestiopro-backup-[0-9a-fA-F-]{36}\\.(db|zip)"))
+        }?.forEach { temporaryBackup ->
+            check(temporaryBackup.delete() || !temporaryBackup.exists()) {
+                "No se pudo eliminar un archivo temporal sin cifrar del respaldo."
+            }
+        }
+
         if (restoreCommitted.exists() && databaseFile.exists()) {
             // Durable commit marker: finish cleanup and complete photos/profile.
             check(!databaseRollback.exists() || databaseRollback.delete()) {
@@ -195,18 +208,6 @@ object ProductPhotoSharing {
 
         databaseIncoming.delete()
         encryptedIncoming.delete()
-        check(!restorePayload.exists() || restorePayload.delete()) {
-            "No se pudo eliminar el archivo temporal sin cifrar de la restauración."
-        }
-        // A process death during backup export can leave a plaintext database snapshot
-        // or ZIP archive in cache. Remove only files matching our generated UUID names.
-        context.cacheDir.listFiles()?.filter {
-            it.isFile && it.name.matches(Regex("gestiopro-backup-[0-9a-fA-F-]{36}\\.(db|zip)"))
-        }?.forEach { temporaryBackup ->
-            check(temporaryBackup.delete() || !temporaryBackup.exists()) {
-                "No se pudo eliminar un archivo temporal sin cifrar del respaldo."
-            }
-        }
         staged.deleteRecursively()
         stagedProfile.delete()
         profileRollback.delete()
