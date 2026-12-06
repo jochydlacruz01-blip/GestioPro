@@ -75,6 +75,46 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun salesAndPurchasesHistoryCanBeReadAcrossPagesAndReturnPickersExcludeCancelledRows() = runBlocking {
+        val timestamp = now()
+        repeat(31) { index ->
+            val id = "page-sale-${index.toString().padStart(2, '0')}"
+            dao.insertSale(sale(id, 100L).copy(
+                status = if (index == 0) "cancelled" else "open",
+                createdAt = timestamp
+            ))
+            val purchaseId = "page-purchase-${index.toString().padStart(2, '0')}"
+            dao.insertPurchase(PurchaseEntity(
+                id = purchaseId,
+                supplierId = null,
+                subtotalCents = 100L,
+                discountCents = 0L,
+                totalCents = 100L,
+                paidCents = 0L,
+                balanceCents = 100L,
+                status = if (index == 0) "cancelled" else "open",
+                createdAt = timestamp
+            ))
+        }
+
+        val firstSalesPage = dao.salesPage(limit = 25, offset = 0)
+        val secondSalesPage = dao.salesPage(limit = 25, offset = 25)
+        val firstPurchasesPage = dao.purchasesPage(limit = 25, offset = 0)
+        val secondPurchasesPage = dao.purchasesPage(limit = 25, offset = 25)
+
+        assertEquals(31, dao.salesCount())
+        assertEquals(31, dao.purchasesCount())
+        assertEquals(25, firstSalesPage.size)
+        assertEquals(6, secondSalesPage.size)
+        assertEquals(25, firstPurchasesPage.size)
+        assertEquals(6, secondPurchasesPage.size)
+        assertEquals(31, (firstSalesPage + secondSalesPage).map { it.id }.distinct().size)
+        assertEquals(31, (firstPurchasesPage + secondPurchasesPage).map { it.id }.distinct().size)
+        assertEquals(30, dao.salesForReturnSelection().size)
+        assertEquals(30, dao.purchasesForReturnSelection().size)
+    }
+
+    @Test
     fun customerRefundIsIncludedInTheReturnMonthCashAndSalesReports() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         val saleDate = LocalDate.now().minusDays(2)
