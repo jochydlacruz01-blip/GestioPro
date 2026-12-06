@@ -15,7 +15,7 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
         appendLine("Concepto,Período,Importe (DOP)")
         appendLine("Ventas netas," + csvCell(month) + "," + amount(report.salesCents))
         appendLine("Cobros recibidos," + csvCell(month) + "," + amount(report.collectionsCents))
-        appendLine("Compras registradas," + csvCell(month) + "," + amount(report.purchasesCents))
+        appendLine("Compras netas (después de devoluciones)," + csvCell(month) + "," + amount(report.purchasesCents))
         appendLine("Pagos a proveedores," + csvCell(month) + "," + amount(report.supplierPaymentsCents))
         appendLine("Reembolsos recibidos de proveedores," + csvCell(month) + "," + amount(report.supplierRefundsCents))
         appendLine("Gastos operativos," + csvCell(month) + "," + amount(report.expensesCents))
