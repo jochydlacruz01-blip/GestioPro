@@ -1255,11 +1255,11 @@ private fun GestionProApp(
                                         }
                                     }
                                 },
-                                save = { sale, drafts, reason, settlement ->
+                                save = { sale, drafts, reason, settlement, paymentMethod ->
                                     val id = UUID.randomUUID().toString()
                                     val now = LocalDateTime.now().toString()
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
-                                    val ret = SaleReturnEntity(id, sale.id, total, settlement, reason, now)
+                                    val ret = SaleReturnEntity(id, sale.id, total, settlement, reason, now, paymentMethod)
                                     val returnLines = drafts.map { draft ->
                                         SaleReturnLineEntity(
                                             UUID.randomUUID().toString(), id, draft.line.id, draft.line.productId,
@@ -1298,11 +1298,11 @@ private fun GestionProApp(
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
-                                save = { purchase, drafts, reason, settlement ->
+                                save = { purchase, drafts, reason, settlement, paymentMethod ->
                                     val id = UUID.randomUUID().toString()
                                     val now = LocalDateTime.now().toString()
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
-                                    val header = PurchaseReturnEntity(id, purchase.id, total, settlement, reason, now)
+                                    val header = PurchaseReturnEntity(id, purchase.id, total, settlement, reason, now, paymentMethod)
                                     val returnLines = drafts.map { draft ->
                                         PurchaseReturnLineEntity(
                                             UUID.randomUUID().toString(), id, draft.line.id,
@@ -1824,7 +1824,7 @@ private data class SaleReturnDraftLine(
 private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
-    save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String) -> Unit
+    save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<SaleReturnOption>()) }
@@ -1832,6 +1832,8 @@ private fun SaleReturnEditor(
     var qty by remember { mutableStateOf("1") }
     var reason by remember { mutableStateOf("") }
     var settlement by remember { mutableStateOf("credit") }
+    var refundPaymentMethod by remember { mutableStateOf("Efectivo") }
+    var refundMethodExpanded by remember { mutableStateOf(false) }
     var condition by remember { mutableStateOf("restock") }
     var drafts by remember { mutableStateOf(emptyList<SaleReturnDraftLine>()) }
     var saleExpanded by remember { mutableStateOf(false) }
@@ -1849,6 +1851,7 @@ private fun SaleReturnEditor(
         drafts = emptyList()
         qty = "1"
         settlement = if ((sale?.balanceCents ?: 0L) > 0L) "credit" else "refund"
+        refundPaymentMethod = "Efectivo"
     }
 
     EditorCard("Registrar devolución") {
@@ -1961,6 +1964,21 @@ private fun SaleReturnEditor(
                 label = { Text("Reembolso") }
             )
         }
+        if (settlement == "refund") {
+            Box {
+                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Método del reembolso: $refundPaymentMethod")
+                }
+                DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
+                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                        DropdownMenuItem(text = { Text(method) }, onClick = {
+                            refundPaymentMethod = method
+                            refundMethodExpanded = false
+                        })
+                    }
+                }
+            }
+        }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(
             enabled = sale != null && drafts.isNotEmpty() && reason.isNotBlank() && !busy,
@@ -1969,7 +1987,7 @@ private fun SaleReturnEditor(
                 error = null
                 scope.launch {
                     try {
-                        save(sale!!, drafts, reason, settlement)
+                        save(sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                     } catch (e: Exception) {
@@ -2006,7 +2024,7 @@ private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
-    save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String) -> Unit
+    save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<PurchaseReturnOption>()) }
@@ -2015,6 +2033,8 @@ private fun PurchaseReturnEditor(
     var qty by remember { mutableStateOf("1") }
     var reason by remember { mutableStateOf("") }
     var settlement by remember { mutableStateOf("credit") }
+    var refundPaymentMethod by remember { mutableStateOf("Efectivo") }
+    var refundMethodExpanded by remember { mutableStateOf(false) }
     var drafts by remember { mutableStateOf(emptyList<PurchaseReturnDraftLine>()) }
     var purchaseExpanded by remember { mutableStateOf(false) }
     var lineExpanded by remember { mutableStateOf(false) }
@@ -2042,6 +2062,7 @@ private fun PurchaseReturnEditor(
         drafts = emptyList()
         qty = "1"
         settlement = if ((purchase?.balanceCents ?: 0L) > 0L) "credit" else "refund"
+        refundPaymentMethod = "Efectivo"
     }
 
     EditorCard("Devolver mercancía al proveedor") {
@@ -2146,6 +2167,21 @@ private fun PurchaseReturnEditor(
                 label = { Text("Dinero reembolsado") }
             )
         }
+        if (settlement == "refund") {
+            Box {
+                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Método del reembolso recibido: $refundPaymentMethod")
+                }
+                DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
+                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                        DropdownMenuItem(text = { Text(method) }, onClick = {
+                            refundPaymentMethod = method
+                            refundMethodExpanded = false
+                        })
+                    }
+                }
+            }
+        }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(
             enabled = purchase != null && drafts.isNotEmpty() && reason.isNotBlank() && !busy,
@@ -2154,7 +2190,7 @@ private fun PurchaseReturnEditor(
                 error = null
                 scope.launch {
                     try {
-                        save(purchase!!, drafts, reason, settlement)
+                        save(purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                     } catch (e: Exception) {
