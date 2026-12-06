@@ -294,19 +294,23 @@ abstract class GestionProDao {
     ): Int
 
     @Query("""
-        SELECT sl.productId AS productId,
-               COALESCE(SUM(sl.quantityMilliUnits - (
-                   SELECT COALESCE(SUM(srl.quantityMilliUnits), 0)
-                   FROM sale_return_lines srl
-                   INNER JOIN sales_returns sr ON sr.id = srl.returnId
-                   WHERE srl.saleLineId = sl.id
-                     AND sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
-               )), 0) AS soldMilliUnits
-        FROM sales s
-        INNER JOIN sale_lines sl ON sl.saleId = s.id
-        WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-          AND s.status != 'cancelled'
-        GROUP BY sl.productId
+        SELECT productId, SUM(deltaMilliUnits) AS soldMilliUnits
+        FROM (
+            SELECT sl.productId AS productId,
+                   sl.quantityMilliUnits AS deltaMilliUnits
+            FROM sales s
+            INNER JOIN sale_lines sl ON sl.saleId = s.id
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND s.status != 'cancelled'
+            UNION ALL
+            SELECT srl.productId AS productId,
+                   -srl.quantityMilliUnits AS deltaMilliUnits
+            FROM sales_returns sr
+            INNER JOIN sale_return_lines srl ON srl.returnId = sr.id
+            WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
+        )
+        GROUP BY productId
+        HAVING SUM(deltaMilliUnits) > 0
         ORDER BY soldMilliUnits DESC
     """)
     abstract suspend fun productDemandBetween(startInclusive: String, endExclusive: String): List<ProductDemand>
