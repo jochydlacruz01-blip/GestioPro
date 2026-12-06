@@ -302,6 +302,35 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun oneSaleReturnCanContainSeveralDifferentProductsAtomically() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+        )
+        val sale = SaleEntity("sale-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now())
+        val first = saleLine("sale-multi-return")
+        val second = SaleLineEntity(
+            "line-sale-multi-return-2", sale.id, "product-2", "Segundo producto",
+            1_000L, 10_000L, 10_000L, 5_000L, true
+        )
+        dao.createSaleWithLines(sale.copy(subtotalCents = 20_000L, totalCents = 20_000L, balanceCents = 20_000L), listOf(first, second))
+
+        dao.createSaleReturn(
+            SaleReturnEntity("sale-multi-return-header", sale.id, 10_000L, "credit", "Devolución de dos artículos", now()),
+            listOf(
+                SaleReturnLineEntity("sale-multi-return-line-1", "sale-multi-return-header", first.id, "product-1", 500L, 5_000L, 2_500L, "restock"),
+                SaleReturnLineEntity("sale-multi-return-line-2", "sale-multi-return-header", second.id, "product-2", 500L, 5_000L, 2_500L, "damaged")
+            )
+        )
+
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct("product-2")!!.stockMilliUnits)
+        assertEquals(10_000L, dao.saleById(sale.id)!!.totalCents)
+        assertEquals(10_000L, dao.saleById(sale.id)!!.balanceCents)
+        assertEquals(2, dao.saleReturnLinesForReturn("sale-multi-return-header").size)
+    }
+
+    @Test
     fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
