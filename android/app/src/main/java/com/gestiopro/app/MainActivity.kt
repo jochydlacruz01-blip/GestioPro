@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -209,6 +210,7 @@ private fun GestionProApp(
     onExternalPickerFinished: () -> Unit
 ) {
     var section by remember { mutableStateOf(Section.HOME) }
+    val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
     var showMoreMenu by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
@@ -598,6 +600,7 @@ private fun GestionProApp(
         Scaffold(
             containerColor = Navy,
             bottomBar = {
+                if (!wideLayout) {
                 NavigationBar(containerColor = Panel, contentColor = Color.White) {
                     NavigationBarItem(
                         selected = section == Section.HOME,
@@ -660,11 +663,15 @@ private fun GestionProApp(
                             }
                         }
                 }
+                }
             }
+        }
         ) { innerPadding ->
-            Surface(Modifier.fillMaxSize(), color = Navy) {
-                LazyColumn(
-                    Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
+            Surface(Modifier.fillMaxSize().padding(innerPadding), color = Navy) {
+                Row(Modifier.fillMaxSize()) {
+                    if (wideLayout) NexoraSidebar(section, onSelect = { section = it })
+                    LazyColumn(
+                    Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                 item { Header(businessProfile.ownerName, businessProfile.businessName) }
@@ -2724,6 +2731,59 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
                 )
             }
             Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        }
+    }
+}
+
+
+@Composable
+private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
+    val entries = listOf(
+        Triple("Inicio", Icons.Filled.Home, Section.HOME),
+        Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
+        Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+        Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
+        Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
+        Triple("Compras", Icons.Filled.ShoppingBag, Section.PURCHASES),
+        Triple("Devoluciones de ventas", Icons.Filled.Replay, Section.RETURNS),
+        Triple("Devoluciones a proveedor", Icons.Filled.Undo, Section.PURCHASE_RETURNS),
+        Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
+        Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
+        Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
+        Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
+        Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
+    )
+    Column(
+        Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF05292C)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("∞", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(9.dp))
+            Column {
+                Text("NEXORA", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text("Inteligencia para administrar", color = Muted, fontSize = 9.sp)
+            }
+        }
+        HorizontalDivider(color = Gold.copy(alpha = 0.35f))
+        entries.forEach { (label, icon, destination) ->
+            val active = selected == destination
+            Surface(
+                onClick = { onSelect(destination) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 43.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = if (active) Color(0xFF80621B) else Color.Transparent,
+                border = if (active) androidx.compose.foundation.BorderStroke(1.dp, Gold) else null
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(icon, contentDescription = null, tint = if (active) Gold else Muted, modifier = Modifier.size(20.dp))
+                    Text(label, color = if (active) Color.White else Muted, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
         }
     }
 }
