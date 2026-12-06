@@ -1090,8 +1090,8 @@ private fun GestionProApp(
                     }
                     Section.SALES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { partyId, cart, discount, initialPayment, due, paymentMethod ->
-                                val id = UUID.randomUUID().toString()
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { operationId, partyId, cart, discount, initialPayment, due, paymentMethod ->
+                                val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
@@ -1180,8 +1180,8 @@ private fun GestionProApp(
                     }
                     Section.PURCHASES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { partyId, cart, discount, initialPayment, due, paymentMethod ->
-                                val id = UUID.randomUUID().toString()
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { operationId, partyId, cart, discount, initialPayment, due, paymentMethod ->
+                                val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
@@ -1330,9 +1330,9 @@ private fun GestionProApp(
                     }
                     Section.RECEIVABLES -> {
                         item {
-                            PaymentEditor(receivables) { saleId, amount, note, method ->
+                            PaymentEditor(receivables) { saleId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note, paymentMethod = method)
+                                    database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note, externalReference = operationKey, paymentMethod = method)
                                 }
                                 when (result) {
                                     is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Abono registrado. Saldo pendiente: " + money(result.result.remaining.value)
@@ -1395,9 +1395,9 @@ private fun GestionProApp(
                     }
                     Section.PAYABLES -> {
                         item {
-                            SupplierPaymentEditor(payables) { purchaseId, amount, note, method ->
+                            SupplierPaymentEditor(payables) { purchaseId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note, paymentMethod = method)
+                                    database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note, externalReference = operationKey, paymentMethod = method)
                                 }
                                 when (result) {
                                     is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Pago registrado. Saldo pendiente: " + money(result.result.remaining.value)
@@ -2257,7 +2257,8 @@ internal fun appendDraftTransactionLine(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, List<DraftTransactionLine>, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String?, String) -> Unit) {
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var partyId by remember { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by remember { mutableStateOf("") }
@@ -2350,9 +2351,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 require(initial <= total) { "El pago inicial supera el total." }
                 require(occasionalSale || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
                 val paymentToSave = if (occasionalSale) BigDecimal.valueOf(total, 2).toPlainString() else initialPayment
-                save(partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null }, initialPaymentMethod)
+                save(operationId, partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null }, initialPaymentMethod)
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; due = ""
+                operationId = UUID.randomUUID().toString()
             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
     }
@@ -2647,8 +2649,9 @@ private fun SupplierEditor(save: suspend (String, String, String, String) -> Uni
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend (String, String, String, String) -> Unit) {
+private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend (String, String, String, String, String) -> Unit) {
     var purchaseId by remember { mutableStateOf("") }
+    var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -2683,7 +2686,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo" }
+                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
             }
@@ -2691,8 +2694,9 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
     }
 }
 @Composable
-private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String, String, String) -> Unit) {
+private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String, String, String, String) -> Unit) {
     var saleId by remember { mutableStateOf("") }
+    var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -2727,7 +2731,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String
             busy = true
             error = null
             scope.launch {
-                try { save(saleId.trim(), amount, note, paymentMethod); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo" }
+                try { save(saleId.trim(), amount, note, paymentMethod, operationKey); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
             }
