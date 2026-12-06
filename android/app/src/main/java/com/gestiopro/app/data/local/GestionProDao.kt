@@ -214,6 +214,11 @@ abstract class GestionProDao {
               INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
               WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
                 AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0)
+            OR EXISTS(SELECT 1 FROM stock_movements sm
+              INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
+              WHERE sm.movementType = 'SALE_CANCEL'
+                AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+                AND sl.costSnapshotKnown = 0)
           THEN 0 ELSE 1 END AS profitReliable
     """)
     abstract suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit
@@ -530,6 +535,40 @@ abstract class GestionProDao {
             LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
             WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
             GROUP BY p.id
+
+            UNION ALL
+
+            SELECT cancel.createdAt, 'Anulación de venta', s.id,
+                   COALESCE(c.name, 'Cliente ocasional'),
+                   COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
+                   -(s.subtotalCents - s.discountCents), 0, 0, 'anulado'
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS createdAt
+                FROM stock_movements WHERE movementType = 'SALE_CANCEL'
+                  AND createdAt >= :startInclusive AND createdAt < :endExclusive
+                GROUP BY sourceId
+            ) cancel
+            INNER JOIN sales s ON s.id = cancel.sourceId
+            LEFT JOIN customers c ON c.id = s.customerId
+            LEFT JOIN sale_lines sl ON sl.saleId = s.id
+            GROUP BY s.id, cancel.createdAt
+
+            UNION ALL
+
+            SELECT cancel.createdAt, 'Anulación de compra', p.id,
+                   COALESCE(sp.name, 'Sin proveedor'),
+                   COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
+                   -(p.subtotalCents - p.discountCents), 0, 0, 'anulado'
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS createdAt
+                FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
+                  AND createdAt >= :startInclusive AND createdAt < :endExclusive
+                GROUP BY sourceId
+            ) cancel
+            INNER JOIN purchases p ON p.id = cancel.sourceId
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+            LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
+            GROUP BY p.id, cancel.createdAt
 
             UNION ALL
 
