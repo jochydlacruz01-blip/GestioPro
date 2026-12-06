@@ -1078,6 +1078,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cashOpeningBalanceHistoryCalculatesPhysicalCashAvailable() = runBlocking {
+        val date = monthStart()
+        dao.recordCashOpeningBalance(
+            CashOpeningBalanceEntity("cash-opening-1", date, 10_000L, "Apertura inicial", now())
+        )
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(sale("cash-opening-sale", 5_000L), listOf(saleLine("cash-opening-sale")))
+        assertTrue(dao.registerPayment(
+            "cash-opening-sale", 5_000L, now(), "Cobro efectivo",
+            externalReference = "cash-opening-cash-payment", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+
+        dao.createSaleWithLines(
+            sale("cash-opening-transfer-sale", 2_000L),
+            listOf(saleLine("cash-opening-transfer-sale").copy(lineTotalCents = 2_000L, unitPriceCents = 2_000L))
+        )
+        assertTrue(dao.registerPayment(
+            "cash-opening-transfer-sale", 2_000L, now(), "Cobro transferencia",
+            externalReference = "cash-opening-transfer-payment", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+
+        dao.recordExpense(ExpenseEntity(
+            "cash-opening-expense", "Operativo", "Gasto efectivo", 1_000L,
+            now(), "Efectivo", "", now()
+        ))
+
+        var report = dao.periodReport(monthStart(), nextMonthStart())
+        assertTrue(report.cashOpeningConfigured)
+        assertEquals(date, report.cashOpeningBusinessDate)
+        assertEquals(10_000L, report.cashOpeningBalanceCents)
+        assertEquals(5_000L, report.cashCollectionsCents)
+        assertEquals(2_000L, report.nonCashCollectionsCents)
+        assertEquals(1_000L, report.cashExpensesCents)
+        assertEquals(14_000L, report.cashAvailableCents)
+
+        dao.recordCashOpeningBalance(
+            CashOpeningBalanceEntity("cash-opening-2", date, 15_000L, "Corrección de apertura", now())
+        )
+        report = dao.periodReport(monthStart(), nextMonthStart())
+        assertEquals(15_000L, report.cashOpeningBalanceCents)
+        assertEquals(19_000L, report.cashAvailableCents)
+        assertEquals(2, dao.cashOpeningBalancesForDate(date).size)
+    }
+
+    @Test
     fun expenseRejectsUnknownPaymentMethodWithoutPersisting() = runBlocking {
         val attempt = runCatching {
             dao.recordExpense(

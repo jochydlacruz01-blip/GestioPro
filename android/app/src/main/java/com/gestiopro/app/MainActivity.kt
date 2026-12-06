@@ -214,6 +214,7 @@ private fun GestionProApp(
     var reportEndDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
+    var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -581,6 +582,16 @@ private fun GestionProApp(
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
+        }
+    }
+
+    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+        try {
+            cashOpeningHistory = withContext(Dispatchers.IO) {
+                database.gestionProDao().cashOpeningBalancesPage(10, 0)
+            }
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
         }
     }
 
@@ -1507,6 +1518,33 @@ private fun GestionProApp(
                         item {
                             val cashNet = r?.let { calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents) }
                             PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it) } ?: "—") + "\nIncluye únicamente cobros, reembolsos, pagos y gastos clasificados como efectivo. No equivale a utilidad contable.")
+                        }
+                        item {
+                            PanelCard(
+                                "Efectivo disponible al $reportEndDate",
+                                if (r?.cashOpeningConfigured == true) {
+                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\\nEfectivo disponible: ${money(r.cashAvailableCents)}\\nCalculado con movimientos en efectivo desde esa apertura."
+                                } else {
+                                    "No hay un saldo inicial de caja registrado antes de esa fecha. Regístralo para calcular el efectivo disponible sin confundirlo con el flujo neto del período."
+                                }
+                            )
+                        }
+                        item {
+                            CashOpeningBalanceEditor(cashOpeningHistory) { businessDate, amount, note ->
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().recordCashOpeningBalance(
+                                        CashOpeningBalanceEntity(
+                                            UUID.randomUUID().toString(),
+                                            businessDate,
+                                            cents(amount),
+                                            note,
+                                            LocalDateTime.now().toString()
+                                        )
+                                    )
+                                }
+                                message = "Saldo inicial de caja registrado. El historial conserva las aperturas anteriores."
+                                refresh++
+                            }
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item {
@@ -2805,6 +2843,73 @@ private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar abono") }
     }
 }
+@Composable
+private fun CashOpeningBalanceEditor(
+    history: List<CashOpeningBalanceEntity>,
+    save: suspend (String, String, String) -> Unit
+) {
+    var businessDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Registrar saldo inicial de caja", color = Color.White, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = businessDate,
+            onValueChange = { businessDate = it.take(10) },
+            label = { Text("Fecha de apertura (AAAA-MM-DD)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = amount,
+            onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+            label = { Text("Efectivo al abrir (RD$)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("Nota (opcional)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(
+            enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
+            onClick = {
+                busy = true
+                error = null
+                androidx.compose.runtime.rememberCoroutineScope
+                val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+                scope.launch {
+                    try {
+                        save(businessDate, amount, note)
+                        amount = ""
+                        note = ""
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el saldo inicial."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja") }
+        if (history.isNotEmpty()) {
+            Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
+            history.take(5).forEach { entry ->
+                PanelCard(
+                    "${entry.businessDate} · ${money(entry.amountCents)}",
+                    (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ExpenseEditor(save: suspend (String, String, String, String, String) -> Unit) {
     var category by remember { mutableStateOf("Operativo") }
