@@ -130,7 +130,7 @@ class RestoreRecoveryInstrumentedTest {
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
-        val plain = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(source, null)
+        val plain = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(source.absolutePath, null)
         try {
             plain.execSQL("CREATE TABLE migration_probe (value TEXT NOT NULL)")
             plain.execSQL("INSERT INTO migration_probe(value) VALUES ('preserved')")
@@ -142,7 +142,7 @@ class RestoreRecoveryInstrumentedTest {
 
         val passphrase = "instrumentation-test-key-32-bytes".toByteArray(Charsets.US_ASCII)
         try {
-            net.zetetic.database.sqlcipher.SQLiteDatabase.loadLibs(context)
+            System.loadLibrary("sqlcipher")
             com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextDatabase(
                 source,
                 encrypted,
