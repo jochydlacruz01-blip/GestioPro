@@ -81,6 +81,37 @@ object DatabaseTransfer {
         }
     }
 
+    /** Reopens the saved document and verifies the encrypted payload, archive and SQLite database. */
+    fun verifyBackup(context: Context, input: InputStream, passphrase: CharArray) {
+        val id = UUID.randomUUID()
+        val payload = File(context.cacheDir, "gestiopro-backup-verify-$id.payload")
+        val database = File(context.cacheDir, "gestiopro-backup-verify-$id.db")
+        val photos = File(context.cacheDir, "gestiopro-backup-verify-$id-photos")
+        val profile = File(context.cacheDir, "gestiopro-backup-verify-$id-profile.json")
+        try {
+            payload.outputStream().buffered().use { output ->
+                BackupEncryption.decrypt(input.buffered(), output, passphrase)
+            }
+            check(payload.isFile && payload.length() > 0L) {
+                "El archivo guardado está vacío o incompleto."
+            }
+            check(photos.mkdirs() || photos.isDirectory) {
+                "No se pudo preparar la verificación del respaldo guardado."
+            }
+            extractPayload(payload, database, photos, profile)
+            validate(database)
+            check(database.length() > 0L) {
+                "El respaldo guardado no contiene una base de datos."
+            }
+        } finally {
+            payload.delete()
+            database.delete()
+            photos.deleteRecursively()
+            profile.delete()
+            passphrase.fill(0.toChar())
+        }
+    }
+
     fun restore(context: Context, input: InputStream, passphrase: CharArray) {
         val databaseFile = context.getDatabasePath(DATABASE_NAME)
         val parent = databaseFile.parentFile ?: error("No se encontró el directorio de datos.")

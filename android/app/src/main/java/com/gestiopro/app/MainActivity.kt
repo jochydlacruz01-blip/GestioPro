@@ -284,10 +284,24 @@ private fun GestionProApp(
             transferBusy = true
             try {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { DatabaseTransfer.export(context, it, secret) }
-                        ?: throw IllegalStateException("No se pudo crear el archivo de respaldo.")
+                    val verificationSecret = secret.copyOf()
+                    try {
+                        val destination = context.contentResolver.openOutputStream(uri, "wt")
+                            ?: throw IllegalStateException("No se pudo abrir el archivo de destino para escribir el respaldo.")
+                        destination.use { output ->
+                            DatabaseTransfer.export(context, output, secret)
+                            output.flush()
+                        }
+                        val savedBackup = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("El archivo se creó, pero no se pudo volver a leer para verificarlo.")
+                        savedBackup.use { input ->
+                            DatabaseTransfer.verifyBackup(context, input, verificationSecret)
+                        }
+                    } finally {
+                        verificationSecret.fill(0.toChar())
+                    }
                 }
-                message = "Respaldo cifrado guardado en la ubicación que elegiste. Busca el archivo .gpb en esa carpeta (por ejemplo, Descargas) y conserva la contraseña: no se puede recuperar si la pierdes."
+                message = "Respaldo cifrado guardado y verificado correctamente. Se comprobó que contiene una base de datos íntegra. Conserva el PIN: no se puede recuperar si lo pierdes."
                 failure = null
             } catch (error: Exception) {
                 failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
