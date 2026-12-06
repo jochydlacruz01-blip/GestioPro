@@ -5,7 +5,12 @@ import android.net.Uri
 import android.app.Activity
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import android.app.KeyguardManager
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,11 +73,58 @@ private const val HISTORY_PAGE_SIZE = 25
 
 private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
-        setContent { GestionProApp(GestionProDatabase.getInstance(applicationContext)) }
+        val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        setContent {
+            val unlocked = remember { mutableStateOf(false) }
+            androidx.compose.runtime.SideEffect { unlockedState = unlocked }
+            if (!keyguard.isDeviceSecure) {
+                DeviceSecuritySetupScreen {
+                    startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                }
+            } else if (unlocked.value) {
+                GestionProApp(GestionProDatabase.getInstance(applicationContext))
+            } else {
+                AppLockedScreen(onUnlock = { authenticateDevice { unlocked.value = it } })
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        unlockedState?.value = false
+    }
+
+    private fun authenticateDevice(onResult: (Boolean) -> Unit) {
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onResult(true)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onResult(false)
+                }
+
+                override fun onAuthenticationFailed() {
+                    onResult(false)
+                }
+            }
+        )
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Desbloquear GestiónPro")
+            .setSubtitle("Confirma tu identidad con el bloqueo seguro del dispositivo.")
+            .setDeviceCredentialAllowed(true)
+            .build()
+        prompt.authenticate(promptInfo)
     }
 }
 
