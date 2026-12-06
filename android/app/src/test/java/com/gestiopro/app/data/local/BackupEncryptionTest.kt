@@ -70,6 +70,26 @@ class BackupEncryptionTest {
     }
 
     @Test
+    fun decryptionRejectsPasswordsShorterThanSixCharacters() {
+        val encrypted = ByteArrayOutputStream()
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "abc12".toCharArray())
+        }
+    }
+
+    @Test
+    fun decryptionRejectsPasswordsLongerThanSixCharacters() {
+        val encrypted = ByteArrayOutputStream()
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "Ab3#Xy7".toCharArray())
+        }
+    }
+
+    @Test
     fun sixCharacterPasswordIsAcceptedForEncryptionAndDecryption() {
         val encrypted = ByteArrayOutputStream()
         BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
