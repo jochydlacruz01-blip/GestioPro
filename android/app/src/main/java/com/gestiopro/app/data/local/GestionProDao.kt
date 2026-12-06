@@ -269,9 +269,12 @@ abstract class GestionProDao {
             grossProfitCents = profit.grossProfitCents,
             expensesTotalCents = totals.expensesCents,
             refundsTotalCents = totals.refundsCents,
+            // A cash closing must use cash-only ledger totals. Transfers and cards
+            // remain in the financial report but must never inflate/deflate physical cash.
             netCashFlowCents = calculateNetCashFlowCents(
-                totals.collectionsCents, totals.refundsCents, totals.supplierPaymentsCents,
-                totals.expensesCents, totals.supplierRefundsCents
+                totals.cashCollectionsCents, totals.refundsCents,
+                totals.cashSupplierPaymentsCents, totals.cashExpensesCents,
+                totals.supplierRefundsCents
             ),
             closedAt = closedAt,
             profitReliable = profit.profitReliable,

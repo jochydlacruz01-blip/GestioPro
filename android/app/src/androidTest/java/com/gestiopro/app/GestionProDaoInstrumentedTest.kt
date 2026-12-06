@@ -90,6 +90,32 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun periodClosingNetCashFlowExcludesTransfersAndCardPayments() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).toString().substring(0, 7)
+        val timestamp = "${month}-15T12:00:00"
+        val closedAt = LocalDate.now().atTime(12, 0).toString()
+
+        dao.insertSale(sale("closing-cash-sale", 10_000L).copy(createdAt = timestamp))
+        dao.insertPurchase(PurchaseEntity(
+            id = "closing-cash-purchase", supplierId = null, subtotalCents = 10_000L,
+            discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
+            balanceCents = 10_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "card", paymentMethod = "Tarjeta") is PaymentValidation.Accepted)
+        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
+        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp))
+
+        val closing = dao.closePeriod(month, closedAt)
+
+        // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
+        // Non-cash 3,000 + 2,000 + 700 must not affect the cash closing.
+        assertEquals(500L, closing.netCashFlowCents)
+    }
+
+    @Test
     fun openingStockSaleAndPaymentKeepInventoryAndReceivableInSync() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(sale("sale-1", 10_000L), listOf(saleLine("sale-1")))
