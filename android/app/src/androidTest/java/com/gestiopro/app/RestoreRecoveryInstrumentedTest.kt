@@ -159,6 +159,46 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun wrongBackupPinAndInvalidPayloadNeverReplaceExistingDatabaseOrPhotos() {
+        val originalDatabase = context.getDatabasePath("gestiopro-local.db")
+        originalDatabase.parentFile?.mkdirs()
+        originalDatabase.writeText("original-database-sentinel")
+        val originalPhotos = File(context.filesDir, "product_images").apply { mkdirs() }
+        val originalPhoto = File(originalPhotos, "original.jpg").apply { writeText("original-photo-sentinel") }
+
+        val encrypted = java.io.ByteArrayOutputStream()
+        com.gestiopro.app.data.local.BackupEncryption.encrypt(
+            java.io.ByteArrayInputStream("not-a-sqlite-database".toByteArray(Charsets.UTF_8)),
+            encrypted,
+            "123456".toCharArray()
+        )
+        val payload = encrypted.toByteArray()
+
+        val verification = runCatching {
+            com.gestiopro.app.data.local.DatabaseTransfer.verifyBackup(
+                context,
+                java.io.ByteArrayInputStream(payload),
+                "654321".toCharArray()
+            )
+        }
+        assertTrue("La verificación debe rechazar un PIN incorrecto.", verification.isFailure)
+
+        val restoration = runCatching {
+            com.gestiopro.app.data.local.DatabaseTransfer.restore(
+                context,
+                java.io.ByteArrayInputStream(payload),
+                "654321".toCharArray()
+            )
+        }
+        assertTrue("La restauración debe rechazar un respaldo con autenticación inválida.", restoration.isFailure)
+        assertEquals("original-database-sentinel", originalDatabase.readText())
+        assertEquals("original-photo-sentinel", originalPhoto.readText())
+        assertFalse(File(originalDatabase.parentFile, "gestiopro-local.db.restore.in_progress").exists())
+        assertFalse(File(originalDatabase.parentFile, "gestiopro-local.db.rollback").exists())
+        assertFalse(File(context.filesDir, "product_images.rollback").exists())
+    }
+
+    @Test
     fun recoveryDeletesAbandonedPlaintextBackupSnapshotAndArchive() {
         val backupId = java.util.UUID.randomUUID().toString()
         val plaintextSnapshot = File(context.cacheDir, "gestiopro-backup-$backupId.db")
