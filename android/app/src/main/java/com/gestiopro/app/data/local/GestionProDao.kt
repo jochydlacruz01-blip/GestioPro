@@ -650,7 +650,7 @@ abstract class GestionProDao {
                 BigInteger.valueOf(discountCents)
                     .multiply(BigInteger.valueOf(line.second))
                     .divide(BigInteger.valueOf(subtotalCents))
-                    .longValueExact()
+                    .toLong()
             }
             if (line.first == targetLineId) return Math.subtractExact(line.second, share)
             allocatedDiscount = Math.addExact(allocatedDiscount, share)
