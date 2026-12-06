@@ -2937,3 +2937,4 @@ private fun money(value: Long): String {
 }
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
+}
