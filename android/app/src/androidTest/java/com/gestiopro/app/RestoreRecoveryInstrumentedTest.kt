@@ -138,6 +138,20 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun recoveryDeletesAbandonedPlaintextBackupSnapshotAndArchive() {
+        val backupId = java.util.UUID.randomUUID().toString()
+        val plaintextSnapshot = File(context.cacheDir, "gestiopro-backup-$backupId.db")
+        val plaintextArchive = File(context.cacheDir, "gestiopro-backup-$backupId.zip")
+        plaintextSnapshot.writeText("unencrypted-database-snapshot")
+        plaintextArchive.writeText("unencrypted-database-and-photos")
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertFalse(plaintextSnapshot.exists())
+        assertFalse(plaintextArchive.exists())
+    }
+
+    @Test
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
@@ -204,6 +218,9 @@ class RestoreRecoveryInstrumentedTest {
         incoming.delete()
         databaseRollback.delete()
         restorePayload.delete()
+        context.cacheDir.listFiles()?.filter {
+            it.name.startsWith("gestiopro-backup-") && (it.name.endsWith(".db") || it.name.endsWith(".zip"))
+        }?.forEach { it.delete() }
         File(database.path + "-wal").delete()
         File(database.path + "-shm").delete()
         photos.deleteRecursively()
