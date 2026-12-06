@@ -102,7 +102,8 @@ private fun GestionProApp(database: GestionProDatabase) {
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
-    var reportMonth by remember { mutableStateOf(YearMonth.now().toString()) }
+    var reportStartDate by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
+    var reportEndDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
@@ -219,10 +220,10 @@ private fun GestionProApp(database: GestionProDatabase) {
                     val page = document.startPage(pageInfo)
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f; color = android.graphics.Color.BLACK }
                     var y = 64f
-                    page.canvas.drawText("NEXORA - Reporte mensual", 40f, y, paint)
+                    page.canvas.drawText("NEXORA - Reporte del período", 40f, y, paint)
                     paint.textSize = 12f
                     y += 32f
-                    page.canvas.drawText("Período: " + YearMonth.parse(reportMonth).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), 40f, y, paint)
+                    page.canvas.drawText("Período: $reportStartDate al $reportEndDate", 40f, y, paint)
                     y += 34f
                     val profitSnapshot = profit
                     val rows = listOf(
@@ -266,7 +267,7 @@ private fun GestionProApp(database: GestionProDatabase) {
             } else {
                 try {
                     context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                        writer.write(monthlyReportCsv(YearMonth.parse(reportMonth).format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))), snapshot, profit ?: throw IllegalStateException("No hay datos de utilidad para exportar.")))
+                        writer.write(monthlyReportCsv("$reportStartDate al $reportEndDate", snapshot, profit ?: throw IllegalStateException("No hay datos de utilidad para exportar.")))
                     } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
                     message = "Reporte CSV exportado correctamente."
                     failure = null
@@ -277,15 +278,17 @@ private fun GestionProApp(database: GestionProDatabase) {
         }
     }
 
-    LaunchedEffect(refresh, reportMonth) {
+    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         try {
-            val selectedReportMonth = runCatching { YearMonth.parse(reportMonth) }.getOrNull()
-            if (selectedReportMonth == null || selectedReportMonth.isAfter(YearMonth.now())) {
-                failure = "Selecciona un mes válido, en formato AAAA-MM, que no sea futuro."
+            val selectedReportStart = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
+            val selectedReportEnd = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
+            if (selectedReportStart == null || selectedReportEnd == null ||
+                selectedReportEnd.isBefore(selectedReportStart) || selectedReportEnd.isAfter(LocalDate.now())) {
+                failure = "Selecciona un rango válido en formato AAAA-MM-DD; la fecha final no puede ser futura."
                 return@LaunchedEffect
             }
-            val reportStart = selectedReportMonth.atDay(1).toString()
-            val reportEnd = selectedReportMonth.plusMonths(1).atDay(1).toString()
+            val reportStart = selectedReportStart.toString()
+            val reportEnd = selectedReportEnd.plusDays(1).toString()
             val dao = database.gestionProDao()
             val today = LocalDate.now()
             val monthStart = today.withDayOfMonth(1).toString()
@@ -990,22 +993,31 @@ private fun GestionProApp(database: GestionProDatabase) {
                     }
                     Section.REPORTS -> {
                         val r = report
-                        val selectedReportMonth = runCatching { YearMonth.parse(reportMonth) }.getOrNull()
-                        val validReportMonth = selectedReportMonth != null && !selectedReportMonth.isAfter(YearMonth.now())
+                        val selectedReportStart = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
+                        val selectedReportEnd = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
+                        val validReportRange = selectedReportStart != null && selectedReportEnd != null &&
+                            !selectedReportEnd.isBefore(selectedReportStart) && !selectedReportEnd.isAfter(LocalDate.now())
                         item {
                             OutlinedTextField(
-                                value = reportMonth,
-                                onValueChange = { reportMonth = it.take(7) },
-                                label = { Text("Mes del reporte (AAAA-MM)") },
+                                value = reportStartDate,
+                                onValueChange = { reportStartDate = it.take(10) },
+                                label = { Text("Desde (AAAA-MM-DD)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            Text("Ventas, cobros, gastos y utilidad corresponden al mes seleccionado. Los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
+                            OutlinedTextField(
+                                value = reportEndDate,
+                                onValueChange = { reportEndDate = it.take(10) },
+                                label = { Text("Hasta (AAAA-MM-DD)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
                         }
                         item {
                             PanelCard(
-                                "Reporte mensual",
-                                selectedReportMonth?.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale("es", "DO"))) ?: "Introduce un mes válido."
+                                "Reporte por rango de fechas",
+                                if (validReportRange) "$reportStartDate al $reportEndDate" else "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura."
                             )
                         }
                         item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
@@ -1089,8 +1101,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { reportExportLauncher.launch("NEXORA-reporte-" + reportMonth + ".csv") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("CSV") }
-                                OutlinedButton(onClick = { reportPdfLauncher.launch("NEXORA-reporte-" + reportMonth + ".pdf") }, enabled = r != null && profit != null && validReportMonth, modifier = Modifier.weight(1f)) { Text("PDF") }
+                                OutlinedButton(onClick = { reportExportLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { reportPdfLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                     }
