@@ -23,6 +23,7 @@ class RestoreRecoveryInstrumentedTest {
     private lateinit var photos: File
     private lateinit var stagedPhotos: File
     private lateinit var photoRollback: File
+    private lateinit var restorePayload: File
 
     @Before
     fun setUp() {
@@ -34,6 +35,7 @@ class RestoreRecoveryInstrumentedTest {
         photos = File(context.filesDir, "product_images")
         stagedPhotos = File(context.filesDir, "product_images.incoming")
         photoRollback = File(context.filesDir, "product_images.rollback")
+        restorePayload = File(databaseDirectory, "gestiopro-local.db.payload")
         clean()
     }
 
@@ -127,6 +129,15 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun recoveryDeletesAbandonedPlaintextRestorePayload() {
+        restorePayload.writeText("unencrypted-backup-payload")
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertFalse(restorePayload.exists())
+    }
+
+    @Test
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
@@ -192,6 +203,7 @@ class RestoreRecoveryInstrumentedTest {
         database.delete()
         incoming.delete()
         databaseRollback.delete()
+        restorePayload.delete()
         File(database.path + "-wal").delete()
         File(database.path + "-shm").delete()
         photos.deleteRecursively()
