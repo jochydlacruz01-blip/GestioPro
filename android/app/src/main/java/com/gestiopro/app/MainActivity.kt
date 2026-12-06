@@ -1057,7 +1057,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                                                 line,
                                                 dao.returnedQuantityForPurchaseLine(line.id),
                                                 dao.returnedAmountForPurchaseLine(line.id),
-                                                dao.purchaseLineNetAmountCents(purchaseId, line.id)
+                                                dao.purchaseLineNetAmountCents(purchaseId, line.id),
+                                                dao.findProduct(line.productId)?.stockMilliUnits ?: 0L
                                             )
                                         }
                                     }
@@ -1750,8 +1751,12 @@ private data class PurchaseReturnOption(
     val line: PurchaseLineEntity,
     val returnedQuantityMilliUnits: Long,
     val returnedAmountCents: Long,
-    val netLineAmountCents: Long
-)
+    val netLineAmountCents: Long,
+    val stockAvailableMilliUnits: Long
+) {
+    val availableQuantityMilliUnits: Long
+        get() = minOf(line.quantityMilliUnits - returnedQuantityMilliUnits, stockAvailableMilliUnits)
+}
 
 private data class PurchaseReturnDraftLine(
     val line: PurchaseLineEntity,
@@ -1819,7 +1824,7 @@ private fun PurchaseReturnEditor(
                 onClick = { lineExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = options.any { option ->
-                    option.line.quantityMilliUnits > option.returnedQuantityMilliUnits && drafts.none { it.line.id == option.line.id }
+                    option.availableQuantityMilliUnits > 0L && drafts.none { it.line.id == option.line.id }
                 }
             ) {
                 Text(selected?.line?.description ?: "Agregar artículo de la compra")
@@ -1831,7 +1836,7 @@ private fun PurchaseReturnEditor(
                     val line = option.line
                     val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
-                        text = { Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}") },
+                        text = { Text("${line.description} · disponible ${quantity(option.availableQuantityMilliUnits)}") },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
                     )
                 }
@@ -1839,7 +1844,7 @@ private fun PurchaseReturnEditor(
         }
         if (selected != null) {
             Text(
-                "Cantidad todavía disponible: ${quantity(selected.line.quantityMilliUnits - selected.returnedQuantityMilliUnits)}",
+                "Cantidad todavía disponible: ${quantity(selected.availableQuantityMilliUnits)}",
                 color = Muted,
                 fontSize = 12.sp
             )
@@ -1851,7 +1856,7 @@ private fun PurchaseReturnEditor(
                 try {
                     val quantity = milli(qty)
                     require(quantity > 0L) { "La cantidad debe ser positiva." }
-                    val available = selected!!.line.quantityMilliUnits - selected.returnedQuantityMilliUnits
+                    val available = selected!!.availableQuantityMilliUnits
                     require(quantity <= available) { "La cantidad supera lo que queda disponible para devolver." }
                     val cumulativeQuantity = Math.addExact(selected.returnedQuantityMilliUnits, quantity)
                     val cumulativeAmount = com.gestiopro.app.domain.calculateProportionalAmountCents(
