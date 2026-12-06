@@ -291,7 +291,7 @@ internal object DatabaseEncryption {
         return generator.generateKey()
     }
 
-    private fun exportPlaintextDatabase(source: File, destination: File, passphrase: ByteArray) {
+    internal fun exportPlaintextDatabase(source: File, destination: File, passphrase: ByteArray) {
         val database = SQLiteDatabase.openDatabase(
             source.absolutePath,
             byteArrayOf(),
