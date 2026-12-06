@@ -73,6 +73,7 @@ object DatabaseTransfer {
         val backupId = UUID.randomUUID()
         var payload: File? = null
         var plaintextSnapshot: File? = null
+        var exportFailure: Exception? = null
         try {
             val scratch = backupScratchDirectory(context)
             val payloadFile = File(scratch, "gestiopro-backup-$backupId.zip")
@@ -103,11 +104,23 @@ object DatabaseTransfer {
                 zip.closeEntry()
             }
             payloadFile.inputStream().buffered().use { BackupEncryption.encrypt(it, output, passphrase) }
+        } catch (failure: Exception) {
+            exportFailure = failure
+            throw failure
         } finally {
             payload?.delete()
             plaintextSnapshot?.delete()
             passphrase.fill(0.toChar())
-            GestionProDatabase.getInstance(context)
+            try {
+                GestionProDatabase.getInstance(context)
+            } catch (reopenFailure: Exception) {
+                val primaryFailure = exportFailure
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(reopenFailure)
+                } else {
+                    throw reopenFailure
+                }
+            }
         }
     }
 
