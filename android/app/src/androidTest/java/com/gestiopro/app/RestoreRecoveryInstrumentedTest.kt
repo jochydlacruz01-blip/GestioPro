@@ -282,7 +282,7 @@ class RestoreRecoveryInstrumentedTest {
         databaseFile.parentFile?.mkdirs()
         val snapshot = File(
             context.noBackupFilesDir,
-            "gestiopro-backup-export-\${java.util.UUID.randomUUID()}.db"
+            "gestiopro-backup-export-${java.util.UUID.randomUUID()}.db"
         )
         val passphrase = com.gestiopro.app.data.local.DatabaseEncryption.prepare(
             context,
