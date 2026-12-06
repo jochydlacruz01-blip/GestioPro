@@ -88,4 +88,29 @@ class ReportExportTest {
         assertTrue(csv.contains("Saldo actual por cobrar,,7.00"))
         assertTrue(csv.contains("Saldo actual por pagar,,9.00"))
     }
+    @Test
+    fun transactionCsvNeutralizesSpreadsheetFormulasButKeepsNegativeAmountsNumeric() {
+        val csv = reportTransactionsCsv(
+            listOf(
+                ReportTransactionRow(
+                    occurredAt = "2026-12-05T10:00",
+                    operationType = "Gasto",
+                    referenceId = "ref-1",
+                    counterparty = "  =HYPERLINK(\"https://example.invalid\")",
+                    details = "+SUM(1,1)",
+                    amountCents = -2_500L,
+                    cashImpactCents = -2_500L,
+                    balanceImpactCents = 0L,
+                    status = "@pending"
+                )
+            )
+        )
+
+        assertTrue(csv.contains("\"'  =HYPERLINK(\"\"https://example.invalid\"\")\""))
+        assertTrue(csv.contains("\"'+SUM(1,1)\""))
+        assertTrue(csv.contains("\"'-@pending\"") == false)
+        assertTrue(csv.contains("\"'@pending\""))
+        assertTrue(csv.contains("\"-25.00\",\"-25.00\",\"0.00\""))
+    }
+
 }
