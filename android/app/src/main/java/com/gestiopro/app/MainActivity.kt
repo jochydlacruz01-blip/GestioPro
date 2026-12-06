@@ -278,6 +278,7 @@ private fun GestionProApp(
     var restorePassword by remember { mutableStateOf("") }
     var pendingTransferPassword by remember { mutableStateOf("") }
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        onExternalPickerFinished()
         if (uri != null) transferScope.launch {
             val secret = pendingTransferPassword.toCharArray()
             pendingTransferPassword = ""
@@ -301,6 +302,7 @@ private fun GestionProApp(
         }
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        onExternalPickerFinished()
         if (uri != null) transferScope.launch {
             val secret = pendingTransferPassword.toCharArray()
             pendingTransferPassword = ""
@@ -326,6 +328,7 @@ private fun GestionProApp(
         }
     }
     val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        onExternalPickerFinished()
         if (uri != null) {
             val snapshot = report
             val profitSnapshot = profit
@@ -437,6 +440,7 @@ private fun GestionProApp(
         }
     }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        onExternalPickerFinished()
         if (uri != null) {
             val snapshot = report
             val profitSnapshot = profit
@@ -2389,6 +2393,7 @@ private fun ProductEditor(
         imageUri = uri
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        onExternalPickerFinished()
         if (success && cameraUri != null) {
             imageUri = cameraUri
         } else {
