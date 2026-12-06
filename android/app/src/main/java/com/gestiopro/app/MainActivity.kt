@@ -1203,6 +1203,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
+                            Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 12.sp)
                         }
                         item {
                             PanelCard(
