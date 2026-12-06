@@ -117,6 +117,44 @@ internal object DatabaseEncryption {
         passphrase
     }
 
+    /** Encrypts a validated plaintext backup database before it replaces the live database. */
+    fun encryptImportedDatabase(context: Context, file: File) = synchronized(lock) {
+        System.loadLibrary("sqlcipher")
+        val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val passphrase = loadOrCreatePassphrase(preferences)
+        val temporary = File(file.parentFile, file.name + ".encrypted.tmp")
+        val rollback = File(file.parentFile, file.name + ".plaintext.rollback")
+        try {
+            if (isValidEncryptedDatabase(file, passphrase)) return@synchronized
+            check(file.exists()) { "No existe la base de datos de respaldo que se va a cifrar." }
+            check(!temporary.exists() || temporary.delete())
+            check(!rollback.exists() || rollback.delete())
+            exportPlaintextDatabase(file, temporary, passphrase)
+            syncFile(temporary)
+            check(isValidEncryptedDatabase(temporary, passphrase)) {
+                "La copia restaurada no superó la verificación de cifrado."
+            }
+            check(file.renameTo(rollback)) { "No se pudo proteger la copia restaurada original." }
+            try {
+                check(temporary.renameTo(file)) { "No se pudo instalar la copia restaurada cifrada." }
+                check(isValidEncryptedDatabase(file, passphrase)) {
+                    "La copia restaurada cifrada no superó la verificación final."
+                }
+                rollback.delete()
+                deleteSidecars(file)
+            } catch (failure: Exception) {
+                if (file.exists()) file.delete()
+                check(rollback.renameTo(file)) {
+                    "No se pudo recuperar la copia restaurada original; conserva los archivos temporales."
+                }
+                throw failure
+            }
+        } finally {
+            temporary.delete()
+            passphrase.fill(0)
+        }
+    }
+
     private fun loadOrCreatePassphrase(preferences: android.content.SharedPreferences): ByteArray {
         val ivText = preferences.getString(PREF_IV, null)
         val encryptedText = preferences.getString(PREF_CIPHERTEXT, null)
