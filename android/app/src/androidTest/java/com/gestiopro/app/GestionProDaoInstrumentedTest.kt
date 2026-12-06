@@ -541,6 +541,28 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun monthlyClosingSnapshotsNetSupplierReturnsAndRefundCashFlow() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val timestamp = month.plusDays(5).atTime(10, 0).toString()
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity("purchase-closing-return-line", "purchase-closing-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        dao.registerSupplierPayment("purchase-closing-return", 5_000L, timestamp, "Pago completo")
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-closing-return-1", "purchase-closing-return", 2_500L, "refund", "Reembolso del proveedor", timestamp),
+            listOf(PurchaseReturnLineEntity("purchase-closing-return-line-1", "purchase-closing-return-1", "purchase-closing-return-line", "product-1", 500L, 2_500L))
+        )
+
+        val closing = dao.closePeriod(month.toString().take(7), now())
+
+        assertEquals(2_500L, closing.purchasesTotalCents)
+        assertEquals(2_500L, closing.supplierRefundsCents)
+        assertEquals(-2_500L, closing.netCashFlowCents)
+    }
+
+    @Test
     fun voidedExpenseRemainsAuditableButDoesNotAffectReports() = runBlocking {
         val timestamp = now()
         dao.recordExpense(ExpenseEntity(
