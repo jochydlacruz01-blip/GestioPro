@@ -115,6 +115,8 @@ private fun GestionProApp(database: GestionProDatabase) {
     var suppliers by remember { mutableStateOf(emptyList<SupplierEntity>()) }
     var sales by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
+    var showAllSales by remember { mutableStateOf(false) }
+    var showAllPurchases by remember { mutableStateOf(false) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var voidedExpenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var expenseToVoid by remember { mutableStateOf<ExpenseEntity?>(null) }
@@ -760,8 +762,13 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 refresh++
                             }
                         }
-                        item { Text("Últimas ventas: ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold) }
-                        items(sales.take(25), key = { it.id }) { sale ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (showAllSales) "Historial de ventas: ${sales.size}" else "Ventas recientes: ${minOf(sales.size, 25)} de ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { showAllSales = !showAllSales }) { Text(if (showAllSales) "Ver recientes" else "Ver todas") }
+                            }
+                        }
+                        items(if (showAllSales) sales else sales.take(25), key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
@@ -835,8 +842,13 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 refresh++
                             }
                         }
-                        item { Text("Últimas compras: ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold) }
-                        items(purchases.take(25), key = { it.id }) { purchase ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (showAllPurchases) "Historial de compras: ${purchases.size}" else "Compras recientes: ${minOf(purchases.size, 25)} de ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { showAllPurchases = !showAllPurchases }) { Text(if (showAllPurchases) "Ver recientes" else "Ver todas") }
+                            }
+                        }
+                        items(if (showAllPurchases) purchases else purchases.take(25), key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
                                 if (purchase.status != "cancelled") {
