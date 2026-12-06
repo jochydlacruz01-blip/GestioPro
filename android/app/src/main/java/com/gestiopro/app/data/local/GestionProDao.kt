@@ -10,6 +10,8 @@ import com.gestiopro.app.domain.PaymentValidation
 import com.gestiopro.app.domain.applyPayment
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateLineTotalCents
+import com.gestiopro.app.domain.calculateProportionalAmountCents
+import java.math.BigInteger
 import java.util.UUID
 
 data class MonthlyAmount(val month: String, val totalCents: Long)
@@ -514,6 +516,18 @@ abstract class GestionProDao {
     @Query("SELECT * FROM purchase_lines WHERE id = :lineId LIMIT 1")
     abstract suspend fun purchaseLineById(lineId: String): PurchaseLineEntity?
 
+    @Transaction
+    open suspend fun purchaseLineNetAmountCents(purchaseId: String, lineId: String): Long {
+        val purchase = findPurchase(purchaseId) ?: throw IllegalArgumentException("La compra no existe.")
+        val lines = purchaseLinesForPurchase(purchaseId)
+        val line = lines.firstOrNull { it.id == lineId }
+            ?: throw IllegalArgumentException("La línea de compra no existe.")
+        return discountedLineAmountCents(
+            purchase.subtotalCents, purchase.discountCents,
+            lines.map { it.id to it.lineTotalCents }, line.id
+        )
+    }
+
     @Query("SELECT COALESCE(SUM(quantityMilliUnits), 0) FROM purchase_return_lines WHERE purchaseLineId = :lineId")
     abstract suspend fun returnedQuantityForPurchaseLine(lineId: String): Long
 
@@ -613,6 +627,34 @@ abstract class GestionProDao {
         insertSale(sale)
         insertSaleLines(lines)
         if (movements.isNotEmpty()) insertStockMovements(movements)
+    }
+
+    private fun discountedLineAmountCents(
+        subtotalCents: Long,
+        discountCents: Long,
+        lines: List<Pair<String, Long>>,
+        targetLineId: String
+    ): Long {
+        require(discountCents >= 0L && subtotalCents >= discountCents)
+        val ordered = lines.sortedBy { it.first }
+        val target = ordered.firstOrNull { it.first == targetLineId }
+            ?: throw IllegalArgumentException("La línea no pertenece a la operación.")
+        if (discountCents == 0L || subtotalCents == 0L) return target.second
+
+        var allocatedDiscount = 0L
+        ordered.forEachIndexed { index, line ->
+            val share = if (index == ordered.lastIndex) {
+                discountCents - allocatedDiscount
+            } else {
+                BigInteger.valueOf(discountCents)
+                    .multiply(BigInteger.valueOf(line.second))
+                    .divide(BigInteger.valueOf(subtotalCents))
+                    .longValueExact()
+            }
+            if (line.first == targetLineId) return Math.subtractExact(line.second, share)
+            allocatedDiscount = Math.addExact(allocatedDiscount, share)
+        }
+        throw IllegalArgumentException("No se pudo asignar el descuento de la operación.")
     }
 
     private fun validateSaleLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
@@ -734,6 +776,7 @@ abstract class GestionProDao {
         val purchase = findPurchase(purchaseReturn.purchaseId)
             ?: throw IllegalArgumentException("La compra no existe.")
         require(purchase.status != "cancelled") { "No se puede devolver una compra anulada." }
+        val originalPurchaseLines = purchaseLinesForPurchase(purchase.id)
         require(lines.map { it.purchaseLineId }.distinct().size == lines.size) {
             "No repitas una misma línea en la devolución al proveedor."
         }
@@ -765,8 +808,14 @@ abstract class GestionProDao {
                 returnedAmountForPurchaseLine(original.id),
                 line.amountCents
             )
-            val proportionalLimit = calculateLineTotalCents(cumulativeQuantity, original.unitCostCents)
-            require(cumulativeAmount <= minOf(original.lineTotalCents, proportionalLimit)) {
+            val netLineAmount = discountedLineAmountCents(
+                purchase.subtotalCents, purchase.discountCents,
+                originalPurchaseLines.map { it.id to it.lineTotalCents }, original.id
+            )
+            val proportionalLimit = calculateProportionalAmountCents(
+                netLineAmount, original.quantityMilliUnits, cumulativeQuantity
+            )
+            require(cumulativeAmount <= proportionalLimit) {
                 "El importe devuelto supera el costo correspondiente a la cantidad devuelta."
             }
             stockByProduct[line.productId] = Math.addExact(
@@ -941,6 +990,18 @@ abstract class GestionProDao {
     abstract suspend fun saleLinesForSale(saleId: String): List<SaleLineEntity>
     @Query("SELECT * FROM sale_lines WHERE id = :lineId LIMIT 1")
     abstract suspend fun saleLineById(lineId: String): SaleLineEntity?
+
+    @Transaction
+    open suspend fun saleLineNetAmountCents(saleId: String, lineId: String): Long {
+        val sale = findSale(saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        val lines = saleLinesForSale(saleId)
+        val line = lines.firstOrNull { it.id == lineId }
+            ?: throw IllegalArgumentException("La línea de venta no existe.")
+        return discountedLineAmountCents(
+            sale.subtotalCents, sale.discountCents,
+            lines.map { it.id to it.lineTotalCents }, line.id
+        )
+    }
     @Query("SELECT COALESCE(SUM(quantityMilliUnits), 0) FROM sale_return_lines WHERE saleLineId = :lineId")
     abstract suspend fun returnedQuantityForSaleLine(lineId: String): Long
     @Query("SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE saleId = :saleId")
@@ -968,6 +1029,7 @@ abstract class GestionProDao {
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
         require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
+        val originalSaleLines = saleLinesForSale(sale.id)
         require(lines.map { it.saleLineId }.distinct().size == lines.size) { "No repitas una misma línea en la devolución." }
         require(lines.all { it.returnId == saleReturn.id && it.quantityMilliUnits > 0 &&
             it.amountCents > 0 && it.costCents >= 0 && (it.condition == "restock" || it.condition == "damaged") }) {
@@ -993,11 +1055,14 @@ abstract class GestionProDao {
                 "La cantidad devuelta supera la cantidad vendida."
             }
             val cumulativeReturnedAmount = Math.addExact(returnedAmountForSaleLine(original.id), line.amountCents)
-            val proportionalAmountLimit = calculateLineTotalCents(
-                cumulativeReturnedQuantity,
-                original.unitPriceCents
+            val netLineAmount = discountedLineAmountCents(
+                sale.subtotalCents, sale.discountCents,
+                originalSaleLines.map { it.id to it.lineTotalCents }, original.id
             )
-            require(cumulativeReturnedAmount <= minOf(original.lineTotalCents, proportionalAmountLimit)) {
+            val proportionalAmountLimit = calculateProportionalAmountCents(
+                netLineAmount, original.quantityMilliUnits, cumulativeReturnedQuantity
+            )
+            require(cumulativeReturnedAmount <= proportionalAmountLimit) {
                 "El importe devuelto supera el valor correspondiente a la cantidad devuelta."
             }
             if (line.condition == "restock") {
