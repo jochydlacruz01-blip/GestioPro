@@ -424,7 +424,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     Modifier.fillMaxWidth()
                                         .background(
                                             androidx.compose.ui.graphics.Brush.linearGradient(
-                                                listOf(Color(0xFF0D5B58), Color(0xFF0B4143), Color(0xFF174B62), Color(0xFF3A315F))
+                                                listOf(Color(0xFF062F32), Color(0xFF0B4143), Color(0xFF14504C))
                                             )
                                         )
                                         .padding(18.dp),
@@ -456,8 +456,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     Metric("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Gold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Clientes", summary?.customerCount?.toString() ?: "—", Modifier.weight(1f), Green)
-                                    Metric("Productos", summary?.activeProductCount?.toString() ?: "—", Modifier.weight(1f), Color(0xFF9C83FF))
+                                    Metric("Clientes", summary?.customerCount?.toString() ?: "—", Modifier.weight(1f), Blue)
+                                    Metric("Productos", summary?.activeProductCount?.toString() ?: "—", Modifier.weight(1f), Blue)
                                 }
                             }
                         }
@@ -1802,19 +1802,8 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
         label = "module-card-press"
     )
     val haptic = LocalHapticFeedback.current
-    val accent = when (label) {
-        "Clientes" -> Color(0xFF35C98A)
-        "Productos" -> Color(0xFF20C5C7)
-        "Proveedores" -> Color(0xFFFFB454)
-        "Ventas" -> Color(0xFF35C98A)
-        "Compras" -> Color(0xFF55A7FF)
-        "Devoluciones" -> Color(0xFFFF7777)
-        "Por cobrar" -> Color(0xFFE3B84B)
-        "Por pagar" -> Color(0xFFFF8A65)
-        "Gastos" -> Color(0xFFB18CFF)
-        "Reportes" -> Color(0xFF9C83FF)
-        else -> Blue
-    }
+    // Identidad visual aprobada: iconografía turquesa con acentos dorados discretos.
+    val accent = Blue
     Surface(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1831,7 +1820,7 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
         color = Panel,
         border = androidx.compose.foundation.BorderStroke(
             width = if (pressed) 1.8.dp else 1.dp,
-            color = accent.copy(alpha = if (pressed) 0.95f else 0.55f)
+            color = Gold.copy(alpha = if (pressed) 0.72f else 0.24f)
         )
     ) {
         Row(
@@ -1855,7 +1844,7 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF062F32), Color(0xFF0B4143), Color(0xFF174B62), Color(0xFF302A50))
+                listOf(Color(0xFF062F32), Color(0xFF0B4143), Color(0xFF14504C))
             )
         ).padding(28.dp),
         contentAlignment = Alignment.Center
