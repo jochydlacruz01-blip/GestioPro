@@ -635,6 +635,9 @@ class GestionProDaoInstrumentedTest {
         )
         dao.registerSupplierPayment("purchase-period-balance", 2_000L, periodTimestamp, "Abono del período")
 
+        dao.registerPayment("sale-period-balance", 7_000L, nextPeriodStart + "T09:00:00", "Abono posterior")
+        dao.registerSupplierPayment("purchase-period-balance", 6_000L, nextPeriodStart + "T09:00:00", "Pago posterior")
+
         dao.createSaleWithLines(
             sale("sale-after-period", 10_000L),
             listOf(saleLine("sale-after-period"))
@@ -648,6 +651,14 @@ class GestionProDaoInstrumentedTest {
 
         assertEquals("El cierre debe excluir ventas posteriores al período.", 7_000L, report.receivablesCents)
         assertEquals("El cierre debe excluir compras posteriores al período.", 6_000L, report.payablesCents)
+
+        val historicalRows = dao.periodTransactionsPage(periodStart.toString(), nextPeriodStart, 50, 0)
+        val historicalSale = historicalRows.single { it.referenceId == "sale-period-balance" }
+        val historicalPurchase = historicalRows.single { it.referenceId == "purchase-period-balance" }
+        assertEquals("El historial debe mostrar el saldo de la venta al cierre del período.", 7_000L, historicalSale.balanceImpactCents)
+        assertEquals("El historial debe mostrar el estado de la venta al cierre del período.", "partial", historicalSale.status)
+        assertEquals("El historial debe mostrar el saldo de la compra al cierre del período.", 6_000L, historicalPurchase.balanceImpactCents)
+        assertEquals("El historial debe mostrar el estado de la compra al cierre del período.", "partial", historicalPurchase.status)
     }
 
     @Test
