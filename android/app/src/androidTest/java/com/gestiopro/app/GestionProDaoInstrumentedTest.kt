@@ -10,6 +10,7 @@ import com.gestiopro.app.domain.PaymentValidation
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertArrayEquals
 import org.junit.Before
