@@ -650,7 +650,7 @@ abstract class GestionProDao {
 
             SELECT sr.createdAt, 'Devolución de venta', sr.id,
                    COALESCE(c.name, 'Cliente ocasional'),
-                   COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
+                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || ' · ' || sr.paymentMethod,
                    sr.amountCents,
                    CASE WHEN sr.settlement = 'refund' AND sr.paymentMethod = 'Efectivo' THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
@@ -667,7 +667,7 @@ abstract class GestionProDao {
 
             SELECT pr.createdAt, 'Devolución a proveedor', pr.id,
                    COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
+                   COALESCE(GROUP_CONCAT(pl.description, ' / '), '') || ' · ' || pr.paymentMethod,
                    pr.amountCents,
                    CASE WHEN pr.settlement = 'refund' AND pr.paymentMethod = 'Efectivo' THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
