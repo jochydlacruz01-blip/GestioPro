@@ -1461,8 +1461,13 @@ private fun GestionProApp(database: GestionProDatabase) {
 @Composable
 private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, dao: GestionProDao) {
     var payments by remember(sale.id) { mutableStateOf(emptyList<PaymentEntity>()) }
+    var returns by remember(sale.id) { mutableStateOf(emptyList<SaleReturnEntity>()) }
     LaunchedEffect(sale.id) {
-        payments = withContext(Dispatchers.IO) { dao.paymentHistoryForSale(sale.id) }
+        val history = withContext(Dispatchers.IO) {
+            dao.paymentHistoryForSale(sale.id) to dao.saleReturnsForSale(sale.id)
+        }
+        payments = history.first
+        returns = history.second
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PanelCard(
@@ -1476,14 +1481,27 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
                 Text("${payment.paidAt.take(10)} · ${money(payment.amountCents)} · ${payment.note.ifBlank { "Abono" }}", color = Muted, fontSize = 12.sp)
             }
         }
+        if (returns.isNotEmpty()) {
+            Text("Devoluciones registradas", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            returns.forEach { item ->
+                Text("${item.createdAt.take(10)} · ${money(item.amountCents)} · " +
+                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso realizado") +
+                    " · ${item.reason}", color = Muted, fontSize = 12.sp)
+            }
+        }
     }
 }
 
 @Composable
 private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: String, dao: GestionProDao) {
     var payments by remember(purchase.id) { mutableStateOf(emptyList<SupplierPaymentEntity>()) }
+    var returns by remember(purchase.id) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
     LaunchedEffect(purchase.id) {
-        payments = withContext(Dispatchers.IO) { dao.supplierPaymentsForPurchase(purchase.id) }
+        val history = withContext(Dispatchers.IO) {
+            dao.supplierPaymentsForPurchase(purchase.id) to dao.purchaseReturnsForPurchase(purchase.id)
+        }
+        payments = history.first
+        returns = history.second
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PanelCard(
@@ -1495,6 +1513,14 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
             Text("Historial de pagos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             payments.forEach { payment ->
                 Text("${payment.paidAt.take(10)} · ${money(payment.amountCents)} · ${payment.note.ifBlank { "Pago" }}", color = Muted, fontSize = 12.sp)
+            }
+        }
+        if (returns.isNotEmpty()) {
+            Text("Devoluciones al proveedor", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            returns.forEach { item ->
+                Text("${item.createdAt.take(10)} · ${money(item.amountCents)} · " +
+                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") +
+                    " · ${item.reason}", color = Muted, fontSize = 12.sp)
             }
         }
     }
