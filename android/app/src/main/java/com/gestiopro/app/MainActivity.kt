@@ -234,9 +234,10 @@ private fun GestionProApp(database: GestionProDatabase) {
                         "Cobros recibidos" to money(snapshot.collectionsCents),
                         "Compras registradas" to money(snapshot.purchasesCents),
                         "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
+                        "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
                         "Gastos operativos" to money(snapshot.expensesCents),
                         "Reembolsos a clientes" to money(snapshot.refundsCents),
-                        "Flujo neto de caja" to money(calculateNetCashFlowCents(snapshot.collectionsCents, snapshot.refundsCents, snapshot.supplierPaymentsCents, snapshot.expensesCents)),
+                        "Flujo neto de caja" to money(calculateNetCashFlowCents(snapshot.collectionsCents, snapshot.refundsCents, snapshot.supplierPaymentsCents, snapshot.expensesCents, snapshot.supplierRefundsCents)),
                         "Utilidad bruta estimada" to if (profitSnapshot?.profitReliable == true) money(profitSnapshot.grossProfitCents) else "No disponible",
                         "Resultado tras gastos registrados" to if (profitSnapshot?.profitReliable == true) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
                         "Saldo actual por cobrar" to money(snapshot.receivablesCents),
@@ -1123,6 +1124,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item { Metric("Dinero cobrado", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
                         item { Metric("Compras registradas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
                         item { Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
+                        item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
                         item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
                         item {
@@ -1132,8 +1134,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
                         }
                         item {
-                            val cashNet = r?.let { calculateNetCashFlowCents(it.collectionsCents, it.refundsCents, it.supplierPaymentsCents, it.expensesCents) }
-                            PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros menos reembolsos, pagos a proveedores y gastos; no equivale a utilidad contable.")
+                            val cashNet = r?.let { calculateNetCashFlowCents(it.collectionsCents, it.refundsCents, it.supplierPaymentsCents, it.expensesCents, it.supplierRefundsCents) }
+                            PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros y reembolsos recibidos de proveedores, menos reembolsos a clientes, pagos a proveedores y gastos; no equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item {
@@ -1141,7 +1143,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(
                                 "Cierre del mes anterior",
                                 if (closed == null) "Período $previousMonth pendiente de cierre."
-                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras: ${money(closed.purchasesTotalCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
+                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras netas: ${money(closed.purchasesTotalCents)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
                                     if (closed.profitReliable) money(closed.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents)) else "No disponible: existen costos históricos sin verificar."
                             )
                         }
@@ -1193,7 +1195,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
                                 closing.month,
-                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras: ${money(closing.purchasesTotalCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
+                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras netas: ${money(closing.purchasesTotalCents)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
                                     if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
                             )
                         }
