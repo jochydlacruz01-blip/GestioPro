@@ -126,6 +126,68 @@ class RestoreRecoveryInstrumentedTest {
         assertFalse(restoreCommitted.exists())
     }
 
+    @Test
+    fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
+        val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
+        val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
+        val plain = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(source, null)
+        try {
+            plain.execSQL("CREATE TABLE migration_probe (value TEXT NOT NULL)")
+            plain.execSQL("INSERT INTO migration_probe(value) VALUES ('preserved')")
+            plain.execSQL("PRAGMA user_version = 15")
+            plain.execSQL("PRAGMA application_id = 1196707655")
+        } finally {
+            plain.close()
+        }
+
+        val passphrase = "instrumentation-test-key-32-bytes".toByteArray(Charsets.US_ASCII)
+        try {
+            net.zetetic.database.sqlcipher.SQLiteDatabase.loadLibs(context)
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextDatabase(
+                source,
+                encrypted,
+                passphrase
+            )
+            val secured = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                encrypted.absolutePath,
+                passphrase,
+                null,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                secured.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                secured.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(15, cursor.getInt(0))
+                }
+                secured.rawQuery("PRAGMA application_id", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(1196707655, cursor.getInt(0))
+                }
+                secured.rawQuery("SELECT value FROM migration_probe", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("preserved", cursor.getString(0))
+                }
+            } finally {
+                secured.close()
+            }
+            val header = ByteArray(16)
+            source.inputStream().use { it.read(header) }
+            assertEquals("SQLite format 3\u0000", String(header, Charsets.US_ASCII))
+            encrypted.inputStream().use { it.read(header) }
+            assertFalse(String(header, Charsets.US_ASCII).startsWith("SQLite format 3"))
+        } finally {
+            passphrase.fill(0)
+            source.delete()
+            encrypted.delete()
+        }
+    }
+
     private fun clean() {
         database.delete()
         incoming.delete()
