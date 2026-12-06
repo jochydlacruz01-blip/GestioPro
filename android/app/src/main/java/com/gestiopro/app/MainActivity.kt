@@ -1563,6 +1563,7 @@ private fun SaleReturnEditor(
         selectedLineId = ""
         drafts = emptyList()
         qty = "1"
+        settlement = if ((sale?.balanceCents ?: 0L) > 0L) "credit" else "refund"
     }
 
     EditorCard("Registrar devolución") {
@@ -1657,8 +1658,18 @@ private fun SaleReturnEditor(
 
         Field("Motivo de la devolución", reason, { reason = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = settlement == "credit", onClick = { settlement = "credit" }, label = { Text("Crédito a la cuenta") })
-            FilterChip(selected = settlement == "refund", onClick = { settlement = "refund" }, label = { Text("Reembolso") })
+            FilterChip(
+                selected = settlement == "credit",
+                onClick = { settlement = "credit" },
+                enabled = (sale?.balanceCents ?: 0L) > 0L,
+                label = { Text("Crédito a la cuenta") }
+            )
+            FilterChip(
+                selected = settlement == "refund",
+                onClick = { settlement = "refund" },
+                enabled = (sale?.paidCents ?: 0L) > 0L,
+                label = { Text("Reembolso") }
+            )
         }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(
@@ -1723,6 +1734,7 @@ private fun PurchaseReturnEditor(
         selectedLineId = ""
         drafts = emptyList()
         qty = "1"
+        settlement = if ((purchase?.balanceCents ?: 0L) > 0L) "credit" else "refund"
     }
 
     EditorCard("Devolver mercancía al proveedor") {
@@ -1811,8 +1823,18 @@ private fun PurchaseReturnEditor(
 
         Field("Motivo de la devolución", reason, { reason = it })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = settlement == "credit", onClick = { settlement = "credit" }, label = { Text("Crédito del proveedor") })
-            FilterChip(selected = settlement == "refund", onClick = { settlement = "refund" }, label = { Text("Dinero reembolsado") })
+            FilterChip(
+                selected = settlement == "credit",
+                onClick = { settlement = "credit" },
+                enabled = (purchase?.balanceCents ?: 0L) > 0L,
+                label = { Text("Crédito del proveedor") }
+            )
+            FilterChip(
+                selected = settlement == "refund",
+                onClick = { settlement = "refund" },
+                enabled = (purchase?.paidCents ?: 0L) > 0L,
+                label = { Text("Dinero reembolsado") }
+            )
         }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(
