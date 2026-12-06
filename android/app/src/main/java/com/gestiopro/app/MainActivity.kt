@@ -1787,6 +1787,12 @@ private fun PurchaseReturnEditor(
     val purchase = purchases.firstOrNull { it.id == purchaseId }
     val selected = options.firstOrNull { it.line.id == selectedLineId }
 
+    fun availableFor(option: PurchaseReturnOption): Long {
+        val draftedForProduct = drafts.filter { it.line.productId == option.line.productId }
+            .fold(0L) { total, draft -> Math.addExact(total, draft.quantityMilliUnits) }
+        return (option.availableQuantityMilliUnits - draftedForProduct).coerceAtLeast(0L)
+    }
+
     LaunchedEffect(purchaseId, purchases) {
         if (purchaseId.isBlank()) {
             options = emptyList()
@@ -1824,7 +1830,7 @@ private fun PurchaseReturnEditor(
                 onClick = { lineExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = options.any { option ->
-                    option.availableQuantityMilliUnits > 0L && drafts.none { it.line.id == option.line.id }
+                    availableFor(option) > 0L && drafts.none { it.line.id == option.line.id }
                 }
             ) {
                 Text(selected?.line?.description ?: "Agregar artículo de la compra")
@@ -1836,7 +1842,7 @@ private fun PurchaseReturnEditor(
                     val line = option.line
                     val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
-                        text = { Text("${line.description} · disponible ${quantity(option.availableQuantityMilliUnits)}") },
+                        text = { Text("${line.description} · disponible ${quantity(availableFor(option))}") },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
                     )
                 }
@@ -1844,7 +1850,7 @@ private fun PurchaseReturnEditor(
         }
         if (selected != null) {
             Text(
-                "Cantidad todavía disponible: ${quantity(selected.availableQuantityMilliUnits)}",
+                "Cantidad todavía disponible: ${quantity(availableFor(selected))}",
                 color = Muted,
                 fontSize = 12.sp
             )
