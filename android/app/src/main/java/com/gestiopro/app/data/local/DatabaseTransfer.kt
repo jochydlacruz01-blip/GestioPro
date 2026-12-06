@@ -303,6 +303,8 @@ object DatabaseTransfer {
         } finally {
             payload.delete()
             incoming.delete()
+            File(parent, incoming.name + "-wal").delete()
+            File(parent, incoming.name + "-shm").delete()
             encryptedIncoming.delete()
             stagedProfile.delete()
             stagedPhotos.deleteRecursively()
