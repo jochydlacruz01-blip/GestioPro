@@ -1273,8 +1273,8 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = isolatedTestContext()
-        val backupPassword = "N3x!6aSecureBackup".toCharArray()
-        val wrongPassword = "X8#p2QWrongBackup".toCharArray()
+        val backupPassword = "123456".toCharArray()
+        val wrongPassword = "654321".toCharArray()
         GestionProDatabase.closeInstance()
         context.deleteDatabase("gestiopro-local.db")
         try {
@@ -1295,6 +1295,11 @@ class GestionProDaoInstrumentedTest {
             )
             val backup = ByteArrayOutputStream()
             DatabaseTransfer.export(context, backup, backupPassword)
+            DatabaseTransfer.verifyBackup(
+                context,
+                ByteArrayInputStream(backup.toByteArray()),
+                "123456".toCharArray()
+            )
 
             persistent = GestionProDatabase.getInstance(context)
             assertEquals(1, persistent.gestionProDao().setProductStock("product-1", 2_500L, now()))
@@ -1313,7 +1318,7 @@ class GestionProDaoInstrumentedTest {
             DatabaseTransfer.restore(
                 context,
                 ByteArrayInputStream(backup.toByteArray()),
-                "N3x!6aSecureBackup".toCharArray()
+                "123456".toCharArray()
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
@@ -1350,14 +1355,19 @@ class GestionProDaoInstrumentedTest {
                 product(stock = 1_000L).copy(id = productId, description = "Referencia azul, talla mediana")
             )
             val backup = ByteArrayOutputStream()
-            DatabaseTransfer.export(context, backup, "N3x!6aSecureBackup".toCharArray())
+            DatabaseTransfer.export(context, backup, "123456".toCharArray())
+            DatabaseTransfer.verifyBackup(
+                context,
+                ByteArrayInputStream(backup.toByteArray()),
+                "123456".toCharArray()
+            )
 
             photoFile.writeBytes(byteArrayOf(1, 1, 1))
             BusinessProfile(businessName = "Perfil temporal").save(context)
             DatabaseTransfer.restore(
                 context,
                 ByteArrayInputStream(backup.toByteArray()),
-                "N3x!6aSecureBackup".toCharArray()
+                "123456".toCharArray()
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
