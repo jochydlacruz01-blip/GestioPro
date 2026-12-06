@@ -848,6 +848,9 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertSaleReturnLines(lines: List<SaleReturnLineEntity>)
 
+    @Query("SELECT * FROM sale_return_lines WHERE returnId = :returnId ORDER BY id")
+    abstract suspend fun saleReturnLinesForReturn(returnId: String)
+
     /** Atomically registers a return. settlement is "credit" or "refund". */
     @Transaction
     open suspend fun createSaleReturn(saleReturn: SaleReturnEntity, lines: List<SaleReturnLineEntity>) {
