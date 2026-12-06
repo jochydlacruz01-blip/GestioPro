@@ -52,6 +52,7 @@ object DatabaseTransfer {
             DatabaseEncryption.exportPlaintextBackup(context, plaintextSnapshot)
             val source = plaintextSnapshot
             check(source.isFile) { "No se pudo preparar la copia local para el respaldo." }
+            validate(source)
             val photos = ProductPhotoSharing.photoFilesForBackup(context)
             check(photos.size <= MAX_PHOTO_FILES) { "Hay demasiadas fotografías para incluir en un solo respaldo." }
             check(photos.sumOf { it.length() } <= MAX_TOTAL_PHOTO_BYTES) {
