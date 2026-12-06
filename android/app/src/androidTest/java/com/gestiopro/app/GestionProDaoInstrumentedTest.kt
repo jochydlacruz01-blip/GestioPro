@@ -1396,6 +1396,52 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun invalidSecondLineInSaleReturnLeavesAllProductsAndLedgerUnchanged() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createProductWithOpeningStock(
+            product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+        )
+        val saleId = "sale-return-atomic-multi"
+        val first = saleLine(saleId)
+        val second = SaleLineEntity(
+            "line-sale-return-atomic-multi-2", saleId, "product-2", "Segundo producto",
+            1_000L, 10_000L, 10_000L, 5_000L, true
+        )
+        dao.createSaleWithLines(
+            SaleEntity(saleId, null, 20_000L, 0L, 20_000L, 0L, 20_000L, "open", now()),
+            listOf(first, second)
+        )
+
+        val attempt = runCatching {
+            dao.createSaleReturn(
+                SaleReturnEntity(
+                    "sale-return-atomic-invalid", saleId, 10_000L,
+                    "credit", "Devolución con segunda línea inválida", now()
+                ),
+                listOf(
+                    SaleReturnLineEntity(
+                        "sale-return-atomic-valid-line", "sale-return-atomic-invalid",
+                        first.id, "product-1", 500L, 5_000L, 2_500L, "restock"
+                    ),
+                    SaleReturnLineEntity(
+                        "sale-return-atomic-invalid-line", "sale-return-atomic-invalid",
+                        second.id, "product-2", 1_500L, 5_000L, 7_500L, "restock"
+                    )
+                )
+            )
+        }
+
+        assertTrue("Una línea inválida debe cancelar toda la devolución.", attempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct("product-2")!!.stockMilliUnits)
+        assertEquals(20_000L, dao.saleById(saleId)!!.totalCents)
+        assertEquals(20_000L, dao.saleById(saleId)!!.balanceCents)
+        assertEquals(0, dao.saleReturnCount(saleId))
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "SALE_RETURN" })
+        assertTrue(dao.stockMovementsForProduct("product-2").none { it.movementType == "SALE_RETURN" })
+    }
+
+    @Test
     fun duplicateSaleOperationIdCannotApplyInventoryTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         val saleId = "sale-operation-idempotent"
