@@ -5,18 +5,22 @@ fun calculateNetCashFlowCents(
     collectionsCents: Long,
     refundsCents: Long,
     supplierPaymentsCents: Long,
-    expensesCents: Long
+    expensesCents: Long,
+    supplierRefundsCents: Long = 0L
 ): Long {
     require(collectionsCents >= 0L && refundsCents >= 0L &&
-        supplierPaymentsCents >= 0L && expensesCents >= 0L) {
+        supplierPaymentsCents >= 0L && expensesCents >= 0L && supplierRefundsCents >= 0L) {
         "Los movimientos de caja no pueden ser negativos."
     }
-    return Math.subtractExact(
+    return Math.addExact(
         Math.subtractExact(
-            Math.subtractExact(collectionsCents, refundsCents),
-            supplierPaymentsCents
+            Math.subtractExact(
+                Math.subtractExact(collectionsCents, refundsCents),
+                supplierPaymentsCents
+            ),
+            expensesCents
         ),
-        expensesCents
+        supplierRefundsCents
     )
 }
 
