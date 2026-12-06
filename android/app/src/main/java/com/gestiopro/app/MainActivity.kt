@@ -1018,7 +1018,11 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
                                         dao.saleLinesForSale(saleId).map { line ->
-                                            line to dao.returnedQuantityForSaleLine(line.id)
+                                            Triple(
+                                                line,
+                                                dao.returnedQuantityForSaleLine(line.id),
+                                                dao.saleLineNetAmountCents(saleId, line.id)
+                                            )
                                         }
                                     }
                                 },
@@ -1050,7 +1054,11 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
                                         dao.purchaseLinesForPurchase(purchaseId).map { line ->
-                                            line to dao.returnedQuantityForPurchaseLine(line.id)
+                                            Triple(
+                                                line,
+                                                dao.returnedQuantityForPurchaseLine(line.id),
+                                                dao.purchaseLineNetAmountCents(purchaseId, line.id)
+                                            )
                                         }
                                     }
                                 },
@@ -1508,7 +1516,7 @@ private data class SaleReturnDraftLine(
 @Composable
 private fun SaleReturnEditor(
     sales: List<SaleEntity>,
-    loadLines: suspend (String) -> List<Pair<SaleLineEntity, Long>>,
+    loadLines: suspend (String) -> List<Triple<SaleLineEntity, Long, Long>>,
     save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String) -> Unit
 ) {
     var saleId by remember { mutableStateOf("") }
@@ -1558,14 +1566,16 @@ private fun SaleReturnEditor(
             OutlinedButton(
                 onClick = { lineExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = options.any { (line, returned) -> line.quantityMilliUnits > returned && drafts.none { it.line.id == line.id } }
+                enabled = options.any { option -> option.first.quantityMilliUnits > option.second && drafts.none { it.line.id == option.first.id } }
             ) {
                 Text(selected?.first?.description ?: "Agregar artículo vendido")
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
-                options.filter { (line, returned) ->
-                    line.quantityMilliUnits > returned && drafts.none { it.line.id == line.id }
-                }.forEach { (line, returned) ->
+                options.filter { option ->
+                    option.first.quantityMilliUnits > option.second && drafts.none { it.line.id == option.first.id }
+                }.forEach { option ->
+                    val line = option.first
+                    val returned = option.second
                     DropdownMenuItem(
                         text = {
                             Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}")
@@ -1592,7 +1602,7 @@ private fun SaleReturnEditor(
                     require(quantity > 0L) { "La cantidad debe ser positiva." }
                     val available = selected!!.first.quantityMilliUnits - selected.second
                     require(quantity <= available) { "La cantidad supera lo que queda disponible para devolver." }
-                    val amount = com.gestiopro.app.domain.calculateLineTotalCents(quantity, selected.first.unitPriceCents)
+                    val amount = com.gestiopro.app.domain.calculateProportionalAmountCents(selected.third, selected.first.quantityMilliUnits, quantity)
                     require(amount > 0L) { "El importe calculado debe ser mayor que cero." }
                     drafts = drafts + SaleReturnDraftLine(selected.first, quantity, amount, condition)
                     selectedLineId = ""
@@ -1660,7 +1670,7 @@ private data class PurchaseReturnDraftLine(
 @Composable
 private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
-    loadLines: suspend (String) -> List<Pair<PurchaseLineEntity, Long>>,
+    loadLines: suspend (String) -> List<Triple<PurchaseLineEntity, Long, Long>>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
     save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String) -> Unit
 ) {
@@ -1715,16 +1725,18 @@ private fun PurchaseReturnEditor(
             OutlinedButton(
                 onClick = { lineExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = options.any { (line, returned) ->
-                    line.quantityMilliUnits > returned && drafts.none { it.line.id == line.id }
+                enabled = options.any { option ->
+                    option.first.quantityMilliUnits > option.second && drafts.none { it.line.id == option.first.id }
                 }
             ) {
                 Text(selected?.first?.description ?: "Agregar artículo de la compra")
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
-                options.filter { (line, returned) ->
-                    line.quantityMilliUnits > returned && drafts.none { it.line.id == line.id }
-                }.forEach { (line, returned) ->
+                options.filter { option ->
+                    option.first.quantityMilliUnits > option.second && drafts.none { it.line.id == option.first.id }
+                }.forEach { option ->
+                    val line = option.first
+                    val returned = option.second
                     DropdownMenuItem(
                         text = { Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}") },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
@@ -1748,7 +1760,7 @@ private fun PurchaseReturnEditor(
                     require(quantity > 0L) { "La cantidad debe ser positiva." }
                     val available = selected!!.first.quantityMilliUnits - selected.second
                     require(quantity <= available) { "La cantidad supera lo que queda disponible para devolver." }
-                    val amount = com.gestiopro.app.domain.calculateLineTotalCents(quantity, selected.first.unitCostCents)
+                    val amount = com.gestiopro.app.domain.calculateProportionalAmountCents(selected.third, selected.first.quantityMilliUnits, quantity)
                     require(amount > 0L) { "El costo calculado debe ser mayor que cero." }
                     drafts = drafts + PurchaseReturnDraftLine(selected.first, quantity, amount)
                     selectedLineId = ""
