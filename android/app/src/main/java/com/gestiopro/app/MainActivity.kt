@@ -552,6 +552,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     refresh++
                                 } catch (e: Exception) {
                                     message = if (e.message.orEmpty().contains("UNIQUE", true)) "El documento ya existe." else "No se pudo guardar. Verifica los datos."
+                                    throw e
                                 }
                             }
                         }
@@ -643,6 +644,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         if (imageUri != null) ProductPhotoSharing.deleteTemporaryCapture(context, imageUri)
                                     }
                                     failure = if (e.message.orEmpty().contains("UNIQUE", true)) "El SKU ya está registrado." else e.message ?: "No se pudo guardar. Revisa importes y existencia."
+                                    throw e
                                 }
                             }
                         }
@@ -896,9 +898,9 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val result = withContext(Dispatchers.IO) {
                                     database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note)
                                 }
-                                message = when (result) {
-                                    is com.gestiopro.app.domain.PaymentValidation.Accepted -> "Abono registrado. Saldo pendiente: " + money(result.result.remaining.value)
-                                    else -> "No se pudo registrar el abono: importe inválido o superior al saldo."
+                                when (result) {
+                                    is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Abono registrado. Saldo pendiente: " + money(result.result.remaining.value)
+                                    else -> error("No se pudo registrar el abono: importe inválido o superior al saldo.")
                                 }
                                 refresh++
                             }
@@ -961,9 +963,9 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val result = withContext(Dispatchers.IO) {
                                     database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note)
                                 }
-                                message = when (result) {
-                                    is com.gestiopro.app.domain.PaymentValidation.Accepted -> "Pago registrado. Saldo pendiente: " + money(result.result.remaining.value)
-                                    else -> "No se pudo registrar el pago: importe inválido o superior al saldo."
+                                when (result) {
+                                    is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Pago registrado. Saldo pendiente: " + money(result.result.remaining.value)
+                                    else -> error("No se pudo registrar el pago: importe inválido o superior al saldo.")
                                 }
                                 refresh++
                             }
@@ -1424,7 +1426,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 require(occasionalSale || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
                 val paymentToSave = if (occasionalSale) BigDecimal.valueOf(total, 2).toPlainString() else initialPayment
                 save(partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null })
-                cart = emptyList(); discount = "0"; initialPayment = "0"; due = ""
+                cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                discount = "0"; initialPayment = "0"; due = ""
             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
     }
@@ -1553,15 +1556,23 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     EditorCard("Registrar cliente") {
         Field("Nombre completo *", name, { name = it })
         Field("Documento (opcional)", doc, { doc = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
-            busy = true
-            scope.launch { try { save(name, doc, phone, address) } finally { busy = false } }
+            busy = true; error = null
+            scope.launch {
+                try {
+                    save(name, doc, phone, address)
+                    name = ""; doc = ""; phone = ""; address = ""
+                } catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
+                finally { busy = false }
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar cliente") }
     }
 }
@@ -1576,6 +1587,7 @@ private fun ProductEditor(suppliers: List<SupplierEntity>, save: suspend (String
     var stock by remember { mutableStateOf("0") }
     var leadTimeDays by remember { mutableStateOf("7") }
     var safetyStockDays by remember { mutableStateOf("7") }
+    var formError by remember { mutableStateOf<String?>(null) }
     var selectedSupplierId by remember { mutableStateOf<String?>(null) }
     var supplierMenuExpanded by remember { mutableStateOf(false) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
@@ -1648,12 +1660,18 @@ private fun ProductEditor(suppliers: List<SupplierEntity>, save: suspend (String
         Text("Selecciona el proveedor habitual o de origen de este producto. Puedes cambiarlo en un registro posterior.", color = Muted, fontSize = 11.sp)
         Field("Plazo de entrega del proveedor (días)", leadTimeDays, { leadTimeDays = it }, KeyboardType.Number)
         Field("Días de inventario de seguridad", safetyStockDays, { safetyStockDays = it }, KeyboardType.Number)
+        if (formError != null) Text(formError!!, color = Red, fontSize = 12.sp)
         val leadValid = leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true
         val safetyValid = safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true
         Button(enabled = sku.isNotBlank() && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
             busy = true
+            formError = null
             scope.launch {
-                try { save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId) }
+                try {
+                    save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
+                    sku = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
+                } catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar producto") }
@@ -1676,8 +1694,14 @@ private fun SupplierEditor(save: suspend (String, String, String, String) -> Uni
         Field("Dirección", address, { address = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
-            busy = true
-            scope.launch { try { save(name, document, phone, address) } catch (e: Exception) { error = e.message ?: "No se pudo guardar." } finally { busy = false } }
+            busy = true; error = null
+            scope.launch {
+                try {
+                    save(name, document, phone, address)
+                    name = ""; document = ""; phone = ""; address = ""
+                } catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
+                finally { busy = false }
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar proveedor") }
     }
 }
@@ -1707,7 +1731,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note) }
+                try { save(purchaseId.trim(), amount, note); purchaseId = ""; amount = ""; note = "" }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
             }
@@ -1740,7 +1764,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String
             busy = true
             error = null
             scope.launch {
-                try { save(saleId.trim(), amount, note) }
+                try { save(saleId.trim(), amount, note); saleId = ""; amount = ""; note = "" }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
             }
@@ -1768,8 +1792,10 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String)
             busy = true
             error = null
             scope.launch {
-                try { save(category, description, amount, method, note) }
-                catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
+                try {
+                    save(category, description, amount, method, note)
+                    category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
+                } catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Registrar gasto") }
