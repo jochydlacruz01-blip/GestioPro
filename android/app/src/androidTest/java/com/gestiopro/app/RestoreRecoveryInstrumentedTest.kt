@@ -152,6 +152,29 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun recoveryPreservesUnrelatedCacheFiles() {
+        val unrelatedArchive = File(context.cacheDir, "gestiopro-backup-notes.zip")
+        val unrelatedDatabase = File(context.cacheDir, "gestiopro-backup-manual.db")
+        val nestedDirectory = File(context.cacheDir, "gestiopro-backup-${java.util.UUID.randomUUID()}.zip")
+        unrelatedArchive.writeText("user-file")
+        unrelatedDatabase.writeText("user-file")
+        nestedDirectory.mkdirs()
+        File(nestedDirectory, "keep.txt").writeText("user-file")
+
+        try {
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertTrue(unrelatedArchive.isFile)
+            assertTrue(unrelatedDatabase.isFile)
+            assertTrue(File(nestedDirectory, "keep.txt").isFile)
+        } finally {
+            unrelatedArchive.delete()
+            unrelatedDatabase.delete()
+            nestedDirectory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
