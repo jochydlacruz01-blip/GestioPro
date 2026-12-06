@@ -117,6 +117,73 @@ internal object DatabaseEncryption {
         passphrase
     }
 
+    /**
+     * Creates a portable plaintext SQLite snapshot for the existing password-encrypted
+     * backup container. The temporary file remains in the app-private cache and is
+     * removed by DatabaseTransfer after the encrypted archive is written.
+     */
+    fun exportPlaintextBackup(context: Context, destination: File) = synchronized(lock) {
+        System.loadLibrary("sqlcipher")
+        val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val passphrase = loadOrCreatePassphrase(preferences)
+        val source = context.getDatabasePath("gestiopro-local.db")
+        try {
+            check(isValidEncryptedDatabase(source, passphrase)) {
+                "La base cifrada no superó la validación antes de crear el respaldo."
+            }
+            if (destination.exists()) check(destination.delete())
+            val database = SQLiteDatabase.openDatabase(
+                source.absolutePath,
+                passphrase,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                database.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                    check(cursor.moveToFirst() && cursor.getInt(0) == 0) {
+                        "No se pudieron consolidar las transacciones antes del respaldo."
+                    }
+                }
+                database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+                database.execSQL(
+                    "ATTACH DATABASE ? AS plaintext KEY ''",
+                    arrayOf(destination.absolutePath)
+                )
+                try {
+                    database.rawQuery("SELECT sqlcipher_export('plaintext')", null).use {
+                        check(it.moveToFirst()) { "No se pudo preparar la copia portable del respaldo." }
+                    }
+                } finally {
+                    database.execSQL("DETACH DATABASE plaintext")
+                }
+            } finally {
+                database.close()
+            }
+
+            val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
+                destination.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+            try {
+                plain.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    check(cursor.moveToFirst() && cursor.getString(0) == "ok") {
+                        "La copia portable del respaldo no superó la integridad SQLite."
+                    }
+                }
+            } finally {
+                plain.close()
+            }
+        } catch (failure: Exception) {
+            destination.delete()
+            throw failure
+        } finally {
+            passphrase.fill(0)
+        }
+    }
+
     /** Encrypts a validated plaintext backup database before it replaces the live database. */
     fun encryptImportedDatabase(context: Context, file: File) = synchronized(lock) {
         System.loadLibrary("sqlcipher")
