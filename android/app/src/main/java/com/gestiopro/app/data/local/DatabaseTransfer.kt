@@ -104,6 +104,7 @@ object DatabaseTransfer {
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
             validate(incoming)
+            DatabaseEncryption.encryptImportedDatabase(context, incoming)
 
             GestionProDatabase.closeInstance()
             wal.delete()
