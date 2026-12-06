@@ -1423,6 +1423,7 @@ abstract class GestionProDao {
         require(saleReturn.amountCents <= sale.totalCents) {
             "La devolución supera el importe pendiente de devolver."
         }
+        val restockTotals = linkedMapOf<String, Pair<Long, Long>>()
         lines.forEach { line ->
             val original = saleLineById(line.saleLineId) ?: throw IllegalArgumentException("La línea original no existe.")
             require(original.saleId == sale.id && original.productId == line.productId) {
@@ -1448,49 +1449,57 @@ abstract class GestionProDao {
                 "El importe devuelto supera el valor correspondiente a la cantidad devuelta."
             }
             if (line.condition == "restock") {
-                val product = findProduct(line.productId) ?: throw IllegalArgumentException("El producto no existe.")
-                val after = Math.addExact(product.stockMilliUnits, line.quantityMilliUnits)
-                // Restocked goods re-enter inventory at their original sale cost snapshot.
-                // Recalculate the weighted average instead of retaining a later purchase's cost.
-                val costBefore = product.costCents
-                val returnedCostNumerator = BigInteger.valueOf(line.costCents)
-                    .multiply(BigInteger.valueOf(1_000L))
-                val averageCostNumerator = if (product.stockMilliUnits == 0L || costBefore == 0L) {
-                    returnedCostNumerator
-                } else {
-                    BigInteger.valueOf(product.stockMilliUnits)
-                        .multiply(BigInteger.valueOf(costBefore))
-                        .add(returnedCostNumerator)
-                }
-                val averageCostDenominator = if (product.stockMilliUnits == 0L || costBefore == 0L) {
-                    line.quantityMilliUnits
-                } else {
-                    after
-                }
-                val roundedAverageCost = averageCostNumerator
-                    .add(BigInteger.valueOf(averageCostDenominator / 2L))
-                    .divide(BigInteger.valueOf(averageCostDenominator))
-                check(roundedAverageCost.signum() >= 0 && roundedAverageCost <= BigInteger.valueOf(Long.MAX_VALUE)) {
-                    "El costo promedio de la devolución supera el rango permitido."
-                }
-                val costAfter = roundedAverageCost.toLong()
-                check(addReturnedStock(line.productId, line.quantityMilliUnits, saleReturn.createdAt) == 1) {
-                    "No se pudo reponer el inventario."
-                }
-                check(updateProductCostIfActive(line.productId, costAfter, saleReturn.createdAt) == 1) {
-                    "No se pudo actualizar el costo promedio del producto devuelto."
-                }
-                insertStockMovements(listOf(StockMovementEntity(
-                    id = UUID.randomUUID().toString(), productId = line.productId,
-                    movementType = "SALE_RETURN", direction = "IN",
-                    quantityMilliUnits = line.quantityMilliUnits,
-                    balanceBeforeMilliUnits = product.stockMilliUnits,
-                    balanceAfterMilliUnits = after, reference = "Devolución " + saleReturn.id,
-                    sourceId = saleReturn.id, createdAt = saleReturn.createdAt,
-                    costBeforeCents = costBefore,
-                    costAfterCents = costAfter
-                )))
+                val previous = restockTotals[line.productId] ?: (0L to 0L)
+                restockTotals[line.productId] = Math.addExact(previous.first, line.quantityMilliUnits) to
+                    Math.addExact(previous.second, line.costCents)
             }
+        }
+        // Aggregate every returned line for the same product before rounding once.
+        restockTotals.forEach { (productId, totals) ->
+            val quantity = totals.first
+            val returnedCostCents = totals.second
+            val product = findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
+            val after = Math.addExact(product.stockMilliUnits, quantity)
+            // Restocked goods re-enter inventory at their original sale cost snapshot.
+            // Recalculate the weighted average instead of retaining a later purchase's cost.
+            val costBefore = product.costCents
+            val returnedCostNumerator = BigInteger.valueOf(returnedCostCents)
+                .multiply(BigInteger.valueOf(1_000L))
+            val averageCostNumerator = if (product.stockMilliUnits == 0L || costBefore == 0L) {
+                returnedCostNumerator
+            } else {
+                BigInteger.valueOf(product.stockMilliUnits)
+                    .multiply(BigInteger.valueOf(costBefore))
+                    .add(returnedCostNumerator)
+            }
+            val averageCostDenominator = if (product.stockMilliUnits == 0L || costBefore == 0L) {
+                quantity
+            } else {
+                after
+            }
+            val roundedAverageCost = averageCostNumerator
+                .add(BigInteger.valueOf(averageCostDenominator / 2L))
+                .divide(BigInteger.valueOf(averageCostDenominator))
+            check(roundedAverageCost.signum() >= 0 && roundedAverageCost <= BigInteger.valueOf(Long.MAX_VALUE)) {
+                "El costo promedio de la devolución supera el rango permitido."
+            }
+            val costAfter = roundedAverageCost.toLong()
+            check(addReturnedStock(productId, quantity, saleReturn.createdAt) == 1) {
+                "No se pudo reponer el inventario."
+            }
+            check(updateProductCostIfActive(productId, costAfter, saleReturn.createdAt) == 1) {
+                "No se pudo actualizar el costo promedio del producto devuelto."
+            }
+            insertStockMovements(listOf(StockMovementEntity(
+                id = UUID.randomUUID().toString(), productId = productId,
+                movementType = "SALE_RETURN", direction = "IN",
+                quantityMilliUnits = quantity,
+                balanceBeforeMilliUnits = product.stockMilliUnits,
+                balanceAfterMilliUnits = after, reference = "Devolución " + saleReturn.id,
+                sourceId = saleReturn.id, createdAt = saleReturn.createdAt,
+                costBeforeCents = costBefore,
+                costAfterCents = costAfter
+            )))
         }
         val nextTotal: Long
         val nextPaid: Long
