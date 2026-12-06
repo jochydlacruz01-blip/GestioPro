@@ -91,7 +91,6 @@ private data class DashboardLoad(
     val previousClosing: PeriodClosingEntity?,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
-    val stockMovements: List<StockMovementEntity>
 )
 
 @Composable
@@ -124,7 +123,6 @@ private fun GestionProApp(database: GestionProDatabase) {
     var expenseVoidReason by remember { mutableStateOf("") }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
-    var stockMovements by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var stockMovementTotal by remember { mutableIntStateOf(0) }
     var stockMovementPage by remember { mutableIntStateOf(0) }
@@ -411,7 +409,6 @@ private fun GestionProApp(database: GestionProDatabase) {
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
-                    stockMovements = dao.recentStockMovements(30)
                 )
             }
             summary = loaded.summary
@@ -430,7 +427,6 @@ private fun GestionProApp(database: GestionProDatabase) {
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
-            stockMovements = loaded.stockMovements
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
