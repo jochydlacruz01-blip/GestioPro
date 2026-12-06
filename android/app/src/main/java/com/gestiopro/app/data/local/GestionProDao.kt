@@ -586,9 +586,9 @@ abstract class GestionProDao {
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierRefundsCents
 ,
-          (SELECT amountCents FROM cash_opening_balances
+          COALESCE((SELECT amountCents FROM cash_opening_balances
              WHERE businessDate < :endExclusive
-             ORDER BY businessDate DESC, createdAt DESC LIMIT 1) AS cashOpeningBalanceCents,
+             ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0) AS cashOpeningBalanceCents,
           (SELECT businessDate FROM cash_opening_balances
              WHERE businessDate < :endExclusive
              ORDER BY businessDate DESC, createdAt DESC LIMIT 1) AS cashOpeningBusinessDate,
