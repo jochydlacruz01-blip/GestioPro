@@ -331,6 +331,35 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun oneSupplierReturnCanContainSeveralDifferentProductsAtomically() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            listOf(
+                PurchaseLineEntity("purchase-multi-line-1", "purchase-multi-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L),
+                PurchaseLineEntity("purchase-multi-line-2", "purchase-multi-return", "product-2", "Segundo producto", 1_000L, 5_000L, 5_000L)
+            )
+        )
+
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-multi-return-header", "purchase-multi-return", 5_000L, "credit", "Dos artículos devueltos", now()),
+            listOf(
+                PurchaseReturnLineEntity("purchase-multi-return-line-1", "purchase-multi-return-header", "purchase-multi-line-1", "product-1", 500L, 2_500L),
+                PurchaseReturnLineEntity("purchase-multi-return-line-2", "purchase-multi-return-header", "purchase-multi-line-2", "product-2", 500L, 2_500L)
+            )
+        )
+
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(500L, dao.findProduct("product-2")!!.stockMilliUnits)
+        assertEquals(5_000L, dao.purchaseById("purchase-multi-return")!!.totalCents)
+        assertEquals(5_000L, dao.purchaseById("purchase-multi-return")!!.balanceCents)
+        assertEquals(1, dao.purchaseReturnCount("purchase-multi-return"))
+    }
+
+    @Test
     fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
