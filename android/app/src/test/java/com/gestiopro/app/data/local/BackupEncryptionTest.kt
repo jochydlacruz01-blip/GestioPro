@@ -71,7 +71,7 @@ class BackupEncryptionTest {
             BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "1234567".toCharArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteOf(1)), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
+            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
         }
     }
 
