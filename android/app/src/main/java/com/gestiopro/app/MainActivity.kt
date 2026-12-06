@@ -1669,6 +1669,7 @@ private fun GestionProApp(
         }
     }
 }
+}
 
 @Composable
 private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
