@@ -1678,6 +1678,9 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
     override fun getCacheDir(): java.io.File =
         java.io.File(root, "cache").apply { mkdirs() }
 
+    override fun getNoBackupFilesDir(): java.io.File =
+        java.io.File(root, "no_backup").apply { mkdirs() }
+
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
         isolatedPreferences.getOrPut(name) {
             baseContext.getSharedPreferences("${root.name}-$name", mode)

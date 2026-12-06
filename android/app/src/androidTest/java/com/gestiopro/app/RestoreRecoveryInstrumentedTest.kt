@@ -1,5 +1,8 @@
 package com.gestiopro.app
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -14,7 +17,9 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RestoreRecoveryInstrumentedTest {
     private val context by lazy {
-        InstrumentationRegistry.getInstrumentation().targetContext.createDeviceProtectedStorageContext()
+        IsolatedRestoreContext(
+            InstrumentationRegistry.getInstrumentation().targetContext.createDeviceProtectedStorageContext()
+        )
     }
     private lateinit var databaseDirectory: File
     private lateinit var database: File
@@ -42,6 +47,7 @@ class RestoreRecoveryInstrumentedTest {
     @After
     fun tearDown() {
         clean()
+        context.cleanup()
     }
 
     @Test
@@ -272,4 +278,38 @@ class RestoreRecoveryInstrumentedTest {
         File(databaseDirectory, "gestiopro-local.db.restore.committed.tmp").delete()
         File(databaseDirectory, "gestiopro-local.db.incoming.encrypted").delete()
     }
+
+/**
+ * Isolates every persistent path used by restore-recovery tests. These tests
+ * simulate destructive database/file replacement and must never resolve to
+ * the installed application's real storage on a physical device.
+ */
+private class IsolatedRestoreContext(base: Context) : ContextWrapper(base) {
+    private val root = File(base.cacheDir, "gestiopro-restore-test-" + java.util.UUID.randomUUID()).apply {
+        check(mkdirs() || isDirectory)
+    }
+    private val preferences = mutableMapOf<String, SharedPreferences>()
+
+    override fun getApplicationContext(): Context = this
+
+    override fun getDatabasePath(name: String): File =
+        File(File(root, "databases").apply { mkdirs() }, name)
+
+    override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
+
+    override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
+
+    override fun getNoBackupFilesDir(): File = File(root, "no_backup").apply { mkdirs() }
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        preferences.getOrPut(name) {
+            baseContext.getSharedPreferences(root.name + "-" + name, mode)
+        }
+
+    fun cleanup() {
+        preferences.values.forEach { it.edit().clear().commit() }
+        root.deleteRecursively()
+    }
+}
+
 }
