@@ -786,6 +786,31 @@ abstract class GestionProDao {
     @Query("UPDATE purchases SET status = 'cancelled', balanceCents = 0 WHERE id = :purchaseId AND status != 'cancelled'")
     abstract suspend fun markPurchaseCancelled(purchaseId: String): Int
 
+    @Query("SELECT * FROM stock_movements WHERE sourceId = :purchaseId AND movementType = 'PURCHASE' ORDER BY productId")
+    abstract suspend fun purchaseCostMovements(purchaseId: String): List<StockMovementEntity>
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM stock_movements later
+            WHERE later.productId = :productId
+              AND later.rowid > (SELECT original.rowid FROM stock_movements original WHERE original.id = :movementId)
+              AND NOT (
+                later.movementType = 'SALE_CANCEL'
+                AND EXISTS (
+                    SELECT 1 FROM stock_movements originalSale
+                    WHERE originalSale.sourceId = later.sourceId
+                      AND originalSale.productId = :productId
+                      AND originalSale.movementType = 'SALE'
+                      AND originalSale.rowid < (SELECT original.rowid FROM stock_movements original WHERE original.id = :movementId)
+                )
+              )
+        )
+    """)
+    abstract suspend fun hasLaterStockMovement(productId: String, movementId: String): Boolean
+
+    @Query("UPDATE products SET costCents = :costCents, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun restoreProductCost(productId: String, costCents: Long, updatedAt: String): Int
+
     @Query("UPDATE products SET stockMilliUnits = stockMilliUnits + :quantity, updatedAt = :updatedAt WHERE id = :productId")
     abstract suspend fun addStockForReversal(productId: String, quantity: Long, updatedAt: String): Int
 
@@ -957,7 +982,18 @@ abstract class GestionProDao {
         require(purchaseReturnCount(purchaseId) == 0) { "No se puede anular una compra que ya tiene devoluciones registradas." }
         val lines = purchaseLinesForPurchase(purchaseId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        val costMovements = purchaseCostMovements(purchaseId).associateBy { it.productId }
+        require(costMovements.keys == quantities.keys) {
+            "No se puede anular esta compra porque no conserva el historial de costos necesario. Registra una devolución al proveedor para corregirla sin alterar el costo histórico."
+        }
         quantities.forEach { (productId, quantity) ->
+            val costMovement = costMovements.getValue(productId)
+            require(costMovement.costBeforeCents != null && costMovement.costAfterCents != null) {
+                "Esta compra no tiene una captura histórica de costo. No se modificará el costo del inventario automáticamente."
+            }
+            require(!hasLaterStockMovement(productId, costMovement.id)) {
+                "No se puede anular esta compra porque el producto tiene movimientos posteriores. Registra una devolución al proveedor para conservar el costo promedio correcto."
+            }
             val product = findProduct(productId) ?: throw IllegalArgumentException("Producto inexistente.")
             require(product.stockMilliUnits >= quantity) {
                 "No se puede anular: parte del inventario comprado ya no está disponible."
@@ -966,9 +1002,14 @@ abstract class GestionProDao {
             check(subtractStockForReversal(productId, quantity, cancelledAt) == 1) {
                 "No se pudo revertir el inventario de la compra."
             }
+            check(restoreProductCost(productId, costMovement.costBeforeCents!!, cancelledAt) == 1) {
+                "No se pudo restaurar el costo promedio anterior de ${product.name}."
+            }
             insertStockMovements(listOf(StockMovementEntity(
                 UUID.randomUUID().toString(), productId, "PURCHASE_CANCEL", "OUT", quantity,
-                product.stockMilliUnits, after, "Anulación de compra $purchaseId", purchaseId, cancelledAt
+                product.stockMilliUnits, after, "Anulación de compra $purchaseId", purchaseId, cancelledAt,
+                costBeforeCents = costMovement.costAfterCents,
+                costAfterCents = costMovement.costBeforeCents
             )))
         }
         check(markPurchaseCancelled(purchaseId) == 1) { "La compra cambió durante la anulación." }
@@ -1045,7 +1086,9 @@ abstract class GestionProDao {
                 movementType = "PURCHASE", direction = "IN", quantityMilliUnits = quantity,
                 balanceBeforeMilliUnits = product.stockMilliUnits,
                 balanceAfterMilliUnits = after,
-                reference = "Compra ${purchase.id}", sourceId = purchase.id, createdAt = purchase.createdAt
+                reference = "Compra ${purchase.id}", sourceId = purchase.id, createdAt = purchase.createdAt,
+                costBeforeCents = product.costCents,
+                costAfterCents = nextAverageCostCents
             )
         }
         insertPurchase(purchase)

@@ -204,7 +204,10 @@ data class StockMovementEntity(
     val balanceAfterMilliUnits: Long,
     val reference: String,
     val sourceId: String?,
-    val createdAt: String
+    val createdAt: String,
+    /** Weighted-average inventory cost immediately before/after a purchase movement. */
+    val costBeforeCents: Long? = null,
+    val costAfterCents: Long? = null
 )
 
 @Entity(

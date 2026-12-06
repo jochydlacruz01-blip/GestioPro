@@ -383,6 +383,48 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cancellingPurchaseRestoresThePreviousWeightedAverageCost() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-cost-cancel", null, 200L, 0L, 200L, 0L, 200L, "open", now()),
+            listOf(PurchaseLineEntity(
+                "purchase-cost-cancel-line", "purchase-cost-cancel", "product-1",
+                "Producto de prueba", 1_000L, 200L, 200L
+            ))
+        )
+
+        assertEquals(150L, dao.findProduct("product-1")!!.costCents)
+
+        dao.cancelUnpaidPurchase("purchase-cost-cancel", now())
+
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(100L, dao.findProduct("product-1")!!.costCents)
+        val reversal = dao.stockMovementsForProduct("product-1").single { it.movementType == "PURCHASE_CANCEL" }
+        assertEquals(150L, reversal.costBeforeCents)
+        assertEquals(100L, reversal.costAfterCents)
+    }
+
+    @Test
+    fun purchaseCancellationIsRejectedWhenLaterStockMovementsExist() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-cost-later", null, 200L, 0L, 200L, 0L, 200L, "open", now()),
+            listOf(PurchaseLineEntity(
+                "purchase-cost-later-line", "purchase-cost-later", "product-1",
+                "Producto de prueba", 1_000L, 200L, 200L
+            ))
+        )
+        dao.adjustStock("product-1", 100L, "Ajuste posterior", now())
+
+        val attempt = runCatching { dao.cancelUnpaidPurchase("purchase-cost-later", now()) }
+
+        assertTrue(attempt.isFailure)
+        assertEquals("open", dao.purchaseById("purchase-cost-later")!!.status)
+        assertEquals(2_100L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(150L, dao.findProduct("product-1")!!.costCents)
+    }
+
+    @Test
     fun purchaseCancellationIsRejectedAfterPurchasedStockHasBeenSold() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(

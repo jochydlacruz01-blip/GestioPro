@@ -27,7 +27,7 @@ import java.io.File
         PeriodClosingEntity::class,
         ExpenseEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -275,6 +275,13 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE stock_movements ADD COLUMN costBeforeCents INTEGER")
+                db.execSQL("ALTER TABLE stock_movements ADD COLUMN costAfterCents INTEGER")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         private const val DATABASE_NAME = "gestiopro-local.db"
@@ -314,7 +321,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 databaseName
             ).addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
             ).build()
             try {
                 backup.openHelper.writableDatabase
@@ -335,7 +342,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                         DATABASE_NAME
                     ).openHelperFactory(encryptedFactory).addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
                     ).build().also { database ->
                         try {
                             // Force the encrypted database open before marking first-run initialization complete.
