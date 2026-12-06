@@ -815,7 +815,7 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun supplierRefundAppearsInReturnPeriodNetPurchasesAndCashFlow() = runBlocking {
+    fun unclassifiedSupplierRefundIsExcludedFromCashFlow() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         val timestamp = now()
         dao.createPurchaseWithLines(
@@ -833,9 +833,11 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_500L, report.purchasesCents)
         assertEquals(5_000L, report.supplierPaymentsCents)
         assertEquals(2_500L, report.supplierRefundsCents)
-        assertEquals(-2_500L, com.gestiopro.app.domain.calculateNetCashFlowCents(
-            report.collectionsCents, report.refundsCents, report.supplierPaymentsCents,
-            report.expensesCents, report.supplierRefundsCents
+        assertEquals(2_500L, report.unclassifiedSupplierRefundsCents)
+        assertEquals(0L, report.cashSupplierRefundsCents)
+        assertEquals(0L, com.gestiopro.app.domain.calculateNetCashFlowCents(
+            report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
+            report.cashExpensesCents, report.cashSupplierRefundsCents
         ))
         val firstPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 0)
         val secondPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 2)
@@ -844,7 +846,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(operations.any { it.operationType == "Compra" })
         assertTrue(operations.any { it.operationType == "Pago a proveedor" })
         assertTrue(operations.any { it.operationType == "Devolución a proveedor" })
-        assertEquals(2_500L, operations.first { it.operationType == "Devolución a proveedor" }.cashImpactCents)
+        assertEquals(0L, operations.first { it.operationType == "Devolución a proveedor" }.cashImpactCents)
     }
 
     @Test
@@ -918,9 +920,9 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
             listOf(PurchaseLineEntity("purchase-closing-return-line", "purchase-closing-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
-        dao.registerSupplierPayment("purchase-closing-return", 5_000L, timestamp, "Pago completo")
+        dao.registerSupplierPayment("purchase-closing-return", 5_000L, timestamp, "Pago completo", paymentMethod = "Efectivo")
         dao.createPurchaseReturn(
-            PurchaseReturnEntity("purchase-closing-return-1", "purchase-closing-return", 2_500L, "refund", "Reembolso del proveedor", timestamp),
+            PurchaseReturnEntity("purchase-closing-return-1", "purchase-closing-return", 2_500L, "refund", "Reembolso del proveedor", timestamp, "Efectivo"),
             listOf(PurchaseReturnLineEntity("purchase-closing-return-line-1", "purchase-closing-return-1", "purchase-closing-return-line", "product-1", 500L, 2_500L))
         )
 
