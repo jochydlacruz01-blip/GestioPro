@@ -1747,6 +1747,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue("La anulación debe neutralizar la demanda del período en que ocurrió.", cancellationDemand.isEmpty())
 
         assertEquals("El inventario debe volver al saldo inicial tras ambas anulaciones.", 2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals("El costo promedio debe volver al valor previo a la compra anulada.", 5_000L, dao.findProduct("product-1")!!.costCents)
         assertTrue(movements.any { it.movementType == "SALE_CANCEL" && it.sourceId == "sale-cross-period-cancel" && it.createdAt == cancellationAt })
         assertTrue(movements.any { it.movementType == "PURCHASE_CANCEL" && it.sourceId == "purchase-cross-period-cancel" && it.createdAt == cancellationAt })
 
