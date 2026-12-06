@@ -503,6 +503,8 @@ class GestionProDaoInstrumentedTest {
             legacy.execSQL("DROP TABLE products")
             legacy.execSQL("ALTER TABLE products_v8 RENAME TO products")
             legacy.execSQL("CREATE UNIQUE INDEX index_products_sku ON products(sku)")
+            legacy.execSQL("DROP TABLE IF EXISTS purchase_return_lines")
+            legacy.execSQL("DROP TABLE IF EXISTS purchase_returns")
             legacy.execSQL("PRAGMA user_version = 8")
         } finally {
             legacy.close()
