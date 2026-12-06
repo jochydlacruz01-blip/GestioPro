@@ -602,17 +602,17 @@ abstract class GestionProDao {
               WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
-                AND paidAt < :endExclusive AND paymentMethod = 'Efectivo')
+                AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
               WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
-                AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo')
+                AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments
               WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
-                AND paidAt < :endExclusive AND paymentMethod = 'Efectivo')
+                AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
                 WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
@@ -628,7 +628,7 @@ abstract class GestionProDao {
               WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
-                AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo')
+                AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
           ) AS cashAvailableCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport

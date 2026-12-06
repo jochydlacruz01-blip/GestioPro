@@ -90,6 +90,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cashAvailableRecognizesLegacyCashPaymentMethodAliases() = runBlocking {
+        val timestamp = now()
+        dao.insertSale(sale("cash-alias-sale", 5_000L).copy(createdAt = timestamp))
+        dao.insertPurchase(PurchaseEntity(
+            id = "cash-alias-purchase", supplierId = null, subtotalCents = 3_000L,
+            discountCents = 0L, totalCents = 3_000L, paidCents = 0L,
+            balanceCents = 3_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            "cash-alias-sale", 2_000L, timestamp, "cash-alias-customer-payment",
+            paymentMethod = "cash"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment(
+            "cash-alias-purchase", 500L, timestamp, "cash-alias-supplier-payment",
+            paymentMethod = "cash"
+        ) is PaymentValidation.Accepted)
+
+        val start = timestamp.substring(0, 10)
+        val end = LocalDate.parse(start).plusDays(1).toString()
+        val report = dao.periodReport(start, end)
+
+        assertEquals(2_000L, report.cashCollectionsCents)
+        assertEquals(500L, report.cashSupplierPaymentsCents)
+        assertEquals(1_500L, report.cashAvailableCents)
+    }
+
+    @Test
     fun periodClosingNetCashFlowExcludesTransfersAndCardPayments() = runBlocking {
         val month = LocalDate.now().minusMonths(1).toString().substring(0, 7)
         val timestamp = "${month}-15T12:00:00"
