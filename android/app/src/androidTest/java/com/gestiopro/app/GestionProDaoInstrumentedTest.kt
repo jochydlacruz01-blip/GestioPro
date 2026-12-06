@@ -1396,6 +1396,85 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun duplicateSaleOperationIdCannotApplyInventoryTwice() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        val saleId = "sale-operation-idempotent"
+        val sale = sale(saleId, 10_000L)
+        val lines = listOf(saleLine(saleId))
+
+        dao.createSaleWithLines(sale, lines)
+        val retry = runCatching {
+            dao.createSaleWithLines(
+                sale.copy(createdAt = now()),
+                listOf(lines.single().copy(id = "retry-sale-line"))
+            )
+        }
+
+        assertTrue("El mismo identificador de operación debe rechazar el reintento.", retry.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals("open", dao.saleById(saleId)!!.status)
+        assertEquals(1, dao.saleLinesForSale(saleId).size)
+        assertEquals(1, dao.stockMovementsForProduct("product-1").count { it.movementType == "SALE" })
+    }
+
+    @Test
+    fun duplicatePurchaseOperationIdCannotApplyInventoryOrCostTwice() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 5_000L))
+        val purchaseId = "purchase-operation-idempotent"
+        val purchase = PurchaseEntity(
+            purchaseId, null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now()
+        )
+        val lines = listOf(PurchaseLineEntity(
+            "purchase-operation-line", purchaseId, "product-1", "Producto de prueba",
+            1_000L, 8_000L, 8_000L
+        ))
+
+        dao.createPurchaseWithLines(purchase, lines)
+        val retry = runCatching {
+            dao.createPurchaseWithLines(
+                purchase.copy(createdAt = now()),
+                listOf(lines.single().copy(id = "retry-purchase-line"))
+            )
+        }
+
+        assertTrue("El mismo identificador de operación debe rechazar el reintento.", retry.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(8_000L, dao.findProduct("product-1")!!.costCents)
+        assertEquals("open", dao.purchaseById(purchaseId)!!.status)
+        assertEquals(1, dao.purchaseLinesForPurchase(purchaseId).size)
+        assertEquals(1, dao.stockMovementsForProduct("product-1").count { it.movementType == "PURCHASE" })
+    }
+
+    @Test
+    fun duplicateSupplierPaymentExternalReferenceCannotApplyPaymentTwice() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-supplier-idempotent", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            listOf(PurchaseLineEntity(
+                "purchase-supplier-idempotent-line", "purchase-supplier-idempotent",
+                "product-1", "Producto de prueba", 1_000L, 10_000L, 10_000L
+            ))
+        )
+
+        val first = dao.registerSupplierPayment(
+            "purchase-supplier-idempotent", 2_500L, now(), "Pago externo",
+            externalReference = "gateway-supplier-payment-001"
+        )
+        val duplicate = runCatching {
+            dao.registerSupplierPayment(
+                "purchase-supplier-idempotent", 2_500L, now(), "Reintento duplicado",
+                externalReference = "gateway-supplier-payment-001"
+            )
+        }
+
+        assertTrue(first is PaymentValidation.Accepted)
+        assertTrue("La referencia externa repetida debe rechazarse.", duplicate.isFailure)
+        assertEquals(2_500L, dao.purchaseById("purchase-supplier-idempotent")!!.paidCents)
+        assertEquals(7_500L, dao.purchaseById("purchase-supplier-idempotent")!!.balanceCents)
+        assertEquals(1, dao.supplierPaymentsForPurchase("purchase-supplier-idempotent").size)
+    }
+
+    @Test
     fun duplicateExternalPaymentReferenceCannotApplyTheSameCollectionTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-idempotent", 10_000L), listOf(saleLine("sale-idempotent")))
