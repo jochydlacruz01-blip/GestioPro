@@ -621,7 +621,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             PanelCard(productName, movement.movementType + " · " + (if (movement.direction == "IN") "+" else "−") + quantity(movement.quantityMilliUnits) + " · " + movement.reference + "\n" + movement.createdAt.take(16) + " · " + quantity(movement.balanceBeforeMilliUnits) + " → " + quantity(movement.balanceAfterMilliUnits))
                         }
                         item {
-                            ProductEditor { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri ->
+                            ProductEditor(suppliers = suppliers) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -632,7 +632,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
-                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim()
+                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
                                         ))
                                     }
                                     message = "Producto guardado con su descripción" + if (imageUri != null) " e imagen de referencia." else "."
@@ -1567,7 +1567,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
 }
 
 @Composable
-private fun ProductEditor(save: suspend (String, String, String, String, String, String, String, String, Uri?) -> Unit) {
+private fun ProductEditor(suppliers: List<SupplierEntity>, save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit) {
     var sku by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -1576,6 +1576,8 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
     var stock by remember { mutableStateOf("0") }
     var leadTimeDays by remember { mutableStateOf("7") }
     var safetyStockDays by remember { mutableStateOf("7") }
+    var selectedSupplierId by remember { mutableStateOf<String?>(null) }
+    var supplierMenuExpanded by remember { mutableStateOf(false) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var cameraFile by remember { mutableStateOf<File?>(null) }
@@ -1632,6 +1634,18 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
         Field("Costo (RD$)", cost, { cost = it }, KeyboardType.Decimal)
         Field("Precio de venta (RD$)", price, { price = it }, KeyboardType.Decimal)
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(suppliers.firstOrNull { it.id == selectedSupplierId }?.name ?: "Proveedor: sin asignar")
+            }
+            DropdownMenu(expanded = supplierMenuExpanded, onDismissRequest = { supplierMenuExpanded = false }) {
+                DropdownMenuItem(text = { Text("Sin proveedor asignado") }, onClick = { selectedSupplierId = null; supplierMenuExpanded = false })
+                suppliers.filter { it.active }.forEach { supplier ->
+                    DropdownMenuItem(text = { Text(supplier.name) }, onClick = { selectedSupplierId = supplier.id; supplierMenuExpanded = false })
+                }
+            }
+        }
+        Text("Selecciona el proveedor habitual o de origen de este producto. Puedes cambiarlo en un registro posterior.", color = Muted, fontSize = 11.sp)
         Field("Plazo de entrega del proveedor (días)", leadTimeDays, { leadTimeDays = it }, KeyboardType.Number)
         Field("Días de inventario de seguridad", safetyStockDays, { safetyStockDays = it }, KeyboardType.Number)
         val leadValid = leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true
@@ -1639,7 +1653,7 @@ private fun ProductEditor(save: suspend (String, String, String, String, String,
         Button(enabled = sku.isNotBlank() && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
             busy = true
             scope.launch {
-                try { save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri) }
+                try { save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId) }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar producto") }
