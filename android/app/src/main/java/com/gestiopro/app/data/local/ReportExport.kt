@@ -29,4 +29,31 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
     }
 }
 
+/** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
+fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true): String {
+    fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
+    return buildString {
+        if (includeHeader) {
+            appendLine()
+            appendLine("Detalle de operaciones")
+            appendLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Impacto en saldo (DOP),Estado")
+        }
+        rows.forEach { row ->
+            appendLine(
+                listOf(
+                    row.occurredAt,
+                    row.operationType,
+                    row.referenceId,
+                    row.counterparty,
+                    row.details,
+                    amount(row.amountCents),
+                    amount(row.cashImpactCents),
+                    amount(row.balanceImpactCents),
+                    row.status
+                ).joinToString(",") { csvCell(it) }
+            )
+        }
+    }
+}
+
 private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
