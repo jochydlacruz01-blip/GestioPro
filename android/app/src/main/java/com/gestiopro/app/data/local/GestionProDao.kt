@@ -181,20 +181,34 @@ abstract class GestionProDao {
     @Query("""
         SELECT
           COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
-            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)), 0)
           - COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000) FROM sale_lines sl
             INNER JOIN sales s ON s.id = sl.saleId
-            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive AND s.status != 'cancelled'), 0)
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
             INNER JOIN sales_returns sr ON sr.id = srl.returnId
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
+          - COALESCE((SELECT SUM(s.subtotalCents - s.discountCents)
+              FROM stock_movements sm INNER JOIN sales s ON s.id = sm.sourceId
+              WHERE sm.movementType = 'SALE_CANCEL'
+                AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
+          + COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000)
+              FROM stock_movements sm INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
+              WHERE sm.movementType = 'SALE_CANCEL'
+                AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           AS grossProfitCents,
           CASE WHEN
             EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-                AND s.status != 'cancelled' AND sl.costSnapshotKnown = 0)
+                AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                  AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)
+                AND sl.costSnapshotKnown = 0)
             OR EXISTS(SELECT 1 FROM sale_return_lines srl
               INNER JOIN sales_returns sr ON sr.id = srl.returnId
               INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
@@ -265,10 +279,15 @@ abstract class GestionProDao {
     @Query("""
         SELECT month, SUM(amountCents) AS totalCents FROM (
             SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
-            FROM sales WHERE status != 'cancelled'
+            FROM sales s WHERE NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < s.createdAt)
             UNION ALL
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM sales_returns
+            UNION ALL
+            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents)
+            FROM stock_movements sm INNER JOIN sales s ON s.id = sm.sourceId
+            WHERE sm.movementType = 'SALE_CANCEL'
         ) GROUP BY month ORDER BY month ASC
     """)
     abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
@@ -282,10 +301,15 @@ abstract class GestionProDao {
     @Query("""
         SELECT month, SUM(amountCents) AS totalCents FROM (
             SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
-            FROM purchases WHERE status != 'cancelled'
+            FROM purchases p WHERE NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
+                AND sm.movementType = 'PURCHASE_CANCEL' AND sm.createdAt < p.createdAt)
             UNION ALL
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM purchase_returns
+            UNION ALL
+            SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents)
+            FROM stock_movements sm INNER JOIN purchases p ON p.id = sm.sourceId
+            WHERE sm.movementType = 'PURCHASE_CANCEL'
         ) GROUP BY month ORDER BY month ASC
     """)
     abstract suspend fun monthlyPurchaseTotals(): List<MonthlyAmount>
@@ -351,13 +375,19 @@ abstract class GestionProDao {
             FROM sales s
             INNER JOIN sale_lines sl ON sl.saleId = s.id
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-              AND s.status != 'cancelled'
+              AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)
             UNION ALL
             SELECT srl.productId AS productId,
                    -srl.quantityMilliUnits AS deltaMilliUnits
             FROM sales_returns sr
             INNER JOIN sale_return_lines srl ON srl.returnId = sr.id
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
+            UNION ALL
+            SELECT sl.productId AS productId, -sl.quantityMilliUnits AS deltaMilliUnits
+            FROM stock_movements sm INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
+            WHERE sm.movementType = 'SALE_CANCEL'
+              AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
         )
         GROUP BY productId
         HAVING SUM(deltaMilliUnits) > 0
@@ -367,13 +397,26 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-          ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled')
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)) AS salesCents,
+          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0) FROM sales s
+              WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+                AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
+                  AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
+            - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0)
+                FROM stock_movements sm INNER JOIN sales s ON s.id = sm.sourceId
+                WHERE sm.movementType = 'SALE_CANCEL'
+                  AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
-          ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM purchases
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled')
+          ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
+              WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
+                AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
+                  AND sm.movementType = 'PURCHASE_CANCEL' AND sm.createdAt < :endExclusive))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)) AS purchasesCents,
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
+            - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
+                FROM stock_movements sm INNER JOIN purchases p ON p.id = sm.sourceId
+                WHERE sm.movementType = 'PURCHASE_CANCEL'
+                  AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
@@ -799,7 +842,6 @@ abstract class GestionProDao {
     open suspend fun cancelUnpaidSale(saleId: String, cancelledAt: String) {
         requireOpenPeriod(cancelledAt)
         val sale = findSale(saleId) ?: throw IllegalArgumentException("La venta no existe.")
-        requireOpenPeriod(sale.createdAt)
         require(sale.status != "cancelled") { "La venta ya está anulada." }
         require(sale.paidCents == 0L && salePaymentCount(saleId) == 0) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
         require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
@@ -822,7 +864,6 @@ abstract class GestionProDao {
     open suspend fun cancelUnpaidPurchase(purchaseId: String, cancelledAt: String) {
         requireOpenPeriod(cancelledAt)
         val purchase = findPurchase(purchaseId) ?: throw IllegalArgumentException("La compra no existe.")
-        requireOpenPeriod(purchase.createdAt)
         require(purchase.status != "cancelled") { "La compra ya está anulada." }
         require(purchase.paidCents == 0L && purchasePaymentCount(purchaseId) == 0) { "No se puede anular una compra con pagos registrados." }
         require(purchaseReturnCount(purchaseId) == 0) { "No se puede anular una compra que ya tiene devoluciones registradas." }
