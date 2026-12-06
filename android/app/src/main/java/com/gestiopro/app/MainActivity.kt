@@ -1838,10 +1838,9 @@ private fun PurchaseReturnEditor(
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
-                    option.line.quantityMilliUnits > option.returnedQuantityMilliUnits && drafts.none { it.line.id == option.line.id }
+                    availableFor(option) > 0L && drafts.none { it.line.id == option.line.id }
                 }.forEach { option ->
                     val line = option.line
-                    val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
                         text = { Text("${line.description} · disponible ${quantity(availableFor(option))}") },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
