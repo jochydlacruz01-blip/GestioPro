@@ -526,6 +526,13 @@ abstract class GestionProDao {
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', '') AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', ''))) AS nonCashExpensesCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND TRIM(paymentMethod) = '' AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND TRIM(paymentMethod) = '')) AS unclassifiedExpensesCents
+,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierRefundsCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
@@ -708,13 +715,7 @@ abstract class GestionProDao {
         )
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
-,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierRefundsCents
+
     """)
     abstract suspend fun periodTransactionsPage(
         startInclusive: String,
