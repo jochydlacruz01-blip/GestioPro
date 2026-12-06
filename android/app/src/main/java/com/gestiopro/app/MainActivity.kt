@@ -1332,9 +1332,22 @@ private fun GestionProApp(
                         item {
                             PaymentEditor(receivables) { saleId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note, externalReference = operationKey, paymentMethod = method)
+                                    val dao = database.gestionProDao()
+                                    try {
+                                        dao.registerPayment(
+                                            saleId, cents(amount), LocalDateTime.now().toString(), note,
+                                            externalReference = operationKey, paymentMethod = method
+                                        )
+                                    } catch (failure: Exception) {
+                                        val alreadyApplied = dao.paymentHistoryForSale(saleId).any {
+                                            it.externalReference == operationKey
+                                        }
+                                        if (alreadyApplied) null else throw failure
+                                    }
                                 }
-                                when (result) {
+                                if (result == null) {
+                                    message = "Este abono ya estaba registrado; el reintento duplicado fue rechazado."
+                                } else when (result) {
                                     is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Abono registrado. Saldo pendiente: " + money(result.result.remaining.value)
                                     else -> error("No se pudo registrar el abono: importe inválido o superior al saldo.")
                                 }
@@ -1397,9 +1410,22 @@ private fun GestionProApp(
                         item {
                             SupplierPaymentEditor(payables) { purchaseId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note, externalReference = operationKey, paymentMethod = method)
+                                    val dao = database.gestionProDao()
+                                    try {
+                                        dao.registerSupplierPayment(
+                                            purchaseId, cents(amount), LocalDateTime.now().toString(), note,
+                                            externalReference = operationKey, paymentMethod = method
+                                        )
+                                    } catch (failure: Exception) {
+                                        val alreadyApplied = dao.supplierPaymentsForPurchase(purchaseId).any {
+                                            it.externalReference == operationKey
+                                        }
+                                        if (alreadyApplied) null else throw failure
+                                    }
                                 }
-                                when (result) {
+                                if (result == null) {
+                                    message = "Este pago ya estaba registrado; el reintento duplicado fue rechazado."
+                                } else when (result) {
                                     is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Pago registrado. Saldo pendiente: " + money(result.result.remaining.value)
                                     else -> error("No se pudo registrar el pago: importe inválido o superior al saldo.")
                                 }
