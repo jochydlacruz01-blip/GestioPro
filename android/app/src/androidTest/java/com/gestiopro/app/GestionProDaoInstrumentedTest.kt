@@ -368,6 +368,9 @@ class GestionProDaoInstrumentedTest {
         )
         assertEquals(7_000L, dao.findProduct("product-1")!!.costCents)
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        val saleMovement = dao.stockMovementsForProduct("product-1").single { it.movementType == "SALE" }
+        assertEquals(5_000L, saleMovement.costBeforeCents)
+        assertEquals(5_000L, saleMovement.costAfterCents)
 
         dao.createSaleReturn(
             SaleReturnEntity(

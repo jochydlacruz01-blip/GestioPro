@@ -93,7 +93,9 @@ abstract class GestionProDao {
                 balanceAfterMilliUnits = product.stockMilliUnits,
                 reference = "Existencia inicial",
                 sourceId = product.id,
-                createdAt = product.updatedAt
+                createdAt = product.updatedAt,
+                costBeforeCents = 0L,
+                costAfterCents = product.costCents
             )))
         }
     }
@@ -961,7 +963,9 @@ abstract class GestionProDao {
                 movementType = "SALE", direction = "OUT", quantityMilliUnits = quantity,
                 balanceBeforeMilliUnits = product.stockMilliUnits,
                 balanceAfterMilliUnits = product.stockMilliUnits - quantity,
-                reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt
+                reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt,
+                costBeforeCents = product.costCents,
+                costAfterCents = product.costCents
             )
         }
         insertSale(sale)
