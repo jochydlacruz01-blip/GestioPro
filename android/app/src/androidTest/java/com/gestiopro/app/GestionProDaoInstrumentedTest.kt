@@ -1132,7 +1132,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(15, cursor.getInt(0))
+                assertEquals(18, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -1167,6 +1167,15 @@ class GestionProDaoInstrumentedTest {
                 val columns = mutableSetOf<String>()
                 while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
                 assertTrue("El cierre debe conservar el campo de reembolsos de proveedores.", columns.contains("supplierRefundsCents"))
+            }
+            migrated.rawQuery("SELECT paymentMethod FROM sales_returns WHERE id = 'migration-return'", null).use { cursor ->
+                assertTrue("La devolución histórica debe conservarse.", cursor.moveToFirst())
+                assertEquals("Sin clasificar", cursor.getString(0))
+            }
+            migrated.rawQuery("PRAGMA table_info(purchase_returns)", null).use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                assertTrue("La migración debe añadir el método de reembolso del proveedor.", columns.contains("paymentMethod"))
             }
             migrated.rawQuery(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('purchase_returns', 'purchase_return_lines')",
