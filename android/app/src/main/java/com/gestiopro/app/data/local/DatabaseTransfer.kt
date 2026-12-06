@@ -389,7 +389,7 @@ object DatabaseTransfer {
                 "customers", "products", "sales", "sale_lines", "payments",
                 "suppliers", "purchases", "purchase_lines", "supplier_payments",
                 "stock_movements", "sales_returns", "sale_return_lines",
-                "period_closings", "expenses"
+                "purchase_returns", "purchase_return_lines", "period_closings", "expenses"
             )
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
