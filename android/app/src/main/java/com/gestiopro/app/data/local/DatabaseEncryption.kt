@@ -3,9 +3,13 @@ package com.gestiopro.app.data.local
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.os.StatFs
 import android.util.Base64
+import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -157,6 +161,9 @@ internal object DatabaseEncryption {
         val passphrase = loadOrCreatePassphrase(preferences)
         val source = context.getDatabasePath("gestiopro-local.db")
         try {
+            check(source.isFile && source.canRead()) {
+                "La base de datos original no existe o no se puede leer desde el almacenamiento privado."
+            }
             check(isValidEncryptedDatabase(source, passphrase)) {
                 "La base cifrada no superó la validación antes de crear el respaldo."
             }
@@ -167,6 +174,12 @@ internal object DatabaseEncryption {
             }
             check(destinationDirectory.canWrite()) {
                 "Android no permite escribir en el directorio temporal del respaldo."
+            }
+            val availableBytes = StatFs(destinationDirectory.absolutePath).availableBytes
+            val minimumRequiredBytes = source.length() + 16L * 1024L * 1024L
+            check(availableBytes >= minimumRequiredBytes) {
+                "No hay espacio suficiente para preparar el respaldo: disponibles=${availableBytes} bytes, " +
+                    "mínimo estimado=${minimumRequiredBytes} bytes."
             }
             val writeProbe = File(destinationDirectory, ".backup-write-test-${java.util.UUID.randomUUID()}")
             try {
@@ -216,14 +229,26 @@ internal object DatabaseEncryption {
                 } catch (failure: Exception) {
                     val causeDetails = failure.javaClass.simpleName + ": " +
                         (failure.message ?: "la biblioteca no proporcionó un mensaje adicional")
+                    val stackTrace = StringWriter().also { writer ->
+                        failure.printStackTrace(PrintWriter(writer))
+                    }.toString()
+                    Log.e(
+                        "GestioProBackup",
+                        "Falló ATTACH DATABASE. origen=${source.absolutePath}, " +
+                            "destino=${destinationFile.path}, espacioDisponible=${StatFs(destinationDirectory.absolutePath).availableBytes}",
+                        failure
+                    )
                     throw IllegalStateException(
                         "SQLCipher no pudo abrir el archivo temporal del respaldo " +
-                            "(causa=$causeDetails; ruta=${destinationFile.path}, " +
+                            "(causa=$causeDetails; origen=${source.absolutePath}, " +
+                            "origenExiste=${source.isFile}, origenLegible=${source.canRead()}, " +
+                            "origenBytes=${source.length()}, ruta=${destinationFile.path}, " +
                             "existe=${destinationFile.exists()}, " +
                             "directorioExiste=${destinationDirectory.isDirectory}, " +
                             "directorioEscribible=${destinationDirectory.canWrite()}, " +
                             "archivoEscribible=${destinationFile.canWrite()}, " +
-                            "tamaño=${destinationFile.length()}).",
+                            "tamaño=${destinationFile.length()}, espacioDisponible=${StatFs(destinationDirectory.absolutePath).availableBytes} bytes, " +
+                            "traza=${stackTrace.take(6000)}).",
                         failure
                     )
                 }
