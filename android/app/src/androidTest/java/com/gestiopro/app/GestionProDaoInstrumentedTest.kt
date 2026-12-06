@@ -488,6 +488,14 @@ class GestionProDaoInstrumentedTest {
             report.collectionsCents, report.refundsCents, report.supplierPaymentsCents,
             report.expensesCents, report.supplierRefundsCents
         ))
+        val firstPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 0)
+        val secondPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 2)
+        val operations = firstPage + secondPage
+        assertEquals(3, operations.size)
+        assertTrue(operations.any { it.operationType == "Compra" })
+        assertTrue(operations.any { it.operationType == "Pago a proveedor" })
+        assertTrue(operations.any { it.operationType == "Devolución a proveedor" })
+        assertEquals(2_500L, operations.first { it.operationType == "Devolución a proveedor" }.cashImpactCents)
     }
 
     @Test
