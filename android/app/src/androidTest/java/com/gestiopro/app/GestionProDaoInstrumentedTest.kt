@@ -618,6 +618,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun periodReportCalculatesReceivablesAndPayablesAsOfPeriodEnd() = runBlocking {
+        val periodStart = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val periodTimestamp = periodStart.plusDays(5).atTime(10, 0).toString()
+        val nextPeriodStart = LocalDate.now().withDayOfMonth(1).toString()
+        dao.createProductWithOpeningStock(product(stock = 10_000L))
+
+        dao.createSaleWithLines(
+            sale("sale-period-balance", 10_000L).copy(createdAt = periodTimestamp),
+            listOf(saleLine("sale-period-balance"))
+        )
+        dao.registerPayment("sale-period-balance", 3_000L, periodTimestamp, "Abono del período")
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-period-balance", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", periodTimestamp),
+            listOf(PurchaseLineEntity("purchase-period-balance-line", "purchase-period-balance", "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L))
+        )
+        dao.registerSupplierPayment("purchase-period-balance", 2_000L, periodTimestamp, "Abono del período")
+
+        dao.createSaleWithLines(
+            sale("sale-after-period", 10_000L),
+            listOf(saleLine("sale-after-period"))
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-after-period", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-after-period-line", "purchase-after-period", "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L))
+        )
+
+        val report = dao.periodReport(periodStart.toString(), nextPeriodStart)
+
+        assertEquals("El cierre debe excluir ventas posteriores al período.", 7_000L, report.receivablesCents)
+        assertEquals("El cierre debe excluir compras posteriores al período.", 6_000L, report.payablesCents)
+    }
+
+    @Test
     fun monthlyClosingSnapshotsNetSupplierReturnsAndRefundCashFlow() = runBlocking {
         val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val timestamp = month.plusDays(5).atTime(10, 0).toString()
