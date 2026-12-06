@@ -36,7 +36,7 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
         if (includeHeader) {
             appendLine()
             appendLine("Detalle de operaciones")
-            appendLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Impacto en saldo (DOP),Estado")
+            appendLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Saldo o ajuste de saldo (DOP),Estado")
         }
         rows.forEach { row ->
             appendLine(
