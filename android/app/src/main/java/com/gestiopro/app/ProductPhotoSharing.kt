@@ -79,18 +79,58 @@ object ProductPhotoSharing {
     fun recoverInterruptedRestore(context: Context) {
         val directory = File(context.filesDir, "product_images")
         val staged = File(context.filesDir, "product_images.incoming")
-        val rollback = File(context.filesDir, "product_images.rollback")
-        val databaseDirectory = context.getDatabasePath("gestiopro-local.db").parentFile
+        val photoRollback = File(context.filesDir, "product_images.rollback")
+        val databaseFile = context.getDatabasePath("gestiopro-local.db")
+        val databaseDirectory = databaseFile.parentFile
+            ?: throw IllegalStateException("No se encontró el directorio de la base de datos.")
         val databaseIncoming = File(databaseDirectory, "gestiopro-local.db.incoming")
+        val databaseRollback = File(databaseDirectory, "gestiopro-local.db.rollback")
         val stagedProfile = File(databaseDirectory, "gestiopro-local.db.profile.incoming")
+        val wal = File(databaseDirectory, "gestiopro-local.db-wal")
+        val shm = File(databaseDirectory, "gestiopro-local.db-shm")
 
         if (databaseIncoming.exists()) {
-            if (!directory.exists() && rollback.exists()) rollback.renameTo(directory)
+            // The incoming database has not been renamed into place: the restore
+            // transaction did not commit. Restore the old DB if it was moved aside.
+            if (!databaseFile.exists() && databaseRollback.exists()) {
+                wal.delete()
+                shm.delete()
+                check(databaseRollback.renameTo(databaseFile)) {
+                    "No se pudo recuperar la base anterior después de interrumpir la restauración."
+                }
+            }
+            if (!directory.exists() && photoRollback.exists()) {
+                check(photoRollback.renameTo(directory)) {
+                    "No se pudieron recuperar las fotografías anteriores."
+                }
+            }
             staged.deleteRecursively()
             stagedProfile.delete()
+            databaseIncoming.delete()
         } else {
-            if (!directory.exists() && staged.exists()) staged.renameTo(directory)
-            rollback.deleteRecursively()
+            // The incoming DB was renamed: complete the committed restore. If the
+            // new DB is unexpectedly absent, prefer restoring the old DB to opening
+            // a fresh empty database and hiding the user's records.
+            if (!databaseFile.exists() && databaseRollback.exists()) {
+                wal.delete()
+                shm.delete()
+                check(databaseRollback.renameTo(databaseFile)) {
+                    "No se pudo recuperar la base anterior durante la recuperación de la restauración."
+                }
+            } else if (databaseFile.exists()) {
+                check(!databaseRollback.exists() || databaseRollback.delete()) {
+                    "No se pudo limpiar la base anterior después de confirmar la restauración."
+                }
+            }
+
+            if (!directory.exists() && staged.exists()) {
+                check(staged.renameTo(directory)) {
+                    "No se pudieron finalizar las fotografías restauradas."
+                }
+            }
+            check(!photoRollback.exists() || photoRollback.deleteRecursively()) {
+                "No se pudieron limpiar las fotografías anteriores después de la restauración."
+            }
             staged.deleteRecursively()
             if (stagedProfile.isFile) {
                 try {
