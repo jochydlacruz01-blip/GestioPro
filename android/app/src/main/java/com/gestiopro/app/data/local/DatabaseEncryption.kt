@@ -99,11 +99,6 @@ internal object DatabaseEncryption {
                 .commit()) {
                 "No se pudo confirmar el estado final del cifrado."
             }
-            check(!rollback.exists() || rollback.delete()) {
-                "La base ya está cifrada, pero no se pudo limpiar la copia temporal de recuperación."
-            }
-            deleteSidecars(database)
-            passphrase
         } catch (failure: Exception) {
             if (rollback.exists()) {
                 if (database.exists()) database.delete()
@@ -115,6 +110,11 @@ internal object DatabaseEncryption {
             preferences.edit().remove(PREF_PHASE).commit()
             throw failure
         }
+        // A leftover rollback is harmless after the encrypted file is verified and
+        // the encrypted marker is committed; startup recovery retries this cleanup.
+        rollback.delete()
+        deleteSidecars(database)
+        passphrase
     }
 
     private fun loadOrCreatePassphrase(preferences: android.content.SharedPreferences): ByteArray {
@@ -140,7 +140,9 @@ internal object DatabaseEncryption {
             }
         }
 
-        val randomPassphrase = ByteArray(32).also(SecureRandom()::nextBytes)
+        val entropy = ByteArray(32).also(SecureRandom()::nextBytes)
+        val randomPassphrase = Base64.encodeToString(entropy, Base64.URL_SAFE or Base64.NO_WRAP).toByteArray(StandardCharsets.US_ASCII)
+        entropy.fill(0)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, wrappingKey())
         val encrypted = cipher.doFinal(randomPassphrase)
