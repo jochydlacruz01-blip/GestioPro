@@ -1644,9 +1644,11 @@ private fun SaleReturnEditor(
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
-                    availableFor(option) > 0L && drafts.none { it.line.id == option.line.id }
+                    option.line.quantityMilliUnits > option.returnedQuantityMilliUnits &&
+                        drafts.none { it.line.id == option.line.id }
                 }.forEach { option ->
                     val line = option.line
+                    val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
                         text = {
                             Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}")
