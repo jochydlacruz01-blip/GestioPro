@@ -360,8 +360,36 @@ abstract class GestionProDao {
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
-          (SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled') AS receivablesCents,
-          (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases WHERE status != 'cancelled') AS payablesCents,
+          (SELECT COALESCE(SUM(
+              (s.subtotalCents - s.discountCents)
+              - COALESCE((SELECT SUM(p.amountCents) FROM payments p
+                  WHERE p.saleId = s.id AND p.paidAt < :endExclusive), 0)
+              - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+                  WHERE sr.saleId = s.id AND sr.settlement = 'credit'
+                    AND sr.createdAt < :endExclusive), 0)
+            ), 0)
+            FROM sales s
+            WHERE s.createdAt < :endExclusive
+              AND NOT EXISTS (
+                SELECT 1 FROM stock_movements sm
+                WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
+                  AND sm.createdAt < :endExclusive
+              )) AS receivablesCents,
+          (SELECT COALESCE(SUM(
+              (p.subtotalCents - p.discountCents)
+              - COALESCE((SELECT SUM(sp.amountCents) FROM supplier_payments sp
+                  WHERE sp.purchaseId = p.id AND sp.paidAt < :endExclusive), 0)
+              - COALESCE((SELECT SUM(pr.amountCents) FROM purchase_returns pr
+                  WHERE pr.purchaseId = p.id AND pr.settlement = 'credit'
+                    AND pr.createdAt < :endExclusive), 0)
+            ), 0)
+            FROM purchases p
+            WHERE p.createdAt < :endExclusive
+              AND NOT EXISTS (
+                SELECT 1 FROM stock_movements sm
+                WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
+                  AND sm.createdAt < :endExclusive
+              )) AS payablesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents
     """)
