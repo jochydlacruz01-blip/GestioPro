@@ -604,6 +604,20 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun monthlyClosingRejectsMalformedOrBackdatedClosingTimestamp() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val monthKey = month.toString().take(7)
+        val malformed = runCatching { dao.closePeriod(monthKey, "not-a-date") }
+        val backdated = runCatching {
+            dao.closePeriod(monthKey, month.plusDays(10).atTime(12, 0).toString())
+        }
+
+        assertTrue("El cierre debe rechazar una fecha inválida.", malformed.isFailure)
+        assertTrue("El cierre no puede registrarse dentro del mismo período cerrado.", backdated.isFailure)
+        assertEquals(null, dao.periodClosingForMonth(monthKey))
+    }
+
+    @Test
     fun monthlyClosingSnapshotsNetSupplierReturnsAndRefundCashFlow() = runBlocking {
         val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val timestamp = month.plusDays(5).atTime(10, 0).toString()
