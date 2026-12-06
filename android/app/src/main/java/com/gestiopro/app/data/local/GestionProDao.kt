@@ -957,7 +957,7 @@ abstract class GestionProDao {
     abstract suspend fun insertSaleReturnLines(lines: List<SaleReturnLineEntity>)
 
     @Query("SELECT * FROM sale_return_lines WHERE returnId = :returnId ORDER BY id")
-    abstract suspend fun saleReturnLinesForReturn(returnId: String)
+    abstract suspend fun saleReturnLinesForReturn(returnId: String): List<SaleReturnLineEntity>
 
     /** Atomically registers a return. settlement is "credit" or "refund". */
     @Transaction
