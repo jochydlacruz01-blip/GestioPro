@@ -803,13 +803,27 @@ class GestionProDaoInstrumentedTest {
         context.deleteDatabase("gestiopro-local.db")
         try {
             var persistent = GestionProDatabase.getInstance(context)
-            persistent.gestionProDao().createProductWithOpeningStock(product(stock = 1_000L))
+            val persistentDao = persistent.gestionProDao()
+            persistentDao.createProductWithOpeningStock(product(stock = 1_000L))
+            persistentDao.createProductWithOpeningStock(
+                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución")
+            )
+            persistentDao.insertSupplier(SupplierEntity("backup-supplier", "Proveedor respaldo", null, "", "", now()))
+            persistentDao.createPurchaseWithLines(
+                PurchaseEntity("backup-purchase", "backup-supplier", 2_000L, 0L, 2_000L, 0L, 2_000L, "open", now()),
+                listOf(PurchaseLineEntity("backup-purchase-line", "backup-purchase", "product-2", "Producto con devolución", 1_000L, 2_000L, 2_000L))
+            )
+            persistentDao.createPurchaseReturn(
+                PurchaseReturnEntity("backup-purchase-return", "backup-purchase", 1_000L, "credit", "Respaldo de devolución", now()),
+                listOf(PurchaseReturnLineEntity("backup-purchase-return-line", "backup-purchase-return", "backup-purchase-line", "product-2", 500L, 1_000L))
+            )
             val backup = ByteArrayOutputStream()
             DatabaseTransfer.export(context, backup, backupPassword)
 
             persistent = GestionProDatabase.getInstance(context)
             assertEquals(1, persistent.gestionProDao().setProductStock("product-1", 2_500L, now()))
             assertEquals(2_500L, persistent.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
+            assertEquals(1, persistent.gestionProDao().setProductStock("product-2", 1_000L, now()))
 
             val wrongPasswordResult = runCatching {
                 DatabaseTransfer.restore(context, ByteArrayInputStream(backup.toByteArray()), wrongPassword)
@@ -828,6 +842,9 @@ class GestionProDaoInstrumentedTest {
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
             assertEquals(1_000L, restored.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
+            assertEquals(500L, restored.gestionProDao().findProduct("product-2")!!.stockMilliUnits)
+            assertEquals(1, restored.gestionProDao().purchaseReturnCount("backup-purchase"))
+            assertEquals(1_000L, restored.gestionProDao().purchaseById("backup-purchase")!!.totalCents)
         } finally {
             GestionProDatabase.closeInstance()
             context.deleteDatabase("gestiopro-local.db")
