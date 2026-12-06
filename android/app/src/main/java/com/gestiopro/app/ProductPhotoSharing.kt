@@ -84,6 +84,9 @@ object ProductPhotoSharing {
         val databaseDirectory = databaseFile.parentFile
             ?: throw IllegalStateException("No se encontró el directorio de la base de datos.")
         val databaseIncoming = File(databaseDirectory, "gestiopro-local.db.incoming")
+        // A process death during authenticated decryption can leave this plaintext archive behind.
+        // Recovery runs before the database is opened, so it is safe to remove the abandoned payload.
+        val restorePayload = File(databaseDirectory, "gestiopro-local.db.payload")
         val encryptedIncoming = File(databaseDirectory, "gestiopro-local.db.incoming.encrypted")
         val databaseRollback = File(databaseDirectory, "gestiopro-local.db.rollback")
         val stagedProfile = File(databaseDirectory, "gestiopro-local.db.profile.incoming")
@@ -192,6 +195,9 @@ object ProductPhotoSharing {
 
         databaseIncoming.delete()
         encryptedIncoming.delete()
+        check(!restorePayload.exists() || restorePayload.delete()) {
+            "No se pudo eliminar el archivo temporal sin cifrar de la restauración."
+        }
         staged.deleteRecursively()
         stagedProfile.delete()
         profileRollback.delete()
