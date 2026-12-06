@@ -277,6 +277,79 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun encryptedDatabaseBackupExportCreatesReadableVerifiedSqliteSnapshot() {
+        val databaseFile = context.getDatabasePath("gestiopro-local.db")
+        databaseFile.parentFile?.mkdirs()
+        val snapshot = File(
+            context.noBackupFilesDir,
+            "gestiopro-backup-export-\${java.util.UUID.randomUUID()}.db"
+        )
+        val passphrase = com.gestiopro.app.data.local.DatabaseEncryption.prepare(
+            context,
+            "gestiopro-local.db"
+        )
+        try {
+            val encrypted = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                databaseFile.absolutePath,
+                passphrase,
+                null,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                encrypted.execSQL("CREATE TABLE backup_probe (value TEXT NOT NULL)")
+                encrypted.execSQL("INSERT INTO backup_probe(value) VALUES ('isolated-export-ok')")
+                encrypted.execSQL("PRAGMA user_version = 19")
+                encrypted.execSQL("PRAGMA application_id = 1196707655")
+            } finally {
+                encrypted.close()
+            }
+
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(
+                context,
+                snapshot
+            )
+
+            assertTrue("El snapshot portable debe existir.", snapshot.isFile)
+            assertTrue("El snapshot portable no debe estar vacío.", snapshot.length() > 0L)
+            val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+            try {
+                plain.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                plain.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(19, cursor.getInt(0))
+                }
+                plain.rawQuery("PRAGMA application_id", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(1196707655, cursor.getInt(0))
+                }
+                plain.rawQuery("SELECT value FROM backup_probe", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("isolated-export-ok", cursor.getString(0))
+                }
+            } finally {
+                plain.close()
+            }
+        } finally {
+            passphrase.fill(0)
+            snapshot.delete()
+            databaseFile.delete()
+            File(databaseFile.path + "-wal").delete()
+            File(databaseFile.path + "-shm").delete()
+            context.getSharedPreferences("database_encryption", Context.MODE_PRIVATE)
+                .edit().clear().commit()
+        }
+    }
+
+    @Test
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
