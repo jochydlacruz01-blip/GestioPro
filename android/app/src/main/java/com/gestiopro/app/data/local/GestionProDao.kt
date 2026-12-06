@@ -401,7 +401,33 @@ abstract class GestionProDao {
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), '') AS details,
                    (s.subtotalCents - s.discountCents) AS amountCents,
-                   0 AS cashImpactCents, s.balanceCents AS balanceImpactCents, s.status AS status
+                   0 AS cashImpactCents,
+                   CASE WHEN EXISTS (
+                       SELECT 1 FROM stock_movements cancel
+                       WHERE cancel.sourceId = s.id AND cancel.movementType = 'SALE_CANCEL'
+                         AND cancel.createdAt < :endExclusive
+                   ) THEN 0 ELSE
+                       (s.subtotalCents - s.discountCents)
+                       - COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                           WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0)
+                       - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                           WHERE ret.saleId = s.id AND ret.settlement = 'credit'
+                             AND ret.createdAt < :endExclusive), 0)
+                   END AS balanceImpactCents,
+                   CASE WHEN EXISTS (
+                       SELECT 1 FROM stock_movements cancel
+                       WHERE cancel.sourceId = s.id AND cancel.movementType = 'SALE_CANCEL'
+                         AND cancel.createdAt < :endExclusive
+                   ) THEN 'cancelled'
+                   WHEN ((s.subtotalCents - s.discountCents)
+                       - COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                           WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0)
+                       - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                           WHERE ret.saleId = s.id AND ret.settlement = 'credit'
+                             AND ret.createdAt < :endExclusive), 0)) <= 0 THEN 'paid'
+                   WHEN COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                       WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0) > 0 THEN 'partial'
+                   ELSE 'open' END AS status
             FROM sales s
             LEFT JOIN customers c ON c.id = s.customerId
             LEFT JOIN sale_lines sl ON sl.saleId = s.id
@@ -412,7 +438,33 @@ abstract class GestionProDao {
 
             SELECT p.createdAt, 'Compra', p.id, COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
-                   (p.subtotalCents - p.discountCents), 0, p.balanceCents, p.status
+                   (p.subtotalCents - p.discountCents), 0,
+                   CASE WHEN EXISTS (
+                       SELECT 1 FROM stock_movements cancel
+                       WHERE cancel.sourceId = p.id AND cancel.movementType = 'PURCHASE_CANCEL'
+                         AND cancel.createdAt < :endExclusive
+                   ) THEN 0 ELSE
+                       (p.subtotalCents - p.discountCents)
+                       - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                           WHERE pay.purchaseId = p.id AND pay.paidAt < :endExclusive), 0)
+                       - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                           WHERE ret.purchaseId = p.id AND ret.settlement = 'credit'
+                             AND ret.createdAt < :endExclusive), 0)
+                   END,
+                   CASE WHEN EXISTS (
+                       SELECT 1 FROM stock_movements cancel
+                       WHERE cancel.sourceId = p.id AND cancel.movementType = 'PURCHASE_CANCEL'
+                         AND cancel.createdAt < :endExclusive
+                   ) THEN 'cancelled'
+                   WHEN ((p.subtotalCents - p.discountCents)
+                       - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                           WHERE pay.purchaseId = p.id AND pay.paidAt < :endExclusive), 0)
+                       - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                           WHERE ret.purchaseId = p.id AND ret.settlement = 'credit'
+                             AND ret.createdAt < :endExclusive), 0)) <= 0 THEN 'paid'
+                   WHEN COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                       WHERE pay.purchaseId = p.id AND pay.paidAt < :endExclusive), 0) > 0 THEN 'partial'
+                   ELSE 'open' END
             FROM purchases p
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
             LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
