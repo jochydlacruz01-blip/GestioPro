@@ -397,7 +397,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 "Por pagar" to Section.PAYABLES,
                                 "Gastos" to Section.EXPENSES,
                                 "Reportes" to Section.REPORTS,
-                                "Mi negocio y WhatsApp" to Section.BUSINESS_PROFILE
+                                "Datos del negocio" to Section.BUSINESS_PROFILE
                             ).forEach { (label, destination) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
