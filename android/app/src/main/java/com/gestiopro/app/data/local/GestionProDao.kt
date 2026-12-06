@@ -280,7 +280,13 @@ abstract class GestionProDao {
     @Query("UPDATE expenses SET voidedAt = :voidedAt, voidReason = :reason WHERE id = :expenseId AND voidedAt IS NULL")
     abstract suspend fun markExpenseVoided(expenseId: String, voidedAt: String, reason: String): Int
 
-    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL")
+    @Query("""
+        SELECT
+          COALESCE((SELECT SUM(amountCents) FROM expenses
+            WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive), 0)
+          - COALESCE((SELECT SUM(amountCents) FROM expenses
+            WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive), 0)
+    """)
     abstract suspend fun expensesTotalBetween(startInclusive: String, endExclusive: String): Long
 
     @Query("""
@@ -301,8 +307,13 @@ abstract class GestionProDao {
     abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
 
     @Query("""
-        SELECT substr(occurredAt, 1, 7) AS month, COALESCE(SUM(amountCents), 0) AS totalCents
-        FROM expenses WHERE voidedAt IS NULL GROUP BY substr(occurredAt, 1, 7) ORDER BY month ASC
+        SELECT month, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(occurredAt, 1, 7) AS month, amountCents
+            FROM expenses
+            UNION ALL
+            SELECT substr(voidedAt, 1, 7) AS month, -amountCents
+            FROM expenses WHERE voidedAt IS NOT NULL
+        ) GROUP BY month ORDER BY month ASC
     """)
     abstract suspend fun monthlyExpenseTotals(): List<MonthlyAmount>
 
@@ -329,7 +340,6 @@ abstract class GestionProDao {
         requireOpenPeriod(voidedAt)
         val expense = expenseById(expenseId) ?: throw IllegalArgumentException("El gasto no existe.")
         require(expense.voidedAt == null) { "El gasto ya fue anulado." }
-        requireOpenPeriod(expense.occurredAt)
         check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
             "No se pudo anular el gasto."
         }
@@ -430,7 +440,10 @@ abstract class GestionProDao {
                 INNER JOIN purchases p ON p.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL) AS expensesCents,
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+              WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive)
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+              WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive)) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(
               (s.subtotalCents - s.discountCents)
@@ -632,10 +645,17 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description, e.amountCents,
-                   CASE WHEN e.voidedAt IS NULL THEN -e.amountCents ELSE 0 END,
-                   0, CASE WHEN e.voidedAt IS NULL THEN 'registrado' ELSE 'anulado' END
+                   CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN -e.amountCents ELSE 0 END,
+                   0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END
             FROM expenses e
             WHERE e.occurredAt >= :startInclusive AND e.occurredAt < :endExclusive
+
+            UNION ALL
+
+            SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category, e.description,
+                   -e.amountCents, e.amountCents, 0, 'anulado'
+            FROM expenses e
+            WHERE e.voidedAt >= :startInclusive AND e.voidedAt < :endExclusive
         )
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
