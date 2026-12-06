@@ -45,10 +45,13 @@ object DatabaseTransfer {
             throw error
         }
         GestionProDatabase.closeInstance()
-        val payload = File(context.cacheDir, "nexora-backup-${UUID.randomUUID()}.zip")
+        val backupId = UUID.randomUUID()
+        val payload = File(context.cacheDir, "gestiopro-backup-$backupId.zip")
+        val plaintextSnapshot = File(context.cacheDir, "gestiopro-backup-$backupId.db")
         try {
-            val source = context.getDatabasePath(DATABASE_NAME)
-            check(source.isFile) { "No se encontró la base de datos local." }
+            DatabaseEncryption.exportPlaintextBackup(context, plaintextSnapshot)
+            val source = plaintextSnapshot
+            check(source.isFile) { "No se pudo preparar la copia local para el respaldo." }
             val photos = ProductPhotoSharing.photoFilesForBackup(context)
             check(photos.size <= MAX_PHOTO_FILES) { "Hay demasiadas fotografías para incluir en un solo respaldo." }
             check(photos.sumOf { it.length() } <= MAX_TOTAL_PHOTO_BYTES) {
@@ -71,6 +74,7 @@ object DatabaseTransfer {
             payload.inputStream().buffered().use { BackupEncryption.encrypt(it, output, passphrase) }
         } finally {
             payload.delete()
+            plaintextSnapshot.delete()
             passphrase.fill(0.toChar())
             GestionProDatabase.getInstance(context)
         }
