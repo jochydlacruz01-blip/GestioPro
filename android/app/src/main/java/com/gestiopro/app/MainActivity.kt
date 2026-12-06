@@ -667,7 +667,7 @@ private fun GestionProApp(
                     Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                item { Header() }
+                item { Header(businessProfile.ownerName, businessProfile.businessName) }
                 if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) }
                 if (failure != null) item { Text("Error: " + failure, color = Red) }
                 when (section) {
@@ -2770,13 +2770,31 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
 }
 
 @Composable
-private fun Header() {
-    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            Text("NEXORA", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp)
-            Text("Tu negocio en control", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+private fun Header(ownerName: String, businessName: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Box(
+                Modifier.size(46.dp).background(Panel, RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("N", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            }
+            Column {
+                Text("NEXORA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text(ownerName.ifBlank { businessName.ifBlank { "Administración del negocio" } }, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
         }
-        Text("●", color = Green, fontSize = 18.sp, modifier = Modifier.background(Panel, RoundedCornerShape(12.dp)).padding(12.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("●", color = Green, fontSize = 12.sp)
+                Text("Almacenamiento protegido", color = Muted, fontSize = 10.sp)
+            }
+            Text(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO"))), color = Muted, fontSize = 10.sp)
+        }
     }
 }
 
