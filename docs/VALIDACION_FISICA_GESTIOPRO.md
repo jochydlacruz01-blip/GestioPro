@@ -33,7 +33,7 @@ La migración debe conservar expresamente `user_version` y `application_id` de S
 
 | ID | Prueba | Resultado esperado |
 |---|---|---|
-| DB-01 | Importar una copia de seguridad de esquema 8 o anterior | Room ejecuta las migraciones hasta esquema 11; integridad, tablas y claves foráneas válidas |
+| DB-01 | Importar una copia de seguridad de esquema 8 o anterior | Room ejecuta las migraciones disponibles hasta esquema 15; integridad, tablas y claves foráneas válidas |
 | INV-01 | Crear producto con existencia inicial | Existencia correcta y movimiento `OPENING_BALANCE` en el historial |
 | INV-02 | Ajustar inventario hacia arriba y hacia abajo | Existencia nunca negativa; cada ajuste deja movimiento con saldo anterior y posterior |
 | INV-03 | Archivar un producto | No aparece en nuevas ventas ni compras; historial y devoluciones siguen accesibles |
