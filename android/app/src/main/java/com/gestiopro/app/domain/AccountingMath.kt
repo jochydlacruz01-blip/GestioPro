@@ -45,7 +45,8 @@ fun calculateProportionalAmountCents(
     } else {
         division[0]
     }
-    return rounded.longValueExact()
+    require(rounded <= java.math.BigInteger.valueOf(Long.MAX_VALUE)) { "El importe proporcional supera el rango permitido." }
+    return rounded.toLong()
 }
 
 /** Gross profit less expenses entered for the same period; excludes unrecorded costs and taxes. */
