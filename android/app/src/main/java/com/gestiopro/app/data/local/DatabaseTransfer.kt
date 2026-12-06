@@ -19,7 +19,7 @@ import java.util.zip.ZipOutputStream
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
-    private const val SUPPORTED_SCHEMA_VERSION = 12
+    private const val SUPPORTED_SCHEMA_VERSION = 13
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -258,7 +258,7 @@ object DatabaseTransfer {
                 "customers" to setOf("active"),
                 "suppliers" to setOf("active"),
                 "expenses" to setOf("voidedAt", "voidReason"),
-                "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description")
+                "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId")
             )
             requiredColumns.forEach { (table, columns) ->
                 val foundColumns = mutableSetOf<String>()
