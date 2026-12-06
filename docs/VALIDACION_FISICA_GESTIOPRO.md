@@ -10,6 +10,25 @@ Esta lista se ejecuta en un teléfono o tableta Android real. **No sustituirla p
 4. Antes de probar restauración o migración, guardar una copia de los datos que no se puedan perder.
 5. Registrar versión de Android, modelo, versión de GestiónPro y resultado de cada caso.
 
+## Seguridad y cifrado local (prioridad crítica)
+
+Estos casos son obligatorios antes de aprobar la prioridad 1. Ejecutarlos con una copia de prueba y conservar la base original intacta.
+
+| ID | Prueba | Resultado esperado |
+|---|---|---|
+| SEC-01 | Actualizar una instalación que ya contiene clientes, productos, ventas, compras, pagos, devoluciones y cierres | La base se migra a SQLCipher; todos los registros y relaciones permanecen; Room abre con esquema 15 |
+| SEC-02 | Inspeccionar el archivo local de base de datos después de la migración | No comienza con la cabecera SQLite en texto plano; abrirlo sin clave falla; la aplicación lo abre con su clave local |
+| SEC-03 | Cerrar y volver a abrir la aplicación con bloqueo de pantalla configurado | Se solicita credencial del dispositivo o biometría antes de mostrar información del negocio |
+| SEC-04 | Cambiar entre primer plano y segundo plano y volver a la aplicación | Se vuelve a exigir autenticación; no se muestra contenido antes del desbloqueo |
+| SEC-05 | Exportar un respaldo y restaurarlo en el mismo dispositivo | La contraseña del respaldo se valida; datos, fotos, perfil, versión 15 y relaciones permanecen |
+| SEC-06 | Restaurar un respaldo en un segundo dispositivo de prueba | La copia se cifra con la clave local del segundo dispositivo y abre sin depender del Keystore del primero |
+| SEC-07 | Interrumpir una restauración antes de instalar la base nueva y volver a abrir la aplicación | Se recuperan la base y fotografías anteriores; no se crea una base vacía |
+| SEC-08 | Interrumpir la restauración después de instalar la base nueva y volver a abrir la aplicación | Se completa la restauración confirmada y se recuperan fotos y perfil correspondientes |
+| SEC-09 | Introducir una contraseña de respaldo incorrecta o un archivo alterado | Se rechaza la copia; la base y las fotos actuales permanecen intactas |
+| SEC-10 | Reiniciar el dispositivo y abrir GestiónPro sin conexión | Android Keystore permite abrir la base local y todos los registros siguen disponibles |
+
+La migración debe conservar expresamente `user_version` y `application_id` de SQLite. No borrar la instalación anterior ni los respaldos hasta completar SEC-01 a SEC-05.
+
 ## Casos de aceptación
 
 | ID | Prueba | Resultado esperado |
@@ -44,4 +63,4 @@ Esta lista se ejecuta en un teléfono o tableta Android real. **No sustituirla p
 
 ## Estado
 
-Las pruebas unitarias y la compilación de las pruebas instrumentadas se ejecutan en CI. La suite instrumentada está preparada para el dispositivo físico, pero no se considera ejecutada hasta realizar esta lista en hardware real. El APK Debug de CI es solo para pruebas internas; no es un APK de distribución firmado.
+Las pruebas unitarias, Android Lint y la compilación de las pruebas instrumentadas se ejecutan en CI. La suite instrumentada compila, pero no se considera ejecutada hasta realizarla en hardware real. Los casos SEC-01 a SEC-10 siguen pendientes de certificación física. El APK Debug de CI es solo para pruebas internas; no es un APK de distribución firmado.
