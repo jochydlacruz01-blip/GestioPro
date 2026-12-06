@@ -1320,6 +1320,70 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
     }
 
+    @Test
+    fun datedSaleAndPurchaseCancellationsReverseTheirOriginalPeriodEffects() = runBlocking {
+        val originalMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val originalAt = originalMonth.plusDays(5).atTime(10, 0).toString()
+        val cancellationAt = LocalDate.now().withDayOfMonth(5).atTime(11, 0).toString()
+        val originalStart = originalMonth.toString()
+        val cancellationStart = LocalDate.now().withDayOfMonth(1).toString()
+        val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createSaleWithLines(
+            sale("sale-cross-period-cancel", 10_000L).copy(createdAt = originalAt),
+            listOf(saleLine("sale-cross-period-cancel"))
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                "purchase-cross-period-cancel", null, 10_000L, 0L, 10_000L,
+                0L, 10_000L, "open", originalAt
+            ),
+            listOf(PurchaseLineEntity(
+                "line-purchase-cross-period-cancel", "purchase-cross-period-cancel",
+                "product-1", "Producto de prueba", 1_000L, 10_000L, 10_000L
+            ))
+        )
+
+        dao.cancelUnpaidSale("sale-cross-period-cancel", cancellationAt)
+        dao.cancelUnpaidPurchase("purchase-cross-period-cancel", cancellationAt)
+
+        val originalReport = dao.periodReport(originalStart, cancellationStart)
+        val cancellationReport = dao.periodReport(cancellationStart, nextMonthStart)
+        val originalProfit = dao.periodProfit(originalStart, cancellationStart)
+        val cancellationProfit = dao.periodProfit(cancellationStart, nextMonthStart)
+        val originalDemand = dao.productDemandBetween(originalStart, cancellationStart)
+        val cancellationDemand = dao.productDemandBetween(cancellationStart, nextMonthStart)
+        val movements = dao.stockMovementsForProduct("product-1")
+
+        assertEquals("La venta debe conservarse en el mes original.", 10_000L, originalReport.salesCents)
+        assertEquals("La compra debe conservarse en el mes original.", 10_000L, originalReport.purchasesCents)
+        assertEquals("La anulación de venta debe fecharse en el mes real.", -10_000L, cancellationReport.salesCents)
+        assertEquals("La anulación de compra debe fecharse en el mes real.", -10_000L, cancellationReport.purchasesCents)
+
+        assertEquals("El COGS original debe permanecer en el mes de venta.", 5_000L, originalProfit.grossProfitCents)
+        assertEquals("La reversión del COGS debe reflejarse en el mes de anulación.", -5_000L, cancellationProfit.grossProfitCents)
+        assertTrue("El costo de venta debe ser confiable.", originalProfit.profitReliable)
+        assertTrue("La reversión debe conservar la confiabilidad del costo.", cancellationProfit.profitReliable)
+
+        assertEquals("La demanda original debe conservar las unidades vendidas.", 1_000L, originalDemand.single { it.productId == "product-1" }.soldMilliUnits)
+        assertTrue("La anulación debe neutralizar la demanda del período en que ocurrió.", cancellationDemand.isEmpty())
+
+        assertEquals("El inventario debe volver al saldo inicial tras ambas anulaciones.", 2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(movements.any { it.movementType == "SALE_CANCEL" && it.sourceId == "sale-cross-period-cancel" && it.createdAt == cancellationAt })
+        assertTrue(movements.any { it.movementType == "PURCHASE_CANCEL" && it.sourceId == "purchase-cross-period-cancel" && it.createdAt == cancellationAt })
+
+        val cancellationRows = dao.periodTransactionsPage(cancellationStart, nextMonthStart, 50, 0)
+        assertTrue("El historial debe incluir la anulación de venta en su fecha real.", cancellationRows.any {
+            it.referenceId == "sale-cross-period-cancel" && it.operationType.contains("anul", ignoreCase = true) &&
+                it.occurredAt == cancellationAt
+        })
+        assertTrue("El historial debe incluir la anulación de compra en su fecha real.", cancellationRows.any {
+            it.referenceId == "purchase-cross-period-cancel" && it.operationType.contains("anul", ignoreCase = true) &&
+                it.occurredAt == cancellationAt
+        })
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
