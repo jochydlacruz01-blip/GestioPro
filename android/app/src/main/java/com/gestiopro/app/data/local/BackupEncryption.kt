@@ -65,8 +65,8 @@ internal object BackupEncryption {
     fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            require(passphrase.size >= PASSPHRASE_LENGTH) {
-                "La contraseña del respaldo no es válida."
+            require(passphrase.size == PASSPHRASE_LENGTH) {
+                "La contraseña del respaldo debe tener exactamente 6 caracteres."
             }
             val header = DataInputStream(input)
             val magic = ByteArray(MAGIC.size)
