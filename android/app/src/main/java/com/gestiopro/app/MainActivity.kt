@@ -295,7 +295,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                                         )
                                         rowY += 14f
                                         canvas.drawText(
-                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo ${money(operation.balanceImpactCents)} · ${operation.status}",
+                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}",
                                             40f, rowY, paint
                                         )
                                         rowY += 28f
