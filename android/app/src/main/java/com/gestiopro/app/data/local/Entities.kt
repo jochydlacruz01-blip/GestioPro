@@ -102,7 +102,8 @@ data class PaymentEntity(
     val paidAt: String,
     val note: String = "",
     /** Optional idempotency key supplied by import/sync clients. */
-    val externalReference: String? = null
+    val externalReference: String? = null,
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
 )
 
 
@@ -181,7 +182,8 @@ data class SupplierPaymentEntity(
     val amountCents: Long,
     val paidAt: String,
     val note: String,
-    val externalReference: String?
+    val externalReference: String?,
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
 )
 
 @Entity(

@@ -1328,9 +1328,9 @@ private fun GestionProApp(
                     }
                     Section.RECEIVABLES -> {
                         item {
-                            PaymentEditor(receivables) { saleId, amount, note ->
+                            PaymentEditor(receivables) { saleId, amount, note, method ->
                                 val result = withContext(Dispatchers.IO) {
-                                    database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note)
+                                    database.gestionProDao().registerPayment(saleId, cents(amount), LocalDateTime.now().toString(), note, paymentMethod = method)
                                 }
                                 when (result) {
                                     is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Abono registrado. Saldo pendiente: " + money(result.result.remaining.value)
@@ -1393,9 +1393,9 @@ private fun GestionProApp(
                     }
                     Section.PAYABLES -> {
                         item {
-                            SupplierPaymentEditor(payables) { purchaseId, amount, note ->
+                            SupplierPaymentEditor(payables) { purchaseId, amount, note, method ->
                                 val result = withContext(Dispatchers.IO) {
-                                    database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note)
+                                    database.gestionProDao().registerSupplierPayment(purchaseId, cents(amount), LocalDateTime.now().toString(), note, paymentMethod = method)
                                 }
                                 when (result) {
                                     is com.gestiopro.app.domain.PaymentValidation.Accepted -> message = "Pago registrado. Saldo pendiente: " + money(result.result.remaining.value)
@@ -2586,11 +2586,13 @@ private fun SupplierEditor(save: suspend (String, String, String, String) -> Uni
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend (String, String, String) -> Unit) {
+private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend (String, String, String, String) -> Unit) {
     var purchaseId by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var paymentMethod by remember { mutableStateOf("Efectivo") }
+    var methodExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -2605,13 +2607,22 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
             }
         }
         Field("Importe del pago (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                    DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
+                }
+            }
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note); purchaseId = ""; amount = ""; note = "" }
+                try { save(purchaseId.trim(), amount, note, paymentMethod); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo" }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
             }
@@ -2619,11 +2630,13 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
     }
 }
 @Composable
-private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String, String) -> Unit) {
+private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String, String, String) -> Unit) {
     var saleId by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var paymentMethod by remember { mutableStateOf("Efectivo") }
+    var methodExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -2638,13 +2651,22 @@ private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String
             }
         }
         Field("Importe del abono (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                    DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
+                }
+            }
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(saleId.trim(), amount, note); saleId = ""; amount = ""; note = "" }
+                try { save(saleId.trim(), amount, note, paymentMethod); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo" }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
             }

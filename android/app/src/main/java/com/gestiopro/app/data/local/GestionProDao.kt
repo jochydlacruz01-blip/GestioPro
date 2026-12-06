@@ -649,7 +649,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Cobro', pay.id, COALESCE(c.name, 'Cliente ocasional'),
-                   COALESCE(pay.note, ''), pay.amountCents, pay.amountCents, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN pay.paymentMethod = 'Efectivo' THEN pay.amountCents ELSE 0 END, 0, 'registrado'
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
@@ -658,7 +658,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(pay.note, ''), pay.amountCents, -pay.amountCents, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN pay.paymentMethod = 'Efectivo' THEN -pay.amountCents ELSE 0 END, 0, 'registrado'
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -1258,7 +1258,8 @@ abstract class GestionProDao {
         amountCents: Long,
         paidAt: String,
         note: String,
-        externalReference: String? = null
+        externalReference: String? = null,
+        paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
         requireOpenPeriod(paidAt)
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
@@ -1275,7 +1276,8 @@ abstract class GestionProDao {
             SupplierPaymentEntity(
                 id = UUID.randomUUID().toString(), purchaseId = purchaseId,
                 amountCents = amountCents, paidAt = paidAt, note = note.trim(),
-                externalReference = externalReference
+                externalReference = externalReference,
+                paymentMethod = paymentMethod
             )
         )
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
@@ -1291,7 +1293,8 @@ abstract class GestionProDao {
         amountCents: Long,
         paidAt: String,
         note: String,
-        externalReference: String? = null
+        externalReference: String? = null,
+        paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
         requireOpenPeriod(paidAt)
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
@@ -1308,7 +1311,8 @@ abstract class GestionProDao {
             PaymentEntity(
                 id = UUID.randomUUID().toString(), saleId = saleId,
                 amountCents = amountCents, paidAt = paidAt, note = note.trim(),
-                externalReference = externalReference
+                externalReference = externalReference,
+                paymentMethod = paymentMethod
             )
         )
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
