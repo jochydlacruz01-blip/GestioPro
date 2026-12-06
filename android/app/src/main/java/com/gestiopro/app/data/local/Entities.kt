@@ -254,6 +254,59 @@ data class SaleReturnLineEntity(
     val condition: String
 )
 
+@Entity(
+    tableName = "purchase_returns",
+    foreignKeys = [ForeignKey(
+        entity = PurchaseEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["purchaseId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("purchaseId"), Index("createdAt")]
+)
+data class PurchaseReturnEntity(
+    @PrimaryKey val id: String,
+    val purchaseId: String,
+    val amountCents: Long,
+    /** credit reduces the supplier payable; refund records money received back. */
+    val settlement: String,
+    val reason: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "purchase_return_lines",
+    foreignKeys = [
+        ForeignKey(
+            entity = PurchaseReturnEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["returnId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = PurchaseLineEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["purchaseLineId"],
+            onDelete = ForeignKey.RESTRICT
+        ),
+        ForeignKey(
+            entity = ProductEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["productId"],
+            onDelete = ForeignKey.RESTRICT
+        )
+    ],
+    indices = [Index("returnId"), Index("purchaseLineId"), Index("productId")]
+)
+data class PurchaseReturnLineEntity(
+    @PrimaryKey val id: String,
+    val returnId: String,
+    val purchaseLineId: String,
+    val productId: String,
+    val quantityMilliUnits: Long,
+    val amountCents: Long
+)
+
 @Entity(tableName = "period_closings", indices = [Index(value = ["month"], unique = true)])
 data class PeriodClosingEntity(
     @PrimaryKey val id: String,
