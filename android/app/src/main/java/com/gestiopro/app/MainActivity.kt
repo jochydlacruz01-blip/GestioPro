@@ -75,6 +75,7 @@ private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHA
 
 class MainActivity : FragmentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
+    private var deviceSecureState: androidx.compose.runtime.MutableState<Boolean>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,8 +83,12 @@ class MainActivity : FragmentActivity() {
         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         setContent {
             val unlocked = remember { mutableStateOf(false) }
-            androidx.compose.runtime.SideEffect { unlockedState = unlocked }
-            if (!keyguard.isDeviceSecure) {
+            val deviceSecure = remember { mutableStateOf(keyguard.isDeviceSecure) }
+            androidx.compose.runtime.SideEffect {
+                unlockedState = unlocked
+                deviceSecureState = deviceSecure
+            }
+            if (!deviceSecure.value) {
                 DeviceSecuritySetupScreen {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
