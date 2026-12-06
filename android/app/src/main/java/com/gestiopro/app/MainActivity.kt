@@ -243,6 +243,8 @@ private fun GestionProApp(
     var stockMovementPage by remember { mutableIntStateOf(0) }
     var productDemand by remember { mutableStateOf(emptyList<ProductDemand>()) }
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
+    var monthlySalesHistory by remember { mutableStateOf(emptyList<MonthlyAmount>()) }
+    var monthlyPurchaseHistory by remember { mutableStateOf(emptyList<MonthlyAmount>()) }
     var message by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -512,7 +514,9 @@ private fun GestionProApp(
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val demandStart = today.minusDays(90).toString()
             val loaded = withContext(Dispatchers.IO) {
-                val monthlySales = dao.monthlySalesTotals().associate { YearMonth.parse(it.month) to it.totalCents.coerceAtLeast(0L) }
+                val salesHistory = dao.monthlySalesTotals()
+                val purchaseHistory = dao.monthlyPurchaseTotals()
+                val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents.coerceAtLeast(0L) }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
                     customers = dao.allCustomers(),
@@ -547,6 +551,8 @@ private fun GestionProApp(
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
+            monthlySalesHistory = withContext(Dispatchers.IO) { dao.monthlySalesTotals() }
+            monthlyPurchaseHistory = withContext(Dispatchers.IO) { dao.monthlyPurchaseTotals() }
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
@@ -669,73 +675,141 @@ private fun GestionProApp(
                         item {
                             Card(
                                 shape = RoundedCornerShape(22.dp),
-                                colors = CardDefaults.cardColors(containerColor = Panel)
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.65f))
                             ) {
-                                Column(
+                                Row(
                                     Modifier.fillMaxWidth()
-                                        .background(
-                                            androidx.compose.ui.graphics.Brush.linearGradient(
-                                                listOf(Color(0xFF062F32), Color(0xFF0B4143), Color(0xFF14504C))
-                                            )
-                                        )
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF062B2B), Color(0xFF0B4B45), Color(0xFF123B3B))))
                                         .padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Text("GESTIÓN SIMPLE. NEGOCIO BAJO CONTROL.", color = Color(0xFFB8F0E6), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-                                    Text("Todo tu negocio,\nen un solo lugar.", color = Color.White, fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold)
-                                    Text(
-                                        "Registra tus ventas, controla tu inventario y ten claro quién te debe y cuánto debes.",
-                                        color = Color(0xFFE0F0EE), fontSize = 13.sp, lineHeight = 19.sp
-                                    )
-                                    Button(
-                                        onClick = { section = Section.SALES },
-                                        shape = RoundedCornerShape(13.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE3B84B), contentColor = Color(0xFF173B3B))
+                                    Box(
+                                        Modifier.size(58.dp).background(Color(0xFF0D6660), RoundedCornerShape(18.dp)),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Filled.AddShoppingCart, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Registrar una venta", fontWeight = FontWeight.Bold)
+                                        Text("N", color = Gold, fontSize = 38.sp, fontWeight = FontWeight.Black)
                                     }
-                                    Text("Ventas · Inventario · Créditos · Reportes", color = Color(0xFFC5DEDA), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("NEXORA", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                                        Text("Bienvenido a ${businessProfile.businessName.ifBlank { "NEXORA" }}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("Conecta. Trabaja. Disfruta. Todo en un solo lugar.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("●", color = Green, fontSize = 20.sp)
+                                        Text("Datos locales", color = Muted, fontSize = 10.sp)
+                                    }
                                 }
                             }
                         }
                         item {
+                            Text("Resumen financiero", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Ventas hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF35D6C8))
-                                    Metric("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Gold)
+                                    Metric("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF20C7C2))
+                                    Metric("Compras del mes", money(monthlyPurchaseHistory.lastOrNull()?.totalCents ?: 0L), Modifier.weight(1f), Gold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Clientes", summary?.customerCount?.toString() ?: "—", Modifier.weight(1f), Color(0xFF75DCE5))
-                                    Metric("Productos", summary?.activeProductCount?.toString() ?: "—", Modifier.weight(1f), Color(0xFF65D9B0))
+                                    Metric("Ganancia bruta del período", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Modifier.weight(1f), Green)
+                                    Metric("Total por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF7CCCF0))
                                 }
                             }
                         }
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Módulos del negocio", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                val shortcuts = listOf(
-                                    Triple("Clientes", Icons.Filled.Person, Section.CUSTOMERS),
-                                    Triple("Productos", Icons.Filled.Inventory, Section.PRODUCTS),
-                                    Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
-                                    Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
-                                    Triple("Compras", Icons.Filled.ShoppingBag, Section.PURCHASES),
-                                    Triple("Devoluciones de ventas", Icons.Filled.AssignmentReturn, Section.RETURNS),
-                                    Triple("Devoluciones a proveedor", Icons.Filled.AssignmentReturn, Section.PURCHASE_RETURNS),
-                                    Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
-                                    Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
-                                    Triple("Gastos", Icons.Filled.Receipt, Section.EXPENSES),
-                                    Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS)
-                                )
-                                shortcuts.chunked(2).forEach { pair ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        pair.forEach { (label, symbol, destination) ->
-                                            ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
+                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    val activeProducts = products.filter { it.active }
+                                    val lowStock = activeProducts.filter { it.stockMilliUnits > 0L && it.stockMilliUnits <= 5_000L }
+                                    val outOfStock = activeProducts.count { it.stockMilliUnits == 0L }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Metric("Productos activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0))
+                                        Metric("Existencias bajas", lowStock.size.toString(), Modifier.weight(1f), Gold)
+                                        Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red)
+                                    }
+                                    Text(
+                                        if (lowStock.isEmpty() && outOfStock == 0) "No hay alertas de inventario según el umbral de 5 unidades."
+                                        else (lowStock.take(4).joinToString(" · ") { it.name + " (" + quantity(it.stockMilliUnits) + ")" } +
+                                            if (outOfStock > 0) " · $outOfStock producto(s) agotado(s)" else ""),
+                                        color = Muted, fontSize = 12.sp
+                                    )
+                                    TextButton(onClick = { section = Section.PRODUCTS }) { Text("Abrir inventario") }
+                                }
+                            }
+                        }
+                        item {
+                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Tendencia financiera · últimos 6 meses", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    val salesByMonth = monthlySalesHistory.associateBy { it.month }
+                                    val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
+                                    val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
+                                    val maxValue = months.maxOfOrNull { maxOf(salesByMonth[it]?.totalCents ?: 0L, purchasesByMonth[it]?.totalCents ?: 0L) }?.coerceAtLeast(1L) ?: 1L
+                                    months.forEach { month ->
+                                        val salesValue = (salesByMonth[month]?.totalCents ?: 0L).coerceAtLeast(0L)
+                                        val purchaseValue = (purchasesByMonth[month]?.totalCents ?: 0L).coerceAtLeast(0L)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(month, color = Muted, fontSize = 10.sp)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text("V", color = Color(0xFF20C7C2), fontSize = 10.sp)
+                                                Box(Modifier.weight(1f).height(9.dp).background(Navy, RoundedCornerShape(5.dp))) {
+                                                    Box(Modifier.fillMaxWidth((salesValue.toDouble() / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Color(0xFF20C7C2), RoundedCornerShape(5.dp)))
+                                                }
+                                                Text(money(salesValue), color = Color.White, fontSize = 10.sp)
+                                            }
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text("C", color = Gold, fontSize = 10.sp)
+                                                Box(Modifier.weight(1f).height(9.dp).background(Navy, RoundedCornerShape(5.dp))) {
+                                                    Box(Modifier.fillMaxWidth((purchaseValue.toDouble() / maxValue).toFloat().coerceIn(0f, 1f)).fillMaxHeight().background(Gold, RoundedCornerShape(5.dp)))
+                                                }
+                                                Text(money(purchaseValue), color = Color.White, fontSize = 10.sp)
+                                            }
                                         }
-                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                    Text("V = ventas netas · C = compras netas. Importes obtenidos de operaciones registradas.", color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Últimas actividades", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    val activities = (sales.map { Triple(it.createdAt, "Venta", money(it.totalCents)) } +
+                                        purchases.map { Triple(it.createdAt, "Compra", money(it.totalCents)) })
+                                        .sortedByDescending { it.first }.take(6)
+                                    if (activities.isEmpty()) Text("Todavía no hay operaciones registradas.", color = Muted, fontSize = 12.sp)
+                                    activities.forEach { activity ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(activity.second + " · " + activity.first.take(16), color = Color.White, fontSize = 12.sp)
+                                            Text(activity.third, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                    }
+                                    Text("Se muestran las operaciones recientes disponibles en el historial cargado.", color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        item {
+                            Text("Accesos rápidos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            val shortcuts = listOf(
+                                Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
+                                Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
+                                Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+                                Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
+                                Triple("Clientes", Icons.Filled.Person, Section.CUSTOMERS),
+                                Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
+                                Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
+                                Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES)
+                            )
+                            shortcuts.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    pair.forEach { (label, symbol, destination) ->
+                                        ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
                                     }
                                 }
+                                Spacer(Modifier.height(8.dp))
                             }
                         }
                         item {
@@ -745,48 +819,6 @@ private fun GestionProApp(
                                 if (predicted == null) "Aún no hay tres meses de ventas registrados. La predicción aparecerá cuando exista historial suficiente."
                                 else "Próximo mes: ${money(predicted.expectedCents)} · rango orientativo ${money(predicted.lowerBoundCents)}–${money(predicted.upperBoundCents)}. Calculado con los últimos ${predicted.monthsUsed} meses; no es una garantía."
                             )
-                        }
-                        item { PanelCard("Gastos del mes", money(expenses.sumOf { it.amountCents }) + " · " + expenses.size + " registros") }
-                        item { PanelCard("Datos locales", "El panel consulta la base de datos local. Las predicciones solo usan ventas históricas registradas.") }
-                        item {
-                            val recommendations = productDemand.mapNotNull { demand ->
-                                val product = products.firstOrNull { it.id == demand.productId } ?: return@mapNotNull null
-                                if (!product.active) return@mapNotNull null
-                                val prediction = forecastReplenishment(
-                                    demand.soldMilliUnits,
-                                    product.stockMilliUnits,
-                                    product.leadTimeDays,
-                                    product.safetyStockDays
-                                )
-                                if (prediction.suggestedOrderMilliUnits > 0L) Triple(product, demand.soldMilliUnits, prediction) else null
-                            }.sortedBy { it.third.daysOfCover ?: Long.MAX_VALUE }.take(5)
-                            PanelCard(
-                                "Predicción de reposición",
-                                if (recommendations.isEmpty()) "No hay productos que hayan alcanzado su punto de pedido según las ventas netas de los últimos 90 días."
-                                else recommendations.joinToString("\n") { recommendation ->
-                                    val product = recommendation.first
-                                    val soldUnits = recommendation.second
-                                    val prediction = recommendation.third
-                                    buildString {
-                                        append(product.name)
-                                        append(": pedir ")
-                                        append(quantity(prediction.suggestedOrderMilliUnits))
-                                        append(" · cobertura ")
-                                        append(prediction.daysOfCover?.let { "$it días" } ?: "sin demanda")
-                                        append(" · punto de pedido ")
-                                        append(quantity(prediction.reorderPointMilliUnits))
-                                        append(" · ventas 90 días: ")
-                                        append(quantity(soldUnits))
-                                    }
-                                } + "\nCálculo: plazo de entrega + seguridad + 30 días de planificación + 20% de margen."
-                            )
-                        }
-                        item {
-                            val todayText = LocalDate.now().toString()
-                            val next30 = LocalDate.now().plusDays(30).toString()
-                            val dueSoon = receivables.filter { !it.dueAt.isNullOrBlank() && it.dueAt >= todayText && it.dueAt < next30 }.sumOf { it.balanceCents }
-                            val overdue = receivables.filter { !it.dueAt.isNullOrBlank() && it.dueAt < todayText }.sumOf { it.balanceCents }
-                            PanelCard("Pronóstico de cobros", "Vencido: " + money(overdue) + " · vence en los próximos 30 días: " + money(dueSoon))
                         }
                         item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar resumen") } }
                     }
