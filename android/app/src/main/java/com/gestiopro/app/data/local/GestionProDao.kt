@@ -216,6 +216,9 @@ abstract class GestionProDao {
         require(!closingDate.isBefore(firstDayAfterClosingMonth)) {
             "La fecha del cierre debe ser posterior al último día del período."
         }
+        require(!closingDate.isAfter(java.time.LocalDate.now())) {
+            "La fecha del cierre no puede estar en el futuro."
+        }
         val start = "$month-01"
         val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
         val totals = periodReport(start, end)
