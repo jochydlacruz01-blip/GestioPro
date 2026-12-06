@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
             var database by remember { mutableStateOf<GestionProDatabase?>(null) }
             var databaseLoadError by remember { mutableStateOf<String?>(null) }
             var databaseRetry by remember { mutableIntStateOf(0) }
+            var pendingRestoreNotice by remember { mutableStateOf<String?>(null) }
+            var pendingRestoreNoticeIsError by remember { mutableStateOf(false) }
             androidx.compose.runtime.SideEffect {
                 unlockedState = unlocked
                 deviceSecureState = deviceSecure
@@ -102,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     databaseLoadError = null
                     try {
                         database = withContext(Dispatchers.IO) {
+                            ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
                             GestionProDatabase.getInstance(applicationContext)
                         }
                     } catch (failure: Exception) {
@@ -123,7 +126,16 @@ class MainActivity : ComponentActivity() {
                 GestionProApp(
                     database = database!!,
                     onExternalPickerStarted = { externalSystemPickerInProgress = true },
-                    onExternalPickerFinished = { externalSystemPickerInProgress = false }
+                    onExternalPickerFinished = { externalSystemPickerInProgress = false },
+                    initialNotice = pendingRestoreNotice,
+                    initialNoticeIsError = pendingRestoreNoticeIsError,
+                    onInitialNoticeConsumed = { pendingRestoreNotice = null; pendingRestoreNoticeIsError = false },
+                    onRestoreReloadRequired = { notice, isError, requireReauthentication ->
+                        pendingRestoreNotice = notice
+                        pendingRestoreNoticeIsError = isError
+                        database = null
+                        if (requireReauthentication) unlocked.value = false else databaseRetry++
+                    }
                 )
             } else {
                 Column(
@@ -183,7 +195,11 @@ private data class DashboardLoad(
 private fun GestionProApp(
     database: GestionProDatabase,
     onExternalPickerStarted: () -> Unit,
-    onExternalPickerFinished: () -> Unit
+    onExternalPickerFinished: () -> Unit,
+    initialNotice: String?,
+    initialNoticeIsError: Boolean,
+    onInitialNoticeConsumed: () -> Unit,
+    onRestoreReloadRequired: (String, Boolean, Boolean) -> Unit
 ) {
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
@@ -223,8 +239,11 @@ private fun GestionProApp(
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var monthlySalesHistory by remember { mutableStateOf(emptyList<MonthlyAmount>()) }
     var monthlyPurchaseHistory by remember { mutableStateOf(emptyList<MonthlyAmount>()) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var failure by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf(if (initialNoticeIsError) null else initialNotice) }
+    var failure by remember { mutableStateOf(if (initialNoticeIsError) initialNotice else null) }
+    LaunchedEffect(initialNotice) {
+        if (initialNotice != null) onInitialNoticeConsumed()
+    }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var showWelcomeIntro by remember { mutableStateOf(true) }
@@ -292,12 +311,24 @@ private fun GestionProApp(
                     context.contentResolver.openInputStream(uri)?.use { DatabaseTransfer.restore(context, it, secret) }
                         ?: throw IllegalStateException("No se pudo leer el archivo seleccionado.")
                 }
-                message = "Respaldo restaurado correctamente. La aplicación se reiniciará."
-                failure = null
-                (context as? Activity)?.recreate()
+                onRestoreReloadRequired(
+                    "Respaldo restaurado correctamente. Confirma tu huella para volver a entrar.",
+                    false,
+                    true
+                )
             } catch (error: Exception) {
-                failure = "No se pudo restaurar el respaldo: " + (error.message ?: "contraseña incorrecta o archivo inválido")
-                (context as? Activity)?.recreate()
+                val details = buildString {
+                    append(error.message ?: "contraseña incorrecta o archivo inválido")
+                    error.suppressed.forEach { suppressed ->
+                        append(" · ")
+                        append(suppressed.message ?: "falló una operación de recuperación")
+                    }
+                }
+                onRestoreReloadRequired(
+                    "No se pudo restaurar el respaldo. Se intentará recuperar la base anterior. Detalle: $details",
+                    true,
+                    false
+                )
             } finally {
                 secret.fill(0.toChar())
                 pendingTransferPassword = ""
@@ -1560,30 +1591,30 @@ private fun GestionProApp(
                 title = { Text("Proteger copia de seguridad") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Crea una contraseña de entre 12 y 64 caracteres. Combina letras mayúsculas, minúsculas, números y símbolos. Las copias antiguas con contraseñas de 6 caracteres también podrán restaurarse. Si pierdes la contraseña, no podremos recuperar los datos.")
+                        Text("Crea un PIN numérico de exactamente 6 dígitos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Un PIN corto es más fácil de adivinar: conserva el archivo en un lugar privado.")
                         OutlinedTextField(
                             value = backupPassword,
-                            onValueChange = { backupPassword = it.take(64) },
-                            label = { Text("Contraseña del respaldo") },
+                            onValueChange = { backupPassword = it.filter { digit -> digit in '0'..'9' }.take(6) },
+                            label = { Text("PIN de 6 dígitos") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                         )
                         OutlinedTextField(
                             value = backupPasswordConfirm,
-                            onValueChange = { backupPasswordConfirm = it.take(64) },
-                            label = { Text("Confirmar contraseña") },
+                            onValueChange = { backupPasswordConfirm = it.filter { digit -> digit in '0'..'9' }.take(6) },
+                            label = { Text("Confirmar PIN") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                         )
-                        if (backupPassword.isNotEmpty() && backupPassword.length < 12) Text("Usa al menos 12 caracteres para proteger mejor el respaldo.", color = Red, fontSize = 12.sp)
+                        if (backupPassword.isNotEmpty() && backupPassword.length < 6) Text("El PIN debe contener exactamente 6 dígitos.", color = Red, fontSize = 12.sp)
                         if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = backupPassword.length in 12..64 && backupPassword == backupPasswordConfirm,
+                        enabled = backupPassword.length == 6 && backupPasswordConfirm.length == 6 && backupPassword == backupPasswordConfirm,
                         onClick = {
                             pendingTransferPassword = backupPassword
                             backupPassword = ""
@@ -1603,7 +1634,7 @@ private fun GestionProApp(
                 title = { Text("Restaurar copia cifrada") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Busca el archivo de respaldo cifrado en Descargas o en la carpeta donde lo guardaste. Pulsa Examinar para abrir el explorador de archivos y selecciona el archivo .gpb. Escribe la contraseña con la que fue creado. Los datos actuales solo se reemplazarán después de verificar el archivo.")
+                        Text("Busca el archivo .gpb y escribe el PIN de 6 dígitos si fue creado con la versión nueva. Los respaldos anteriores pueden necesitar su contraseña original. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },

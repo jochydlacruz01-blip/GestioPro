@@ -11,10 +11,10 @@ class BackupEncryptionTest {
     fun encryptedBackupRoundTripsAcrossMultipleStreamingChunks() {
         val original = ByteArray(200_000) { index -> (index % 251).toByte() }
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(original), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(original), encrypted, "123456".toCharArray())
 
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "123456".toCharArray())
 
         assertArrayEquals(original, restored.toByteArray())
     }
@@ -22,10 +22,10 @@ class BackupEncryptionTest {
     @Test
     fun emptyBackupRoundTrips() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf()), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf()), encrypted, "123456".toCharArray())
 
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "123456".toCharArray())
 
         assertArrayEquals(byteArrayOf(), restored.toByteArray())
     }
@@ -33,63 +33,62 @@ class BackupEncryptionTest {
     @Test
     fun wrongPassphraseIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(100_000) { it.toByte() }), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(100_000) { it.toByte() }), encrypted, "123456".toCharArray())
 
         assertThrows(Exception::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "Z9!qWe789012".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "654321".toCharArray())
         }
     }
 
     @Test
     fun modifiedCiphertextIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("datos financieros".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("datos financieros".toByteArray()), encrypted, "123456".toCharArray())
         val corrupted = encrypted.toByteArray().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
 
         assertThrows(Exception::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(corrupted), ByteArrayOutputStream(), "Ab3#Xy789012".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(corrupted), ByteArrayOutputStream(), "123456".toCharArray())
         }
     }
 
     @Test
     fun truncatedCiphertextIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(150_000) { (it % 239).toByte() }), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(150_000) { (it % 239).toByte() }), encrypted, "123456".toCharArray())
         val truncated = encrypted.toByteArray().copyOf(encrypted.size() - 1)
 
         assertThrows(Exception::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(truncated), ByteArrayOutputStream(), "Ab3#Xy789012".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(truncated), ByteArrayOutputStream(), "123456".toCharArray())
         }
     }
 
     @Test
-    fun newBackupsRejectPasswordsShorterThanTwelveCharacters() {
+    fun newBackupsRequireExactlySixNumericDigits() {
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "Ab3#Xy78901".toCharArray())
+            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "12345".toCharArray())
         }
-    }
-
-    @Test
-    fun newBackupsRejectPasswordsLongerThanSixtyFourCharacters() {
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "A".repeat(65).toCharArray())
+            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "1234567".toCharArray())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupEncryption.encrypt(ByteArrayInputStream(byteOf(1)), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
         }
     }
 
     @Test
     fun decryptionRejectsPasswordsShorterThanSixCharacters() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "123456".toCharArray())
 
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "abc12".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "12345".toCharArray())
         }
     }
 
     @Test
     fun decryptionRejectsPasswordsLongerThanSixtyFourCharacters() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "123456".toCharArray())
 
         assertThrows(IllegalArgumentException::class.java) {
             BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "A".repeat(65).toCharArray())
@@ -97,11 +96,11 @@ class BackupEncryptionTest {
     }
 
     @Test
-    fun twelveCharacterPasswordIsAcceptedForNewBackupEncryptionAndDecryption() {
+    fun sixDigitPinIsAcceptedForNewBackupEncryptionAndDecryption() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "123456".toCharArray())
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "123456".toCharArray())
         assertArrayEquals("respaldo".toByteArray(), restored.toByteArray())
     }
 
@@ -137,7 +136,7 @@ class BackupEncryptionTest {
     @Test
     fun invalidBackupHeaderIsRejected() {
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(ByteArray(64)), ByteArrayOutputStream(), "Ab3#Xy789012".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(ByteArray(64)), ByteArrayOutputStream(), "123456".toCharArray())
         }
     }
 }
