@@ -2413,7 +2413,7 @@ private fun ProductEditor(
                     imagePicker.launch("image/*")
                 } catch (error: Exception) {
                     onPhotoPickerFinished()
-                    failure = error.message ?: "No se pudo abrir el selector de imágenes."
+                    formError = error.message ?: "No se pudo abrir el selector de imágenes."
                 }
             }, modifier = Modifier.weight(1f)) {
                 Text("Elegir imagen")
