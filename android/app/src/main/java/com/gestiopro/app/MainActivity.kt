@@ -392,9 +392,9 @@ private fun GestionProApp(
                                     "Gastos operativos" to money(snapshot.expensesCents),
                                     "Reembolsos a clientes" to money(snapshot.refundsCents),
                                     "Flujo neto de caja" to money(calculateNetCashFlowCents(
-                                        snapshot.collectionsCents, snapshot.refundsCents,
-                                        snapshot.supplierPaymentsCents, snapshot.expensesCents,
-                                        snapshot.supplierRefundsCents
+                                        snapshot.cashCollectionsCents, snapshot.cashRefundsCents,
+                                        snapshot.cashSupplierPaymentsCents, snapshot.cashExpensesCents,
+                                        snapshot.cashSupplierRefundsCents
                                     )),
                                     "Utilidad bruta estimada" to if (profitSnapshot.profitReliable) money(profitSnapshot.grossProfitCents) else "No disponible",
                                     "Resultado tras gastos registrados" to if (profitSnapshot.profitReliable) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
@@ -1450,8 +1450,10 @@ private fun GestionProApp(
                         item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
                         item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
                         item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
+                        item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
                         item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
+                        item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
                         item {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
@@ -1459,8 +1461,8 @@ private fun GestionProApp(
                             PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
                         }
                         item {
-                            val cashNet = r?.let { calculateNetCashFlowCents(it.cashCollectionsCents, 0L, it.cashSupplierPaymentsCents, it.cashExpensesCents, 0L) }
-                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it) } ?: "—") + "\nSolo incluye cobros, pagos y gastos clasificados como efectivo. No incluye devoluciones cuyo medio de liquidación aún no se registra ni equivale a utilidad contable.")
+                            val cashNet = r?.let { calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents) }
+                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it) } ?: "—") + "\nIncluye únicamente cobros, reembolsos, pagos y gastos clasificados como efectivo. No equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item {
