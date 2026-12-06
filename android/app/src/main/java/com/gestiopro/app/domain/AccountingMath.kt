@@ -40,7 +40,7 @@ fun calculateProportionalAmountCents(
         .multiply(java.math.BigInteger.valueOf(quantityMilliUnits))
     val denominator = java.math.BigInteger.valueOf(totalQuantityMilliUnits)
     val division = numerator.divideAndRemainder(denominator)
-    val rounded = if (division[1].multiply(java.math.BigInteger.TWO) >= denominator) {
+    val rounded = if (division[1].multiply(java.math.BigInteger.valueOf(2L)) >= denominator) {
         division[0].add(java.math.BigInteger.ONE)
     } else {
         division[0]
