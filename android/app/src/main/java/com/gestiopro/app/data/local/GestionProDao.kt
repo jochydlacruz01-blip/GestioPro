@@ -433,6 +433,8 @@ abstract class GestionProDao {
         SELECT
           ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0) FROM sales s
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+                AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                  WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
                 AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
                   AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
