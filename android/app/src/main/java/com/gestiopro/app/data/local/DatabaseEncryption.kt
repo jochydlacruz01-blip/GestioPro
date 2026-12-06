@@ -148,8 +148,12 @@ internal object DatabaseEncryption {
             )
             try {
                 database.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
-                    check(cursor.moveToFirst() && cursor.getInt(0) == 0) {
-                        "No se pudieron consolidar las transacciones antes del respaldo."
+                    check(cursor.moveToFirst()) { "No se pudo verificar el registro de transacciones antes del respaldo." }
+                    val busy = cursor.getInt(0)
+                    val logFrames = cursor.getInt(1)
+                    val checkpointedFrames = cursor.getInt(2)
+                    check(busy == 0 && (logFrames < 0 || checkpointedFrames >= logFrames)) {
+                        "No se pudieron consolidar todas las transacciones antes del respaldo."
                     }
                 }
                 database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
@@ -304,8 +308,12 @@ internal object DatabaseEncryption {
         )
         try {
             database.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
-                check(cursor.moveToFirst() && cursor.getInt(0) == 0) {
-                    "No se pudieron consolidar las transacciones pendientes de la base original."
+                check(cursor.moveToFirst()) { "No se pudo verificar el registro de transacciones original." }
+                val busy = cursor.getInt(0)
+                val logFrames = cursor.getInt(1)
+                val checkpointedFrames = cursor.getInt(2)
+                check(busy == 0 && (logFrames < 0 || checkpointedFrames >= logFrames)) {
+                    "No se pudieron consolidar todas las transacciones pendientes de la base original."
                 }
             }
             database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
