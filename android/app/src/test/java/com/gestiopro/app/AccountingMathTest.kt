@@ -25,7 +25,7 @@ class AccountingMathTest {
     @Test
     fun proportionalReturnAmountUsesHalfUpCentsAndRejectsExcessQuantity() {
         assertEquals(2_250L, calculateProportionalAmountCents(4_500L, 1_000L, 500L))
-        assertEquals(2L, calculateProportionalAmountCents(5L, 2L, 1L))
+        assertEquals(3L, calculateProportionalAmountCents(5L, 2L, 1L))
         assertEquals(4_500L, calculateProportionalAmountCents(4_500L, 1_000L, 1_000L))
     }
 
