@@ -90,6 +90,7 @@ object DatabaseTransfer {
         val payload = File(parent, "$DATABASE_NAME.payload")
         val stagedProfile = File(parent, "$DATABASE_NAME.profile.incoming")
         val profileRollback = File(parent, "$DATABASE_NAME.profile.rollback")
+        val profileRollbackTemp = File(parent, "$DATABASE_NAME.profile.rollback.tmp")
         val rollback = File(parent, "$DATABASE_NAME.rollback")
         val restoreInProgress = File(parent, "$DATABASE_NAME.restore.in_progress")
         val restoreCommitted = File(parent, "$DATABASE_NAME.restore.committed")
@@ -109,15 +110,18 @@ object DatabaseTransfer {
             check(!restoreInProgress.exists() && !restoreCommitted.exists() && !restoreCommitTemp.exists()) {
                 "Hay una restauración anterior pendiente de recuperación. Cierra y vuelve a abrir la aplicación."
             }
-            check(!rollback.exists() && !photoRollback.exists() && !profileRollback.exists()) {
+            check(!rollback.exists() && !photoRollback.exists() && !profileRollback.exists() && !profileRollbackTemp.exists()) {
                 "Hay archivos de recuperación pendientes. No se iniciará otra restauración."
             }
             check(restoreInProgress.createNewFile()) {
                 "No se pudo registrar el inicio de la restauración segura."
             }
             java.io.FileOutputStream(restoreInProgress, true).use { it.fd.sync() }
-            profileRollback.writeText(BusinessProfile.exportForBackup(context), Charsets.UTF_8)
-            java.io.RandomAccessFile(profileRollback, "rw").use { it.fd.sync() }
+            profileRollbackTemp.writeText(BusinessProfile.exportForBackup(context), Charsets.UTF_8)
+            java.io.RandomAccessFile(profileRollbackTemp, "rw").use { it.fd.sync() }
+            check(profileRollbackTemp.renameTo(profileRollback)) {
+                "No se pudo proteger el perfil actual antes de restaurar."
+            }
 
             payload.outputStream().buffered().use { output ->
                 BackupEncryption.decrypt(input.buffered(), output, passphrase)
