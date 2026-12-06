@@ -162,7 +162,30 @@ abstract class GestionProDao {
         require(costCents >= 0L && priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
         require(leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
-        return updateProductRecord(productId, sku.trim(), name.trim(), description.trim(), costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt)
+        val previous = findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
+        if (previous.costCents != costCents) requireOpenPeriod(updatedAt)
+        val changed = updateProductRecord(
+            productId, sku.trim(), name.trim(), description.trim(),
+            costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt
+        )
+        check(changed == 1) { "No se pudo actualizar el producto." }
+        if (previous.costCents != costCents) {
+            insertStockMovements(listOf(StockMovementEntity(
+                id = UUID.randomUUID().toString(),
+                productId = productId,
+                movementType = "COST_ADJUSTMENT",
+                direction = "NONE",
+                quantityMilliUnits = 0L,
+                balanceBeforeMilliUnits = previous.stockMilliUnits,
+                balanceAfterMilliUnits = previous.stockMilliUnits,
+                reference = "Ajuste manual del costo promedio",
+                sourceId = null,
+                createdAt = updatedAt,
+                costBeforeCents = previous.costCents,
+                costAfterCents = costCents
+            )))
+        }
+        return changed
     }
 
     @Query("UPDATE products SET active = :active, updatedAt = :updatedAt WHERE id = :productId")

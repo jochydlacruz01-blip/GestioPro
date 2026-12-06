@@ -473,6 +473,35 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun manualProductCostChangeCreatesAuditableCostMovement() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 5_000L))
+
+        val changed = dao.updateProductDetails(
+            productId = "product-1",
+            sku = "SKU-1",
+            name = "Producto de prueba",
+            description = "Costo corregido manualmente",
+            costCents = 7_500L,
+            priceCents = 10_000L,
+            leadTimeDays = 7,
+            safetyStockDays = 7,
+            updatedAt = now()
+        )
+
+        assertEquals(1, changed)
+        val product = dao.findProduct("product-1")!!
+        assertEquals(1_000L, product.stockMilliUnits)
+        assertEquals(7_500L, product.costCents)
+        val adjustment = dao.stockMovementsForProduct("product-1").single {
+            it.movementType == "COST_ADJUSTMENT"
+        }
+        assertEquals(5_000L, adjustment.costBeforeCents)
+        assertEquals(7_500L, adjustment.costAfterCents)
+        assertEquals(1_000L, adjustment.balanceBeforeMilliUnits)
+        assertEquals(1_000L, adjustment.balanceAfterMilliUnits)
+    }
+
+    @Test
     fun purchasesUpdateZeroCostProductsAndWeightedAverageIncludingDiscounts() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 0L))
 

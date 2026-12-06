@@ -928,7 +928,20 @@ private fun GestionProApp(
                         }
                         items(stockMovementHistory, key = { it.id }) { movement ->
                             val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
-                            PanelCard(productName, movement.movementType + " · " + (if (movement.direction == "IN") "+" else "−") + quantity(movement.quantityMilliUnits) + " · " + movement.reference + "\n" + movement.createdAt.take(16) + " · " + quantity(movement.balanceBeforeMilliUnits) + " → " + quantity(movement.balanceAfterMilliUnits))
+                            val movementDetail = if (movement.movementType == "COST_ADJUSTMENT") {
+                                "Costo promedio: " + money(movement.costBeforeCents ?: 0L) + " → " + money(movement.costAfterCents ?: 0L)
+                            } else {
+                                movement.movementType + " · " +
+                                    (if (movement.direction == "IN") "+" else "−") +
+                                    quantity(movement.quantityMilliUnits)
+                            }
+                            PanelCard(
+                                productName,
+                                movementDetail + " · " + movement.reference + "\\n" +
+                                    movement.createdAt.take(16) + " · " +
+                                    quantity(movement.balanceBeforeMilliUnits) + " → " +
+                                    quantity(movement.balanceAfterMilliUnits)
+                            )
                         }
                         item {
                             Row(
