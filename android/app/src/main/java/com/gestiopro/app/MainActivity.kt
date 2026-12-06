@@ -709,7 +709,7 @@ private fun GestionProApp(
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF20C7C2))
-                                    Metric("Compras del mes", money(monthlyPurchaseHistory.lastOrNull()?.totalCents ?: 0L), Modifier.weight(1f), Gold)
+                                    Metric("Compras del mes", money(monthlyPurchaseHistory.firstOrNull { it.month == LocalDate.now().toString().take(7) }?.totalCents ?: 0L), Modifier.weight(1f), Gold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Ganancia bruta del período", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Modifier.weight(1f), Green)
@@ -722,7 +722,11 @@ private fun GestionProApp(
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                     val activeProducts = products.filter { it.active }
-                                    val lowStock = activeProducts.filter { it.stockMilliUnits > 0L && it.stockMilliUnits <= 5_000L }
+                                    val demandByProduct = productDemand.associateBy { it.productId }
+                                    val lowStock = activeProducts.filter { product ->
+                                        val sold = demandByProduct[product.id]?.soldMilliUnits ?: 0L
+                                        forecastReplenishment(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays).suggestedOrderMilliUnits > 0L
+                                    }
                                     val outOfStock = activeProducts.count { it.stockMilliUnits == 0L }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Metric("Productos activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0))
@@ -730,7 +734,7 @@ private fun GestionProApp(
                                         Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red)
                                     }
                                     Text(
-                                        if (lowStock.isEmpty() && outOfStock == 0) "No hay alertas de inventario según el umbral de 5 unidades."
+                                        if (lowStock.isEmpty() && outOfStock == 0) "No hay productos que hayan alcanzado su punto de pedido configurado."
                                         else (lowStock.take(4).joinToString(" · ") { it.name + " (" + quantity(it.stockMilliUnits) + ")" } +
                                             if (outOfStock > 0) " · $outOfStock producto(s) agotado(s)" else ""),
                                         color = Muted, fontSize = 12.sp
