@@ -198,40 +198,34 @@ internal object DatabaseEncryption {
         }
     }
 
-    /** Encrypts a validated plaintext backup database before it replaces the live database. */
-    fun encryptImportedDatabase(context: Context, file: File) = synchronized(lock) {
+    /**
+     * Builds a verified encrypted sibling for an imported plaintext backup.
+     * The source remains untouched until DatabaseTransfer commits the full
+     * database/photos/profile restore transaction.
+     */
+    fun encryptImportedDatabase(context: Context, file: File): File = synchronized(lock) {
         System.loadLibrary("sqlcipher")
         val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val passphrase = loadOrCreatePassphrase(preferences)
+        val encrypted = File(file.parentFile, file.name + ".encrypted")
         val temporary = File(file.parentFile, file.name + ".encrypted.tmp")
-        val rollback = File(file.parentFile, file.name + ".plaintext.rollback")
         try {
-            if (isValidEncryptedDatabase(file, passphrase)) return@synchronized
+            if (isValidEncryptedDatabase(file, passphrase)) return@synchronized file
             check(file.exists()) { "No existe la base de datos de respaldo que se va a cifrar." }
             check(!temporary.exists() || temporary.delete())
-            check(!rollback.exists() || rollback.delete())
+            check(!encrypted.exists() || encrypted.delete())
             exportPlaintextDatabase(file, temporary, passphrase)
             syncFile(temporary)
             check(isValidEncryptedDatabase(temporary, passphrase)) {
                 "La copia restaurada no superó la verificación de cifrado."
             }
-            check(file.renameTo(rollback)) { "No se pudo proteger la copia restaurada original." }
-            try {
-                check(temporary.renameTo(file)) { "No se pudo instalar la copia restaurada cifrada." }
-                check(isValidEncryptedDatabase(file, passphrase)) {
-                    "La copia restaurada cifrada no superó la verificación final."
-                }
-            } catch (failure: Exception) {
-                if (file.exists()) file.delete()
-                check(rollback.renameTo(file)) {
-                    "No se pudo recuperar la copia restaurada original; conserva los archivos temporales."
-                }
-                throw failure
+            check(temporary.renameTo(encrypted)) {
+                "No se pudo preparar la copia cifrada para la restauración."
             }
-            // The encrypted copy is already verified. Cleanup failure must never
-            // trigger deletion of that copy or rollback to an older database.
-            rollback.delete()
-            deleteSidecars(file)
+            check(isValidEncryptedDatabase(encrypted, passphrase)) {
+                "La copia cifrada preparada no superó la verificación final."
+            }
+            encrypted
         } finally {
             temporary.delete()
             passphrase.fill(0)
