@@ -1001,7 +1001,9 @@ abstract class GestionProDao {
             check(addStockForReversal(productId, quantity, cancelledAt) == 1) { "No se pudo restaurar el inventario." }
             insertStockMovements(listOf(StockMovementEntity(
                 UUID.randomUUID().toString(), productId, "SALE_CANCEL", "IN", quantity,
-                product.stockMilliUnits, after, "Anulación de venta $saleId", saleId, cancelledAt
+                product.stockMilliUnits, after, "Anulación de venta $saleId", saleId, cancelledAt,
+                costBeforeCents = product.costCents,
+                costAfterCents = product.costCents
             )))
         }
         check(markSaleCancelled(saleId) == 1) { "La venta cambió durante la anulación." }
@@ -1576,7 +1578,9 @@ abstract class GestionProDao {
             balanceAfterMilliUnits = next,
             reference = reason.trim(),
             sourceId = null,
-            createdAt = occurredAt
+            createdAt = occurredAt,
+            costBeforeCents = product.costCents,
+            costAfterCents = product.costCents
         )))
     }
 
