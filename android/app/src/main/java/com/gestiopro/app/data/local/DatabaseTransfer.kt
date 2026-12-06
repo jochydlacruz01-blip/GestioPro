@@ -92,6 +92,7 @@ object DatabaseTransfer {
         val rollback = File(parent, "$DATABASE_NAME.rollback")
         val restoreInProgress = File(parent, "$DATABASE_NAME.restore.in_progress")
         val restoreCommitted = File(parent, "$DATABASE_NAME.restore.committed")
+        val restoreCommitTemp = File(parent, "$DATABASE_NAME.restore.committed.tmp")
         val wal = File(parent, "$DATABASE_NAME-wal")
         val shm = File(parent, "$DATABASE_NAME-shm")
         val photoDirectory = File(context.filesDir, "product_images")
@@ -104,7 +105,7 @@ object DatabaseTransfer {
         var committed = false
 
         try {
-            check(!restoreInProgress.exists() && !restoreCommitted.exists()) {
+            check(!restoreInProgress.exists() && !restoreCommitted.exists() && !restoreCommitTemp.exists()) {
                 "Hay una restauración anterior pendiente de recuperación. Cierra y vuelve a abrir la aplicación."
             }
             check(!rollback.exists() && !photoRollback.exists()) {
@@ -155,10 +156,13 @@ object DatabaseTransfer {
                 BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
             }
 
-            check(restoreCommitted.createNewFile()) {
+            check(restoreCommitTemp.createNewFile()) {
+                "No se pudo preparar la confirmación segura de la restauración."
+            }
+            java.io.FileOutputStream(restoreCommitTemp, true).use { it.fd.sync() }
+            check(restoreCommitTemp.renameTo(restoreCommitted)) {
                 "No se pudo confirmar de forma segura la restauración."
             }
-            java.io.FileOutputStream(restoreCommitted, true).use { it.fd.sync() }
             committed = true
 
             // Once the durable commit marker exists, startup recovery will finish
@@ -213,6 +217,7 @@ object DatabaseTransfer {
             encryptedIncoming.delete()
             stagedProfile.delete()
             stagedPhotos.deleteRecursively()
+            restoreCommitTemp.delete()
             passphrase.fill(0.toChar())
         }
     }
