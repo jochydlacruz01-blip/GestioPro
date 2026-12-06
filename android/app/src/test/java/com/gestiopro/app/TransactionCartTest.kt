@@ -1,0 +1,62 @@
+package com.gestiopro.app
+
+import com.gestiopro.app.data.local.ProductEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class TransactionCartTest {
+    private fun product(stockMilliUnits: Long = 10_000L) = ProductEntity(
+        id = "product-1",
+        sku = "SKU-1",
+        name = "Producto de prueba",
+        costCents = 10_000L,
+        priceCents = 20_000L,
+        stockMilliUnits = stockMilliUnits,
+        updatedAt = "2026-12-06"
+    )
+
+    @Test
+    fun sameProductAtDifferentPricesKeepsSeparateAmounts() {
+        val product = product()
+        val first = appendDraftTransactionLine(emptyList(), product, 5_000L, 10_000L, true)
+        val cart = appendDraftTransactionLine(first, product, 5_000L, 20_000L, true)
+
+        assertEquals(2, cart.size)
+        assertEquals(50_000L, cart[0].lineTotalCents)
+        assertEquals(100_000L, cart[1].lineTotalCents)
+        assertEquals(150_000L, cart.sumOf { it.lineTotalCents })
+        assertEquals(10_000L, cart.sumOf { it.quantityMilliUnits })
+    }
+
+    @Test
+    fun sameProductAtSamePriceMergesQuantitiesWithoutChangingPrice() {
+        val product = product()
+        val first = appendDraftTransactionLine(emptyList(), product, 2_000L, 10_000L, true)
+        val cart = appendDraftTransactionLine(first, product, 3_000L, 10_000L, true)
+
+        assertEquals(1, cart.size)
+        assertEquals(5_000L, cart.single().quantityMilliUnits)
+        assertEquals(10_000L, cart.single().unitPriceCents)
+        assertEquals(50_000L, cart.single().lineTotalCents)
+    }
+
+    @Test
+    fun saleStockValidationCountsEveryPriceLineForTheSameProduct() {
+        val product = product(stockMilliUnits = 6_000L)
+        val first = appendDraftTransactionLine(emptyList(), product, 4_000L, 10_000L, true)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            appendDraftTransactionLine(first, product, 3_000L, 20_000L, true)
+        }
+    }
+
+    @Test
+    fun purchaseCartCanRepresentMoreUnitsThanCurrentStock() {
+        val product = product(stockMilliUnits = 0L)
+        val cart = appendDraftTransactionLine(emptyList(), product, 5_000L, 10_000L, false)
+
+        assertEquals(5_000L, cart.single().quantityMilliUnits)
+        assertEquals(50_000L, cart.single().lineTotalCents)
+    }
+}

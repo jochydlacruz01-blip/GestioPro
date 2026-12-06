@@ -2160,8 +2160,43 @@ private fun PurchaseReturnEditor(
     }
 }
 
-private data class DraftTransactionLine(val product: ProductEntity, val quantityMilliUnits: Long, val unitPriceCents: Long) {
+internal data class DraftTransactionLine(val product: ProductEntity, val quantityMilliUnits: Long, val unitPriceCents: Long) {
     val lineTotalCents: Long get() = com.gestiopro.app.domain.calculateLineTotalCents(quantityMilliUnits, unitPriceCents)
+}
+
+internal fun appendDraftTransactionLine(
+    cart: List<DraftTransactionLine>,
+    product: ProductEntity,
+    quantityMilliUnits: Long,
+    unitPriceCents: Long,
+    isSale: Boolean
+): List<DraftTransactionLine> {
+    require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
+    require(unitPriceCents > 0L) { "El precio debe ser mayor que cero." }
+
+    val existingQuantity = cart.asSequence()
+        .filter { it.product.id == product.id }
+        .fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
+    val combinedQuantity = Math.addExact(existingQuantity, quantityMilliUnits)
+    if (isSale) {
+        require(combinedQuantity <= product.stockMilliUnits) {
+            "La cantidad supera la existencia disponible."
+        }
+    }
+
+    val samePriceIndex = cart.indexOfFirst {
+        it.product.id == product.id && it.unitPriceCents == unitPriceCents
+    }
+    if (samePriceIndex < 0) {
+        return cart + DraftTransactionLine(product, quantityMilliUnits, unitPriceCents)
+    }
+
+    return cart.toMutableList().also { lines ->
+        val previous = lines[samePriceIndex]
+        lines[samePriceIndex] = previous.copy(
+            quantityMilliUnits = Math.addExact(previous.quantityMilliUnits, quantityMilliUnits)
+        )
+    }
 }
 
 @Composable
@@ -2200,12 +2235,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
             try {
                 val qty = milli(qtyText); val price = cents(priceText)
-                require(qty > 0L && price > 0L) { "Cantidad y precio deben ser mayores que cero." }
-                val alreadyInCart = cart.filter { it.product.id == selected!!.id }.sumOf { it.quantityMilliUnits }
-                val combinedQuantity = Math.addExact(alreadyInCart, qty)
-                if (isSale) require(combinedQuantity <= selected!!.stockMilliUnits) { "La cantidad supera la existencia disponible." }
-                val line = DraftTransactionLine(selected!!, combinedQuantity, price)
-                cart = cart.filterNot { it.product.id == selected.id } + line
+                cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
                 productId = ""; qtyText = "1"; priceText = ""; error = null
             } catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         }, modifier = Modifier.fillMaxWidth()) { Text("Agregar al detalle") }
@@ -2216,7 +2246,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     Text(item.product.name, color = Color.White)
                     Text(quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents) + " = " + money(item.lineTotalCents), color = Muted, fontSize = 11.sp)
                 }
-                TextButton(onClick = { cart = cart.filterNot { it.product.id == item.product.id } }) { Text("Quitar") }
+                TextButton(onClick = { cart = cart - item }) { Text("Quitar") }
             }
         }
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
