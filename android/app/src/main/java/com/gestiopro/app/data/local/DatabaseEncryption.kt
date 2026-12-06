@@ -153,6 +153,8 @@ internal object DatabaseEncryption {
                     }
                 }
                 database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+                val userVersion = readPragmaInt(database, "user_version")
+                val applicationId = readPragmaInt(database, "application_id")
                 database.execSQL(
                     "ATTACH DATABASE ? AS plaintext KEY ''",
                     arrayOf(destination.absolutePath)
@@ -161,6 +163,8 @@ internal object DatabaseEncryption {
                     database.rawQuery("SELECT sqlcipher_export('plaintext')", null).use {
                         check(it.moveToFirst()) { "No se pudo preparar la copia portable del respaldo." }
                     }
+                    database.execSQL("PRAGMA plaintext.user_version = $userVersion")
+                    database.execSQL("PRAGMA plaintext.application_id = $applicationId")
                 } finally {
                     database.execSQL("DETACH DATABASE plaintext")
                 }
@@ -305,6 +309,8 @@ internal object DatabaseEncryption {
                 }
             }
             database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+            val userVersion = readPragmaInt(database, "user_version")
+            val applicationId = readPragmaInt(database, "application_id")
             database.execSQL(
                 "ATTACH DATABASE ? AS encrypted KEY ?",
                 arrayOf(destination.absolutePath, String(passphrase, StandardCharsets.UTF_8))
@@ -313,11 +319,21 @@ internal object DatabaseEncryption {
                 database.rawQuery("SELECT sqlcipher_export('encrypted')", null).use {
                     check(it.moveToFirst()) { "SQLCipher no pudo exportar la base de datos." }
                 }
+                database.execSQL("PRAGMA encrypted.user_version = $userVersion")
+                database.execSQL("PRAGMA encrypted.application_id = $applicationId")
             } finally {
                 database.execSQL("DETACH DATABASE encrypted")
             }
         } finally {
             database.close()
+        }
+    }
+
+    private fun readPragmaInt(database: SQLiteDatabase, pragma: String): Int {
+        require(pragma == "user_version" || pragma == "application_id")
+        return database.rawQuery("PRAGMA $pragma", null).use { cursor ->
+            check(cursor.moveToFirst()) { "No se pudo leer el metadato $pragma de SQLite." }
+            cursor.getInt(0)
         }
     }
 
