@@ -360,6 +360,67 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun saleReturnUsesOriginalHeaderDiscountWhenCalculatingRefund() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createProductWithOpeningStock(
+            product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+        )
+        val sale = SaleEntity("sale-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
+        val first = saleLine("sale-discount-return")
+        val second = SaleLineEntity(
+            "line-sale-discount-return-2", sale.id, "product-2", "Segundo producto",
+            1_000L, 5_000L, 5_000L, 2_500L, true
+        )
+        dao.createSaleWithLines(sale, listOf(first, second))
+
+        val excessive = runCatching {
+            dao.createSaleReturn(
+                SaleReturnEntity("sale-discount-return-too-much", sale.id, 2_500L, "credit", "Importe bruto", now()),
+                listOf(SaleReturnLineEntity("sale-discount-return-too-much-line", "sale-discount-return-too-much", first.id, first.productId, 500L, 2_500L, 2_500L, "restock"))
+            )
+        }
+        assertTrue("La devolución debe respetar el descuento original de la venta.", excessive.isFailure)
+
+        dao.createSaleReturn(
+            SaleReturnEntity("sale-discount-return-valid", sale.id, 2_000L, "credit", "Importe neto", now()),
+            listOf(SaleReturnLineEntity("sale-discount-return-valid-line", "sale-discount-return-valid", first.id, first.productId, 500L, 2_000L, 2_500L, "restock"))
+        )
+
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(6_000L, dao.saleById(sale.id)!!.totalCents)
+        assertEquals(6_000L, dao.saleById(sale.id)!!.balanceCents)
+    }
+
+    @Test
+    fun purchaseReturnUsesOriginalHeaderDiscountWhenCalculatingSupplierCredit() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+        )
+        val purchase = PurchaseEntity("purchase-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
+        val first = PurchaseLineEntity("purchase-discount-return-line-1", purchase.id, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L)
+        val second = PurchaseLineEntity("purchase-discount-return-line-2", purchase.id, "product-2", "Segundo producto", 1_000L, 5_000L, 5_000L)
+        dao.createPurchaseWithLines(purchase, listOf(first, second))
+
+        val excessive = runCatching {
+            dao.createPurchaseReturn(
+                PurchaseReturnEntity("purchase-discount-return-too-much", purchase.id, 2_500L, "credit", "Importe bruto", now()),
+                listOf(PurchaseReturnLineEntity("purchase-discount-return-too-much-line", "purchase-discount-return-too-much", first.id, first.productId, 500L, 2_500L))
+            )
+        }
+        assertTrue("La devolución debe respetar el descuento original de la compra.", excessive.isFailure)
+
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-discount-return-valid", purchase.id, 2_000L, "credit", "Importe neto", now()),
+            listOf(PurchaseReturnLineEntity("purchase-discount-return-valid-line", "purchase-discount-return-valid", first.id, first.productId, 500L, 2_000L))
+        )
+
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(6_000L, dao.purchaseById(purchase.id)!!.totalCents)
+        assertEquals(6_000L, dao.purchaseById(purchase.id)!!.balanceCents)
+    }
+
+    @Test
     fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
