@@ -23,7 +23,8 @@ data class PeriodReport(
     val expensesCents: Long,
     val refundsCents: Long,
     val receivablesCents: Long,
-    val payablesCents: Long
+    val payablesCents: Long,
+    val supplierRefundsCents: Long = 0L
 )
 
 data class DashboardSummary(
@@ -209,9 +210,13 @@ abstract class GestionProDao {
             grossProfitCents = profit.grossProfitCents,
             expensesTotalCents = totals.expensesCents,
             refundsTotalCents = totals.refundsCents,
-            netCashFlowCents = calculateNetCashFlowCents(totals.collectionsCents, totals.refundsCents, totals.supplierPaymentsCents, totals.expensesCents),
+            netCashFlowCents = calculateNetCashFlowCents(
+                totals.collectionsCents, totals.refundsCents, totals.supplierPaymentsCents,
+                totals.expensesCents, totals.supplierRefundsCents
+            ),
             closedAt = closedAt,
-            profitReliable = profit.profitReliable
+            profitReliable = profit.profitReliable,
+            supplierRefundsCents = totals.supplierRefundsCents
         )
         insertPeriodClosing(closing)
         return closing
@@ -326,12 +331,17 @@ abstract class GestionProDao {
           ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled')
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)) AS salesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
-          (SELECT COALESCE(SUM(totalCents), 0) FROM purchases WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled') AS purchasesCents,
+          ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM purchases
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND status != 'cancelled')
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)) AS purchasesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled') AS receivablesCents,
-          (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases WHERE status != 'cancelled') AS payablesCents
+          (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases WHERE status != 'cancelled') AS payablesCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
