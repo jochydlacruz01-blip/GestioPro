@@ -17,6 +17,11 @@ class AccountingMathTest {
     }
 
     @Test
+    fun supplierRefundsIncreaseNetCashFlow() {
+        assertEquals(2_500L, calculateNetCashFlowCents(0L, 0L, 5_000L, 0L, 7_500L))
+    }
+
+    @Test
     fun operatingResultSubtractsRecordedExpensesFromGrossProfit() {
         assertEquals(30_000L, calculateOperatingResultCents(35_000L, 5_000L))
         assertEquals(-2_000L, calculateOperatingResultCents(3_000L, 5_000L))
