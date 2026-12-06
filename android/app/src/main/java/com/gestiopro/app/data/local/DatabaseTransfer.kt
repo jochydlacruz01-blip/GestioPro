@@ -66,12 +66,16 @@ object DatabaseTransfer {
         }
         GestionProDatabase.closeInstance()
         val backupId = UUID.randomUUID()
-        val scratch = backupScratchDirectory(context)
-        val payload = File(scratch, "gestiopro-backup-$backupId.zip")
-        val plaintextSnapshot = File(scratch, "gestiopro-backup-$backupId.db")
+        var payload: File? = null
+        var plaintextSnapshot: File? = null
         try {
-            DatabaseEncryption.exportPlaintextBackup(context, plaintextSnapshot)
-            val source = plaintextSnapshot
+            val scratch = backupScratchDirectory(context)
+            val payloadFile = File(scratch, "gestiopro-backup-$backupId.zip")
+            val snapshotFile = File(scratch, "gestiopro-backup-$backupId.db")
+            payload = payloadFile
+            plaintextSnapshot = snapshotFile
+            DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
+            val source = snapshotFile
             check(source.isFile) { "No se pudo preparar la copia local para el respaldo." }
             validate(source)
             val photos = ProductPhotoSharing.photoFilesForBackup(context)
@@ -80,7 +84,7 @@ object DatabaseTransfer {
                 "Las fotografías superan el límite total de 250 MB para el respaldo."
             }
 
-            ZipOutputStream(payload.outputStream().buffered()).use { zip ->
+            ZipOutputStream(payloadFile.outputStream().buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry(DATABASE_ENTRY))
                 source.inputStream().buffered().use { it.copyTo(zip) }
                 zip.closeEntry()
@@ -93,10 +97,10 @@ object DatabaseTransfer {
                 zip.write(BusinessProfile.exportForBackup(context).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
-            payload.inputStream().buffered().use { BackupEncryption.encrypt(it, output, passphrase) }
+            payloadFile.inputStream().buffered().use { BackupEncryption.encrypt(it, output, passphrase) }
         } finally {
-            payload.delete()
-            plaintextSnapshot.delete()
+            payload?.delete()
+            plaintextSnapshot?.delete()
             passphrase.fill(0.toChar())
             GestionProDatabase.getInstance(context)
         }
@@ -105,31 +109,39 @@ object DatabaseTransfer {
     /** Reopens the saved document and verifies the encrypted payload, archive and SQLite database. */
     fun verifyBackup(context: Context, input: InputStream, passphrase: CharArray) {
         val id = UUID.randomUUID()
-        val scratch = backupScratchDirectory(context)
-        val payload = File(scratch, "gestiopro-backup-verify-$id.payload")
-        val database = File(scratch, "gestiopro-backup-verify-$id.db")
-        val photos = File(scratch, "gestiopro-backup-verify-$id-photos")
-        val profile = File(scratch, "gestiopro-backup-verify-$id-profile.json")
+        var payload: File? = null
+        var database: File? = null
+        var photos: File? = null
+        var profile: File? = null
         try {
-            payload.outputStream().buffered().use { output ->
+            val scratch = backupScratchDirectory(context)
+            val payloadFile = File(scratch, "gestiopro-backup-verify-$id.payload")
+            val databaseFile = File(scratch, "gestiopro-backup-verify-$id.db")
+            val photosDirectory = File(scratch, "gestiopro-backup-verify-$id-photos")
+            val profileFile = File(scratch, "gestiopro-backup-verify-$id-profile.json")
+            payload = payloadFile
+            database = databaseFile
+            photos = photosDirectory
+            profile = profileFile
+            payloadFile.outputStream().buffered().use { output ->
                 BackupEncryption.decrypt(input.buffered(), output, passphrase)
             }
-            check(payload.isFile && payload.length() > 0L) {
+            check(payloadFile.isFile && payloadFile.length() > 0L) {
                 "El archivo guardado está vacío o incompleto."
             }
-            check(photos.mkdirs() || photos.isDirectory) {
+            check(photosDirectory.mkdirs() || photosDirectory.isDirectory) {
                 "No se pudo preparar la verificación del respaldo guardado."
             }
-            extractPayload(payload, database, photos, profile)
-            validate(database)
-            check(database.length() > 0L) {
+            extractPayload(payloadFile, databaseFile, photosDirectory, profileFile)
+            validate(databaseFile)
+            check(databaseFile.length() > 0L) {
                 "El respaldo guardado no contiene una base de datos."
             }
         } finally {
-            payload.delete()
-            database.delete()
-            photos.deleteRecursively()
-            profile.delete()
+            payload?.delete()
+            database?.delete()
+            photos?.deleteRecursively()
+            profile?.delete()
             passphrase.fill(0.toChar())
         }
     }
