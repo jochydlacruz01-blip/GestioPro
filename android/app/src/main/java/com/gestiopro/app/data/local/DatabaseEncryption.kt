@@ -206,7 +206,6 @@ internal object DatabaseEncryption {
                         "No se pudieron consolidar todas las transacciones antes del respaldo."
                     }
                 }
-                database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
                 val userVersion = readPragmaInt(database, "user_version")
                 val applicationId = readPragmaInt(database, "application_id")
                 try {

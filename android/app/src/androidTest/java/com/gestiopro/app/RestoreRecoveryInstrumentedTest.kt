@@ -308,6 +308,9 @@ class RestoreRecoveryInstrumentedTest {
                 encrypted.execSQL("INSERT INTO backup_probe(value) VALUES ('isolated-export-ok')")
                 encrypted.execSQL("PRAGMA user_version = 19")
                 encrypted.execSQL("PRAGMA application_id = 1196707655")
+                encrypted.rawQuery("PRAGMA journal_mode=WAL", null).use { cursor ->
+                    check(cursor.moveToFirst())
+                }
             } finally {
                 encrypted.close()
             }
@@ -319,6 +322,22 @@ class RestoreRecoveryInstrumentedTest {
 
             assertTrue("El snapshot portable debe existir.", snapshot.isFile)
             assertTrue("El snapshot portable no debe estar vacío.", snapshot.length() > 0L)
+            val sourceAfterExport = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                databaseFile.absolutePath,
+                passphrase,
+                null,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY,
+                null,
+                null
+            )
+            try {
+                sourceAfterExport.rawQuery("PRAGMA journal_mode", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("wal", cursor.getString(0).lowercase())
+                }
+            } finally {
+                sourceAfterExport.close()
+            }
             val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
                 snapshot.absolutePath,
                 null,
