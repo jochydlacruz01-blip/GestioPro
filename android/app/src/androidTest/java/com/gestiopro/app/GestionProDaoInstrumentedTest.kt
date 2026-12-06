@@ -60,6 +60,21 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun stockMovementHistoryCanBeReadAcrossPagesWithoutOmittingRows() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.adjustStock("product-1", 100L, "Ajuste de prueba 1", now())
+        dao.adjustStock("product-1", 200L, "Ajuste de prueba 2", now())
+
+        val firstPage = dao.stockMovementsPage(limit = 2, offset = 0)
+        val secondPage = dao.stockMovementsPage(limit = 2, offset = 2)
+
+        assertEquals(3, dao.stockMovementCount())
+        assertEquals(2, firstPage.size)
+        assertEquals(1, secondPage.size)
+        assertEquals(3, (firstPage + secondPage).map { it.id }.distinct().size)
+    }
+
+    @Test
     fun customerRefundIsIncludedInTheReturnMonthCashAndSalesReports() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         val saleDate = LocalDate.now().minusDays(2)
