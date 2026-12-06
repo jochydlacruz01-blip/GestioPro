@@ -28,14 +28,16 @@ internal object BackupEncryption {
     private const val NONCE_BYTES = 12
     private const val KEY_BITS = 256
     private const val TAG_BITS = 128
-    private const val PASSPHRASE_LENGTH = 6
+    private const val MIN_NEW_PASSPHRASE_LENGTH = 12
+    private const val MIN_LEGACY_PASSPHRASE_LENGTH = 6
+    private const val MAX_PASSPHRASE_LENGTH = 64
     private const val BUFFER_BYTES = 64 * 1024
 
     fun encrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            require(passphrase.size == PASSPHRASE_LENGTH) {
-                "La contraseña del respaldo debe tener exactamente 6 caracteres."
+            require(passphrase.size in MIN_NEW_PASSPHRASE_LENGTH..MAX_PASSPHRASE_LENGTH) {
+                "La contraseña del respaldo debe tener entre 12 y 64 caracteres."
             }
             val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
             val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
@@ -65,8 +67,8 @@ internal object BackupEncryption {
     fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            require(passphrase.size == PASSPHRASE_LENGTH) {
-                "La contraseña del respaldo debe tener exactamente 6 caracteres."
+            require(passphrase.size in MIN_LEGACY_PASSPHRASE_LENGTH..MAX_PASSPHRASE_LENGTH) {
+                "La contraseña del respaldo debe tener entre 6 y 64 caracteres."
             }
             val header = DataInputStream(input)
             val magic = ByteArray(MAGIC.size)
