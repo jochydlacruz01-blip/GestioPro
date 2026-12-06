@@ -138,6 +138,21 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun backupScratchWorkspaceIsCreatedInPrivateNoBackupStorageAndWritable() {
+        val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
+        assertTrue(workspace.isDirectory)
+        assertTrue(workspace.canonicalPath.startsWith(context.noBackupFilesDir.canonicalPath))
+        val probe = File(workspace, "instrumented-write-probe-${java.util.UUID.randomUUID()}")
+        try {
+            assertTrue(probe.createNewFile())
+            assertTrue(probe.isFile)
+            assertEquals(0L, probe.length())
+        } finally {
+            probe.delete()
+        }
+    }
+
+    @Test
     fun recoveryDeletesAbandonedPlaintextBackupSnapshotAndArchive() {
         val backupId = java.util.UUID.randomUUID().toString()
         val plaintextSnapshot = File(context.cacheDir, "gestiopro-backup-$backupId.db")

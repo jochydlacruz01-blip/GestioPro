@@ -28,6 +28,26 @@ object DatabaseTransfer {
     private const val MAX_TOTAL_PHOTO_BYTES = 250_000_000L
     private const val MAX_DATABASE_BYTES = 1_000_000_000L
 
+    /** Uses a dedicated app-private, non-backed-up workspace for plaintext database snapshots. */
+    internal fun backupScratchDirectory(context: Context): File {
+        val directory = File(context.noBackupFilesDir, "gestiopro-backup-work")
+        check(directory.isDirectory || directory.mkdirs()) {
+            "Android no pudo preparar el almacenamiento temporal privado del respaldo."
+        }
+        check(directory.canWrite()) {
+            "Android no permite escribir en el almacenamiento temporal del respaldo."
+        }
+        val probe = File(directory, ".write-test-${UUID.randomUUID()}")
+        try {
+            check(probe.createNewFile()) {
+                "No se pudo crear un archivo temporal en el almacenamiento privado del respaldo."
+            }
+        } finally {
+            probe.delete()
+        }
+        return directory
+    }
+
     fun export(context: Context, output: OutputStream, passphrase: CharArray) {
         val database = GestionProDatabase.getInstance(context)
         try {
@@ -46,8 +66,9 @@ object DatabaseTransfer {
         }
         GestionProDatabase.closeInstance()
         val backupId = UUID.randomUUID()
-        val payload = File(context.cacheDir, "gestiopro-backup-$backupId.zip")
-        val plaintextSnapshot = File(context.cacheDir, "gestiopro-backup-$backupId.db")
+        val scratch = backupScratchDirectory(context)
+        val payload = File(scratch, "gestiopro-backup-$backupId.zip")
+        val plaintextSnapshot = File(scratch, "gestiopro-backup-$backupId.db")
         try {
             DatabaseEncryption.exportPlaintextBackup(context, plaintextSnapshot)
             val source = plaintextSnapshot
@@ -84,10 +105,11 @@ object DatabaseTransfer {
     /** Reopens the saved document and verifies the encrypted payload, archive and SQLite database. */
     fun verifyBackup(context: Context, input: InputStream, passphrase: CharArray) {
         val id = UUID.randomUUID()
-        val payload = File(context.cacheDir, "gestiopro-backup-verify-$id.payload")
-        val database = File(context.cacheDir, "gestiopro-backup-verify-$id.db")
-        val photos = File(context.cacheDir, "gestiopro-backup-verify-$id-photos")
-        val profile = File(context.cacheDir, "gestiopro-backup-verify-$id-profile.json")
+        val scratch = backupScratchDirectory(context)
+        val payload = File(scratch, "gestiopro-backup-verify-$id.payload")
+        val database = File(scratch, "gestiopro-backup-verify-$id.db")
+        val photos = File(scratch, "gestiopro-backup-verify-$id-photos")
+        val profile = File(scratch, "gestiopro-backup-verify-$id-profile.json")
         try {
             payload.outputStream().buffered().use { output ->
                 BackupEncryption.decrypt(input.buffered(), output, passphrase)

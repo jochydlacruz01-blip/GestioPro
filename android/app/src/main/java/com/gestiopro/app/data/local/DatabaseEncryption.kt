@@ -160,7 +160,25 @@ internal object DatabaseEncryption {
             check(isValidEncryptedDatabase(source, passphrase)) {
                 "La base cifrada no superó la validación antes de crear el respaldo."
             }
-            if (destination.exists()) check(destination.delete())
+            val destinationDirectory = destination.absoluteFile.parentFile
+                ?: error("No se encontró el directorio temporal del respaldo.")
+            check(destinationDirectory.isDirectory || destinationDirectory.mkdirs()) {
+                "No se pudo crear el directorio temporal privado del respaldo."
+            }
+            check(destinationDirectory.canWrite()) {
+                "Android no permite escribir en el directorio temporal del respaldo."
+            }
+            val writeProbe = File(destinationDirectory, ".backup-write-test-${java.util.UUID.randomUUID()}")
+            try {
+                check(writeProbe.createNewFile()) {
+                    "No se pudo crear un archivo temporal para preparar el respaldo."
+                }
+            } finally {
+                writeProbe.delete()
+            }
+            if (destination.exists()) check(destination.delete()) {
+                "No se pudo retirar una copia temporal anterior del respaldo."
+            }
             val database = SQLiteDatabase.openDatabase(
                 source.absolutePath,
                 passphrase,
@@ -182,10 +200,17 @@ internal object DatabaseEncryption {
                 database.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
                 val userVersion = readPragmaInt(database, "user_version")
                 val applicationId = readPragmaInt(database, "application_id")
-                database.execSQL(
-                    "ATTACH DATABASE ? AS plaintext KEY ''",
-                    arrayOf(destination.absolutePath)
-                )
+                try {
+                    database.execSQL(
+                        "ATTACH DATABASE ? AS plaintext KEY ''",
+                        arrayOf(destination.absolutePath)
+                    )
+                } catch (failure: Exception) {
+                    throw IllegalStateException(
+                        "SQLCipher no pudo abrir el archivo temporal del respaldo en el almacenamiento privado de la aplicación.",
+                        failure
+                    )
+                }
                 try {
                     database.rawQuery("SELECT sqlcipher_export('plaintext')", null).use {
                         check(it.moveToFirst()) { "No se pudo preparar la copia portable del respaldo." }
