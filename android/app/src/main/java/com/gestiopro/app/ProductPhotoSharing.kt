@@ -198,6 +198,15 @@ object ProductPhotoSharing {
         check(!restorePayload.exists() || restorePayload.delete()) {
             "No se pudo eliminar el archivo temporal sin cifrar de la restauración."
         }
+        // A process death during backup export can leave a plaintext database snapshot
+        // or ZIP archive in cache. Remove only files matching our generated UUID names.
+        context.cacheDir.listFiles()?.filter {
+            it.isFile && it.name.matches(Regex("gestiopro-backup-[0-9a-fA-F-]{36}\\.(db|zip)"))
+        }?.forEach { temporaryBackup ->
+            check(temporaryBackup.delete() || !temporaryBackup.exists()) {
+                "No se pudo eliminar un archivo temporal sin cifrar del respaldo."
+            }
+        }
         staged.deleteRecursively()
         stagedProfile.delete()
         profileRollback.delete()
