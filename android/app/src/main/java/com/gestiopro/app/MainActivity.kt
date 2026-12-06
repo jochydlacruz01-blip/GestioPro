@@ -5,9 +5,7 @@ import android.net.Uri
 import android.app.Activity
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
-import androidx.fragment.app.FragmentActivity
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
+import androidx.activity.ComponentActivity
 import android.app.KeyguardManager
 import android.content.Intent
 import android.provider.Settings
@@ -75,7 +73,7 @@ private const val HISTORY_PAGE_SIZE = 25
 
 private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
 
-class MainActivity : FragmentActivity() {
+class MainActivity : ComponentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
     private var deviceSecureState: androidx.compose.runtime.MutableState<Boolean>? = null
     // Android's system document/photo picker temporarily backgrounds this Activity.
@@ -89,6 +87,9 @@ class MainActivity : FragmentActivity() {
         setContent {
             val unlocked = remember { mutableStateOf(false) }
             val deviceSecure = remember { mutableStateOf(keyguard.isDeviceSecure) }
+            val deviceAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                unlocked.value = result.resultCode == Activity.RESULT_OK
+            }
             var database by remember { mutableStateOf<GestionProDatabase?>(null) }
             var databaseLoadError by remember { mutableStateOf<String?>(null) }
             var databaseRetry by remember { mutableIntStateOf(0) }
@@ -117,7 +118,7 @@ class MainActivity : FragmentActivity() {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
             } else if (!unlocked.value) {
-                AppLockedScreen(onUnlock = { authenticateDevice { unlocked.value = it } })
+                AppLockedScreen(onUnlock = { deviceAuthLauncher.launch(Intent(this@MainActivity, DeviceAuthenticationActivity::class.java)) })
             } else if (database != null) {
                 GestionProApp(
                     database = database!!,
@@ -158,32 +159,6 @@ class MainActivity : FragmentActivity() {
         // This preserves the current screen and form state during ordinary app switching.
     }
 
-    private fun authenticateDevice(onResult: (Boolean) -> Unit) {
-        val executor = ContextCompat.getMainExecutor(this)
-        val prompt = BiometricPrompt(
-            this,
-            executor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    onResult(true)
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    onResult(false)
-                }
-
-                override fun onAuthenticationFailed() {
-                    onResult(false)
-                }
-            }
-        )
-        val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Desbloquear GestiónPro")
-            .setSubtitle("Confirma tu identidad con el bloqueo seguro del dispositivo.")
-            .setDeviceCredentialAllowed(true)
-            .build()
-        prompt.authenticate(promptInfo)
-    }
 }
 
 private data class DashboardLoad(
