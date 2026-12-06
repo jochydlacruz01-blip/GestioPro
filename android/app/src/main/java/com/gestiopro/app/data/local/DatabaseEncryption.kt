@@ -64,7 +64,12 @@ internal object DatabaseEncryption {
                 check(database.delete()) { "No se pudo retirar un archivo SQLCipher vacío de una inicialización interrumpida." }
             }
             if (!database.exists()) {
-                check(preferences.getBoolean(PREF_INITIALIZATION_PENDING, false)) {
+                check(
+                    canInitializeMissingEncryptedDatabase(
+                        encryptedMarker = true,
+                        initializationPending = preferences.getBoolean(PREF_INITIALIZATION_PENDING, false)
+                    )
+                ) {
                     "La base de datos cifrada no aparece en el almacenamiento. Por seguridad, no se creará una base vacía ni se sobrescribirán los datos."
                 }
             } else if (!canOpenEncryptedDatabase(database, passphrase)) {
@@ -449,3 +454,14 @@ internal object DatabaseEncryption {
         }
     }
 }
+
+
+/**
+ * A missing database may be created only during the first encrypted initialization.
+ * Once encryption has been committed, a missing file is treated as data loss and
+ * startup must fail closed instead of silently creating an empty Room database.
+ */
+internal fun canInitializeMissingEncryptedDatabase(
+    encryptedMarker: Boolean,
+    initializationPending: Boolean
+): Boolean = !encryptedMarker || initializationPending
