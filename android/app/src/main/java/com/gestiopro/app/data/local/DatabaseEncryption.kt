@@ -213,8 +213,6 @@ internal object DatabaseEncryption {
                 check(isValidEncryptedDatabase(file, passphrase)) {
                     "La copia restaurada cifrada no superó la verificación final."
                 }
-                rollback.delete()
-                deleteSidecars(file)
             } catch (failure: Exception) {
                 if (file.exists()) file.delete()
                 check(rollback.renameTo(file)) {
@@ -222,6 +220,10 @@ internal object DatabaseEncryption {
                 }
                 throw failure
             }
+            // The encrypted copy is already verified. Cleanup failure must never
+            // trigger deletion of that copy or rollback to an older database.
+            rollback.delete()
+            deleteSidecars(file)
         } finally {
             temporary.delete()
             passphrase.fill(0)
