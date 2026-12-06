@@ -575,9 +575,9 @@ abstract class GestionProDao {
            (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Efectivo') AS cashSupplierPaymentsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierPaymentsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', '') AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', ''))) AS nonCashExpensesCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND TRIM(paymentMethod) = '' AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND TRIM(paymentMethod) = '')) AS unclassifiedExpensesCents
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', '')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', ''))) AS nonCashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND TRIM(paymentMethod) = '') - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND TRIM(paymentMethod) = '')) AS unclassifiedExpensesCents
 ,
            (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashRefundsCents,
@@ -618,7 +618,7 @@ abstract class GestionProDao {
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                   '0001-01-01T00:00:00')
                   AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')
-                  AND (voidedAt IS NULL OR voidedAt >= :endExclusive))
+                 )
               - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
                 WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),

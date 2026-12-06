@@ -1120,7 +1120,9 @@ class GestionProDaoInstrumentedTest {
         val voided = dao.voidedExpensesBetween(monthStart(), nextMonthStart())
         assertEquals(1, voided.size)
         assertEquals("Registro duplicado", voided.single().voidReason)
-        assertEquals(0L, dao.periodReport(monthStart(), nextMonthStart()).expensesCents)
+        val report = dao.periodReport(monthStart(), nextMonthStart())
+        assertEquals(0L, report.expensesCents)
+        assertEquals(0L, report.cashExpensesCents)
     }
 
     @Test
