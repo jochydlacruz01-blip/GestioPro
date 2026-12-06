@@ -52,6 +52,31 @@ data class ReplenishmentForecast(
 )
 
 /**
+ * Inventory alert for products with a positive balance at or below the calculated
+ * reorder point. Zero-stock products are counted separately as out of stock.
+ */
+fun isBelowReorderPoint(
+    soldLast90DaysMilliUnits: Long,
+    currentStockMilliUnits: Long,
+    leadTimeDays: Int,
+    safetyStockDays: Int
+): Boolean {
+    if (currentStockMilliUnits <= 0L) return false
+    val forecast = forecastReplenishment(
+        soldLast90DaysMilliUnits,
+        currentStockMilliUnits,
+        leadTimeDays,
+        safetyStockDays
+    )
+    return forecast.reorderPointMilliUnits > 0L &&
+        currentStockMilliUnits <= forecast.reorderPointMilliUnits
+}
+
+/** A product is out of stock only when its recorded balance is exactly zero. */
+fun isOutOfStock(currentStockMilliUnits: Long): Boolean = currentStockMilliUnits == 0L
+
+
+/**
  * Uses 90-day net demand, supplier lead time, safety days, a 30-day planning
  * horizon and a 20% uncertainty margin. Quantities are returned in thousandths.
  */

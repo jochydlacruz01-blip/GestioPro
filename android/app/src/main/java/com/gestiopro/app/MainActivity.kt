@@ -46,6 +46,8 @@ import com.gestiopro.app.data.local.*
 import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
 import com.gestiopro.app.domain.forecastReplenishment
+import com.gestiopro.app.domain.isBelowReorderPoint
+import com.gestiopro.app.domain.isOutOfStock
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
 import kotlinx.coroutines.Dispatchers
@@ -752,9 +754,9 @@ private fun GestionProApp(
                                     val demandByProduct = productDemand.associateBy { it.productId }
                                     val lowStock = activeProducts.filter { product ->
                                         val sold = demandByProduct[product.id]?.soldMilliUnits ?: 0L
-                                        forecastReplenishment(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays).suggestedOrderMilliUnits > 0L
+                                        isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
                                     }
-                                    val outOfStock = activeProducts.count { it.stockMilliUnits == 0L }
+                                    val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Metric("Productos activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0))
                                         Metric("Existencias bajas", lowStock.size.toString(), Modifier.weight(1f), Gold)

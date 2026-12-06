@@ -2,6 +2,8 @@ package com.gestiopro.app
 
 import com.gestiopro.app.domain.forecastNextMonth
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
+import com.gestiopro.app.domain.isBelowReorderPoint
+import com.gestiopro.app.domain.isOutOfStock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -9,6 +11,35 @@ import org.junit.Test
 import java.time.YearMonth
 
 class ForecastMathTest {
+    @Test
+    fun lowStockUsesReorderPointEvenWhenSuggestedOrderRoundsToZero() {
+        // A very small but real demand produces a reorder point of one milli-unit.
+        // The order target also rounds to one, so suggestedOrder is zero at this balance.
+        val forecast = com.gestiopro.app.domain.forecastReplenishment(
+            soldLast90DaysMilliUnits = 1L,
+            currentStockMilliUnits = 1L,
+            leadTimeDays = 7,
+            safetyStockDays = 7
+        )
+        assertEquals(1L, forecast.reorderPointMilliUnits)
+        assertEquals(0L, forecast.suggestedOrderMilliUnits)
+        assertEquals(true, isBelowReorderPoint(1L, 1L, 7, 7))
+    }
+
+    @Test
+    fun zeroStockIsCountedAsOutOfStockNotLowStock() {
+        assertEquals(true, isOutOfStock(0L))
+        assertEquals(false, isOutOfStock(1L))
+        assertEquals(false, isBelowReorderPoint(1_000L, 0L, 7, 7))
+    }
+
+    @Test
+    fun lowStockRequiresPositiveDemandAndStockAtOrBelowReorderPoint() {
+        assertEquals(true, isBelowReorderPoint(90_000L, 14_000L, 7, 7))
+        assertEquals(false, isBelowReorderPoint(90_000L, 15_000L, 7, 7))
+        assertEquals(false, isBelowReorderPoint(0L, 1_000L, 7, 7))
+    }
+
     @Test
     fun requiresAtLeastThreeMonths() {
         assertNull(forecastNextMonth(listOf(10_000L, 12_000L)))
