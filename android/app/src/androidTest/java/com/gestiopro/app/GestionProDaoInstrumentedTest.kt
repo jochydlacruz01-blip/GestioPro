@@ -303,9 +303,9 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun oneSaleReturnCanContainSeveralDifferentProductsAtomically() = runBlocking {
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createProductWithOpeningStock(
-            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+            product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
         val sale = SaleEntity("sale-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now())
         val first = saleLine("sale-multi-return")
