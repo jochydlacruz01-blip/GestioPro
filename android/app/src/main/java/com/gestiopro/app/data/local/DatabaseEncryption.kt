@@ -42,6 +42,9 @@ internal object DatabaseEncryption {
         val preferences = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val passphrase = loadOrCreatePassphrase(preferences)
 
+        app.cacheDir.listFiles()
+            ?.filter { it.name.startsWith("gestiopro-backup-") && it.name.endsWith(".db") }
+            ?.forEach { it.delete() }
         val database = app.getDatabasePath(databaseName)
         val temporary = File(database.parentFile, "$databaseName.encrypted.tmp")
         val rollback = File(database.parentFile, "$databaseName.plaintext.rollback")
@@ -49,7 +52,10 @@ internal object DatabaseEncryption {
         recoverInterruptedSwap(database, temporary, rollback, passphrase, preferences)
 
         if (preferences.getBoolean(PREF_ENCRYPTED, false)) {
-            if (database.exists() && !isValidEncryptedDatabase(database, passphrase)) {
+            if (database.exists() && database.length() == 0L) {
+                check(database.delete()) { "No se pudo retirar un archivo SQLite vacío de una inicialización interrumpida." }
+            }
+            if (database.exists() && !canOpenEncryptedDatabase(database, passphrase)) {
                 throw IllegalStateException(
                     "No se pudo abrir la base de datos cifrada. Los datos originales se conservaron; no se creará una base vacía."
                 )
@@ -310,6 +316,29 @@ internal object DatabaseEncryption {
             }
         } finally {
             database.close()
+        }
+    }
+
+    private fun canOpenEncryptedDatabase(file: File, passphrase: ByteArray): Boolean {
+        if (!file.exists() || file.length() == 0L) return false
+        return try {
+            val encrypted = SQLiteDatabase.openDatabase(
+                file.absolutePath,
+                passphrase,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                encrypted.rawQuery("SELECT count(*) FROM sqlite_master", null).use {
+                    it.moveToFirst()
+                }
+            } finally {
+                encrypted.close()
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
