@@ -280,9 +280,15 @@ class RestoreRecoveryInstrumentedTest {
     fun encryptedDatabaseBackupExportCreatesReadableVerifiedSqliteSnapshot() {
         val databaseFile = context.getDatabasePath("gestiopro-local.db")
         databaseFile.parentFile?.mkdirs()
+        val backupWorkspace =
+            com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
         val snapshot = File(
-            context.noBackupFilesDir,
+            backupWorkspace,
             "gestiopro-backup-export-${java.util.UUID.randomUUID()}.db"
+        )
+        assertTrue(
+            "El snapshot debe crearse en el mismo espacio privado usado por los respaldos.",
+            snapshot.canonicalPath.startsWith(backupWorkspace.canonicalPath + File.separator)
         )
         val passphrase = com.gestiopro.app.data.local.DatabaseEncryption.prepare(
             context,

@@ -179,6 +179,15 @@ internal object DatabaseEncryption {
             if (destination.exists()) check(destination.delete()) {
                 "No se pudo retirar una copia temporal anterior del respaldo."
             }
+            // Materialize the target before ATTACH. SQLCipher must open an existing,
+            // app-private file rather than relying on implicit creation by SQLite.
+            val destinationFile = destination.canonicalFile
+            check(destinationFile.createNewFile()) {
+                "No se pudo crear el archivo temporal del respaldo: ${destinationFile.path}"
+            }
+            check(destinationFile.isFile && destinationFile.canWrite()) {
+                "El archivo temporal del respaldo no permite escritura: ${destinationFile.path}"
+            }
             val database = SQLiteDatabase.openDatabase(
                 source.absolutePath,
                 passphrase,
@@ -203,11 +212,16 @@ internal object DatabaseEncryption {
                 try {
                     database.execSQL(
                         "ATTACH DATABASE ? AS plaintext KEY ''",
-                        arrayOf(destination.absolutePath)
+                        arrayOf(destinationFile.path)
                     )
                 } catch (failure: Exception) {
                     throw IllegalStateException(
-                        "SQLCipher no pudo abrir el archivo temporal del respaldo en el almacenamiento privado de la aplicación.",
+                        "SQLCipher no pudo abrir el archivo temporal del respaldo " +
+                            "(ruta=${destinationFile.path}, existe=${destinationFile.exists()}, " +
+                            "directorioExiste=${destinationDirectory.isDirectory}, " +
+                            "directorioEscribible=${destinationDirectory.canWrite()}, " +
+                            "archivoEscribible=${destinationFile.canWrite()}, " +
+                            "tamaño=${destinationFile.length()}).",
                         failure
                     )
                 }
@@ -224,8 +238,11 @@ internal object DatabaseEncryption {
                 database.close()
             }
 
+            check(destinationFile.isFile && destinationFile.length() > 0L) {
+                "SQLCipher terminó la exportación sin generar un archivo SQLite portable válido."
+            }
             val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
-                destination.absolutePath,
+                destinationFile.path,
                 null,
                 android.database.sqlite.SQLiteDatabase.OPEN_READONLY
             )
