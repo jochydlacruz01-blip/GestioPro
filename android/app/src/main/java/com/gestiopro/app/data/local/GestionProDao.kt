@@ -797,8 +797,14 @@ abstract class GestionProDao {
     @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC")
     abstract suspend fun stockMovementsForProduct(productId: String): List<StockMovementEntity>
 
-    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC LIMIT :limit")
+    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, id DESC LIMIT :limit")
     abstract suspend fun recentStockMovements(limit: Int = 100): List<StockMovementEntity>
+
+    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun stockMovementsPage(limit: Int, offset: Int): List<StockMovementEntity>
+
+    @Query("SELECT COUNT(*) FROM stock_movements")
+    abstract suspend fun stockMovementCount(): Int
 
     /** Manual stock correction with an auditable ledger row in the same transaction. */
     @Transaction
