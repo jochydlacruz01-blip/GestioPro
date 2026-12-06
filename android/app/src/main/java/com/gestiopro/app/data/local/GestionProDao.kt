@@ -723,9 +723,17 @@ abstract class GestionProDao {
             val customer = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
             require(customer.active) { "No se pueden registrar ventas a un cliente archivado." }
         }
-        validateSaleLines(sale, lines)
+        val saleLinesWithCostSnapshot = lines.map { line ->
+            val product = findProduct(line.productId)
+                ?: throw IllegalArgumentException("Producto inexistente: ${line.productId}")
+            line.copy(
+                unitCostCents = product.costCents,
+                costSnapshotKnown = product.costCents > 0L
+            )
+        }
+        validateSaleLines(sale, saleLinesWithCostSnapshot)
 
-        val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        val quantities = aggregateQuantities(saleLinesWithCostSnapshot.map { it.productId to it.quantityMilliUnits })
         val movements = mutableListOf<StockMovementEntity>()
         quantities.forEach { (productId, quantity) ->
             val product = findProduct(productId)
@@ -743,7 +751,7 @@ abstract class GestionProDao {
             )
         }
         insertSale(sale)
-        insertSaleLines(lines)
+        insertSaleLines(saleLinesWithCostSnapshot)
         if (movements.isNotEmpty()) insertStockMovements(movements)
     }
 
@@ -879,13 +887,25 @@ abstract class GestionProDao {
                     )
                 )
             }
-            val costNumerator = BigInteger.valueOf(product.stockMilliUnits)
-                .multiply(BigInteger.valueOf(product.costCents))
-                .add(BigInteger.valueOf(productPurchaseValueCents).multiply(BigInteger.valueOf(1_000L)))
-            val nextAverageCostCents = costNumerator
-                .add(BigInteger.valueOf(after / 2L))
-                .divide(BigInteger.valueOf(after))
-                .longValueExact()
+            val purchaseValueNumerator = BigInteger.valueOf(productPurchaseValueCents)
+                .multiply(BigInteger.valueOf(1_000L))
+            val costNumerator = if (product.costCents == 0L) {
+                // A zero cost means the value of existing stock is unknown, not free.
+                // Establish the first usable cost from this purchase instead of averaging it with zero.
+                purchaseValueNumerator
+            } else {
+                BigInteger.valueOf(product.stockMilliUnits)
+                    .multiply(BigInteger.valueOf(product.costCents))
+                    .add(purchaseValueNumerator)
+            }
+            val costDenominator = if (product.costCents == 0L) quantity else after
+            val roundedCost = costNumerator
+                .add(BigInteger.valueOf(costDenominator / 2L))
+                .divide(BigInteger.valueOf(costDenominator))
+            check(roundedCost.signum() >= 0 && roundedCost <= BigInteger.valueOf(Long.MAX_VALUE)) {
+                "El costo promedio calculado supera el rango permitido."
+            }
+            val nextAverageCostCents = roundedCost.toLong()
             val changed = incrementStockIfActive(productId, quantity, purchase.createdAt)
             check(changed == 1) { "No se pudo actualizar el inventario: ${product.name}" }
             check(updateProductCostIfActive(productId, nextAverageCostCents, purchase.createdAt) == 1) {

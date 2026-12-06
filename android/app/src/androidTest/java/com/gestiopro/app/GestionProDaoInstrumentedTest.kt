@@ -317,6 +317,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun firstPurchaseEstablishesCostForExistingStockWithUnknownValue() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-cost-unknown-opening", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity(
+                "purchase-cost-unknown-opening-line", "purchase-cost-unknown-opening", "product-1",
+                "Producto de prueba", 1_000L, 5_000L, 5_000L
+            ))
+        )
+
+        val valued = dao.findProduct("product-1")!!
+        assertEquals(2_000L, valued.stockMilliUnits)
+        assertEquals(5_000L, valued.costCents)
+    }
+
+    @Test
+    fun saleWithUnknownProductCostIsMarkedUnreliableInsteadOfReportingZeroCostAsKnown() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 0L))
+        dao.createSaleWithLines(
+            sale("sale-unknown-cost", 10_000L),
+            listOf(SaleLineEntity(
+                "sale-unknown-cost-line", "sale-unknown-cost", "product-1",
+                "Producto de prueba", 1_000L, 10_000L, 10_000L, 9_999L, true
+            ))
+        )
+
+        val savedLine = dao.saleLinesForSale("sale-unknown-cost").single()
+        assertEquals(0L, savedLine.unitCostCents)
+        assertFalse(savedLine.costSnapshotKnown)
+        assertFalse(dao.periodProfit(monthStart(), nextMonthStart()).profitReliable)
+    }
+
+    @Test
     fun supplierPaymentsUpdatePayableAndKeepPaymentHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
