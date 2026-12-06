@@ -452,12 +452,12 @@ private fun GestionProApp(database: GestionProDatabase) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Ventas hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Blue)
+                                    Metric("Ventas hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF35D6C8))
                                     Metric("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Gold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Clientes", summary?.customerCount?.toString() ?: "—", Modifier.weight(1f), Blue)
-                                    Metric("Productos", summary?.activeProductCount?.toString() ?: "—", Modifier.weight(1f), Blue)
+                                    Metric("Clientes", summary?.customerCount?.toString() ?: "—", Modifier.weight(1f), Color(0xFF75DCE5))
+                                    Metric("Productos", summary?.activeProductCount?.toString() ?: "—", Modifier.weight(1f), Color(0xFF65D9B0))
                                 }
                             }
                         }
@@ -1823,42 +1823,69 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        targetValue = if (pressed) 0.925f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 430f),
         label = "module-card-press"
     )
     val haptic = LocalHapticFeedback.current
-    // Identidad visual aprobada: iconografía turquesa con acentos dorados discretos.
-    val accent = Blue
+    // Acentos de una misma familia visual: turquesa, aqua y oro suave.
+    val accent = when (label) {
+        "Por cobrar", "Por pagar" -> Gold
+        "Clientes" -> Color(0xFF75DCE5)
+        "Productos" -> Color(0xFF65D9B0)
+        "Proveedores" -> Color(0xFF4BC9C0)
+        "Ventas" -> Color(0xFF35D6C8)
+        "Compras" -> Color(0xFF56C8E8)
+        "Devoluciones" -> Color(0xFF9AD8D0)
+        "Gastos" -> Color(0xFFE3C36B)
+        "Reportes" -> Color(0xFF70C9D8)
+        else -> Blue
+    }
     Surface(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onClick()
         },
         modifier = modifier
-            .heightIn(min = 82.dp)
+            .heightIn(min = 88.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             },
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Panel,
+        shadowElevation = if (pressed) 10.dp else 2.dp,
         border = androidx.compose.foundation.BorderStroke(
-            width = if (pressed) 1.8.dp else 1.dp,
-            color = Gold.copy(alpha = if (pressed) 0.72f else 0.24f)
+            width = if (pressed) 2.dp else 1.dp,
+            color = if (pressed) Gold.copy(alpha = 0.95f) else accent.copy(alpha = 0.48f)
         )
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(accent.copy(alpha = if (pressed) 0.32f else 0.15f), Panel, Navy)
+                    )
+                )
+                .padding(horizontal = 13.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(40.dp).background(accent.copy(alpha = 0.19f), RoundedCornerShape(12.dp)),
+                modifier = Modifier.size(46.dp)
+                    .background(
+                        accent.copy(alpha = if (pressed) 0.34f else 0.22f),
+                        RoundedCornerShape(14.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+                Icon(
+                    symbol,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(26.dp)
+                )
             }
             Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         }
@@ -1921,15 +1948,27 @@ private fun Header() {
 private fun Metric(title: String, value: String, modifier: Modifier, accent: Color) {
     Card(
         modifier,
-        shape = RoundedCornerShape(17.dp),
+        shape = RoundedCornerShape(19.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.42f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.58f))
     ) {
-        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Box(Modifier.width(30.dp).height(4.dp).background(accent, RoundedCornerShape(4.dp)))
-            Text(title, color = Muted, fontSize = 11.sp)
-            Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("Datos registrados", color = accent, fontSize = 10.sp)
+        Column(
+            Modifier.fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.20f), Panel, Navy)
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                Modifier.width(42.dp).height(4.dp)
+                    .background(accent, RoundedCornerShape(4.dp))
+            )
+            Text(title, color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(value, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+            Text("Datos registrados", color = Muted, fontSize = 10.sp)
         }
     }
 }
