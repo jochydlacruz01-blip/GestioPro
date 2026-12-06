@@ -101,6 +101,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var taxId by remember(profile) { mutableStateOf(profile.taxId) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
+    var saveSuccess by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("DATOS DEL NEGOCIO")
@@ -108,23 +109,26 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
         Text("* Campo obligatorio · (Opcional) No es necesario completarlo.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = businessName,
-            onValueChange = { businessName = it; validationError = null; saveError = null },
+            onValueChange = { businessName = it; validationError = null; saveError = null; saveSuccess = null },
             label = { Text("Nombre comercial *") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             isError = validationError != null
         )
-        OutlinedTextField(ownerName, { ownerName = it; saveError = null }, label = { Text("Nombre del propietario (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(phone, { phone = it; saveError = null }, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(whatsapp, { whatsapp = it; saveError = null }, label = { Text("WhatsApp con código de país (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(address, { address = it; saveError = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(email, { email = it; saveError = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(taxId, { taxId = it; saveError = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(ownerName, { ownerName = it; saveError = null; saveSuccess = null }, label = { Text("Nombre del propietario (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(phone, { phone = it; saveError = null; saveSuccess = null }, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, label = { Text("WhatsApp con código de país (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(address, { address = it; saveError = null; saveSuccess = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(email, { email = it; saveError = null; saveSuccess = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(taxId, { taxId = it; saveError = null; saveSuccess = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         if (validationError != null) {
             Text(validationError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         if (saveError != null) {
             Text(saveError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (saveSuccess != null) {
+            Text(saveSuccess!!, color = Color(0xFF2E9D68), style = MaterialTheme.typography.bodyMedium)
         }
         Button(onClick = {
             if (businessName.isBlank()) {
@@ -135,10 +139,12 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
                 onSave(BusinessProfile(businessName.trim(), ownerName.trim(), phone.trim(), whatsapp.trim(), address.trim(), email.trim(), taxId.trim()))
                 validationError = null
                 saveError = null
+                saveSuccess = "✓ Datos del negocio guardados correctamente."
             } catch (error: Exception) {
+                saveSuccess = null
                 saveError = error.message ?: "No se pudieron guardar los datos. Inténtalo nuevamente."
             }
-        }, enabled = businessName.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+        }, modifier = Modifier.fillMaxWidth()) {
             Text("Guardar datos del negocio")
         }
     }
