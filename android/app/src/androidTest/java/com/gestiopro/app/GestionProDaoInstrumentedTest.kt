@@ -1237,7 +1237,7 @@ class GestionProDaoInstrumentedTest {
                     productId = "product-1",
                     description = "Producto de prueba",
                     quantityMilliUnits = 1_000L,
-                    unitPriceCents = 10_000L,
+                    unitCostCents = 10_000L,
                     lineTotalCents = 10_000L
                 )
             )
