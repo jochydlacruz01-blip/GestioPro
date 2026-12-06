@@ -215,9 +215,12 @@ internal object DatabaseEncryption {
                         arrayOf(destinationFile.path)
                     )
                 } catch (failure: Exception) {
+                    val causeDetails = failure.javaClass.simpleName + ": " +
+                        (failure.message ?: "la biblioteca no proporcionó un mensaje adicional")
                     throw IllegalStateException(
                         "SQLCipher no pudo abrir el archivo temporal del respaldo " +
-                            "(ruta=${destinationFile.path}, existe=${destinationFile.exists()}, " +
+                            "(causa=$causeDetails; ruta=${destinationFile.path}, " +
+                            "existe=${destinationFile.exists()}, " +
                             "directorioExiste=${destinationDirectory.isDirectory}, " +
                             "directorioEscribible=${destinationDirectory.canWrite()}, " +
                             "archivoEscribible=${destinationFile.canWrite()}, " +
