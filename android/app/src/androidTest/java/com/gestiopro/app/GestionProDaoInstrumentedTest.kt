@@ -301,6 +301,54 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun saleRefundCashImpactUsesActualRefundPaymentMethod() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(sale("sale-refund-methods", 10_000L), listOf(saleLine("sale-refund-methods")))
+        assertTrue(dao.registerPayment("sale-refund-methods", 10_000L, now(), "Pago completo") is PaymentValidation.Accepted)
+
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                id = "return-refund-transfer",
+                saleId = "sale-refund-methods",
+                amountCents = 5_000L,
+                settlement = "refund",
+                reason = "Reembolso por transferencia",
+                createdAt = now(),
+                paymentMethod = "Transferencia"
+            ),
+            listOf(SaleReturnLineEntity(
+                "return-line-refund-transfer", "return-refund-transfer", "line-sale-refund-methods",
+                "product-1", 500L, 5_000L, 2_500L, "damaged"
+            ))
+        )
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                id = "return-refund-cash",
+                saleId = "sale-refund-methods",
+                amountCents = 5_000L,
+                settlement = "refund",
+                reason = "Reembolso en efectivo",
+                createdAt = now(),
+                paymentMethod = "Efectivo"
+            ),
+            listOf(SaleReturnLineEntity(
+                "return-line-refund-cash", "return-refund-cash", "line-sale-refund-methods",
+                "product-1", 500L, 5_000L, 2_500L, "damaged"
+            ))
+        )
+
+        val report = dao.periodReport(monthStart(), nextMonthStart())
+        assertEquals(10_000L, report.refundsCents)
+        assertEquals(5_000L, report.cashRefundsCents)
+        assertEquals(5_000L, report.nonCashRefundsCents)
+        assertEquals(0L, report.unclassifiedRefundsCents)
+
+        val transactions = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 100, 0)
+        assertEquals(-5_000L, transactions.single { it.referenceId == "return-refund-cash" }.cashImpactCents)
+        assertEquals(0L, transactions.single { it.referenceId == "return-refund-transfer" }.cashImpactCents)
+    }
+
+    @Test
     fun cancellingAnUnpaidSaleRestoresStockOnlyOnce() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-3", 10_000L), listOf(saleLine("sale-3")))
