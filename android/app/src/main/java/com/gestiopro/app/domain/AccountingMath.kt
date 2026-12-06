@@ -25,6 +25,29 @@ fun calculateNetCashFlowCents(
 }
 
 
+/**
+ * Allocates a line's net amount proportionally to returned milli-units.
+ * Uses integer arithmetic and half-up rounding without overflowing Long.
+ */
+fun calculateProportionalAmountCents(
+    totalAmountCents: Long,
+    totalQuantityMilliUnits: Long,
+    quantityMilliUnits: Long
+): Long {
+    require(totalAmountCents >= 0L && totalQuantityMilliUnits > 0L)
+    require(quantityMilliUnits in 0L..totalQuantityMilliUnits)
+    val numerator = java.math.BigInteger.valueOf(totalAmountCents)
+        .multiply(java.math.BigInteger.valueOf(quantityMilliUnits))
+    val denominator = java.math.BigInteger.valueOf(totalQuantityMilliUnits)
+    val division = numerator.divideAndRemainder(denominator)
+    val rounded = if (division[1].multiply(java.math.BigInteger.TWO) >= denominator) {
+        division[0].add(java.math.BigInteger.ONE)
+    } else {
+        division[0]
+    }
+    return rounded.longValueExact()
+}
+
 /** Gross profit less expenses entered for the same period; excludes unrecorded costs and taxes. */
 fun calculateOperatingResultCents(grossProfitCents: Long, expensesCents: Long): Long {
     require(expensesCents >= 0L) { "Los gastos no pueden ser negativos." }
