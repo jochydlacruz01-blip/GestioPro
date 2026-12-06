@@ -65,7 +65,7 @@ private val Muted = Color(0xFFB8D2D0)
 private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -413,7 +413,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 "Clientes" to Section.CUSTOMERS,
                                 "Proveedores" to Section.SUPPLIERS,
                                 "Compras" to Section.PURCHASES,
-                                "Devoluciones" to Section.RETURNS,
+                                "Devoluciones de ventas" to Section.RETURNS,
+                                "Devoluciones a proveedores" to Section.PURCHASE_RETURNS,
                                 "Por cobrar" to Section.RECEIVABLES,
                                 "Por pagar" to Section.PAYABLES,
                                 "Gastos" to Section.EXPENSES,
@@ -491,7 +492,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
                                     Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
                                     Triple("Compras", Icons.Filled.ShoppingBag, Section.PURCHASES),
-                                    Triple("Devoluciones", Icons.Filled.AssignmentReturn, Section.RETURNS),
+                                    Triple("Devoluciones de ventas", Icons.Filled.AssignmentReturn, Section.RETURNS),
+                                    Triple("Devoluciones a proveedor", Icons.Filled.AssignmentReturn, Section.PURCHASE_RETURNS),
                                     Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
                                     Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
                                     Triple("Gastos", Icons.Filled.Receipt, Section.EXPENSES),
@@ -952,6 +954,43 @@ private fun GestionProApp(database: GestionProDatabase) {
                                     }
                                     withContext(Dispatchers.IO) { database.gestionProDao().createSaleReturn(ret, returnLines) }
                                     message = "Devolución registrada: ${drafts.size} artículo(s); saldos e inventario actualizados."
+                                    refresh++
+                                }
+                            )
+                        }
+                    }
+                    Section.PURCHASE_RETURNS -> {
+                        item {
+                            PurchaseReturnEditor(
+                                purchases = purchases.filter { it.status != "cancelled" },
+                                loadLines = { purchaseId ->
+                                    withContext(Dispatchers.IO) {
+                                        val dao = database.gestionProDao()
+                                        dao.purchaseLinesForPurchase(purchaseId).map { line ->
+                                            line to dao.returnedQuantityForPurchaseLine(line.id)
+                                        }
+                                    }
+                                },
+                                loadReturns = { purchaseId ->
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
+                                    }
+                                },
+                                save = { purchase, drafts, reason, settlement ->
+                                    val id = UUID.randomUUID().toString()
+                                    val now = LocalDateTime.now().toString()
+                                    val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
+                                    val header = PurchaseReturnEntity(id, purchase.id, total, settlement, reason, now)
+                                    val returnLines = drafts.map { draft ->
+                                        PurchaseReturnLineEntity(
+                                            UUID.randomUUID().toString(), id, draft.line.id,
+                                            draft.line.productId, draft.quantityMilliUnits, draft.amountCents
+                                        )
+                                    }
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().createPurchaseReturn(header, returnLines)
+                                    }
+                                    message = "Devolución al proveedor registrada: ${drafts.size} artículo(s); inventario y saldo actualizados."
                                     refresh++
                                 }
                             )
@@ -1525,6 +1564,168 @@ private fun SaleReturnEditor(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (busy) "Guardando…" else "Registrar devolución completa") }
+    }
+}
+
+private data class PurchaseReturnDraftLine(
+    val line: PurchaseLineEntity,
+    val quantityMilliUnits: Long,
+    val amountCents: Long
+)
+
+@Composable
+private fun PurchaseReturnEditor(
+    purchases: List<PurchaseEntity>,
+    loadLines: suspend (String) -> List<Pair<PurchaseLineEntity, Long>>,
+    loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
+    save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String) -> Unit
+) {
+    var purchaseId by remember { mutableStateOf("") }
+    var options by remember { mutableStateOf(emptyList<Pair<PurchaseLineEntity, Long>>()) }
+    var history by remember { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
+    var selectedLineId by remember { mutableStateOf("") }
+    var qty by remember { mutableStateOf("1") }
+    var reason by remember { mutableStateOf("") }
+    var settlement by remember { mutableStateOf("credit") }
+    var drafts by remember { mutableStateOf(emptyList<PurchaseReturnDraftLine>()) }
+    var purchaseExpanded by remember { mutableStateOf(false) }
+    var lineExpanded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val purchase = purchases.firstOrNull { it.id == purchaseId }
+    val selected = options.firstOrNull { it.first.id == selectedLineId }
+
+    LaunchedEffect(purchaseId) {
+        if (purchaseId.isBlank()) {
+            options = emptyList()
+            history = emptyList()
+        } else {
+            options = loadLines(purchaseId)
+            history = loadReturns(purchaseId)
+        }
+        selectedLineId = ""
+        drafts = emptyList()
+        qty = "1"
+    }
+
+    EditorCard("Devolver mercancía al proveedor") {
+        Box {
+            OutlinedButton(
+                onClick = { purchaseExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = purchases.isNotEmpty()
+            ) {
+                Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra")
+            }
+            DropdownMenu(expanded = purchaseExpanded, onDismissRequest = { purchaseExpanded = false }) {
+                purchases.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text("Compra ${item.id.take(8)} · ${money(item.totalCents)} · saldo ${money(item.balanceCents)}") },
+                        onClick = { purchaseId = item.id; purchaseExpanded = false }
+                    )
+                }
+            }
+        }
+        Box {
+            OutlinedButton(
+                onClick = { lineExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = options.any { (line, returned) ->
+                    line.quantityMilliUnits > returned && drafts.none { it.line.id == line.id }
+                }
+            ) {
+                Text(selected?.first?.description ?: "Agregar artículo de la compra")
+            }
+            DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
+                options.filter { (line, returned) ->
+                    line.quantityMilliUnits > returned && drafts.none { it.line.id == line.id }
+                }.forEach { (line, returned) ->
+                    DropdownMenuItem(
+                        text = { Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}") },
+                        onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
+                    )
+                }
+            }
+        }
+        if (selected != null) {
+            Text(
+                "Cantidad todavía disponible: ${quantity(selected.first.quantityMilliUnits - selected.second)}",
+                color = Muted,
+                fontSize = 12.sp
+            )
+        }
+        Field("Cantidad a devolver", qty, { qty = it }, KeyboardType.Decimal)
+        Button(
+            enabled = selected != null && !busy,
+            onClick = {
+                try {
+                    val quantity = milli(qty)
+                    require(quantity > 0L) { "La cantidad debe ser positiva." }
+                    val available = selected!!.first.quantityMilliUnits - selected.second
+                    require(quantity <= available) { "La cantidad supera lo que queda disponible para devolver." }
+                    val amount = com.gestiopro.app.domain.calculateLineTotalCents(quantity, selected.first.unitCostCents)
+                    require(amount > 0L) { "El costo calculado debe ser mayor que cero." }
+                    drafts = drafts + PurchaseReturnDraftLine(selected.first, quantity, amount)
+                    selectedLineId = ""
+                    qty = "1"
+                    error = null
+                } catch (e: Exception) {
+                    error = e.message ?: "No se pudo agregar el artículo."
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Agregar artículo") }
+
+        if (drafts.isNotEmpty()) {
+            Text("Artículos a devolver (${drafts.size})", color = Color.White, fontWeight = FontWeight.Bold)
+            drafts.forEach { draft ->
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    PanelCard(draft.line.description, "${quantity(draft.quantityMilliUnits)} · ${money(draft.amountCents)}")
+                    TextButton(onClick = { drafts = drafts.filterNot { it.line.id == draft.line.id } }) {
+                        Text("Quitar artículo")
+                    }
+                }
+            }
+            val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
+            Text("Total de devolución: ${money(total)}", color = Gold, fontWeight = FontWeight.Bold)
+        }
+
+        Field("Motivo de la devolución", reason, { reason = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = settlement == "credit", onClick = { settlement = "credit" }, label = { Text("Crédito del proveedor") })
+            FilterChip(selected = settlement == "refund", onClick = { settlement = "refund" }, label = { Text("Dinero reembolsado") })
+        }
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(
+            enabled = purchase != null && drafts.isNotEmpty() && reason.isNotBlank() && !busy,
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(purchase!!, drafts, reason, settlement)
+                        drafts = emptyList()
+                        reason = ""
+                    } catch (e: Exception) {
+                        error = e.message ?: "No se pudo registrar la devolución al proveedor."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Guardando…" else "Registrar devolución al proveedor") }
+
+        if (history.isNotEmpty()) {
+            Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
+            history.forEach { item ->
+                PanelCard(
+                    "${item.createdAt.take(10)} · ${money(item.amountCents)}",
+                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") + " · " + item.reason
+                )
+            }
+        }
     }
 }
 
