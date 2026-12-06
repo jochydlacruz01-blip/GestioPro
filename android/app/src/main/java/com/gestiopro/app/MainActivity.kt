@@ -64,6 +64,7 @@ private val Gold = Color(0xFFE3B84B)
 private val Muted = Color(0xFFB8D2D0)
 private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
+private const val HISTORY_PAGE_SIZE = 25
 
 private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
 
@@ -115,8 +116,10 @@ private fun GestionProApp(database: GestionProDatabase) {
     var suppliers by remember { mutableStateOf(emptyList<SupplierEntity>()) }
     var sales by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
-    var showAllSales by remember { mutableStateOf(false) }
-    var showAllPurchases by remember { mutableStateOf(false) }
+    var salesPageIndex by remember { mutableIntStateOf(0) }
+    var purchasesPageIndex by remember { mutableIntStateOf(0) }
+    var salesTotal by remember { mutableIntStateOf(0) }
+    var purchasesTotal by remember { mutableIntStateOf(0) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var voidedExpenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
     var expenseToVoid by remember { mutableStateOf<ExpenseEntity?>(null) }
@@ -398,8 +401,8 @@ private fun GestionProApp(database: GestionProDatabase) {
                     customers = dao.allCustomers(),
                     products = dao.allProducts(),
                     suppliers = dao.allSuppliers(),
-                    sales = dao.recentSales(),
-                    purchases = dao.recentPurchases(),
+                    sales = dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE),
+                    purchases = dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE),
                     expenses = dao.expensesBetween(monthStart, nextMonth),
                     receivables = dao.openReceivables(),
                     payables = dao.openPayables(),
@@ -430,6 +433,36 @@ private fun GestionProApp(database: GestionProDatabase) {
             failure = null
         } catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
+        }
+    }
+
+    LaunchedEffect(refresh, salesPageIndex, section) {
+        try {
+            val dao = database.gestionProDao()
+            val result = withContext(Dispatchers.IO) {
+                val rows = if (section == Section.RETURNS) dao.salesForReturnSelection()
+                    else dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
+                rows to dao.salesCount()
+            }
+            sales = result.first
+            salesTotal = result.second
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudo cargar el historial de ventas."
+        }
+    }
+
+    LaunchedEffect(refresh, purchasesPageIndex, section) {
+        try {
+            val dao = database.gestionProDao()
+            val result = withContext(Dispatchers.IO) {
+                val rows = if (section == Section.PURCHASE_RETURNS) dao.purchasesForReturnSelection()
+                    else dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
+                rows to dao.purchasesCount()
+            }
+            purchases = result.first
+            purchasesTotal = result.second
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudo cargar el historial de compras."
         }
     }
 
@@ -888,16 +921,25 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
                                 withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now) }
                                 message = "Venta registrada; inventario descontado."
+                                salesPageIndex = 0
                                 refresh++
                             }
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (showAllSales) "Historial de ventas: ${sales.size}" else "Ventas recientes: ${minOf(sales.size, 25)} de ${sales.size}", color = Color.White, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { showAllSales = !showAllSales }) { Text(if (showAllSales) "Ver recientes" else "Ver todas") }
+                                Text("Historial de ventas · $salesTotal registros", color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
-                        items(if (showAllSales) sales else sales.take(25), key = { it.id }) { sale ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Página ${salesPageIndex + 1} de ${maxOf(1, (salesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { salesPageIndex-- }, enabled = salesPageIndex > 0) { Text("Anterior") }
+                                    TextButton(onClick = { salesPageIndex++ }, enabled = (salesPageIndex + 1) * HISTORY_PAGE_SIZE < salesTotal) { Text("Siguiente") }
+                                }
+                            }
+                        }
+                        items(sales, key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
@@ -969,16 +1011,25 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
                                 withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now) }
                                 message = "Compra registrada; inventario incrementado."
+                                purchasesPageIndex = 0
                                 refresh++
                             }
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(if (showAllPurchases) "Historial de compras: ${purchases.size}" else "Compras recientes: ${minOf(purchases.size, 25)} de ${purchases.size}", color = Color.White, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { showAllPurchases = !showAllPurchases }) { Text(if (showAllPurchases) "Ver recientes" else "Ver todas") }
+                                Text("Historial de compras · $purchasesTotal registros", color = Color.White, fontWeight = FontWeight.Bold)
                             }
                         }
-                        items(if (showAllPurchases) purchases else purchases.take(25), key = { it.id }) { purchase ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Página ${purchasesPageIndex + 1} de ${maxOf(1, (purchasesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { purchasesPageIndex-- }, enabled = purchasesPageIndex > 0) { Text("Anterior") }
+                                    TextButton(onClick = { purchasesPageIndex++ }, enabled = (purchasesPageIndex + 1) * HISTORY_PAGE_SIZE < purchasesTotal) { Text("Siguiente") }
+                                }
+                            }
+                        }
+                        items(purchases, key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
                                 PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
