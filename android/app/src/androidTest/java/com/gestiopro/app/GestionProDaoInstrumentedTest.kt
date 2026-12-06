@@ -424,6 +424,45 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun consecutivePartialReturnsAllocateRoundedCentsWithoutExceedingOriginalNetTotal() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        val sale = SaleEntity("sale-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
+        val saleLine = SaleLineEntity(
+            "sale-rounding-line", sale.id, "product-1", "Producto de prueba",
+            2_000L, 3L, 6L, 1L, true
+        )
+        dao.createSaleWithLines(sale, listOf(saleLine))
+        dao.createSaleReturn(
+            SaleReturnEntity("sale-rounding-return-1", sale.id, 3L, "credit", "Primera mitad", now()),
+            listOf(SaleReturnLineEntity("sale-rounding-line-1", "sale-rounding-return-1", saleLine.id, "product-1", 1_000L, 3L, 1L, "restock"))
+        )
+        dao.createSaleReturn(
+            SaleReturnEntity("sale-rounding-return-2", sale.id, 2L, "credit", "Segunda mitad", now()),
+            listOf(SaleReturnLineEntity("sale-rounding-line-2", "sale-rounding-return-2", saleLine.id, "product-1", 1_000L, 2L, 1L, "restock"))
+        )
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.saleById(sale.id)!!.totalCents)
+
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto de compra"))
+        val purchase = PurchaseEntity("purchase-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
+        val purchaseLine = PurchaseLineEntity(
+            "purchase-rounding-line", purchase.id, "product-2", "Producto de compra",
+            2_000L, 3L, 6L
+        )
+        dao.createPurchaseWithLines(purchase, listOf(purchaseLine))
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-rounding-return-1", purchase.id, 3L, "credit", "Primera mitad", now()),
+            listOf(PurchaseReturnLineEntity("purchase-rounding-line-1", "purchase-rounding-return-1", purchaseLine.id, "product-2", 1_000L, 3L))
+        )
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-rounding-return-2", purchase.id, 2L, "credit", "Segunda mitad", now()),
+            listOf(PurchaseReturnLineEntity("purchase-rounding-line-2", "purchase-rounding-return-2", purchaseLine.id, "product-2", 1_000L, 2L))
+        )
+        assertEquals(0L, dao.findProduct("product-2")!!.stockMilliUnits)
+        assertEquals(0L, dao.purchaseById(purchase.id)!!.totalCents)
+    }
+
+    @Test
     fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
