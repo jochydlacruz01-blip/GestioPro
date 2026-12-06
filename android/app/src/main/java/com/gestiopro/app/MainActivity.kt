@@ -77,8 +77,8 @@ class MainActivity : FragmentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
     private var deviceSecureState: androidx.compose.runtime.MutableState<Boolean>? = null
     // Android's system document/photo picker temporarily backgrounds this Activity.
-    // Keep the authenticated Compose tree alive until its Activity Result callback returns.
-    private var externalPhotoPickerInProgress: Boolean = false
+    // Keep the authenticated Compose tree alive until the external Activity Result callback returns.
+    private var externalSystemPickerInProgress: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,8 +119,8 @@ class MainActivity : FragmentActivity() {
             } else if (database != null) {
                 GestionProApp(
                     database = database!!,
-                    onPhotoPickerStarted = { externalPhotoPickerInProgress = true },
-                    onPhotoPickerFinished = { externalPhotoPickerInProgress = false }
+                    onExternalPickerStarted = { externalSystemPickerInProgress = true },
+                    onExternalPickerFinished = { externalSystemPickerInProgress = false }
                 )
             } else {
                 Column(
@@ -151,7 +151,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!externalPhotoPickerInProgress) {
+        if (!externalSystemPickerInProgress) {
             unlockedState?.value = false
         }
     }
@@ -205,8 +205,8 @@ private data class DashboardLoad(
 @Composable
 private fun GestionProApp(
     database: GestionProDatabase,
-    onPhotoPickerStarted: () -> Unit,
-    onPhotoPickerFinished: () -> Unit
+    onExternalPickerStarted: () -> Unit,
+    onExternalPickerFinished: () -> Unit
 ) {
     var section by remember { mutableStateOf(Section.HOME) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -254,7 +254,7 @@ private fun GestionProApp(
     }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        onPhotoPickerFinished()
+        onExternalPickerFinished()
         val productId = pendingProductPhotoId
         pendingProductPhotoId = null
         if (uri != null && productId != null) {
@@ -901,8 +901,8 @@ private fun GestionProApp(
                         item {
                             ProductEditor(
                                 suppliers = suppliers,
-                                onPhotoPickerStarted = onPhotoPickerStarted,
-                                onPhotoPickerFinished = onPhotoPickerFinished
+                                onExternalPickerStarted = onExternalPickerStarted,
+                                onExternalPickerFinished = onExternalPickerFinished
                             ) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
@@ -939,11 +939,11 @@ private fun GestionProApp(
                                         TextButton(onClick = { editingProduct = p }) { Text("Editar") }
                                         TextButton(onClick = {
                                             pendingProductPhotoId = p.id
-                                            onPhotoPickerStarted()
+                                            onExternalPickerStarted()
                                             try {
                                                 productPhotoPicker.launch("image/*")
                                             } catch (error: Exception) {
-                                                onPhotoPickerFinished()
+                                                onExternalPickerFinished()
                                                 pendingProductPhotoId = null
                                                 failure = error.message ?: "No se pudo abrir el selector de fotografías."
                                             }
@@ -1469,8 +1469,8 @@ private fun GestionProApp(
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { reportExportLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
-                                OutlinedButton(onClick = { reportPdfLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
+                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                     }
@@ -1581,7 +1581,8 @@ private fun GestionProApp(
                             backupPassword = ""
                             backupPasswordConfirm = ""
                             showBackupPasswordDialog = false
-                            backupLauncher.launch("NEXORA-respaldo-cifrado-" + LocalDate.now() + ".gpb")
+                            onExternalPickerStarted()
+                            try { backupLauncher.launch("NEXORA-respaldo-cifrado-" + LocalDate.now() + ".gpb") } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para guardar el respaldo." }
                         }
                     ) { Text("Continuar") }
                 },
@@ -1612,7 +1613,8 @@ private fun GestionProApp(
                             pendingTransferPassword = restorePassword
                             restorePassword = ""
                             showRestorePasswordDialog = false
-                            restoreLauncher.launch("*/*")
+                            onExternalPickerStarted()
+                            try { restoreLauncher.launch("*/*") } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para restaurar el respaldo." }
                         }
                     ) { Text("Seleccionar archivo") }
                 },
@@ -2358,8 +2360,8 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
 @Composable
 private fun ProductEditor(
     suppliers: List<SupplierEntity>,
-    onPhotoPickerStarted: () -> Unit,
-    onPhotoPickerFinished: () -> Unit,
+    onExternalPickerStarted: () -> Unit,
+    onExternalPickerFinished: () -> Unit,
     save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
     var sku by remember { mutableStateOf("") }
@@ -2380,7 +2382,7 @@ private fun ProductEditor(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        onPhotoPickerFinished()
+        onExternalPickerFinished()
         cameraFile?.delete()
         cameraFile = null
         cameraUri = null
@@ -2408,11 +2410,11 @@ private fun ProductEditor(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
-                onPhotoPickerStarted()
+                onExternalPickerStarted()
                 try {
                     imagePicker.launch("image/*")
                 } catch (error: Exception) {
-                    onPhotoPickerFinished()
+                    onExternalPickerFinished()
                     formError = error.message ?: "No se pudo abrir el selector de imágenes."
                 }
             }, modifier = Modifier.weight(1f)) {
@@ -2427,7 +2429,8 @@ private fun ProductEditor(
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 cameraFile = file
                 cameraUri = uri
-                cameraLauncher.launch(uri)
+                onExternalPickerStarted()
+                try { cameraLauncher.launch(uri) } catch (error: Exception) { onExternalPickerFinished(); cameraFile?.delete(); cameraFile = null; cameraUri = null; formError = error.message ?: "No se pudo abrir la cámara." }
             }, modifier = Modifier.weight(1f)) {
                 Text("Tomar foto")
             }
