@@ -280,6 +280,73 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierReturnReducesStockAndPayableInOneTransaction() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-return-credit", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-return-line-credit", "purchase-return-credit", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-return-credit-1", "purchase-return-credit", 2_500L, "credit", "Devolución parcial", now()),
+            listOf(PurchaseReturnLineEntity("purchase-return-credit-line-1", "purchase-return-credit-1", "purchase-return-line-credit", "product-1", 500L, 2_500L))
+        )
+
+        val saved = dao.purchaseById("purchase-return-credit")!!
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(2_500L, saved.totalCents)
+        assertEquals(0L, saved.paidCents)
+        assertEquals(2_500L, saved.balanceCents)
+        assertEquals(1, dao.purchaseReturnCount("purchase-return-credit"))
+        assertTrue(dao.stockMovementsForProduct("product-1").any { it.movementType == "PURCHASE_RETURN" && it.direction == "OUT" })
+    }
+
+    @Test
+    fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-return-refund", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-return-line-refund", "purchase-return-refund", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        dao.registerSupplierPayment("purchase-return-refund", 2_500L, now(), "Pago parcial")
+
+        val attempt = runCatching {
+            dao.createPurchaseReturn(
+                PurchaseReturnEntity("purchase-return-refund-1", "purchase-return-refund", 5_000L, "refund", "Reembolso excesivo", now()),
+                listOf(PurchaseReturnLineEntity("purchase-return-refund-line-1", "purchase-return-refund-1", "purchase-return-line-refund", "product-1", 1_000L, 5_000L))
+            )
+        }
+
+        assertTrue("No se puede reembolsar más dinero del pagado al proveedor.", attempt.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(5_000L, dao.purchaseById("purchase-return-refund")!!.totalCents)
+        assertEquals(2_500L, dao.purchaseById("purchase-return-refund")!!.paidCents)
+        assertEquals(2_500L, dao.purchaseById("purchase-return-refund")!!.balanceCents)
+        assertEquals(0, dao.purchaseReturnCount("purchase-return-refund"))
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "PURCHASE_RETURN" })
+    }
+
+    @Test
+    fun purchaseWithReturnCannotBeCancelledAndEraseItsReturnHistory() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-return-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-return-line-cancel", "purchase-return-cancel", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-return-cancel-1", "purchase-return-cancel", 2_500L, "credit", "Devolución parcial", now()),
+            listOf(PurchaseReturnLineEntity("purchase-return-cancel-line-1", "purchase-return-cancel-1", "purchase-return-line-cancel", "product-1", 500L, 2_500L))
+        )
+
+        val cancellation = runCatching { dao.cancelUnpaidPurchase("purchase-return-cancel", now()) }
+
+        assertTrue(cancellation.isFailure)
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(1, dao.purchaseReturnCount("purchase-return-cancel"))
+        assertEquals("open", dao.purchaseById("purchase-return-cancel")!!.status)
+    }
+
+    @Test
     fun voidedExpenseRemainsAuditableButDoesNotAffectReports() = runBlocking {
         val timestamp = now()
         dao.recordExpense(ExpenseEntity(
