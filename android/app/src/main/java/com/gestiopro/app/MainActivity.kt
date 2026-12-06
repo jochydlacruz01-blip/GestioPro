@@ -125,6 +125,9 @@ private fun GestionProApp(database: GestionProDatabase) {
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var stockMovements by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
+    var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
+    var stockMovementTotal by remember { mutableIntStateOf(0) }
+    var stockMovementPage by remember { mutableIntStateOf(0) }
     var productDemand by remember { mutableStateOf(emptyList<ProductDemand>()) }
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -275,6 +278,19 @@ private fun GestionProApp(database: GestionProDatabase) {
                     failure = "No se pudo exportar el reporte: " + (error.message ?: "error de escritura")
                 }
             }
+        }
+    }
+
+    LaunchedEffect(refresh, stockMovementPage) {
+        try {
+            val pageResult = withContext(Dispatchers.IO) {
+                val dao = database.gestionProDao()
+                dao.stockMovementsPage(30, stockMovementPage * 30) to dao.stockMovementCount()
+            }
+            stockMovementHistory = pageResult.first
+            stockMovementTotal = pageResult.second
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudo cargar el historial de movimientos."
         }
     }
 
@@ -621,10 +637,39 @@ private fun GestionProApp(database: GestionProDatabase) {
                                 refresh++
                             }
                         }
-                        item { Text("Movimientos recientes", color = Color.White, fontWeight = FontWeight.Bold) }
-                        items(stockMovements.take(10), key = { it.id }) { movement ->
+                        item {
+                            Text(
+                                "Historial de movimientos · ${stockMovementTotal} registros",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(stockMovementHistory, key = { it.id }) { movement ->
                             val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
                             PanelCard(productName, movement.movementType + " · " + (if (movement.direction == "IN") "+" else "−") + quantity(movement.quantityMilliUnits) + " · " + movement.reference + "\n" + movement.createdAt.take(16) + " · " + quantity(movement.balanceBeforeMilliUnits) + " → " + quantity(movement.balanceAfterMilliUnits))
+                        }
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { stockMovementPage = (stockMovementPage - 1).coerceAtLeast(0) },
+                                    enabled = stockMovementPage > 0,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Anterior") }
+                                Text(
+                                    "Página ${stockMovementPage + 1} de ${maxOf(1, (stockMovementTotal + 29) / 30)}",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                                OutlinedButton(
+                                    onClick = { stockMovementPage++ },
+                                    enabled = (stockMovementPage + 1) * 30 < stockMovementTotal,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Siguiente") }
+                            }
                         }
                         item {
                             ProductEditor(suppliers = suppliers) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
