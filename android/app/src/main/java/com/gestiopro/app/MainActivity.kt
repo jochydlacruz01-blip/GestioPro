@@ -1268,6 +1268,11 @@ private fun GestionProApp(
                                         }
                                     }
                                 },
+                                loadReturns = { saleId ->
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().saleReturnsForSale(saleId)
+                                    }
+                                },
                                 save = { sale, drafts, reason, settlement, paymentMethod ->
                                     val id = UUID.randomUUID().toString()
                                     val now = LocalDateTime.now().toString()
@@ -1865,10 +1870,12 @@ private data class SaleReturnDraftLine(
 private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
+    loadReturns: suspend (String) -> List<SaleReturnEntity>,
     save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by remember { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<SaleReturnOption>()) }
+    var history by remember { mutableStateOf(emptyList<SaleReturnEntity>()) }
     var selectedLineId by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("1") }
     var reason by remember { mutableStateOf("") }
@@ -1887,7 +1894,13 @@ private fun SaleReturnEditor(
     val selectedAlreadyDrafted = drafts.any { it.line.id == selectedLineId }
 
     LaunchedEffect(saleId, sales) {
-        options = if (saleId.isBlank()) emptyList() else loadLines(saleId)
+        if (saleId.isBlank()) {
+            options = emptyList()
+            history = emptyList()
+        } else {
+            options = loadLines(saleId)
+            history = loadReturns(saleId)
+        }
         selectedLineId = ""
         drafts = emptyList()
         qty = "1"
@@ -2040,6 +2053,21 @@ private fun SaleReturnEditor(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (busy) "Guardando…" else "Registrar devolución completa") }
+
+        if (history.isNotEmpty()) {
+            Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
+            history.forEach { item ->
+                val settlementLabel = if (item.settlement == "credit") {
+                    "Crédito aplicado"
+                } else {
+                    "Reembolso en " + item.paymentMethod
+                }
+                PanelCard(
+                    "${item.createdAt.take(10)} · ${money(item.amountCents)}",
+                    settlementLabel + " · " + item.reason
+                )
+            }
+        }
     }
 }
 
@@ -2249,7 +2277,7 @@ private fun PurchaseReturnEditor(
             history.forEach { item ->
                 PanelCard(
                     "${item.createdAt.take(10)} · ${money(item.amountCents)}",
-                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") + " · " + item.reason
+                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido en " + item.paymentMethod) + " · " + item.reason
                 )
             }
         }
