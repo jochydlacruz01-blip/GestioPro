@@ -665,7 +665,6 @@ private fun GestionProApp(
                 }
                 }
             }
-        }
         ) { innerPadding ->
             Surface(Modifier.fillMaxSize().padding(innerPadding), color = Navy) {
                 Row(Modifier.fillMaxSize()) {
