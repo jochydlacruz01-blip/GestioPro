@@ -84,14 +84,63 @@ object ProductPhotoSharing {
         val databaseDirectory = databaseFile.parentFile
             ?: throw IllegalStateException("No se encontró el directorio de la base de datos.")
         val databaseIncoming = File(databaseDirectory, "gestiopro-local.db.incoming")
+        val encryptedIncoming = File(databaseDirectory, "gestiopro-local.db.incoming.encrypted")
         val databaseRollback = File(databaseDirectory, "gestiopro-local.db.rollback")
         val stagedProfile = File(databaseDirectory, "gestiopro-local.db.profile.incoming")
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        val restoreCommitted = File(databaseDirectory, "gestiopro-local.db.restore.committed")
+        val restoreCommitTemp = File(databaseDirectory, "gestiopro-local.db.restore.committed.tmp")
         val wal = File(databaseDirectory, "gestiopro-local.db-wal")
         val shm = File(databaseDirectory, "gestiopro-local.db-shm")
 
-        if (databaseIncoming.exists()) {
-            // The incoming database has not been renamed into place: the restore
-            // transaction did not commit. Restore the old DB if it was moved aside.
+        if (restoreCommitted.exists() && databaseFile.exists()) {
+            // Durable commit marker: finish cleanup and complete photos/profile.
+            check(!databaseRollback.exists() || databaseRollback.delete()) {
+                "No se pudo limpiar la base anterior después de confirmar la restauración."
+            }
+            if (!directory.exists() && staged.exists()) {
+                check(staged.renameTo(directory)) {
+                    "No se pudieron finalizar las fotografías restauradas."
+                }
+            } else {
+                staged.deleteRecursively()
+            }
+            check(!photoRollback.exists() || photoRollback.deleteRecursively()) {
+                "No se pudieron limpiar las fotografías anteriores."
+            }
+            if (stagedProfile.isFile) {
+                try {
+                    BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
+                } finally {
+                    stagedProfile.delete()
+                }
+            }
+        } else if (restoreInProgress.exists() || restoreCommitted.exists() ||
+            restoreCommitTemp.exists()
+        ) {
+            // No durable commit: roll back every component that had already moved.
+            if (databaseRollback.exists()) {
+                if (databaseFile.exists()) check(databaseFile.delete()) {
+                    "No se pudo retirar la base nueva durante la recuperación."
+                }
+                wal.delete()
+                shm.delete()
+                check(databaseRollback.renameTo(databaseFile)) {
+                    "No se pudo recuperar la base anterior después de interrumpir la restauración."
+                }
+            }
+            if (photoRollback.exists()) {
+                if (directory.exists()) check(directory.deleteRecursively()) {
+                    "No se pudieron retirar las fotografías nuevas durante la recuperación."
+                }
+                check(photoRollback.renameTo(directory)) {
+                    "No se pudieron recuperar las fotografías anteriores."
+                }
+            }
+            staged.deleteRecursively()
+            stagedProfile.delete()
+        } else if (databaseIncoming.exists()) {
+            // Compatibility with restore transactions created before the journal.
             if (!databaseFile.exists() && databaseRollback.exists()) {
                 wal.delete()
                 shm.delete()
@@ -106,11 +155,8 @@ object ProductPhotoSharing {
             }
             staged.deleteRecursively()
             stagedProfile.delete()
-            databaseIncoming.delete()
         } else {
-            // The incoming DB was renamed: complete the committed restore. If the
-            // new DB is unexpectedly absent, prefer restoring the old DB to opening
-            // a fresh empty database and hiding the user's records.
+            // Legacy transaction already installed its database; finish its photo/profile swap.
             if (!databaseFile.exists() && databaseRollback.exists()) {
                 wal.delete()
                 shm.delete()
@@ -119,19 +165,19 @@ object ProductPhotoSharing {
                 }
             } else if (databaseFile.exists()) {
                 check(!databaseRollback.exists() || databaseRollback.delete()) {
-                    "No se pudo limpiar la base anterior después de confirmar la restauración."
+                    "No se pudo limpiar la base anterior después de la restauración."
                 }
             }
-
             if (!directory.exists() && staged.exists()) {
                 check(staged.renameTo(directory)) {
                     "No se pudieron finalizar las fotografías restauradas."
                 }
+            } else {
+                staged.deleteRecursively()
             }
             check(!photoRollback.exists() || photoRollback.deleteRecursively()) {
                 "No se pudieron limpiar las fotografías anteriores después de la restauración."
             }
-            staged.deleteRecursively()
             if (stagedProfile.isFile) {
                 try {
                     BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
@@ -140,6 +186,15 @@ object ProductPhotoSharing {
                 }
             }
         }
+
+        databaseIncoming.delete()
+        encryptedIncoming.delete()
+        staged.deleteRecursively()
+        stagedProfile.delete()
+        restoreCommitTemp.delete()
+        restoreInProgress.delete()
+        restoreCommitted.delete()
+
         val staleCaptureCutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
         directory.listFiles()?.filter {
             it.isFile && it.name.startsWith("capture-") && it.name.endsWith(".jpg") &&
