@@ -921,8 +921,8 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val backupPassword = "N3x!6a".toCharArray()
-        val wrongPassword = "X8#p2Q".toCharArray()
+        val backupPassword = "N3x!6aSecureBackup".toCharArray()
+        val wrongPassword = "X8#p2QWrongBackup".toCharArray()
         GestionProDatabase.closeInstance()
         context.deleteDatabase("gestiopro-local.db")
         try {
@@ -961,7 +961,7 @@ class GestionProDaoInstrumentedTest {
             DatabaseTransfer.restore(
                 context,
                 ByteArrayInputStream(backup.toByteArray()),
-                "N3x!6a".toCharArray()
+                "N3x!6aSecureBackup".toCharArray()
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
@@ -998,14 +998,14 @@ class GestionProDaoInstrumentedTest {
                 product(stock = 1_000L).copy(id = productId, description = "Referencia azul, talla mediana")
             )
             val backup = ByteArrayOutputStream()
-            DatabaseTransfer.export(context, backup, "N3x!6a".toCharArray())
+            DatabaseTransfer.export(context, backup, "N3x!6aSecureBackup".toCharArray())
 
             photoFile.writeBytes(byteArrayOf(1, 1, 1))
             BusinessProfile(businessName = "Perfil temporal").save(context)
             DatabaseTransfer.restore(
                 context,
                 ByteArrayInputStream(backup.toByteArray()),
-                "N3x!6a".toCharArray()
+                "N3x!6aSecureBackup".toCharArray()
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
