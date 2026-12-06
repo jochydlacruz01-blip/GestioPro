@@ -31,10 +31,18 @@ internal object DatabaseEncryption {
     private const val PREF_IV = "wrapped_key_iv"
     private const val PREF_CIPHERTEXT = "wrapped_database_key"
     private const val PREF_ENCRYPTED = "database_encrypted"
+    private const val PREF_INITIALIZATION_PENDING = "database_initialization_pending"
     private const val PREF_PHASE = "migration_phase"
     private const val PHASE_SWAP = "swap_started"
     private const val GCM_TAG_BITS = 128
     private val lock = Any()
+
+    fun markDatabaseReady(context: Context) = synchronized(lock) {
+        val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        check(preferences.edit().remove(PREF_INITIALIZATION_PENDING).commit()) {
+            "No se pudo confirmar la inicialización de la base de datos."
+        }
+    }
 
     fun prepare(context: Context, databaseName: String): ByteArray = synchronized(lock) {
         System.loadLibrary("sqlcipher")
@@ -53,19 +61,29 @@ internal object DatabaseEncryption {
 
         if (preferences.getBoolean(PREF_ENCRYPTED, false)) {
             if (database.exists() && database.length() == 0L) {
-                check(database.delete()) { "No se pudo retirar un archivo SQLite vacío de una inicialización interrumpida." }
+                check(database.delete()) { "No se pudo retirar un archivo SQLCipher vacío de una inicialización interrumpida." }
             }
-            if (database.exists() && !canOpenEncryptedDatabase(database, passphrase)) {
+            if (!database.exists()) {
+                check(preferences.getBoolean(PREF_INITIALIZATION_PENDING, false)) {
+                    "La base de datos cifrada no aparece en el almacenamiento. Por seguridad, no se creará una base vacía ni se sobrescribirán los datos."
+                }
+            } else if (!canOpenEncryptedDatabase(database, passphrase)) {
                 throw IllegalStateException(
                     "No se pudo abrir la base de datos cifrada. Los datos originales se conservaron; no se creará una base vacía."
                 )
+            } else {
+                // A valid existing encrypted database proves initialization completed.
+                preferences.edit().remove(PREF_INITIALIZATION_PENDING).commit()
             }
             return@synchronized passphrase
         }
 
         if (!database.exists()) {
-            check(preferences.edit().putBoolean(PREF_ENCRYPTED, true).commit()) {
-                "No se pudo guardar el estado de cifrado de la base de datos."
+            check(preferences.edit()
+                .putBoolean(PREF_ENCRYPTED, true)
+                .putBoolean(PREF_INITIALIZATION_PENDING, true)
+                .commit()) {
+                "No se pudo guardar el estado de inicialización segura de la base de datos."
             }
             return@synchronized passphrase
         }
