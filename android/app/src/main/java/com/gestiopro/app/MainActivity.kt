@@ -901,6 +901,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
+                                SaleReturnHistoryInline(sale.id, database.gestionProDao())
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = {
                                         transferScope.launch {
@@ -980,6 +981,7 @@ private fun GestionProApp(database: GestionProDatabase) {
                         items(if (showAllPurchases) purchases else purchases.take(25), key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
+                                PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
                                 if (purchase.status != "cancelled") {
                                     TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L) { Text("Anular compra sin pagos") }
                                 }
@@ -1453,6 +1455,42 @@ private fun GestionProApp(database: GestionProDatabase) {
                 confirmButton = { }
             )
         }
+    }
+}
+
+@Composable
+private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
+    var returns by remember(saleId) { mutableStateOf(emptyList<SaleReturnEntity>()) }
+    LaunchedEffect(saleId) {
+        returns = withContext(Dispatchers.IO) { dao.saleReturnsForSale(saleId) }
+    }
+    if (returns.isNotEmpty()) {
+        Text(
+            "Devoluciones: " + returns.joinToString(" · ") {
+                "${it.createdAt.take(10)} ${money(it.amountCents)} " +
+                    if (it.settlement == "credit") "(crédito)" else "(reembolso)"
+            },
+            color = Muted,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) {
+    var returns by remember(purchaseId) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
+    LaunchedEffect(purchaseId) {
+        returns = withContext(Dispatchers.IO) { dao.purchaseReturnsForPurchase(purchaseId) }
+    }
+    if (returns.isNotEmpty()) {
+        Text(
+            "Devoluciones al proveedor: " + returns.joinToString(" · ") {
+                "${it.createdAt.take(10)} ${money(it.amountCents)} " +
+                    if (it.settlement == "credit") "(crédito)" else "(reembolso)"
+            },
+            color = Muted,
+            fontSize = 11.sp
+        )
     }
 }
 
