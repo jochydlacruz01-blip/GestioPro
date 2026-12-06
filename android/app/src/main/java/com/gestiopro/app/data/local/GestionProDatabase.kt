@@ -25,9 +25,10 @@ import java.io.File
         PurchaseReturnEntity::class,
         PurchaseReturnLineEntity::class,
         PeriodClosingEntity::class,
-        ExpenseEntity::class
+        ExpenseEntity::class,
+        CashOpeningBalanceEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -289,10 +290,23 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_17_18 = object : Migration(17, 18) {
+        private val MIGRATION_17_18, MIGRATION_18_19 = object : Migration(17, 18) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sales_returns ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'Sin clasificar'")
                 db.execSQL("ALTER TABLE purchase_returns ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'Sin clasificar'")
+            }
+        }
+
+        private val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS cash_opening_balances (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    businessDate TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt TEXT NOT NULL
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_opening_balances_businessDate_createdAt ON cash_opening_balances(businessDate, createdAt)")
             }
         }
 
@@ -335,7 +349,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 databaseName
             ).addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19
             ).build()
             try {
                 backup.openHelper.writableDatabase
@@ -356,7 +370,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                         DATABASE_NAME
                     ).openHelperFactory(encryptedFactory).addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19
                     ).build().also { database ->
                         try {
                             // Force the encrypted database open before marking first-run initialization complete.

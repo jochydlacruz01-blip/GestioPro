@@ -41,7 +41,11 @@ data class PeriodReport(
     val unclassifiedRefundsCents: Long = 0L,
     val cashSupplierRefundsCents: Long = 0L,
     val nonCashSupplierRefundsCents: Long = 0L,
-    val unclassifiedSupplierRefundsCents: Long = 0L
+    val unclassifiedSupplierRefundsCents: Long = 0L,
+    val cashOpeningBalanceCents: Long = 0L,
+    val cashOpeningBusinessDate: String? = null,
+    val cashOpeningConfigured: Boolean = false,
+    val cashAvailableCents: Long = 0L
 )
 
 data class ReportTransactionRow(
@@ -129,6 +133,26 @@ abstract class GestionProDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertStockMovements(movements: List<StockMovementEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertCashOpeningBalance(balance: CashOpeningBalanceEntity)
+
+    @Query("SELECT * FROM cash_opening_balances WHERE businessDate = :businessDate ORDER BY createdAt DESC")
+    abstract suspend fun cashOpeningBalancesForDate(businessDate: String): List<CashOpeningBalanceEntity>
+
+    @Query("SELECT * FROM cash_opening_balances ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun cashOpeningBalancesPage(limit: Int, offset: Int): List<CashOpeningBalanceEntity>
+
+    @Transaction
+    open suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity) {
+        val date = runCatching { java.time.LocalDate.parse(balance.businessDate) }.getOrNull()
+            ?: throw IllegalArgumentException("La fecha del saldo inicial no es válida.")
+        require(!date.isAfter(java.time.LocalDate.now())) { "No se puede registrar un saldo inicial futuro." }
+        require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        require(balance.createdAt.isNotBlank()) { "La fecha de registro es obligatoria." }
+        requireOpenPeriod(balance.businessDate + "T00:00:00")
+        insertCashOpeningBalance(balance.copy(note = balance.note.trim()))
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertExpense(expense: ExpenseEntity)
@@ -561,6 +585,51 @@ abstract class GestionProDao {
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashSupplierRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierRefundsCents
+,
+          (SELECT amountCents FROM cash_opening_balances
+             WHERE businessDate < :endExclusive
+             ORDER BY businessDate DESC, createdAt DESC LIMIT 1) AS cashOpeningBalanceCents,
+          (SELECT businessDate FROM cash_opening_balances
+             WHERE businessDate < :endExclusive
+             ORDER BY businessDate DESC, createdAt DESC LIMIT 1) AS cashOpeningBusinessDate,
+          CASE WHEN EXISTS (SELECT 1 FROM cash_opening_balances WHERE businessDate < :endExclusive)
+               THEN 1 ELSE 0 END AS cashOpeningConfigured,
+          (
+            COALESCE((SELECT amountCents FROM cash_opening_balances
+              WHERE businessDate < :endExclusive
+              ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0)
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM payments
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                '0001-01-01T00:00:00')
+                AND paidAt < :endExclusive AND paymentMethod = 'Efectivo')
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
+              WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                '0001-01-01T00:00:00')
+                AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo')
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                '0001-01-01T00:00:00')
+                AND paidAt < :endExclusive AND paymentMethod = 'Efectivo')
+            - ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                  WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                  '0001-01-01T00:00:00')
+                  AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')
+                  AND (voidedAt IS NULL OR voidedAt >= :endExclusive))
+              - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+                WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                  WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                  '0001-01-01T00:00:00')
+                  AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
+              WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                '0001-01-01T00:00:00')
+                AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo')
+          ) AS cashAvailableCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 

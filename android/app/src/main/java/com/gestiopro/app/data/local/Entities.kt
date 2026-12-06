@@ -334,6 +334,15 @@ data class PeriodClosingEntity(
 )
 
 
+@Entity(tableName = "cash_opening_balances", indices = [Index(value = ["businessDate", "createdAt"])])
+data class CashOpeningBalanceEntity(
+    @PrimaryKey val id: String,
+    val businessDate: String,
+    val amountCents: Long,
+    val note: String,
+    val createdAt: String
+)
+
 @Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
 data class ExpenseEntity(
     @PrimaryKey val id: String,
