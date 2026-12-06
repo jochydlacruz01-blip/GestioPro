@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
@@ -209,7 +210,7 @@ private fun GestionProApp(
     onExternalPickerStarted: () -> Unit,
     onExternalPickerFinished: () -> Unit
 ) {
-    var section by remember { mutableStateOf(Section.HOME) }
+    var section by rememberSaveable { mutableStateOf(Section.HOME) }
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
     var showMoreMenu by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
