@@ -229,7 +229,8 @@ data class SaleReturnEntity(
     /** credit reduces receivables; refund represents money returned to the customer. */
     val settlement: String,
     val reason: String,
-    val createdAt: String
+    val createdAt: String,
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
 )
 
 @Entity(
@@ -276,7 +277,8 @@ data class PurchaseReturnEntity(
     /** credit reduces the supplier payable; refund records money received back. */
     val settlement: String,
     val reason: String,
-    val createdAt: String
+    val createdAt: String,
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
 )
 
 @Entity(

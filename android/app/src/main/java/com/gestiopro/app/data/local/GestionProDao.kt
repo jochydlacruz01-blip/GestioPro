@@ -35,7 +35,13 @@ data class PeriodReport(
     val unclassifiedSupplierPaymentsCents: Long = 0L,
     val cashExpensesCents: Long = 0L,
     val nonCashExpensesCents: Long = 0L,
-    val unclassifiedExpensesCents: Long = 0L
+    val unclassifiedExpensesCents: Long = 0L,
+    val cashRefundsCents: Long = 0L,
+    val nonCashRefundsCents: Long = 0L,
+    val unclassifiedRefundsCents: Long = 0L,
+    val cashSupplierRefundsCents: Long = 0L,
+    val nonCashSupplierRefundsCents: Long = 0L,
+    val unclassifiedSupplierRefundsCents: Long = 0L
 )
 
 data class ReportTransactionRow(
@@ -272,9 +278,9 @@ abstract class GestionProDao {
             // A cash closing must use cash-only ledger totals. Transfers and cards
             // remain in the financial report but must never inflate/deflate physical cash.
             netCashFlowCents = calculateNetCashFlowCents(
-                totals.cashCollectionsCents, totals.refundsCents,
+                totals.cashCollectionsCents, totals.cashRefundsCents,
                 totals.cashSupplierPaymentsCents, totals.cashExpensesCents,
-                totals.supplierRefundsCents
+                totals.cashSupplierRefundsCents
             ),
             closedAt = closedAt,
             profitReliable = profit.profitReliable,
@@ -639,7 +645,7 @@ abstract class GestionProDao {
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
                    sr.amountCents,
-                   CASE WHEN sr.settlement = 'refund' THEN -sr.amountCents ELSE 0 END,
+                   CASE WHEN sr.settlement = 'refund' AND sr.paymentMethod = 'Efectivo' THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
                    sr.settlement
             FROM sales_returns sr
@@ -656,7 +662,7 @@ abstract class GestionProDao {
                    COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
                    pr.amountCents,
-                   CASE WHEN pr.settlement = 'refund' THEN pr.amountCents ELSE 0 END,
+                   CASE WHEN pr.settlement = 'refund' AND pr.paymentMethod = 'Efectivo' THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
                    pr.settlement
             FROM purchase_returns pr
@@ -702,6 +708,13 @@ abstract class GestionProDao {
         )
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
+,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierRefundsCents
     """)
     abstract suspend fun periodTransactionsPage(
         startInclusive: String,
@@ -1126,6 +1139,8 @@ abstract class GestionProDao {
         requireOpenPeriod(purchaseReturn.createdAt)
         require(purchaseReturn.amountCents > 0L && lines.isNotEmpty())
         require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
+        require(purchaseReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin clasificar"))
+        require(purchaseReturn.settlement != "credit" || purchaseReturn.paymentMethod == "Sin clasificar")
         require(purchaseReturn.reason.isNotBlank())
         val purchase = findPurchase(purchaseReturn.purchaseId)
             ?: throw IllegalArgumentException("La compra no existe.")
@@ -1386,6 +1401,8 @@ abstract class GestionProDao {
         requireOpenPeriod(saleReturn.createdAt)
         require(saleReturn.amountCents > 0 && lines.isNotEmpty())
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
+        require(saleReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin clasificar"))
+        require(saleReturn.settlement != "credit" || saleReturn.paymentMethod == "Sin clasificar")
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
         require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
