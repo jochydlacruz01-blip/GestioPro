@@ -231,6 +231,29 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun recoveryRemovesAbandonedPlaintextBackupWorkspaceButPreservesUnrelatedFiles() {
+        val workspace = File(context.noBackupFilesDir, "gestiopro-backup-work").apply { mkdirs() }
+        val abandonedDatabase = File(workspace, "gestiopro-backup-123e4567-e89b-12d3-a456-426614174000.db")
+        val abandonedArchive = File(workspace, "gestiopro-backup-123e4567-e89b-12d3-a456-426614174000.zip")
+        val abandonedVerification = File(workspace, "gestiopro-backup-verify-123e4567-e89b-12d3-a456-426614174000.payload")
+        val abandonedPhotos = File(workspace, "gestiopro-backup-verify-123e4567-e89b-12d3-a456-426614174000-photos").apply { mkdirs() }
+        val unrelated = File(workspace, "user-notes.txt")
+        abandonedDatabase.writeText("plaintext-database")
+        abandonedArchive.writeText("plaintext-archive")
+        abandonedVerification.writeText("verification-payload")
+        File(abandonedPhotos, "photo.jpg").writeText("photo")
+        unrelated.writeText("preserve")
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertFalse(abandonedDatabase.exists())
+        assertFalse(abandonedArchive.exists())
+        assertFalse(abandonedVerification.exists())
+        assertFalse(abandonedPhotos.exists())
+        assertTrue(unrelated.isFile)
+    }
+
+    @Test
     fun recoveryPreservesUnrelatedCacheFiles() {
         val unrelatedArchive = File(context.cacheDir, "gestiopro-backup-notes.zip")
         val unrelatedDatabase = File(context.cacheDir, "gestiopro-backup-manual.db")

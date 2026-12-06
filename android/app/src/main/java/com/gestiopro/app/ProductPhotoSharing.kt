@@ -110,6 +110,19 @@ object ProductPhotoSharing {
                 "No se pudo eliminar un archivo temporal sin cifrar del respaldo."
             }
         }
+        val backupWorkspace = File(context.noBackupFilesDir, "gestiopro-backup-work")
+        backupWorkspace.listFiles()?.filter { temporary ->
+            temporary.name.matches(Regex("gestiopro-backup-[0-9a-fA-F-]{36}\\.(db|zip)")) ||
+                temporary.name.matches(Regex("gestiopro-backup-verify-[0-9a-fA-F-]{36}\\.(payload|db|json)")) ||
+                temporary.name.matches(Regex("gestiopro-backup-verify-[0-9a-fA-F-]{36}-photos"))
+        }?.forEach { temporary ->
+            check(
+                if (temporary.isDirectory) temporary.deleteRecursively()
+                else temporary.delete() || !temporary.exists()
+            ) {
+                "No se pudo eliminar un archivo temporal privado sin cifrar del respaldo."
+            }
+        }
 
         if (restoreCommitted.exists() && databaseFile.exists()) {
             // Durable commit marker: finish cleanup and complete photos/profile.
