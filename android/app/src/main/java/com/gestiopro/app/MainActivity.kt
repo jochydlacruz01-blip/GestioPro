@@ -1088,7 +1088,7 @@ private fun GestionProApp(
                     }
                     Section.SALES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { partyId, cart, discount, initialPayment, due ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { partyId, cart, discount, initialPayment, due, paymentMethod ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -1096,7 +1096,7 @@ private fun GestionProApp(
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
                                 val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Venta registrada; inventario descontado."
                                 salesPageIndex = 0
                                 refresh++
@@ -1178,7 +1178,7 @@ private fun GestionProApp(
                     }
                     Section.PURCHASES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { partyId, cart, discount, initialPayment, due ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { partyId, cart, discount, initialPayment, due, paymentMethod ->
                                 val id = UUID.randomUUID().toString()
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -1186,7 +1186,7 @@ private fun GestionProApp(
                                 val now = LocalDateTime.now().toString()
                                 val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
                                 val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -1441,9 +1441,12 @@ private fun GestionProApp(
                             )
                         }
                         item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
-                        item { Metric("Dinero cobrado", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
+                        item { Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
+                        item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
                         item { Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
-                        item { Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
+                        item { Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
+                        item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
+                        item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
                         item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
                         item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
@@ -1454,8 +1457,8 @@ private fun GestionProApp(
                             PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
                         }
                         item {
-                            val cashNet = r?.let { calculateNetCashFlowCents(it.collectionsCents, it.refundsCents, it.supplierPaymentsCents, it.expensesCents, it.supplierRefundsCents) }
-                            PanelCard("Flujo neto de caja del período", (cashNet?.let { money(it) } ?: "—") + "\nCobros y reembolsos recibidos de proveedores, menos reembolsos a clientes, pagos a proveedores y gastos; no equivale a utilidad contable.")
+                            val cashNet = r?.let { calculateNetCashFlowCents(it.cashCollectionsCents, 0L, it.cashSupplierPaymentsCents, it.cashExpensesCents, 0L) }
+                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it) } ?: "—") + "\nSolo incluye cobros, pagos y gastos clasificados como efectivo. No incluye devoluciones cuyo medio de liquidación aún no se registra ni equivale a utilidad contable.")
                         }
                         item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item {
@@ -2214,7 +2217,7 @@ internal fun appendDraftTransactionLine(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, List<DraftTransactionLine>, String, String, String?) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String?, List<DraftTransactionLine>, String, String, String?, String) -> Unit) {
     var partyId by remember { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by remember { mutableStateOf("") }
@@ -2223,6 +2226,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var priceText by remember { mutableStateOf("") }
     var discount by remember { mutableStateOf("0") }
     var initialPayment by remember { mutableStateOf("0") }
+    var initialPaymentMethod by remember { mutableStateOf("Efectivo") }
+    var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by remember { mutableStateOf("") }
     var cart by remember { mutableStateOf(emptyList<DraftTransactionLine>()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -2275,8 +2280,24 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 fontWeight = FontWeight.SemiBold
             )
             Text("Total a pagar ahora: " + money(subtotal - discountPreview), color = Color.White, fontWeight = FontWeight.Bold)
+            Box {
+                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del pago inicial: $initialPaymentMethod") }
+                DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                        DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                    }
+                }
+            }
         } else {
             Field("Pago inicial (RD$)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+            Box {
+                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del pago inicial: $initialPaymentMethod") }
+                DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                        DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                    }
+                }
+            }
             Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
         }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
@@ -2289,9 +2310,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 require(initial <= total) { "El pago inicial supera el total." }
                 require(occasionalSale || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
                 val paymentToSave = if (occasionalSale) BigDecimal.valueOf(total, 2).toPlainString() else initialPayment
-                save(partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null })
+                save(partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null }, initialPaymentMethod)
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                discount = "0"; initialPayment = "0"; due = ""
+                discount = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; due = ""
             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
     }

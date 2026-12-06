@@ -26,7 +26,16 @@ data class PeriodReport(
     val refundsCents: Long,
     val receivablesCents: Long,
     val payablesCents: Long,
-    val supplierRefundsCents: Long = 0L
+    val supplierRefundsCents: Long = 0L,
+    val cashCollectionsCents: Long = 0L,
+    val nonCashCollectionsCents: Long = 0L,
+    val unclassifiedCollectionsCents: Long = 0L,
+    val cashSupplierPaymentsCents: Long = 0L,
+    val nonCashSupplierPaymentsCents: Long = 0L,
+    val unclassifiedSupplierPaymentsCents: Long = 0L,
+    val cashExpensesCents: Long = 0L,
+    val nonCashExpensesCents: Long = 0L,
+    val unclassifiedExpensesCents: Long = 0L
 )
 
 data class ReportTransactionRow(
@@ -498,7 +507,16 @@ abstract class GestionProDao {
                   AND sm.createdAt < :endExclusive
               )) AS payablesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Efectivo') AS cashCollectionsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashCollectionsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Sin clasificar') AS unclassifiedCollectionsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Efectivo') AS cashSupplierPaymentsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierPaymentsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', '') AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', ''))) AS nonCashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND TRIM(paymentMethod) = '' AND (voidedAt IS NULL OR voidedAt >= :endExclusive)) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND TRIM(paymentMethod) = '')) AS unclassifiedExpensesCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
@@ -666,16 +684,16 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description, e.amountCents,
-                   CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN -e.amountCents ELSE 0 END,
+            SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod, e.amountCents,
+                   CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') AND (e.voidedAt IS NULL OR e.voidedAt >= :endExclusive) THEN -e.amountCents ELSE 0 END,
                    0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END
             FROM expenses e
             WHERE e.occurredAt >= :startInclusive AND e.occurredAt < :endExclusive
 
             UNION ALL
 
-            SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category, e.description,
-                   -e.amountCents, e.amountCents, 0, 'anulado'
+            SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod,
+                   -e.amountCents, CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END, 0, 'anulado'
             FROM expenses e
             WHERE e.voidedAt >= :startInclusive AND e.voidedAt < :endExclusive
         )
@@ -1218,7 +1236,8 @@ abstract class GestionProDao {
         sale: SaleEntity,
         lines: List<SaleLineEntity>,
         initialPaymentCents: Long,
-        paidAt: String
+        paidAt: String,
+        paymentMethod: String = "Efectivo"
     ) {
         require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
             "El pago inicial no puede superar el total de la venta."
@@ -1228,7 +1247,7 @@ abstract class GestionProDao {
         }
         createSaleWithLines(sale, lines)
         if (initialPaymentCents > 0L) {
-            val result = registerPayment(sale.id, initialPaymentCents, paidAt, "Pago inicial")
+            val result = registerPayment(sale.id, initialPaymentCents, paidAt, "Pago inicial", paymentMethod = paymentMethod)
             check(result is PaymentValidation.Accepted) { "No se pudo registrar el pago inicial." }
         }
     }
@@ -1239,14 +1258,15 @@ abstract class GestionProDao {
         purchase: PurchaseEntity,
         lines: List<PurchaseLineEntity>,
         initialPaymentCents: Long,
-        paidAt: String
+        paidAt: String,
+        paymentMethod: String = "Efectivo"
     ) {
         require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
             "El pago inicial no puede superar el total de la compra."
         }
         createPurchaseWithLines(purchase, lines)
         if (initialPaymentCents > 0L) {
-            val result = registerSupplierPayment(purchase.id, initialPaymentCents, paidAt, "Pago inicial")
+            val result = registerSupplierPayment(purchase.id, initialPaymentCents, paidAt, "Pago inicial", paymentMethod = paymentMethod)
             check(result is PaymentValidation.Accepted) { "No se pudo registrar el pago inicial al proveedor." }
         }
     }

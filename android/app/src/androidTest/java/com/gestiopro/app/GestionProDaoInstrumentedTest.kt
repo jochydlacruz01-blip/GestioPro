@@ -51,6 +51,45 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
+        val timestamp = now()
+        dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
+        dao.insertPurchase(PurchaseEntity(
+            id = "purchase-methods", supplierId = null, subtotalCents = 10_000L,
+            discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
+            balanceCents = 10_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "card", paymentMethod = "Tarjeta") is PaymentValidation.Accepted)
+        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
+        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp))
+
+        val start = timestamp.substring(0, 10)
+        val end = LocalDate.parse(start).plusDays(1).toString()
+        val report = dao.periodReport(start, end)
+        assertEquals(5_000L, report.collectionsCents)
+        assertEquals(2_000L, report.cashCollectionsCents)
+        assertEquals(3_000L, report.nonCashCollectionsCents)
+        assertEquals(0L, report.unclassifiedCollectionsCents)
+        assertEquals(3_000L, report.supplierPaymentsCents)
+        assertEquals(1_000L, report.cashSupplierPaymentsCents)
+        assertEquals(2_000L, report.nonCashSupplierPaymentsCents)
+        assertEquals(0L, report.unclassifiedSupplierPaymentsCents)
+        assertEquals(1_200L, report.expensesCents)
+        assertEquals(500L, report.cashExpensesCents)
+        assertEquals(700L, report.nonCashExpensesCents)
+        assertEquals(0L, report.unclassifiedExpensesCents)
+
+        val transactions = dao.periodTransactionsPage(start, end, 50, 0)
+        assertEquals(2_000L, transactions.single { it.operationType == "Cobro" && it.details.contains("cash") }.cashImpactCents)
+        assertEquals(0L, transactions.single { it.operationType == "Cobro" && it.details.contains("transfer") }.cashImpactCents)
+        assertEquals(-500L, transactions.single { it.operationType == "Gasto" && it.referenceId == "expense-cash-method" }.cashImpactCents)
+        assertEquals(0L, transactions.single { it.operationType == "Gasto" && it.referenceId == "expense-transfer-method" }.cashImpactCents)
+    }
+
+    @Test
     fun openingStockSaleAndPaymentKeepInventoryAndReceivableInSync() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(sale("sale-1", 10_000L), listOf(saleLine("sale-1")))
