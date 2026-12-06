@@ -266,17 +266,40 @@ private fun GestionProApp(database: GestionProDatabase) {
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             val snapshot = report
-            if (snapshot == null) {
-                failure = "No hay datos del reporte para exportar."
+            val profitSnapshot = profit
+            if (snapshot == null || profitSnapshot == null) {
+                failure = "No hay datos completos del reporte para exportar."
             } else {
-                try {
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                        writer.write(monthlyReportCsv("$reportStartDate al $reportEndDate", snapshot, profit ?: throw IllegalStateException("No hay datos de utilidad para exportar.")))
-                    } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
-                    message = "Reporte CSV exportado correctamente."
-                    failure = null
-                } catch (error: Exception) {
-                    failure = "No se pudo exportar el reporte: " + (error.message ?: "error de escritura")
+                transferScope.launch {
+                    transferBusy = true
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val start = LocalDate.parse(reportStartDate).toString()
+                            val end = LocalDate.parse(reportEndDate).plusDays(1).toString()
+                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                                writer.write(monthlyReportCsv("$reportStartDate al $reportEndDate", snapshot, profitSnapshot))
+                                var offset = 0
+                                var headerWritten = false
+                                while (true) {
+                                    val page = database.gestionProDao().periodTransactionsPage(start, end, 500, offset)
+                                    if (page.isEmpty()) {
+                                        if (!headerWritten) writer.write(reportTransactionsCsv(emptyList()))
+                                        break
+                                    }
+                                    writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten))
+                                    headerWritten = true
+                                    offset = Math.addExact(offset, page.size)
+                                    if (page.size < 500) break
+                                }
+                            } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                        }
+                        message = "Reporte CSV con resumen y detalle de operaciones exportado correctamente."
+                        failure = null
+                    } catch (error: Exception) {
+                        failure = "No se pudo exportar el reporte: " + (error.message ?: "error de escritura")
+                    } finally {
+                        transferBusy = false
+                    }
                 }
             }
         }
