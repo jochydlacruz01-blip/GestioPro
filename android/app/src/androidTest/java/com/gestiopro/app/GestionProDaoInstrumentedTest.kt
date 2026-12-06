@@ -1083,7 +1083,7 @@ class GestionProDaoInstrumentedTest {
         dao.recordCashOpeningBalance(
             CashOpeningBalanceEntity("cash-opening-1", date, 10_000L, "Apertura inicial", now())
         )
-        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(
             sale("cash-opening-sale", 5_000L),
             listOf(saleLine("cash-opening-sale").copy(lineTotalCents = 5_000L, unitPriceCents = 5_000L))
