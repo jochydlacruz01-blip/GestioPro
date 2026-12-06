@@ -149,8 +149,13 @@ object DatabaseTransfer {
             }
             if (photoDirectory.exists()) {
                 check(photoDirectory.renameTo(photoRollback)) { "No se pudieron proteger las fotografías actuales." }
-                oldPhotosMoved = true
+            } else {
+                // An empty rollback directory records that no photos existed before this restore.
+                check(photoRollback.mkdirs() || photoRollback.isDirectory) {
+                    "No se pudo registrar el estado anterior de las fotografías."
+                }
             }
+            oldPhotosMoved = true
             check(encryptedDatabase.renameTo(databaseFile)) {
                 "No se pudo instalar la copia restaurada cifrada."
             }
