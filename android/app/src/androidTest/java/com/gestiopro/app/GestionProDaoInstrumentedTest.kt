@@ -102,6 +102,49 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun returnOfAnOlderSaleReducesDemandInTheReturnPeriod() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val saleDate = LocalDate.now().minusDays(3)
+        val returnDate = LocalDate.now()
+        val saleTimestamp = saleDate.atTime(10, 0).toString()
+        val returnTimestamp = returnDate.atTime(10, 0).toString()
+        dao.createSaleWithLines(
+            sale("sale-return-prior-period", 10_000L).copy(createdAt = saleTimestamp),
+            listOf(saleLine("sale-return-prior-period"))
+        )
+        val payment = dao.registerPayment(
+            "sale-return-prior-period", 10_000L,
+            returnDate.atTime(9, 0).toString(), "Pago completo"
+        )
+        assertTrue(payment is PaymentValidation.Accepted)
+
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "return-prior-period", "sale-return-prior-period", 5_000L,
+                "refund", "Devolución de una venta anterior", returnTimestamp
+            ),
+            listOf(
+                SaleReturnLineEntity(
+                    id = "return-line-prior-period",
+                    returnId = "return-prior-period",
+                    saleLineId = "line-sale-return-prior-period",
+                    productId = "product-1",
+                    quantityMilliUnits = 500L,
+                    amountCents = 5_000L,
+                    costCents = 2_500L,
+                    condition = "restock"
+                )
+            )
+        )
+
+        val demandDuringReturnDay = dao.productDemandBetween(
+            returnDate.toString(), returnDate.plusDays(1).toString()
+        )
+        assertTrue("Una devolución de una venta anterior no debe inflar la demanda del día.", demandDuringReturnDay.isEmpty())
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
+    @Test
     fun damagedReturnDoesNotRestoreInventoryCostInGrossProfit() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-damaged", 10_000L), listOf(saleLine("sale-damaged")))
