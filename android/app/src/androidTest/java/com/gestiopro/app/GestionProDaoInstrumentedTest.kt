@@ -349,6 +349,83 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun restockedSaleReturnRecalculatesAverageUsingHistoricalSaleCost() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 5_000L))
+        val saleId = "sale-return-cost-average"
+        dao.createSaleWithLines(
+            sale(saleId, 5_000L),
+            listOf(saleLine(saleId).copy(quantityMilliUnits = 500L, lineTotalCents = 5_000L))
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                "purchase-after-sale", null, 4_500L, 0L, 4_500L,
+                0L, 4_500L, "open", now()
+            ),
+            listOf(PurchaseLineEntity(
+                "purchase-after-sale-line", "purchase-after-sale", "product-1",
+                "Producto de prueba", 500L, 9_000L, 4_500L
+            ))
+        )
+        assertEquals(7_000L, dao.findProduct("product-1")!!.costCents)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "sale-return-cost-average-header", saleId, 5_000L,
+                "credit", "Reintegro a inventario con costo histórico", now()
+            ),
+            listOf(SaleReturnLineEntity(
+                "sale-return-cost-average-line", "sale-return-cost-average-header",
+                "line-$saleId", "product-1", 500L, 5_000L, 2_500L, "restock"
+            ))
+        )
+
+        val restoredProduct = dao.findProduct("product-1")!!
+        assertEquals(1_500L, restoredProduct.stockMilliUnits)
+        assertEquals(6_333L, restoredProduct.costCents)
+        val movement = dao.stockMovementsForProduct("product-1").single {
+            it.sourceId == "sale-return-cost-average-header"
+        }
+        assertEquals(7_000L, movement.costBeforeCents)
+        assertEquals(6_333L, movement.costAfterCents)
+    }
+
+    @Test
+    fun supplierReturnRemovesStockAtCurrentAverageWithoutChangingRemainingAverage() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 5_000L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                "purchase-return-average", null, 8_000L, 0L, 8_000L,
+                0L, 8_000L, "open", now()
+            ),
+            listOf(PurchaseLineEntity(
+                "purchase-return-average-line", "purchase-return-average", "product-1",
+                "Producto de prueba", 1_000L, 8_000L, 8_000L
+            ))
+        )
+        assertEquals(8_000L, dao.findProduct("product-1")!!.costCents)
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                "purchase-return-average-header", "purchase-return-average",
+                4_000L, "credit", "Devolución parcial al proveedor", now()
+            ),
+            listOf(PurchaseReturnLineEntity(
+                "purchase-return-average-line-return", "purchase-return-average-header",
+                "purchase-return-average-line", "product-1", 500L, 4_000L
+            ))
+        )
+
+        val remaining = dao.findProduct("product-1")!!
+        assertEquals(500L, remaining.stockMilliUnits)
+        assertEquals(8_000L, remaining.costCents)
+        val movement = dao.stockMovementsForProduct("product-1").single {
+            it.sourceId == "purchase-return-average-header"
+        }
+        assertEquals(8_000L, movement.costBeforeCents)
+        assertEquals(8_000L, movement.costAfterCents)
+    }
+
+    @Test
     fun cancellingAnUnpaidSaleRestoresStockOnlyOnce() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-3", 10_000L), listOf(saleLine("sale-3")))
