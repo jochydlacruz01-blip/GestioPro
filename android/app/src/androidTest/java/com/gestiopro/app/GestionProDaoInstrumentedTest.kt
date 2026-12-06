@@ -1084,7 +1084,10 @@ class GestionProDaoInstrumentedTest {
             CashOpeningBalanceEntity("cash-opening-1", date, 10_000L, "Apertura inicial", now())
         )
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        dao.createSaleWithLines(sale("cash-opening-sale", 5_000L), listOf(saleLine("cash-opening-sale")))
+        dao.createSaleWithLines(
+            sale("cash-opening-sale", 5_000L),
+            listOf(saleLine("cash-opening-sale").copy(lineTotalCents = 5_000L, unitPriceCents = 5_000L))
+        )
         assertTrue(dao.registerPayment(
             "cash-opening-sale", 5_000L, now(), "Cobro efectivo",
             externalReference = "cash-opening-cash-payment", paymentMethod = "Efectivo"
@@ -1114,7 +1117,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(14_000L, report.cashAvailableCents)
 
         dao.recordCashOpeningBalance(
-            CashOpeningBalanceEntity("cash-opening-2", date, 15_000L, "Corrección de apertura", now())
+            CashOpeningBalanceEntity("cash-opening-2", date, 15_000L, "Corrección de apertura", LocalDateTime.now().plusSeconds(1).toString())
         )
         report = dao.periodReport(monthStart(), nextMonthStart())
         assertEquals(15_000L, report.cashOpeningBalanceCents)
@@ -1311,7 +1314,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(18, cursor.getInt(0))
+                assertEquals(19, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -1350,6 +1353,13 @@ class GestionProDaoInstrumentedTest {
             migrated.rawQuery("SELECT paymentMethod FROM sales_returns WHERE id = 'migration-return'", null).use { cursor ->
                 assertTrue("La devolución histórica debe conservarse.", cursor.moveToFirst())
                 assertEquals("Sin clasificar", cursor.getString(0))
+            }
+            migrated.rawQuery("PRAGMA table_info(cash_opening_balances)", null).use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                assertTrue("La migración debe crear la tabla de aperturas de caja.", columns.containsAll(
+                    setOf("businessDate", "amountCents", "note", "createdAt")
+                ))
             }
             migrated.rawQuery("PRAGMA table_info(purchase_returns)", null).use { cursor ->
                 val columns = mutableSetOf<String>()

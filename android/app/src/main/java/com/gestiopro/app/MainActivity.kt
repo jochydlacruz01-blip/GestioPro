@@ -2848,6 +2848,7 @@ private fun CashOpeningBalanceEditor(
     history: List<CashOpeningBalanceEntity>,
     save: suspend (String, String, String) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var businessDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -2882,8 +2883,6 @@ private fun CashOpeningBalanceEditor(
             onClick = {
                 busy = true
                 error = null
-                androidx.compose.runtime.rememberCoroutineScope
-                val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
                 scope.launch {
                     try {
                         save(businessDate, amount, note)
