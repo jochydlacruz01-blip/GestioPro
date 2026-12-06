@@ -1556,10 +1556,10 @@ private fun GestionProApp(
                 title = { Text("Proteger copia de seguridad") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Crea una contraseña de exactamente 6 caracteres. Puedes combinar letras, números y símbolos. Por seguridad, mezcla distintos tipos de caracteres. La copia se cifra y podrás restaurarla en otro dispositivo. Si pierdes la contraseña, no podremos recuperar los datos.")
+                        Text("Crea una contraseña de entre 12 y 64 caracteres. Combina letras mayúsculas, minúsculas, números y símbolos. Las copias antiguas con contraseñas de 6 caracteres también podrán restaurarse. Si pierdes la contraseña, no podremos recuperar los datos.")
                         OutlinedTextField(
                             value = backupPassword,
-                            onValueChange = { backupPassword = it },
+                            onValueChange = { backupPassword = it.take(64) },
                             label = { Text("Contraseña del respaldo") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
@@ -1567,19 +1567,19 @@ private fun GestionProApp(
                         )
                         OutlinedTextField(
                             value = backupPasswordConfirm,
-                            onValueChange = { backupPasswordConfirm = it },
+                            onValueChange = { backupPasswordConfirm = it.take(64) },
                             label = { Text("Confirmar contraseña") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        if (backupPassword.isNotEmpty() && backupPassword.length != 6) Text("La contraseña debe tener exactamente 6 caracteres.", color = Red, fontSize = 12.sp)
+                        if (backupPassword.isNotEmpty() && backupPassword.length < 12) Text("Usa al menos 12 caracteres para proteger mejor el respaldo.", color = Red, fontSize = 12.sp)
                         if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = backupPassword.length == 6 && backupPassword == backupPasswordConfirm,
+                        enabled = backupPassword.length in 12..64 && backupPassword == backupPasswordConfirm,
                         onClick = {
                             pendingTransferPassword = backupPassword
                             backupPassword = ""
@@ -1602,7 +1602,7 @@ private fun GestionProApp(
                         Text("Selecciona el archivo cifrado y escribe la contraseña con la que fue creado. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
-                            onValueChange = { restorePassword = it },
+                            onValueChange = { restorePassword = it.take(64) },
                             label = { Text("Contraseña del respaldo") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
@@ -1612,7 +1612,7 @@ private fun GestionProApp(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = restorePassword.length >= 6,
+                        enabled = restorePassword.length in 6..64,
                         onClick = {
                             pendingTransferPassword = restorePassword
                             restorePassword = ""
