@@ -272,6 +272,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun purchasesUpdateZeroCostProductsAndWeightedAverageIncludingDiscounts() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 0L))
+
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-cost-first", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            listOf(PurchaseLineEntity(
+                "purchase-cost-line-first", "purchase-cost-first", "product-1",
+                "Producto de prueba", 1_000L, 10_000L, 10_000L
+            ))
+        )
+        assertEquals(10_000L, dao.findProduct("product-1")!!.costCents)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-cost-second", null, 18_000L, 6_000L, 12_000L, 0L, 12_000L, "open", now()),
+            listOf(PurchaseLineEntity(
+                "purchase-cost-line-second", "purchase-cost-second", "product-1",
+                "Producto de prueba", 3_000L, 6_000L, 18_000L
+            ))
+        )
+
+        val valuedProduct = dao.findProduct("product-1")!!
+        assertEquals(4_000L, valuedProduct.stockMilliUnits)
+        assertEquals(5_500L, valuedProduct.costCents)
+
+        dao.createSaleWithLines(
+            sale("sale-cost-snapshot-after-purchase", 9_000L),
+            listOf(SaleLineEntity(
+                "sale-cost-line-after-purchase",
+                "sale-cost-snapshot-after-purchase",
+                "product-1",
+                "Producto de prueba",
+                1_000L,
+                9_000L,
+                9_000L,
+                valuedProduct.costCents,
+                true
+            ))
+        )
+        val savedSaleLine = dao.saleLinesForSale("sale-cost-snapshot-after-purchase").single()
+        assertEquals(5_500L, savedSaleLine.unitCostCents)
+        assertTrue(savedSaleLine.costSnapshotKnown)
+    }
+
+    @Test
     fun supplierPaymentsUpdatePayableAndKeepPaymentHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(

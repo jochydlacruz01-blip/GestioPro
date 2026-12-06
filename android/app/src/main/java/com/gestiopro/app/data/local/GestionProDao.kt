@@ -340,6 +340,9 @@ abstract class GestionProDao {
         updatedAt: String
     ): Int
 
+    @Query("UPDATE products SET costCents = :costCents, updatedAt = :updatedAt WHERE id = :productId AND active = 1")
+    abstract suspend fun updateProductCostIfActive(productId: String, costCents: Long, updatedAt: String): Int
+
     @Query("""
         SELECT productId, SUM(deltaMilliUnits) AS soldMilliUnits
         FROM (
@@ -857,14 +860,37 @@ abstract class GestionProDao {
         require(subtotal == purchase.subtotalCents) { "El subtotal no coincide con el detalle de compra." }
 
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        val lineAmounts = lines.map { it.id to it.lineTotalCents }
+        val linesByProduct = lines.groupBy { it.productId }
         val movements = mutableListOf<StockMovementEntity>()
         quantities.forEach { (productId, quantity) ->
             val product = findProduct(productId)
                 ?: throw IllegalArgumentException("Producto inexistente: $productId")
             require(product.active) { "El producto está inactivo: $productId" }
             val after = Math.addExact(product.stockMilliUnits, quantity)
+            val productPurchaseValueCents = linesByProduct.getValue(productId).fold(0L) { total, line ->
+                Math.addExact(
+                    total,
+                    discountedLineAmountCents(
+                        purchase.subtotalCents,
+                        purchase.discountCents,
+                        lineAmounts,
+                        line.id
+                    )
+                )
+            }
+            val costNumerator = BigInteger.valueOf(product.stockMilliUnits)
+                .multiply(BigInteger.valueOf(product.costCents))
+                .add(BigInteger.valueOf(productPurchaseValueCents).multiply(BigInteger.valueOf(1_000L)))
+            val nextAverageCostCents = costNumerator
+                .add(BigInteger.valueOf(after / 2L))
+                .divide(BigInteger.valueOf(after))
+                .longValueExact()
             val changed = incrementStockIfActive(productId, quantity, purchase.createdAt)
             check(changed == 1) { "No se pudo actualizar el inventario: ${product.name}" }
+            check(updateProductCostIfActive(productId, nextAverageCostCents, purchase.createdAt) == 1) {
+                "No se pudo actualizar el costo promedio de ${product.name}."
+            }
             movements += StockMovementEntity(
                 id = UUID.randomUUID().toString(), productId = productId,
                 movementType = "PURCHASE", direction = "IN", quantityMilliUnits = quantity,
