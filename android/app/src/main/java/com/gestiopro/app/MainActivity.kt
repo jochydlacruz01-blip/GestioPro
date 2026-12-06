@@ -1644,10 +1644,9 @@ private fun SaleReturnEditor(
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
-                    option.line.quantityMilliUnits > option.returnedQuantityMilliUnits && drafts.none { it.line.id == option.line.id }
+                    availableFor(option) > 0L && drafts.none { it.line.id == option.line.id }
                 }.forEach { option ->
                     val line = option.line
-                    val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
                         text = {
                             Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}")
@@ -1862,7 +1861,7 @@ private fun PurchaseReturnEditor(
                 try {
                     val quantity = milli(qty)
                     require(quantity > 0L) { "La cantidad debe ser positiva." }
-                    val available = selected!!.availableQuantityMilliUnits
+                    val available = availableFor(selected!!)
                     require(quantity <= available) { "La cantidad supera lo que queda disponible para devolver." }
                     val cumulativeQuantity = Math.addExact(selected.returnedQuantityMilliUnits, quantity)
                     val cumulativeAmount = com.gestiopro.app.domain.calculateProportionalAmountCents(
