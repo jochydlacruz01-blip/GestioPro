@@ -279,6 +279,17 @@ abstract class GestionProDao {
     """)
     abstract suspend fun monthlyExpenseTotals(): List<MonthlyAmount>
 
+    @Query("""
+        SELECT month, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
+            FROM purchases WHERE status != 'cancelled'
+            UNION ALL
+            SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
+            FROM purchase_returns
+        ) GROUP BY month ORDER BY month ASC
+    """)
+    abstract suspend fun monthlyPurchaseTotals(): List<MonthlyAmount>
+
     @Transaction
     open suspend fun voidExpense(expenseId: String, reason: String, voidedAt: String) {
         require(reason.trim().length >= 3) { "Explica el motivo de la anulación." }
