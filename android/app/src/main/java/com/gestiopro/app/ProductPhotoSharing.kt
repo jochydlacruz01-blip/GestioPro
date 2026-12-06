@@ -87,6 +87,7 @@ object ProductPhotoSharing {
         val encryptedIncoming = File(databaseDirectory, "gestiopro-local.db.incoming.encrypted")
         val databaseRollback = File(databaseDirectory, "gestiopro-local.db.rollback")
         val stagedProfile = File(databaseDirectory, "gestiopro-local.db.profile.incoming")
+        val profileRollback = File(databaseDirectory, "gestiopro-local.db.profile.rollback")
         val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
         val restoreCommitted = File(databaseDirectory, "gestiopro-local.db.restore.committed")
         val restoreCommitTemp = File(databaseDirectory, "gestiopro-local.db.restore.committed.tmp")
@@ -109,12 +110,9 @@ object ProductPhotoSharing {
                 "No se pudieron limpiar las fotografías anteriores."
             }
             if (stagedProfile.isFile) {
-                try {
-                    BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
-                } finally {
-                    stagedProfile.delete()
-                }
+                BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
             }
+            profileRollback.delete()
         } else if (restoreInProgress.exists() || restoreCommitted.exists() ||
             restoreCommitTemp.exists()
         ) {
@@ -139,6 +137,10 @@ object ProductPhotoSharing {
             }
             staged.deleteRecursively()
             stagedProfile.delete()
+            if (profileRollback.isFile) {
+                BusinessProfile.restoreFromBackup(context, profileRollback.readText(Charsets.UTF_8))
+                check(profileRollback.delete()) { "No se pudo recuperar el perfil anterior." }
+            }
         } else if (databaseIncoming.exists()) {
             // Compatibility with restore transactions created before the journal.
             if (!databaseFile.exists() && databaseRollback.exists()) {
@@ -191,6 +193,7 @@ object ProductPhotoSharing {
         encryptedIncoming.delete()
         staged.deleteRecursively()
         stagedProfile.delete()
+        profileRollback.delete()
         restoreCommitTemp.delete()
         restoreInProgress.delete()
         restoreCommitted.delete()
