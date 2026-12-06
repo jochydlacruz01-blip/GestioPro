@@ -347,6 +347,31 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierRefundAppearsInReturnPeriodNetPurchasesAndCashFlow() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        val timestamp = now()
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-report-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity("purchase-report-return-line", "purchase-report-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        dao.registerSupplierPayment("purchase-report-return", 5_000L, timestamp, "Pago completo")
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity("purchase-report-return-1", "purchase-report-return", 2_500L, "refund", "Reembolso parcial", timestamp),
+            listOf(PurchaseReturnLineEntity("purchase-report-return-line-1", "purchase-report-return-1", "purchase-report-return-line", "product-1", 500L, 2_500L))
+        )
+
+        val report = dao.periodReport(monthStart(), nextMonthStart())
+
+        assertEquals(2_500L, report.purchasesCents)
+        assertEquals(5_000L, report.supplierPaymentsCents)
+        assertEquals(2_500L, report.supplierRefundsCents)
+        assertEquals(-2_500L, com.gestiopro.app.domain.calculateNetCashFlowCents(
+            report.collectionsCents, report.refundsCents, report.supplierPaymentsCents,
+            report.expensesCents, report.supplierRefundsCents
+        ))
+    }
+
+    @Test
     fun voidedExpenseRemainsAuditableButDoesNotAffectReports() = runBlocking {
         val timestamp = now()
         dao.recordExpense(ExpenseEntity(
