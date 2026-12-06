@@ -19,6 +19,9 @@
                 android:resource="@xml/product_photo_paths" />
         </provider>
         <activity
+            android:name=".DeviceAuthenticationActivity"
+            android:exported="false" />
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
