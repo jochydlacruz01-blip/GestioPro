@@ -1446,7 +1446,7 @@ private fun SaleReturnEditor(
     val selected = options.firstOrNull { it.first.id == selectedLineId }
     val selectedAlreadyDrafted = drafts.any { it.line.id == selectedLineId }
 
-    LaunchedEffect(saleId) {
+    LaunchedEffect(saleId, sales) {
         options = if (saleId.isBlank()) emptyList() else loadLines(saleId)
         selectedLineId = ""
         drafts = emptyList()
@@ -1598,7 +1598,7 @@ private fun PurchaseReturnEditor(
     val purchase = purchases.firstOrNull { it.id == purchaseId }
     val selected = options.firstOrNull { it.first.id == selectedLineId }
 
-    LaunchedEffect(purchaseId) {
+    LaunchedEffect(purchaseId, purchases) {
         if (purchaseId.isBlank()) {
             options = emptyList()
             history = emptyList()
