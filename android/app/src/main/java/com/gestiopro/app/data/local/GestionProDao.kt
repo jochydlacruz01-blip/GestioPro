@@ -90,6 +90,12 @@ abstract class GestionProDao {
     abstract suspend fun insertSupplierPayment(payment: SupplierPaymentEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPurchaseReturn(purchaseReturn: PurchaseReturnEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertPurchaseReturnLines(lines: List<PurchaseReturnLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertStockMovements(movements: List<StockMovementEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -387,6 +393,24 @@ abstract class GestionProDao {
     @Query("SELECT * FROM purchase_lines WHERE purchaseId = :purchaseId")
     abstract suspend fun purchaseLinesForPurchase(purchaseId: String): List<PurchaseLineEntity>
 
+    @Query("SELECT * FROM purchase_lines WHERE id = :lineId LIMIT 1")
+    abstract suspend fun purchaseLineById(lineId: String): PurchaseLineEntity?
+
+    @Query("SELECT COALESCE(SUM(quantityMilliUnits), 0) FROM purchase_return_lines WHERE purchaseLineId = :lineId")
+    abstract suspend fun returnedQuantityForPurchaseLine(lineId: String): Long
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM purchase_return_lines WHERE purchaseLineId = :lineId")
+    abstract suspend fun returnedAmountForPurchaseLine(lineId: String): Long
+
+    @Query("SELECT COUNT(*) FROM purchase_returns WHERE purchaseId = :purchaseId")
+    abstract suspend fun purchaseReturnCount(purchaseId: String): Int
+
+    @Query("SELECT * FROM purchase_returns WHERE purchaseId = :purchaseId ORDER BY createdAt DESC")
+    abstract suspend fun purchaseReturnsForPurchase(purchaseId: String): List<PurchaseReturnEntity>
+
+    @Query("UPDATE purchases SET totalCents = :total, paidCents = :paid, balanceCents = :balance, status = :status WHERE id = :purchaseId")
+    abstract suspend fun applyReturnToPurchase(purchaseId: String, total: Long, paid: Long, balance: Long, status: String): Int
+
     @Query("UPDATE sales SET status = 'cancelled', balanceCents = 0 WHERE id = :saleId AND status != 'cancelled'")
     abstract suspend fun markSaleCancelled(saleId: String): Int
 
@@ -515,6 +539,7 @@ abstract class GestionProDao {
         requireOpenPeriod(purchase.createdAt)
         require(purchase.status != "cancelled") { "La compra ya está anulada." }
         require(purchase.paidCents == 0L && purchasePaymentCount(purchaseId) == 0) { "No se puede anular una compra con pagos registrados." }
+        require(purchaseReturnCount(purchaseId) == 0) { "No se puede anular una compra que ya tiene devoluciones registradas." }
         val lines = purchaseLinesForPurchase(purchaseId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         quantities.forEach { (productId, quantity) ->
@@ -576,6 +601,115 @@ abstract class GestionProDao {
         insertPurchase(purchase)
         insertPurchaseLines(lines)
         if (movements.isNotEmpty()) insertStockMovements(movements)
+    }
+
+    /** Registers supplier returns, stock deductions, financial adjustments and ledger rows atomically. */
+    @Transaction
+    open suspend fun createPurchaseReturn(
+        purchaseReturn: PurchaseReturnEntity,
+        lines: List<PurchaseReturnLineEntity>
+    ) {
+        requireOpenPeriod(purchaseReturn.createdAt)
+        require(purchaseReturn.amountCents > 0L && lines.isNotEmpty())
+        require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
+        require(purchaseReturn.reason.isNotBlank())
+        val purchase = findPurchase(purchaseReturn.purchaseId)
+            ?: throw IllegalArgumentException("La compra no existe.")
+        require(purchase.status != "cancelled") { "No se puede devolver una compra anulada." }
+        require(lines.map { it.purchaseLineId }.distinct().size == lines.size) {
+            "No repitas una misma línea en la devolución al proveedor."
+        }
+        require(lines.all {
+            it.returnId == purchaseReturn.id && it.quantityMilliUnits > 0L && it.amountCents > 0L
+        }) { "El detalle de devolución al proveedor contiene datos inválidos." }
+        require(lines.fold(0L) { total, line -> Math.addExact(total, line.amountCents) } == purchaseReturn.amountCents) {
+            "El importe no coincide con el detalle de la devolución."
+        }
+        require(purchaseReturn.amountCents <= purchase.totalCents) {
+            "La devolución supera el importe restante de la compra."
+        }
+
+        val stockByProduct = linkedMapOf<String, Long>()
+        lines.forEach { line ->
+            val original = purchaseLineById(line.purchaseLineId)
+                ?: throw IllegalArgumentException("La línea original de compra no existe.")
+            require(original.purchaseId == purchase.id && original.productId == line.productId) {
+                "La línea no pertenece a esta compra."
+            }
+            val cumulativeQuantity = Math.addExact(
+                returnedQuantityForPurchaseLine(original.id),
+                line.quantityMilliUnits
+            )
+            require(cumulativeQuantity <= original.quantityMilliUnits) {
+                "La cantidad devuelta supera la cantidad comprada."
+            }
+            val cumulativeAmount = Math.addExact(
+                returnedAmountForPurchaseLine(original.id),
+                line.amountCents
+            )
+            val proportionalLimit = calculateLineTotalCents(cumulativeQuantity, original.unitCostCents)
+            require(cumulativeAmount <= minOf(original.lineTotalCents, proportionalLimit)) {
+                "El importe devuelto supera el costo correspondiente a la cantidad devuelta."
+            }
+            stockByProduct[line.productId] = Math.addExact(
+                stockByProduct[line.productId] ?: 0L,
+                line.quantityMilliUnits
+            )
+        }
+
+        stockByProduct.forEach { (productId, quantity) ->
+            val product = findProduct(productId)
+                ?: throw IllegalArgumentException("El producto devuelto ya no existe.")
+            require(product.stockMilliUnits >= quantity) {
+                "No hay inventario suficiente de ${product.name} para devolverlo al proveedor."
+            }
+            val after = product.stockMilliUnits - quantity
+            check(subtractStockForReversal(productId, quantity, purchaseReturn.createdAt) == 1) {
+                "No se pudo descontar el inventario devuelto al proveedor."
+            }
+            insertStockMovements(listOf(StockMovementEntity(
+                id = UUID.randomUUID().toString(),
+                productId = productId,
+                movementType = "PURCHASE_RETURN",
+                direction = "OUT",
+                quantityMilliUnits = quantity,
+                balanceBeforeMilliUnits = product.stockMilliUnits,
+                balanceAfterMilliUnits = after,
+                reference = "Devolución a proveedor ${purchaseReturn.id}",
+                sourceId = purchaseReturn.id,
+                createdAt = purchaseReturn.createdAt
+            )))
+        }
+
+        val nextTotal: Long
+        val nextPaid: Long
+        val nextBalance: Long
+        if (purchaseReturn.settlement == "credit") {
+            require(purchaseReturn.amountCents <= purchase.balanceCents) {
+                "El crédito del proveedor no puede superar el saldo pendiente."
+            }
+            nextTotal = purchase.totalCents - purchaseReturn.amountCents
+            nextPaid = purchase.paidCents
+            nextBalance = purchase.balanceCents - purchaseReturn.amountCents
+        } else {
+            require(purchaseReturn.amountCents <= purchase.paidCents) {
+                "El reembolso del proveedor no puede superar lo que ya se le pagó."
+            }
+            nextTotal = purchase.totalCents - purchaseReturn.amountCents
+            nextPaid = purchase.paidCents - purchaseReturn.amountCents
+            nextBalance = purchase.balanceCents
+        }
+
+        insertPurchaseReturn(purchaseReturn.copy(reason = purchaseReturn.reason.trim()))
+        insertPurchaseReturnLines(lines)
+        val nextStatus = when {
+            nextBalance == 0L -> "paid"
+            nextPaid == 0L -> "open"
+            else -> "partial"
+        }
+        check(applyReturnToPurchase(purchase.id, nextTotal, nextPaid, nextBalance, nextStatus) == 1) {
+            "No se pudo actualizar el saldo de la compra."
+        }
     }
 
     /** Creates a sale and its optional initial collection atomically. */
