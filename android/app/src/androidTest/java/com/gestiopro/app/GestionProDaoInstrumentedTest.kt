@@ -553,6 +553,25 @@ class GestionProDaoInstrumentedTest {
                 arrayOf<Any>("migration-sale", "$month-10T10:00:00")
             )
             legacy.execSQL(
+                """INSERT INTO suppliers(id, name, document, phone, address, createdAt, active)
+                   VALUES('migration-supplier', 'Proveedor migración', NULL, '', '', ?, 1)""",
+                arrayOf<Any>("$month-11T10:00:00")
+            )
+            legacy.execSQL(
+                """INSERT INTO purchases(id, supplierId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt, dueAt)
+                   VALUES('migration-purchase', 'migration-supplier', 5000, 0, 5000, 1000, 4000, 'partial', ?, NULL)""",
+                arrayOf<Any>("$month-12T10:00:00")
+            )
+            legacy.execSQL(
+                """INSERT INTO purchase_lines(id, purchaseId, productId, description, quantityMilliUnits, unitCostCents, lineTotalCents)
+                   VALUES('migration-purchase-line', 'migration-purchase', 'migration-product', 'Producto migración', 1000, 5000, 5000)"""
+            )
+            legacy.execSQL(
+                """INSERT INTO supplier_payments(id, purchaseId, amountCents, paidAt, note, externalReference)
+                   VALUES('migration-supplier-payment', 'migration-purchase', 1000, ?, 'Pago migración', NULL)""",
+                arrayOf<Any>("$month-13T10:00:00")
+            )
+            legacy.execSQL(
                 """INSERT INTO sale_lines(id, saleId, productId, description, quantityMilliUnits, unitPriceCents, lineTotalCents, unitCostCents, costSnapshotKnown)
                    VALUES('migration-line', 'migration-sale', 'migration-product', 'Producto migración', 1000, 10000, 10000, 5000, 1)"""
             )
@@ -647,6 +666,24 @@ class GestionProDaoInstrumentedTest {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals(15, cursor.getInt(0))
+            }
+            migrated.rawQuery(
+                "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
+                null
+            ).use { cursor ->
+                assertTrue("La compra histórica debe conservarse tras migrar.", cursor.moveToFirst())
+                assertEquals(5_000L, cursor.getLong(0))
+                assertEquals(1_000L, cursor.getLong(1))
+                assertEquals(4_000L, cursor.getLong(2))
+                assertEquals("partial", cursor.getString(3))
+            }
+            migrated.rawQuery("SELECT COUNT(*) FROM purchase_lines WHERE purchaseId = 'migration-purchase'", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            migrated.rawQuery("SELECT COUNT(*) FROM supplier_payments WHERE purchaseId = 'migration-purchase'", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT salesTotalCents, refundsTotalCents, netCashFlowCents, grossProfitCents, profitReliable FROM period_closings WHERE id = 'migration-closing'",
