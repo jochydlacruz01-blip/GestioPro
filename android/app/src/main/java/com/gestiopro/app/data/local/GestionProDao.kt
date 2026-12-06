@@ -502,6 +502,9 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM sales_returns WHERE saleId = :saleId")
     abstract suspend fun saleReturnCount(saleId: String): Int
 
+    @Query("SELECT * FROM sales_returns WHERE saleId = :saleId ORDER BY createdAt DESC")
+    abstract suspend fun saleReturnsForSale(saleId: String): List<SaleReturnEntity>
+
     @Query("SELECT COUNT(*) FROM payments WHERE saleId = :saleId")
     abstract suspend fun salePaymentCount(saleId: String): Int
 
