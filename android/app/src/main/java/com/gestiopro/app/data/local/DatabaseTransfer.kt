@@ -49,7 +49,12 @@ object DatabaseTransfer {
     }
 
     fun export(context: Context, output: OutputStream, passphrase: CharArray) {
-        val database = GestionProDatabase.getInstance(context)
+        val database = try {
+            GestionProDatabase.getInstance(context)
+        } catch (error: Exception) {
+            passphrase.fill(0.toChar())
+            throw error
+        }
         try {
             database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { cursor ->
                 check(cursor.moveToFirst()) { "No se pudo completar el checkpoint de SQLite." }
