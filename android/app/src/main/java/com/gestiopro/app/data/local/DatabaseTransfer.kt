@@ -86,16 +86,35 @@ object DatabaseTransfer {
         val parent = databaseFile.parentFile ?: error("No se encontró el directorio de datos.")
         check(parent.exists() || parent.mkdirs()) { "No se pudo preparar el almacenamiento local." }
         val incoming = File(parent, "$DATABASE_NAME.incoming")
+        val encryptedIncoming = File(parent, "$DATABASE_NAME.incoming.encrypted")
         val payload = File(parent, "$DATABASE_NAME.payload")
         val stagedProfile = File(parent, "$DATABASE_NAME.profile.incoming")
         val rollback = File(parent, "$DATABASE_NAME.rollback")
+        val restoreInProgress = File(parent, "$DATABASE_NAME.restore.in_progress")
+        val restoreCommitted = File(parent, "$DATABASE_NAME.restore.committed")
         val wal = File(parent, "$DATABASE_NAME-wal")
         val shm = File(parent, "$DATABASE_NAME-shm")
         val photoDirectory = File(context.filesDir, "product_images")
         val stagedPhotos = File(context.filesDir, "product_images.incoming")
         val photoRollback = File(context.filesDir, "product_images.rollback")
+        var oldDatabaseMoved = false
+        var oldPhotosMoved = false
+        var newDatabaseInstalled = false
+        var newPhotosInstalled = false
+        var committed = false
 
         try {
+            check(!restoreInProgress.exists() && !restoreCommitted.exists()) {
+                "Hay una restauración anterior pendiente de recuperación. Cierra y vuelve a abrir la aplicación."
+            }
+            check(!rollback.exists() && !photoRollback.exists()) {
+                "Hay archivos de recuperación pendientes. No se iniciará otra restauración."
+            }
+            check(restoreInProgress.createNewFile()) {
+                "No se pudo registrar el inicio de la restauración segura."
+            }
+            java.io.FileOutputStream(restoreInProgress, true).use { it.fd.sync() }
+
             payload.outputStream().buffered().use { output ->
                 BackupEncryption.decrypt(input.buffered(), output, passphrase)
             }
@@ -104,50 +123,94 @@ object DatabaseTransfer {
                 "No se pudo preparar la restauración de fotografías."
             }
             stagedProfile.delete()
+            incoming.delete()
+            encryptedIncoming.delete()
             extractPayload(payload, incoming, stagedPhotos, stagedProfile)
             GestionProDatabase.migrateBackupFile(context, incoming.name)
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
             validate(incoming)
-            DatabaseEncryption.encryptImportedDatabase(context, incoming)
+            val encryptedDatabase = DatabaseEncryption.encryptImportedDatabase(context, incoming)
 
             GestionProDatabase.closeInstance()
             wal.delete()
             shm.delete()
-            rollback.delete()
-            photoRollback.deleteRecursively()
-            var oldDatabaseMoved = false
-            var oldPhotosMoved = false
-            var newDatabaseInstalled = false
-            var newPhotosInstalled = false
-            try {
-                if (databaseFile.exists()) {
-                    check(databaseFile.renameTo(rollback)) { "No se pudo proteger la base de datos actual." }
-                    oldDatabaseMoved = true
-                }
-                if (photoDirectory.exists()) {
-                    check(photoDirectory.renameTo(photoRollback)) { "No se pudieron proteger las fotografías actuales." }
-                    oldPhotosMoved = true
-                }
-                check(incoming.renameTo(databaseFile)) { "No se pudo instalar la copia restaurada." }
-                newDatabaseInstalled = true
-                check(stagedPhotos.renameTo(photoDirectory)) { "No se pudieron instalar las fotografías restauradas." }
-                newPhotosInstalled = true
-                if (stagedProfile.isFile) {
-                    BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
-                }
-                rollback.delete()
-                photoRollback.deleteRecursively()
-            } catch (error: Exception) {
-                if (newPhotosInstalled) photoDirectory.deleteRecursively()
-                if (oldPhotosMoved && photoRollback.exists()) photoRollback.renameTo(photoDirectory)
-                if (newDatabaseInstalled) databaseFile.delete()
-                if (oldDatabaseMoved && rollback.exists()) rollback.renameTo(databaseFile)
-                throw error
+            if (databaseFile.exists()) {
+                check(databaseFile.renameTo(rollback)) { "No se pudo proteger la base de datos actual." }
+                oldDatabaseMoved = true
             }
+            if (photoDirectory.exists()) {
+                check(photoDirectory.renameTo(photoRollback)) { "No se pudieron proteger las fotografías actuales." }
+                oldPhotosMoved = true
+            }
+            check(encryptedDatabase.renameTo(databaseFile)) {
+                "No se pudo instalar la copia restaurada cifrada."
+            }
+            newDatabaseInstalled = true
+            check(stagedPhotos.renameTo(photoDirectory)) {
+                "No se pudieron instalar las fotografías restauradas."
+            }
+            newPhotosInstalled = true
+            if (stagedProfile.isFile) {
+                BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
+            }
+
+            check(restoreCommitted.createNewFile()) {
+                "No se pudo confirmar de forma segura la restauración."
+            }
+            java.io.FileOutputStream(restoreCommitted, true).use { it.fd.sync() }
+            committed = true
+
+            // Once the durable commit marker exists, startup recovery will finish
+            // cleanup without reverting the newly installed database.
+            check(!rollback.exists() || rollback.delete()) {
+                "La restauración quedó instalada; falta limpiar la base anterior."
+            }
+            check(!photoRollback.exists() || photoRollback.deleteRecursively()) {
+                "La restauración quedó instalada; faltan limpiar las fotografías anteriores."
+            }
+            check(!incoming.exists() || incoming.delete()) {
+                "La restauración quedó instalada; falta eliminar la copia temporal sin cifrar."
+            }
+            check(!encryptedIncoming.exists() || encryptedIncoming.delete()) {
+                "La restauración quedó instalada; falta limpiar la copia cifrada temporal."
+            }
+            stagedProfile.delete()
+            check(restoreInProgress.delete()) {
+                "La restauración quedó instalada; falta cerrar su registro de recuperación."
+            }
+            check(restoreCommitted.delete()) {
+                "La restauración quedó instalada; falta cerrar su confirmación de recuperación."
+            }
+        } catch (error: Exception) {
+            if (!committed) {
+                try {
+                    if (newPhotosInstalled) photoDirectory.deleteRecursively()
+                    if (oldPhotosMoved && photoRollback.exists()) {
+                        check(photoRollback.renameTo(photoDirectory)) {
+                            "No se pudieron recuperar las fotografías anteriores."
+                        }
+                    }
+                    if (newDatabaseInstalled) check(databaseFile.delete()) {
+                        "No se pudo retirar la base nueva durante la recuperación."
+                    }
+                    if (oldDatabaseMoved && rollback.exists()) {
+                        check(rollback.renameTo(databaseFile)) {
+                            "No se pudo recuperar la base de datos anterior."
+                        }
+                    }
+                    check(restoreInProgress.delete() || !restoreInProgress.exists()) {
+                        "La restauración fallida quedó marcada para recuperación al reiniciar."
+                    }
+                } catch (rollbackFailure: Exception) {
+                    error.addSuppressed(rollbackFailure)
+                }
+            }
+            throw error
         } finally {
-            incoming.delete()
             payload.delete()
+            incoming.delete()
+            encryptedIncoming.delete()
             stagedProfile.delete()
             stagedPhotos.deleteRecursively()
             passphrase.fill(0.toChar())
