@@ -288,7 +288,7 @@ private fun GestionProApp(
                     context.contentResolver.openOutputStream(uri)?.use { DatabaseTransfer.export(context, it, secret) }
                         ?: throw IllegalStateException("No se pudo crear el archivo de respaldo.")
                 }
-                message = "Respaldo cifrado creado. Conserva la contraseña: no se puede recuperar si la pierdes."
+                message = "Respaldo cifrado guardado en la ubicación que elegiste. Busca el archivo .gpb en esa carpeta (por ejemplo, Descargas) y conserva la contraseña: no se puede recuperar si la pierdes."
                 failure = null
             } catch (error: Exception) {
                 failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
@@ -301,7 +301,7 @@ private fun GestionProApp(
             pendingTransferPassword = ""
         }
     }
-    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         onExternalPickerFinished()
         if (uri != null) transferScope.launch {
             val secret = pendingTransferPassword.toCharArray()
@@ -1599,7 +1599,7 @@ private fun GestionProApp(
                 title = { Text("Restaurar copia cifrada") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Selecciona el archivo cifrado y escribe la contraseña con la que fue creado. Los datos actuales solo se reemplazarán después de verificar el archivo.")
+                        Text("Busca el archivo de respaldo cifrado en Descargas o en la carpeta donde lo guardaste. Pulsa Examinar para abrir el explorador de archivos y selecciona el archivo .gpb. Escribe la contraseña con la que fue creado. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
@@ -1618,7 +1618,7 @@ private fun GestionProApp(
                             restorePassword = ""
                             showRestorePasswordDialog = false
                             onExternalPickerStarted()
-                            try { restoreLauncher.launch("*/*") } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para restaurar el respaldo." }
+                            try { restoreLauncher.launch(arrayOf("*/*")) } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el explorador de archivos para restaurar el respaldo." }
                         }
                     ) { Text("Seleccionar archivo") }
                 },
