@@ -488,6 +488,29 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierReturnCannotRemoveUnitsAlreadySoldOrAlterPayable() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-return-no-stock", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            listOf(PurchaseLineEntity("purchase-return-no-stock-line", "purchase-return-no-stock", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        dao.adjustStock("product-1", -1_000L, "Unidades ya vendidas", now())
+
+        val attempt = runCatching {
+            dao.createPurchaseReturn(
+                PurchaseReturnEntity("purchase-return-no-stock-1", "purchase-return-no-stock", 2_500L, "credit", "Intento sin existencias", now()),
+                listOf(PurchaseReturnLineEntity("purchase-return-no-stock-line-1", "purchase-return-no-stock-1", "purchase-return-no-stock-line", "product-1", 500L, 2_500L))
+            )
+        }
+
+        assertTrue("No se puede devolver al proveedor mercancía que ya no está en inventario.", attempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(5_000L, dao.purchaseById("purchase-return-no-stock")!!.totalCents)
+        assertEquals(5_000L, dao.purchaseById("purchase-return-no-stock")!!.balanceCents)
+        assertEquals(0, dao.purchaseReturnCount("purchase-return-no-stock"))
+    }
+
+    @Test
     fun purchaseWithReturnCannotBeCancelledAndEraseItsReturnHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
