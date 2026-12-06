@@ -110,7 +110,7 @@ class BackupEncryptionTest {
         val original = "respaldo antiguo".toByteArray()
         val salt = ByteArray(16) { it.toByte() }
         val nonce = ByteArray(12) { (it + 1).toByte() }
-        val spec = javax.crypto.spec.PBEKeySpec("Ab3#Xy789012".toCharArray(), salt, 600_000, 256)
+        val spec = javax.crypto.spec.PBEKeySpec("Ab3#Xy".toCharArray(), salt, 600_000, 256)
         val keyBytes = try {
             javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         } finally {
@@ -130,7 +130,7 @@ class BackupEncryptionTest {
         }
 
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(legacy.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(legacy.toByteArray()), restored, "Ab3#Xy".toCharArray())
         assertArrayEquals(original, restored.toByteArray())
     }
 
