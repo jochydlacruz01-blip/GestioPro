@@ -164,12 +164,15 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
     abstract suspend fun closedPeriodCountForDate(date: String): Int
 
-    private suspend fun requireOpenPeriod(date: String) {
-        val localDate = runCatching { java.time.LocalDateTime.parse(date).toLocalDate() }
+    private fun parseBusinessDate(date: String): java.time.LocalDate =
+        runCatching { java.time.LocalDateTime.parse(date).toLocalDate() }
             .recoverCatching { java.time.LocalDate.parse(date) }
             .getOrElse {
                 throw IllegalArgumentException("La fecha debe tener un formato válido (AAAA-MM-DD).")
             }
+
+    private suspend fun requireOpenPeriod(date: String) {
+        val localDate = parseBusinessDate(date)
         require(closedPeriodCountForDate(localDate.toString()) == 0) {
             "Este período ya fue cerrado. No se permiten movimientos retroactivos."
         }
@@ -208,6 +211,11 @@ abstract class GestionProDao {
             "Solo se puede cerrar un mes que ya haya terminado."
         }
         require(periodClosingForMonth(month) == null) { "Este período ya fue cerrado." }
+        val closingDate = parseBusinessDate(closedAt)
+        val firstDayAfterClosingMonth = java.time.LocalDate.parse("$month-01").plusMonths(1)
+        require(!closingDate.isBefore(firstDayAfterClosingMonth)) {
+            "La fecha del cierre debe ser posterior al último día del período."
+        }
         val start = "$month-01"
         val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
         val totals = periodReport(start, end)
