@@ -2783,6 +2783,7 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String)
     var description by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("Efectivo") }
+    var methodExpanded by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -2791,7 +2792,19 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String)
         Field("Categoría", category, { category = it })
         Field("Descripción *", description, { description = it })
         Field("Importe (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
-        Field("Método de pago", method, { method = it })
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Método de pago: $method")
+            }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = {
+                        method = option
+                        methodExpanded = false
+                    })
+                }
+            }
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = description.isNotBlank() && amount.isNotBlank() && !busy, onClick = {

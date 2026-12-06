@@ -406,6 +406,9 @@ abstract class GestionProDao {
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
+        require(expense.paymentMethod in setOf("Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin clasificar")) {
+            "Selecciona un método de pago válido para el gasto."
+        }
         require(expense.occurredAt.isNotBlank() && expense.createdAt.isNotBlank())
         insertExpense(expense.copy(
             category = expense.category.trim(),

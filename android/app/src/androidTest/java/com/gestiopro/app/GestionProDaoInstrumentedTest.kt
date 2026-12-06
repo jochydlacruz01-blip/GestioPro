@@ -1078,6 +1078,29 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun expenseRejectsUnknownPaymentMethodWithoutPersisting() = runBlocking {
+        val attempt = runCatching {
+            dao.recordExpense(
+                ExpenseEntity(
+                    id = "expense-invalid-method",
+                    category = "Operativo",
+                    description = "Gasto con método inválido",
+                    amountCents = 500L,
+                    occurredAt = now(),
+                    paymentMethod = "cash-ish",
+                    note = "",
+                    createdAt = now()
+                )
+            )
+        }
+
+        assertTrue("Un método de pago no reconocido debe rechazarse.", attempt.isFailure)
+        assertTrue(dao.expensesBetween(monthStart(), nextMonthStart()).none {
+            it.id == "expense-invalid-method"
+        })
+    }
+
+    @Test
     fun voidedExpenseRemainsAuditableButDoesNotAffectReports() = runBlocking {
         val timestamp = now()
         dao.recordExpense(ExpenseEntity(
