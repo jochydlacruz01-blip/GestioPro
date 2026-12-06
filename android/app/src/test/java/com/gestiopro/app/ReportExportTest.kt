@@ -23,7 +23,11 @@ class ReportExportTest {
             cashCollectionsCents = 100_000L,
             cashRefundsCents = 1_200L,
             cashSupplierPaymentsCents = 30_000L,
-            cashExpensesCents = 5_000L
+            cashExpensesCents = 5_000L,
+            cashOpeningBalanceCents = 100_000L,
+            cashOpeningBusinessDate = "2026-12-01",
+            cashOpeningConfigured = true,
+            cashAvailableCents = 163_800L
         )
 
         val csv = monthlyReportCsv("diciembre, \"2026\"", report, PeriodProfit(35_000L, true))
@@ -37,6 +41,8 @@ class ReportExportTest {
         assertTrue(csv.contains("Resultado después de gastos registrados,\"diciembre, \"\"2026\"\"\",300.00"))
         assertTrue(csv.contains("Saldo actual por cobrar,,250.50"))
         assertTrue(csv.contains("Saldo actual por pagar,,150.00"))
+        assertTrue(csv.contains("Saldo inicial de caja,\"2026-12-01\",1000.00"))
+        assertTrue(csv.contains("Efectivo disponible,\"2026-12-01\",1638.00"))
         assertTrue(csv.contains("no incluye impuestos ni costos no registrados"))
     }
 
