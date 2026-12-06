@@ -11,10 +11,10 @@ class BackupEncryptionTest {
     fun encryptedBackupRoundTripsAcrossMultipleStreamingChunks() {
         val original = ByteArray(200_000) { index -> (index % 251).toByte() }
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(original), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(original), encrypted, "Ab3#Xy789012".toCharArray())
 
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
 
         assertArrayEquals(original, restored.toByteArray())
     }
@@ -22,10 +22,10 @@ class BackupEncryptionTest {
     @Test
     fun emptyBackupRoundTrips() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf()), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf()), encrypted, "Ab3#Xy789012".toCharArray())
 
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
 
         assertArrayEquals(byteArrayOf(), restored.toByteArray())
     }
@@ -33,32 +33,32 @@ class BackupEncryptionTest {
     @Test
     fun wrongPassphraseIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(100_000) { it.toByte() }), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(100_000) { it.toByte() }), encrypted, "Ab3#Xy789012".toCharArray())
 
         assertThrows(Exception::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "Z9!qWe".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(encrypted.toByteArray()), ByteArrayOutputStream(), "Z9!qWe789012".toCharArray())
         }
     }
 
     @Test
     fun modifiedCiphertextIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream("datos financieros".toByteArray()), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream("datos financieros".toByteArray()), encrypted, "Ab3#Xy789012".toCharArray())
         val corrupted = encrypted.toByteArray().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
 
         assertThrows(Exception::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(corrupted), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(corrupted), ByteArrayOutputStream(), "Ab3#Xy789012".toCharArray())
         }
     }
 
     @Test
     fun truncatedCiphertextIsRejected() {
         val encrypted = ByteArrayOutputStream()
-        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(150_000) { (it % 239).toByte() }), encrypted, "Ab3#Xy".toCharArray())
+        BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(150_000) { (it % 239).toByte() }), encrypted, "Ab3#Xy789012".toCharArray())
         val truncated = encrypted.toByteArray().copyOf(encrypted.size() - 1)
 
         assertThrows(Exception::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(truncated), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(truncated), ByteArrayOutputStream(), "Ab3#Xy789012".toCharArray())
         }
     }
 
@@ -110,7 +110,7 @@ class BackupEncryptionTest {
         val original = "respaldo antiguo".toByteArray()
         val salt = ByteArray(16) { it.toByte() }
         val nonce = ByteArray(12) { (it + 1).toByte() }
-        val spec = javax.crypto.spec.PBEKeySpec("Ab3#Xy".toCharArray(), salt, 600_000, 256)
+        val spec = javax.crypto.spec.PBEKeySpec("Ab3#Xy789012".toCharArray(), salt, 600_000, 256)
         val keyBytes = try {
             javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         } finally {
@@ -130,14 +130,14 @@ class BackupEncryptionTest {
         }
 
         val restored = ByteArrayOutputStream()
-        BackupEncryption.decrypt(ByteArrayInputStream(legacy.toByteArray()), restored, "Ab3#Xy".toCharArray())
+        BackupEncryption.decrypt(ByteArrayInputStream(legacy.toByteArray()), restored, "Ab3#Xy789012".toCharArray())
         assertArrayEquals(original, restored.toByteArray())
     }
 
     @Test
     fun invalidBackupHeaderIsRejected() {
         assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.decrypt(ByteArrayInputStream(ByteArray(64)), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
+            BackupEncryption.decrypt(ByteArrayInputStream(ByteArray(64)), ByteArrayOutputStream(), "Ab3#Xy789012".toCharArray())
         }
     }
 }
