@@ -151,9 +151,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!externalSystemPickerInProgress) {
-            unlockedState?.value = false
-        }
+        // Moving the app to the background must not discard the authenticated Compose tree.
+        // A real process/activity recreation starts locked because the initial state is false.
+        // This preserves the current screen and form state during ordinary app switching.
     }
 
     private fun authenticateDevice(onResult: (Boolean) -> Unit) {
