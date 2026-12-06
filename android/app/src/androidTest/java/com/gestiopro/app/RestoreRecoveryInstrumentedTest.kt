@@ -81,6 +81,51 @@ class RestoreRecoveryInstrumentedTest {
         assertFalse(photoRollback.exists())
     }
 
+    @Test
+    fun journalWithoutCommitRollsBackDatabaseAndPhotoSwap() {
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        database.writeText("partially-restored-database")
+        databaseRollback.writeText("previous-database")
+        photos.mkdirs()
+        File(photos, "restored.jpg").writeText("restored-photo")
+        photoRollback.mkdirs()
+        File(photoRollback, "previous.jpg").writeText("previous-photo")
+        stagedPhotos.mkdirs()
+        File(stagedPhotos, "staged.jpg").writeText("staged-photo")
+        restoreInProgress.writeText("in-progress")
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertEquals("previous-database", database.readText())
+        assertTrue(File(photos, "previous.jpg").isFile)
+        assertFalse(File(photos, "restored.jpg").exists())
+        assertFalse(databaseRollback.exists())
+        assertFalse(photoRollback.exists())
+        assertFalse(restoreInProgress.exists())
+        assertFalse(stagedPhotos.exists())
+    }
+
+    @Test
+    fun durableCommitMarkerCompletesRestoreAndKeepsNewDatabase() {
+        val restoreCommitted = File(databaseDirectory, "gestiopro-local.db.restore.committed")
+        database.writeText("restored-database")
+        databaseRollback.writeText("previous-database")
+        stagedPhotos.mkdirs()
+        File(stagedPhotos, "restored.jpg").writeText("restored-photo")
+        photoRollback.mkdirs()
+        File(photoRollback, "previous.jpg").writeText("previous-photo")
+        restoreCommitted.writeText("committed")
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertEquals("restored-database", database.readText())
+        assertTrue(File(photos, "restored.jpg").isFile)
+        assertFalse(File(photos, "previous.jpg").exists())
+        assertFalse(databaseRollback.exists())
+        assertFalse(photoRollback.exists())
+        assertFalse(restoreCommitted.exists())
+    }
+
     private fun clean() {
         database.delete()
         incoming.delete()
@@ -91,5 +136,11 @@ class RestoreRecoveryInstrumentedTest {
         stagedPhotos.deleteRecursively()
         photoRollback.deleteRecursively()
         File(databaseDirectory, "gestiopro-local.db.profile.incoming").delete()
+        File(databaseDirectory, "gestiopro-local.db.profile.rollback").delete()
+        File(databaseDirectory, "gestiopro-local.db.profile.rollback.tmp").delete()
+        File(databaseDirectory, "gestiopro-local.db.restore.in_progress").delete()
+        File(databaseDirectory, "gestiopro-local.db.restore.committed").delete()
+        File(databaseDirectory, "gestiopro-local.db.restore.committed.tmp").delete()
+        File(databaseDirectory, "gestiopro-local.db.incoming.encrypted").delete()
     }
 }
