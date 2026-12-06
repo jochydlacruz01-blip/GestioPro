@@ -214,51 +214,110 @@ private fun GestionProApp(database: GestionProDatabase) {
     val reportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) {
             val snapshot = report
-            if (snapshot == null) {
-                failure = "No hay datos del reporte para exportar."
+            val profitSnapshot = profit
+            if (snapshot == null || profitSnapshot == null) {
+                failure = "No hay datos completos del reporte para exportar."
             } else {
-                val document = PdfDocument()
-                try {
-                    val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()
-                    val page = document.startPage(pageInfo)
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f; color = android.graphics.Color.BLACK }
-                    var y = 64f
-                    page.canvas.drawText("NEXORA - Reporte del período", 40f, y, paint)
-                    paint.textSize = 12f
-                    y += 32f
-                    page.canvas.drawText("Período: $reportStartDate al $reportEndDate", 40f, y, paint)
-                    y += 34f
-                    val profitSnapshot = profit
-                    val rows = listOf(
-                        "Ventas netas" to money(snapshot.salesCents),
-                        "Cobros recibidos" to money(snapshot.collectionsCents),
-                        "Compras netas (después de devoluciones)" to money(snapshot.purchasesCents),
-                        "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
-                        "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
-                        "Gastos operativos" to money(snapshot.expensesCents),
-                        "Reembolsos a clientes" to money(snapshot.refundsCents),
-                        "Flujo neto de caja" to money(calculateNetCashFlowCents(snapshot.collectionsCents, snapshot.refundsCents, snapshot.supplierPaymentsCents, snapshot.expensesCents, snapshot.supplierRefundsCents)),
-                        "Utilidad bruta estimada" to if (profitSnapshot?.profitReliable == true) money(profitSnapshot.grossProfitCents) else "No disponible",
-                        "Resultado tras gastos registrados" to if (profitSnapshot?.profitReliable == true) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
-                        "Saldo actual por cobrar" to money(snapshot.receivablesCents),
-                        "Saldo actual por pagar" to money(snapshot.payablesCents)
-                    )
-                    rows.forEach { (label, value) ->
-                        page.canvas.drawText(label, 40f, y, paint)
-                        page.canvas.drawText(value, 390f, y, paint)
-                        y += 28f
+                transferScope.launch {
+                    transferBusy = true
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val startDate = LocalDate.parse(reportStartDate).toString()
+                            val endDate = LocalDate.parse(reportEndDate).plusDays(1).toString()
+                            val document = PdfDocument()
+                            try {
+                                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    textSize = 12f
+                                    color = android.graphics.Color.BLACK
+                                }
+                                val summaryPage = document.startPage(
+                                    PdfDocument.PageInfo.Builder(595, 842, 1).create()
+                                )
+                                var y = 64f
+                                summaryPage.canvas.drawText("NEXORA - Reporte del período", 40f, y, paint)
+                                paint.textSize = 11f
+                                y += 30f
+                                summaryPage.canvas.drawText("Período: $reportStartDate al $reportEndDate", 40f, y, paint)
+                                y += 34f
+                                val rows = listOf(
+                                    "Ventas netas" to money(snapshot.salesCents),
+                                    "Cobros recibidos" to money(snapshot.collectionsCents),
+                                    "Compras netas (después de devoluciones)" to money(snapshot.purchasesCents),
+                                    "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
+                                    "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
+                                    "Gastos operativos" to money(snapshot.expensesCents),
+                                    "Reembolsos a clientes" to money(snapshot.refundsCents),
+                                    "Flujo neto de caja" to money(calculateNetCashFlowCents(
+                                        snapshot.collectionsCents, snapshot.refundsCents,
+                                        snapshot.supplierPaymentsCents, snapshot.expensesCents,
+                                        snapshot.supplierRefundsCents
+                                    )),
+                                    "Utilidad bruta estimada" to if (profitSnapshot.profitReliable) money(profitSnapshot.grossProfitCents) else "No disponible",
+                                    "Resultado tras gastos registrados" to if (profitSnapshot.profitReliable) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
+                                    "Saldo actual por cobrar" to money(snapshot.receivablesCents),
+                                    "Saldo actual por pagar" to money(snapshot.payablesCents)
+                                )
+                                rows.forEach { (label, value) ->
+                                    summaryPage.canvas.drawText(label, 40f, y, paint)
+                                    summaryPage.canvas.drawText(value, 390f, y, paint)
+                                    y += 27f
+                                }
+                                y += 18f
+                                paint.textSize = 9f
+                                summaryPage.canvas.drawText("El resultado tras gastos no incluye impuestos ni costos no registrados.", 40f, y, paint)
+                                summaryPage.canvas.drawText("Los saldos por cobrar y pagar reflejan la situación actual.", 40f, y + 14f, paint)
+                                document.finishPage(summaryPage)
+
+                                var offset = 0
+                                var pageNumber = 2
+                                while (true) {
+                                    val pageRows = database.gestionProDao().periodTransactionsPage(startDate, endDate, 13, offset)
+                                    if (pageRows.isEmpty()) break
+                                    val page = document.startPage(
+                                        PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+                                    )
+                                    val canvas = page.canvas
+                                    paint.textSize = 13f
+                                    canvas.drawText("NEXORA - Detalle de operaciones", 40f, 55f, paint)
+                                    paint.textSize = 9f
+                                    canvas.drawText("Período: $reportStartDate al $reportEndDate · Página $pageNumber", 40f, 75f, paint)
+                                    var rowY = 112f
+                                    pageRows.forEach { operation ->
+                                        paint.textSize = 9f
+                                        canvas.drawText(
+                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(12)}",
+                                            40f, rowY, paint
+                                        )
+                                        rowY += 14f
+                                        canvas.drawText(
+                                            "${operation.counterparty.take(32)} · ${operation.details.take(68)}",
+                                            40f, rowY, paint
+                                        )
+                                        rowY += 14f
+                                        canvas.drawText(
+                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo ${money(operation.balanceImpactCents)} · ${operation.status}",
+                                            40f, rowY, paint
+                                        )
+                                        rowY += 28f
+                                    }
+                                    document.finishPage(page)
+                                    offset = Math.addExact(offset, pageRows.size)
+                                    pageNumber++
+                                    if (pageRows.size < 13) break
+                                }
+                                context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
+                                    ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                            } finally {
+                                document.close()
+                            }
+                        }
+                        message = "Reporte PDF con resumen y detalle completo exportado correctamente."
+                        failure = null
+                    } catch (error: Exception) {
+                        failure = "No se pudo exportar el PDF: " + (error.message ?: "error de escritura")
+                    } finally {
+                        transferBusy = false
                     }
-                    y += 24f
-                    page.canvas.drawText("El resultado tras gastos no incluye impuestos ni costos no registrados.", 40f, y, paint)
-                    document.finishPage(page)
-                    context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
-                        ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
-                    message = "Reporte PDF exportado correctamente."
-                    failure = null
-                } catch (error: Exception) {
-                    failure = "No se pudo exportar el PDF: " + (error.message ?: "error de escritura")
-                } finally {
-                    document.close()
                 }
             }
         }
