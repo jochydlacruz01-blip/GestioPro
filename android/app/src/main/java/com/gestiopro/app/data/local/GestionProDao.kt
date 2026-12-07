@@ -487,6 +487,7 @@ abstract class GestionProDao {
             FROM sales_returns sr
             INNER JOIN sale_return_lines srl ON srl.returnId = sr.id
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
+              AND srl.condition = 'restock'
             UNION ALL
             SELECT sl.productId AS productId, -sl.quantityMilliUnits AS deltaMilliUnits
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
