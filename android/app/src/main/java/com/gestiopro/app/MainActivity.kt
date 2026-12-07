@@ -2457,12 +2457,33 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }, modifier = Modifier.fillMaxWidth()) { Text("Agregar al detalle") }
         if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
         cart.forEach { item ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.product.name, color = Color.White)
-                    Text(quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents) + " = " + money(item.lineTotalCents), color = Muted, fontSize = 11.sp)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Navy.copy(alpha = 0.72f)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(
+                            quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(money(item.lineTotalCents), color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        TextButton(
+                            onClick = { cart = cart - item },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) { Text("Quitar", color = Red, fontSize = 11.sp) }
+                    }
                 }
-                TextButton(onClick = { cart = cart - item }) { Text("Quitar") }
             }
         }
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
@@ -3049,8 +3070,26 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
 
 @Composable
 private fun Field(label: String, value: String, change: (String) -> Unit, type: KeyboardType = KeyboardType.Text) {
-    OutlinedTextField(value, change, modifier = Modifier.fillMaxWidth(), label = { Text(label) },
-        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = type))
+    OutlinedTextField(
+        value = value,
+        onValueChange = change,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedLabelColor = Gold,
+            unfocusedLabelColor = Muted,
+            focusedIndicatorColor = Blue,
+            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            cursorColor = Gold,
+            focusedContainerColor = Navy.copy(alpha = 0.30f),
+            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+        )
+    )
 }
 
 @Composable
