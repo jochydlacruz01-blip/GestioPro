@@ -436,6 +436,86 @@ class RestoreRecoveryInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun backupValidationAcceptsCurrentSchemaAndRequiresProductionTablesAndColumns() {
+        val snapshot = File(
+            com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context),
+            "schema-validation-${java.util.UUID.randomUUID()}.db"
+        )
+        val sqlite = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(snapshot, null)
+        try {
+            val tables = listOf(
+                "CREATE TABLE customers (id TEXT PRIMARY KEY, active INTEGER NOT NULL)",
+                "CREATE TABLE products (id TEXT PRIMARY KEY, active INTEGER NOT NULL, leadTimeDays INTEGER NOT NULL, safetyStockDays INTEGER NOT NULL, description TEXT NOT NULL, supplierId TEXT)",
+                "CREATE TABLE sales (id TEXT PRIMARY KEY)",
+                "CREATE TABLE sale_lines (id TEXT PRIMARY KEY, costSnapshotKnown INTEGER NOT NULL, unitCostCents INTEGER NOT NULL)",
+                "CREATE TABLE payments (id TEXT PRIMARY KEY)",
+                "CREATE TABLE suppliers (id TEXT PRIMARY KEY, active INTEGER NOT NULL)",
+                "CREATE TABLE purchases (id TEXT PRIMARY KEY)",
+                "CREATE TABLE purchase_lines (id TEXT PRIMARY KEY)",
+                "CREATE TABLE supplier_payments (id TEXT PRIMARY KEY)",
+                "CREATE TABLE stock_movements (id TEXT PRIMARY KEY)",
+                "CREATE TABLE sales_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL)",
+                "CREATE TABLE sale_return_lines (id TEXT PRIMARY KEY)",
+                "CREATE TABLE purchase_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL)",
+                "CREATE TABLE purchase_return_lines (id TEXT PRIMARY KEY)",
+                "CREATE TABLE period_closings (id TEXT PRIMARY KEY, profitReliable INTEGER NOT NULL, grossProfitCents INTEGER NOT NULL, expensesTotalCents INTEGER NOT NULL, netCashFlowCents INTEGER NOT NULL, refundsTotalCents INTEGER NOT NULL)",
+                "CREATE TABLE expenses (id TEXT PRIMARY KEY, voidedAt TEXT, voidReason TEXT)",
+                "CREATE TABLE cash_opening_balances (id TEXT PRIMARY KEY, businessDate TEXT NOT NULL, amountCents INTEGER NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL)",
+                "CREATE TABLE production_batches (id TEXT PRIMARY KEY, additionalCostCents INTEGER NOT NULL)",
+                "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)"
+            )
+            tables.forEach(sqlite::execSQL)
+            sqlite.execSQL("PRAGMA application_id = 1196707655")
+            sqlite.execSQL("PRAGMA user_version = 21")
+        } finally {
+            sqlite.close()
+        }
+
+        try {
+            com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
+            val outdated = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                outdated.execSQL("PRAGMA user_version = 19")
+            } finally {
+                outdated.close()
+            }
+            assertTrue(
+                "La validación final debe rechazar una base que no haya sido migrada al esquema actual.",
+                runCatching { com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot) }.isFailure
+            )
+        } finally {
+            snapshot.delete()
+        }
+    }
+
+    @Test
+    fun backupValidationRejectsMissingProductionCostColumn() {
+        val snapshot = File(
+            com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context),
+            "schema-missing-production-column-${java.util.UUID.randomUUID()}.db"
+        )
+        val sqlite = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(snapshot, null)
+        try {
+            sqlite.execSQL("CREATE TABLE production_batches (id TEXT PRIMARY KEY)")
+            sqlite.execSQL("PRAGMA user_version = 21")
+        } finally {
+            sqlite.close()
+        }
+        try {
+            assertTrue(
+                runCatching { com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot) }.isFailure
+            )
+        } finally {
+            snapshot.delete()
+        }
+    }
+
     private fun clean() {
         database.delete()
         incoming.delete()

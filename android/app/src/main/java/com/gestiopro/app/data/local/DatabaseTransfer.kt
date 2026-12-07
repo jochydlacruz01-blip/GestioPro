@@ -19,7 +19,7 @@ import java.util.zip.ZipOutputStream
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
-    private const val SUPPORTED_SCHEMA_VERSION = 19
+    private const val SUPPORTED_SCHEMA_VERSION = 21
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -403,7 +403,7 @@ object DatabaseTransfer {
         return total
     }
 
-    private fun validate(file: File) {
+    internal fun validate(file: File) {
         check(file.isFile && file.length() > 0L) { "El archivo de respaldo está vacío." }
         val database = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
         try {
@@ -422,7 +422,7 @@ object DatabaseTransfer {
                 "suppliers", "purchases", "purchase_lines", "supplier_payments",
                 "stock_movements", "sales_returns", "sale_return_lines",
                 "purchase_returns", "purchase_return_lines", "period_closings", "expenses",
-                "cash_opening_balances"
+                "cash_opening_balances", "production_batches", "production_consumptions"
             )
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
@@ -440,7 +440,8 @@ object DatabaseTransfer {
                 "sales_returns" to setOf("paymentMethod"),
                 "purchase_returns" to setOf("paymentMethod"),
                 "cash_opening_balances" to setOf("businessDate", "amountCents", "note", "createdAt"),
-                "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId")
+                "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId"),
+                "production_batches" to setOf("additionalCostCents")
             )
             requiredColumns.forEach { (table, columns) ->
                 val foundColumns = mutableSetOf<String>()
