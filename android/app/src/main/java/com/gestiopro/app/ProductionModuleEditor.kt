@@ -38,13 +38,14 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDateTime
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 private data class ProductionIngredientDraft(val productId: String, val quantityMilliUnits: Long)
 
 @Composable
 fun ProductionModuleEditor(
     products: List<ProductEntity>,
-    onSave: (ProductionBatchEntity, List<ProductionConsumptionEntity>) -> Unit
+    onSave: suspend (ProductionBatchEntity, List<ProductionConsumptionEntity>) -> Unit
 ) {
     var recipeMode by rememberSaveable { mutableStateOf(false) }
     var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull { it.active }?.id.orEmpty()) }
@@ -57,6 +58,9 @@ fun ProductionModuleEditor(
     var outputMenu by remember { mutableStateOf(false) }
     var ingredientMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    val scope = rememberCoroutineScope()
     val ingredients = remember { mutableStateListOf<ProductionIngredientDraft>() }
 
     val output = products.firstOrNull { it.id == outputProductId }
@@ -181,51 +185,59 @@ fun ProductionModuleEditor(
                 if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
                 Button(
                     onClick = {
-                        try {
-                            val quantity = parseProductionQuantity(outputQuantity)
-                            require(output != null && output.active) { "Selecciona un producto terminado activo." }
-                            require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
-                            val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
-                            val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
-                            require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
-                            if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
-                            val batchId = UUID.randomUUID().toString()
-                            val batch = ProductionBatchEntity(
-                                id = batchId,
-                                operationId = UUID.randomUUID().toString(),
-                                productId = output.id,
-                                quantityMilliUnits = quantity,
-                                totalCostCents = if (recipeMode) 0L else totalCost,
-                                unitCostCents = 0L,
-                                additionalCostCents = extraCost,
-                                mode = if (recipeMode) "recipe" else "quick",
-                                notes = notes.trim(),
-                                createdAt = LocalDateTime.now().toString()
-                            )
-                            val lines = ingredients.map { line ->
-                                ProductionConsumptionEntity(
-                                    id = UUID.randomUUID().toString(),
-                                    batchId = batchId,
-                                    productId = line.productId,
-                                    quantityMilliUnits = line.quantityMilliUnits,
-                                    unitCostCents = 0L,
-                                    totalCostCents = 0L
-                                )
+                        if (!saving) {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    val quantity = parseProductionQuantity(outputQuantity)
+                                    require(output != null && output.active) { "Selecciona un producto terminado activo." }
+                                    require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
+                                    val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
+                                    val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
+                                    require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
+                                    if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
+                                    val batchId = UUID.randomUUID().toString()
+                                    val batch = ProductionBatchEntity(
+                                        id = batchId,
+                                        operationId = operationId,
+                                        productId = output.id,
+                                        quantityMilliUnits = quantity,
+                                        totalCostCents = if (recipeMode) 0L else totalCost,
+                                        unitCostCents = 0L,
+                                        additionalCostCents = extraCost,
+                                        mode = if (recipeMode) "recipe" else "quick",
+                                        notes = notes.trim(),
+                                        createdAt = LocalDateTime.now().toString()
+                                    )
+                                    val lines = ingredients.map { line ->
+                                        ProductionConsumptionEntity(
+                                            id = UUID.randomUUID().toString(),
+                                            batchId = batchId,
+                                            productId = line.productId,
+                                            quantityMilliUnits = line.quantityMilliUnits,
+                                            unitCostCents = 0L,
+                                            totalCostCents = 0L
+                                        )
+                                    }
+                                    onSave(batch, lines)
+                                    outputQuantity = ""
+                                    quickCost = ""
+                                    additionalCost = ""
+                                    notes = ""
+                                    ingredients.clear()
+                                    operationId = UUID.randomUUID().toString()
+                                    error = null
+                                } catch (failure: Exception) {
+                                    error = failure.message ?: "No se pudo registrar el lote."
+                                } finally {
+                                    saving = false
+                                }
                             }
-                            onSave(batch, lines)
-                            outputQuantity = ""
-                            quickCost = ""
-                            additionalCost = ""
-                            notes = ""
-                            ingredients.clear()
-                            error = null
-                        } catch (failure: Exception) {
-                            error = failure.message ?: "No se pudo preparar el lote."
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = products.any { it.active }
-                ) { Text("Registrar producción") }
+                    enabled = products.any { it.active } && !saving
+                ) { Text(if (saving) "Registrando..." else "Registrar producción") }r producción") }
             }
         }
         Text("Importante: los ingredientes deben registrarse como productos de inventario para controlar sus existencias. Los costos consumidos pasan al costo del producto fabricado; no se crea un gasto duplicado.")
