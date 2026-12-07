@@ -79,6 +79,7 @@ fun ProductionModuleEditor(
             FilterChip(selected = !recipeMode, onClick = { recipeMode = false; error = null }, label = { Text("Producción rápida") })
             FilterChip(selected = recipeMode, onClick = { recipeMode = true; error = null }, label = { Text("Por receta") })
         }
+        Text(if (recipeMode) "Por receta: descuenta automáticamente ingredientes del inventario y suma los costos adicionales al lote." else "Producción rápida: registra la cantidad y el costo total del lote. No descuenta ingredientes del inventario.", style = MaterialTheme.typography.bodySmall)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Producto terminado", fontWeight = FontWeight.SemiBold)
