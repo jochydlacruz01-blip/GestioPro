@@ -310,6 +310,39 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+
+        private val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS production_batches (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    operationId TEXT NOT NULL,
+                    productId TEXT NOT NULL,
+                    quantityMilliUnits INTEGER NOT NULL,
+                    totalCostCents INTEGER NOT NULL,
+                    unitCostCents INTEGER NOT NULL,
+                    mode TEXT NOT NULL,
+                    notes TEXT NOT NULL,
+                    createdAt TEXT NOT NULL,
+                    FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_production_batches_operationId ON production_batches(operationId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_production_batches_productId ON production_batches(productId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_production_batches_createdAt ON production_batches(createdAt)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS production_consumptions (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    batchId TEXT NOT NULL,
+                    productId TEXT NOT NULL,
+                    quantityMilliUnits INTEGER NOT NULL,
+                    unitCostCents INTEGER NOT NULL,
+                    totalCostCents INTEGER NOT NULL,
+                    FOREIGN KEY(batchId) REFERENCES production_batches(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_production_consumptions_batchId ON production_consumptions(batchId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_production_consumptions_productId ON production_consumptions(productId)")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         private const val DATABASE_NAME = "gestiopro-local.db"
