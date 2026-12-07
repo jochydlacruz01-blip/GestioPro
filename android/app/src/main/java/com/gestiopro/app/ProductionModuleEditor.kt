@@ -50,6 +50,7 @@ fun ProductionModuleEditor(
     var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull()?.id.orEmpty()) }
     var outputQuantity by rememberSaveable { mutableStateOf("") }
     var quickCost by rememberSaveable { mutableStateOf("") }
+    var additionalCost by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
     var ingredientProductId by rememberSaveable { mutableStateOf(products.firstOrNull()?.id.orEmpty()) }
     var ingredientQuantity by rememberSaveable { mutableStateOf("") }
@@ -157,7 +158,18 @@ fun ProductionModuleEditor(
                             TextButton(onClick = { ingredients.removeAt(index) }) { Text("Quitar") }
                         }
                     }
+                    OutlinedTextField(
+                        value = additionalCost,
+                        onValueChange = { additionalCost = it; error = null },
+                        label = { Text("Otros costos del lote (RD$), opcional") },
+                        supportingText = { Text("Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() } ?: 0L
                     Text("Costo calculado de ingredientes: RD$ ${"%.2f".format(ingredientCost / 100.0)}", fontWeight = FontWeight.SemiBold)
+                    Text("Costo total estimado: RD$ ${"%.2f".format((ingredientCost + extraCost) / 100.0)}", fontWeight = FontWeight.Bold)
                 }
                 OutlinedTextField(
                     value = notes,
@@ -172,7 +184,8 @@ fun ProductionModuleEditor(
                             val quantity = parseProductionQuantity(outputQuantity)
                             require(output != null && output.active) { "Selecciona un producto terminado activo." }
                             require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
-                            val totalCost = if (recipeMode) ingredientCost else parseProductionMoney(quickCost)
+                            val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
+                            val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
                             require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
                             if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
                             val batchId = UUID.randomUUID().toString()
@@ -183,6 +196,7 @@ fun ProductionModuleEditor(
                                 quantityMilliUnits = quantity,
                                 totalCostCents = if (recipeMode) 0L else totalCost,
                                 unitCostCents = 0L,
+                                additionalCostCents = extraCost,
                                 mode = if (recipeMode) "recipe" else "quick",
                                 notes = notes.trim(),
                                 createdAt = LocalDateTime.now().toString()
@@ -200,6 +214,7 @@ fun ProductionModuleEditor(
                             onSave(batch, lines)
                             outputQuantity = ""
                             quickCost = ""
+                            additionalCost = ""
                             notes = ""
                             ingredients.clear()
                             error = null
