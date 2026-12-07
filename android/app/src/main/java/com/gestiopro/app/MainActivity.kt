@@ -845,9 +845,9 @@ private fun GestionProApp(
                                     }
                                     val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Metric("Productos activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0))
-                                        Metric("Existencias bajas", lowStock.size.toString(), Modifier.weight(1f), Gold)
-                                        Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red)
+                                        Metric("Activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0), compact = true)
+                                        Metric("Bajo mínimo", lowStock.size.toString(), Modifier.weight(1f), Gold, compact = true)
+                                        Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red, compact = true)
                                     }
                                     Text(
                                         if (lowStock.isEmpty() && outOfStock == 0) "No hay productos que hayan alcanzado su punto de pedido configurado."
@@ -3646,15 +3646,21 @@ private fun Header(ownerName: String, businessName: String) {
 }
 
 @Composable
-private fun Metric(title: String, value: String, modifier: Modifier, accent: Color) {
+private fun Metric(
+    title: String,
+    value: String,
+    modifier: Modifier,
+    accent: Color,
+    compact: Boolean = false
+) {
     val symbol = when {
+        title.contains("agotado", ignoreCase = true) || title.contains("bajo", ignoreCase = true) -> Icons.Filled.Warning
         title.contains("venta", ignoreCase = true) -> Icons.Filled.ShoppingCart
         title.contains("compra", ignoreCase = true) -> Icons.Filled.ShoppingBag
         title.contains("ganancia", ignoreCase = true) -> Icons.Filled.TrendingUp
         title.contains("cobrar", ignoreCase = true) || title.contains("cobro", ignoreCase = true) -> Icons.Filled.AttachMoney
         title.contains("pagar", ignoreCase = true) || title.contains("pago", ignoreCase = true) -> Icons.Filled.Payment
-        title.contains("producto", ignoreCase = true) || title.contains("existencia", ignoreCase = true) -> Icons.Filled.Inventory
-        title.contains("agotado", ignoreCase = true) || title.contains("bajo", ignoreCase = true) -> Icons.Filled.Warning
+        title.contains("producto", ignoreCase = true) || title.contains("existencia", ignoreCase = true) || title.contains("activo", ignoreCase = true) -> Icons.Filled.Inventory
         title.contains("gasto", ignoreCase = true) -> Icons.Filled.ReceiptLong
         else -> Icons.Filled.Assessment
     }
@@ -3671,38 +3677,61 @@ private fun Metric(title: String, value: String, modifier: Modifier, accent: Col
                         listOf(accent.copy(alpha = 0.22f), Panel, Navy)
                     )
                 )
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(if (compact) 9.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+            horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
+            if (compact) {
                 Box(
-                    Modifier.size(38.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
+                    Modifier.size(30.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+                    Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
                 }
                 Text(
                     title,
+                    modifier = Modifier.fillMaxWidth(),
                     color = accent,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        Modifier.size(38.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+                    }
+                    Text(
+                        title,
+                        color = accent,
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2
+                    )
+                }
             }
             Text(
                 value,
+                modifier = if (compact) Modifier.fillMaxWidth() else Modifier,
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 18.sp,
+                fontSize = if (compact) 17.sp else 18.sp,
                 maxLines = 1,
+                textAlign = if (compact) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-            Text("Indicador del negocio", color = Muted, fontSize = 10.sp)
+            if (!compact) Text("Indicador del negocio", color = Muted, fontSize = 10.sp)
         }
     }
 }
