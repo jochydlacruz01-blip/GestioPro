@@ -3276,29 +3276,59 @@ private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContin
 
 @Composable
 private fun Header(ownerName: String, businessName: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp),
+        shape = RoundedCornerShape(21.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.34f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Box(
-                Modifier.size(46.dp).background(Panel, RoundedCornerShape(15.dp)),
-                contentAlignment = Alignment.Center
+        Row(
+            Modifier.fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF123F42), Panel, Navy.copy(alpha = 0.45f))
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                Text("∞", color = Gold, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier.size(48.dp)
+                        .background(Gold.copy(alpha = 0.13f), RoundedCornerShape(15.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("∞", color = Gold, fontSize = 37.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("NEXORA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                    Text(
+                        ownerName.ifBlank { businessName.ifBlank { "Administración del negocio" } },
+                        color = Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
             }
-            Column {
-                Text("NEXORA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                Text(ownerName.ifBlank { businessName.ifBlank { "Administración del negocio" } }, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(7.dp).background(Green, RoundedCornerShape(4.dp)))
+                    Text("En tu dispositivo", color = Muted, fontSize = 9.sp)
+                }
+                Text(
+                    LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO"))),
+                    color = Muted,
+                    fontSize = 10.sp
+                )
             }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("●", color = Green, fontSize = 12.sp)
-                Text("Almacenamiento protegido", color = Muted, fontSize = 10.sp)
-            }
-            Text(LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO"))), color = Muted, fontSize = 10.sp)
         }
     }
 }
