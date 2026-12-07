@@ -973,7 +973,7 @@ private fun GestionProApp(
                             }
                             PanelCard(
                                 productName,
-                                movementDetail + " · " + movement.reference + "\\n" +
+                                movementDetail + " · " + movement.reference + "\n" +
                                     movement.createdAt.take(16) + " · " +
                                     quantity(movement.balanceBeforeMilliUnits) + " → " +
                                     quantity(movement.balanceAfterMilliUnits)
