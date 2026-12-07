@@ -2684,6 +2684,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var discount by remember { mutableStateOf("0") }
     var initialPayment by remember { mutableStateOf("0") }
     var initialPaymentMethod by remember { mutableStateOf("Efectivo") }
+    var creditMode by remember { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by remember { mutableStateOf("") }
     var cart by remember { mutableStateOf(emptyList<DraftTransactionLine>()) }
@@ -2749,17 +2750,17 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
         Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
         val occasionalSale = isSale && partyId.isBlank()
+        val totalPreview = (subtotal - runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)).coerceAtLeast(0L)
         if (occasionalSale) {
-            val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
             Text(
                 "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
                 color = Gold,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold
             )
-            Text("Total a pagar ahora: " + money(subtotal - discountPreview), color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
             Box {
-                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del pago inicial: $initialPaymentMethod") }
+                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método de pago: $initialPaymentMethod") }
                 DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
                         DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -2767,16 +2768,54 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
             }
         } else {
-            Field("Pago inicial (RD$)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
-            Box {
-                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del pago inicial: $initialPaymentMethod") }
-                DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !creditMode,
+                    onClick = {
+                        creditMode = false
+                        initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
+                    },
+                    label = { Text("Contado") }
+                )
+                FilterChip(
+                    selected = creditMode,
+                    onClick = {
+                        creditMode = true
+                        initialPayment = "0"
+                    },
+                    label = { Text("A crédito") }
+                )
+            }
+            if (creditMode) {
+                Text(
+                    if (isSale) "El saldo quedará pendiente en CxC del cliente." else "El saldo quedará pendiente en CxP del proveedor.",
+                    color = Gold,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Field("Abono inicial (RD$ · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
+                    Box {
+                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del abono: $initialPaymentMethod") }
+                        DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                            listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                                DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                            }
+                        }
+                    }
+                }
+                Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
+            } else {
+                Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                Box {
+                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método de pago: $initialPaymentMethod") }
+                    DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                        listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                            DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                        }
                     }
                 }
             }
-            Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
         }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = cart.isNotEmpty() && !busy, onClick = {
@@ -2784,13 +2823,20 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             scope.launch { try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
                 val total = subtotal - off
-                val initial = if (occasionalSale) total else cents(initialPayment)
-                require(initial <= total) { "El pago inicial supera el total." }
-                require(occasionalSale || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
-                val paymentToSave = if (occasionalSale) BigDecimal.valueOf(total, 2).toPlainString() else initialPayment
-                save(operationId, partyId.ifBlank { null }, cart, discount, paymentToSave, if (occasionalSale) null else due.ifBlank { null }, initialPaymentMethod)
+                val initial = when {
+                    occasionalSale || !creditMode -> total
+                    else -> cents(initialPayment)
+                }
+                require(initial <= total) { "El abono inicial supera el total." }
+                require(!creditMode || partyId.isNotBlank()) {
+                    if (isSale) "Selecciona un cliente registrado para vender a crédito."
+                    else "Selecciona un proveedor registrado para comprar a crédito."
+                }
+                require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
+                save(operationId, partyId.ifBlank { null }, cart, discount, paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                discount = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; due = ""
+                discount = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
