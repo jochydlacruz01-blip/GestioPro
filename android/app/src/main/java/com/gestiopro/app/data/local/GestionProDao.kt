@@ -1633,13 +1633,13 @@ abstract class GestionProDao {
     @Query("UPDATE products SET stockMilliUnits = :newBalance, updatedAt = :updatedAt WHERE id = :productId AND active = 1")
     abstract suspend fun setProductStock(productId: String, newBalance: Long, updatedAt: String): Int
 
-    @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC")
+    @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC, rowid DESC")
     abstract suspend fun stockMovementsForProduct(productId: String): List<StockMovementEntity>
 
-    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, rowid DESC LIMIT :limit")
     abstract suspend fun recentStockMovements(limit: Int = 100): List<StockMovementEntity>
 
-    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, rowid DESC LIMIT :limit OFFSET :offset")
     abstract suspend fun stockMovementsPage(limit: Int, offset: Int): List<StockMovementEntity>
 
     @Query("SELECT COUNT(*) FROM stock_movements")
