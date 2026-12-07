@@ -1698,7 +1698,117 @@ abstract class GestionProDao {
         )))
     }
 
-    private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
+
+
+    /**
+     * Registers a production lot atomically: ingredient stock is consumed, finished
+     * stock is increased at weighted-average cost, and every movement is auditable.
+     * operationId is unique so a retried save can never apply the lot twice.
+     */
+    @Transaction
+    open suspend fun registerProductionBatch(
+        batch: ProductionBatchEntity,
+        consumptions: List<ProductionConsumptionEntity>
+    ) {
+        requireOpenPeriod(batch.createdAt)
+        require(batch.id.isNotBlank() && batch.operationId.isNotBlank()) { "La referencia de producción es obligatoria." }
+        require(batch.quantityMilliUnits > 0L) { "La cantidad producida debe ser mayor que cero." }
+        require(batch.createdAt.isNotBlank()) { "La fecha de producción es obligatoria." }
+        require(batch.mode == "quick" || batch.mode == "recipe") { "El tipo de producción no es válido." }
+        require(batch.notes.length <= 2_000) { "Las notas superan el tamaño permitido." }
+        val output = findProduct(batch.productId) ?: throw IllegalArgumentException("El producto terminado no existe.")
+        require(output.active) { "El producto terminado está inactivo." }
+        require(consumptions.all { it.quantityMilliUnits > 0L }) { "Las cantidades de ingredientes deben ser mayores que cero." }
+        require(consumptions.none { it.productId == batch.productId }) { "El producto terminado no puede consumirse como ingrediente del mismo lote." }
+        if (batch.mode == "quick") {
+            require(consumptions.isEmpty()) { "La producción rápida no debe incluir consumos de receta." }
+        } else {
+            require(consumptions.isNotEmpty()) { "Agrega al menos un ingrediente para la producción por receta." }
+        }
+
+        val grouped = consumptions.groupBy { it.productId }
+        var calculatedCost = 0L
+        val normalizedLines = mutableListOf<ProductionConsumptionEntity>()
+        grouped.forEach { (ingredientId, lines) ->
+            val ingredient = findProduct(ingredientId)
+                ?: throw IllegalArgumentException("Uno de los ingredientes ya no existe.")
+            require(ingredient.active) { "Un ingrediente está inactivo: ${ingredient.name}." }
+            val quantity = lines.fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
+            require(ingredient.stockMilliUnits >= quantity) { "Existencia insuficiente de ${ingredient.name}. Disponible: ${ingredient.stockMilliUnits / 1000.0}." }
+            val lineCost = divideHalfUp(BigInteger.valueOf(ingredient.costCents).multiply(BigInteger.valueOf(quantity)), BigInteger.valueOf(1000L))
+            calculatedCost = Math.addExact(calculatedCost, lineCost)
+            normalizedLines += ProductionConsumptionEntity(
+                id = UUID.randomUUID().toString(),
+                batchId = batch.id,
+                productId = ingredientId,
+                quantityMilliUnits = quantity,
+                unitCostCents = ingredient.costCents,
+                totalCostCents = lineCost
+            )
+        }
+        val totalCost = if (batch.mode == "recipe") calculatedCost else batch.totalCostCents
+        require(totalCost >= 0L) { "El costo de producción no puede ser negativo." }
+        if (batch.mode == "recipe") {
+            require(batch.totalCostCents == 0L || batch.totalCostCents == totalCost) {
+                "El costo de la receta cambió; vuelve a calcular el lote antes de guardarlo."
+            }
+        }
+        val unitCost = divideHalfUp(
+            BigInteger.valueOf(totalCost).multiply(BigInteger.valueOf(1000L)),
+            BigInteger.valueOf(batch.quantityMilliUnits)
+        )
+        val nextStock = Math.addExact(output.stockMilliUnits, batch.quantityMilliUnits)
+        val weightedCost = divideHalfUp(
+            BigInteger.valueOf(output.stockMilliUnits).multiply(BigInteger.valueOf(output.costCents))
+                .add(BigInteger.valueOf(batch.quantityMilliUnits).multiply(BigInteger.valueOf(unitCost))),
+            BigInteger.valueOf(nextStock)
+        )
+        val savedBatch = batch.copy(totalCostCents = totalCost, unitCostCents = unitCost)
+        insertProductionBatch(savedBatch)
+        if (normalizedLines.isNotEmpty()) {
+            insertProductionConsumptions(normalizedLines)
+            normalizedLines.forEach { line ->
+                val ingredient = findProduct(line.productId)!!
+                val after = ingredient.stockMilliUnits - line.quantityMilliUnits
+                check(setProductStock(ingredient.id, after, batch.createdAt) == 1) {
+                    "No se pudo descontar el ingrediente ${ingredient.name}."
+                }
+                insertStockMovements(listOf(StockMovementEntity(
+                    id = UUID.randomUUID().toString(), productId = ingredient.id,
+                    movementType = "PRODUCTION_CONSUMPTION", direction = "OUT",
+                    quantityMilliUnits = line.quantityMilliUnits,
+                    balanceBeforeMilliUnits = ingredient.stockMilliUnits,
+                    balanceAfterMilliUnits = after,
+                    reference = "Consumo de producción ${batch.id}",
+                    sourceId = batch.id, createdAt = batch.createdAt,
+                    costBeforeCents = ingredient.costCents, costAfterCents = ingredient.costCents
+                )))
+            }
+        }
+        check(updateProductStockAndCost(batch.productId, nextStock, weightedCost, batch.createdAt) == 1) {
+            "No se pudo incorporar el producto terminado al inventario."
+        }
+        insertStockMovements(listOf(StockMovementEntity(
+            id = UUID.randomUUID().toString(), productId = output.id,
+            movementType = "PRODUCTION", direction = "IN",
+            quantityMilliUnits = batch.quantityMilliUnits,
+            balanceBeforeMilliUnits = output.stockMilliUnits,
+            balanceAfterMilliUnits = nextStock,
+            reference = "Producción propia ${batch.id}",
+            sourceId = batch.id, createdAt = batch.createdAt,
+            costBeforeCents = output.costCents, costAfterCents = weightedCost
+        )))
+    }
+
+    private fun divideHalfUp(numerator: BigInteger, denominator: BigInteger): Long {
+        require(denominator.signum() > 0)
+        val parts = numerator.divideAndRemainder(denominator)
+        val rounded = if (parts[1].abs().multiply(BigInteger.valueOf(2L)) >= denominator.abs()) {
+            parts[0].add(BigInteger.valueOf(if (numerator.signum() >= 0) 1L else -1L))
+        } else parts[0]
+        return rounded.longValueExact()
+    }
+\n    private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
         val result = linkedMapOf<String, Long>()
         items.forEach { (id, quantity) ->
             require(quantity > 0)
