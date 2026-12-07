@@ -425,6 +425,32 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cancellingOneSaleDoesNotEraseDemandFromAnotherSaleInTheSamePeriod() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 3_000L))
+        dao.createSaleWithLines(
+            sale("demand-cancelled-sale", 10_000L).copy(createdAt = timestamp),
+            listOf(saleLine("demand-cancelled-sale"))
+        )
+        dao.cancelUnpaidSale("demand-cancelled-sale", timestamp)
+        dao.createSaleWithLines(
+            sale("demand-surviving-sale", 10_000L).copy(createdAt = timestamp),
+            listOf(saleLine("demand-surviving-sale"))
+        )
+
+        val start = timestamp.substring(0, 10)
+        val end = LocalDate.parse(start).plusDays(1).toString()
+        val demand = dao.productDemandBetween(start, end)
+
+        assertEquals(
+            "La anulación debe neutralizar solo su propia venta, no la demanda de otra venta.",
+            1_000L,
+            demand.single { it.productId == "product-1" }.soldMilliUnits
+        )
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
+    @Test
     fun damagedReturnDoesNotReduceInventoryDemandWhenStockWasNotRestored() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
