@@ -637,6 +637,38 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun restockedSaleReturnWorksForArchivedProduct() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 5_000L))
+        val saleId = "sale-return-archived-product"
+        dao.createSaleWithLines(
+            sale(saleId, 5_000L),
+            listOf(saleLine(saleId).copy(quantityMilliUnits = 500L, lineTotalCents = 5_000L))
+        )
+        dao.setProductActive("product-1", false, now())
+
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "return-archived-product", saleId, 5_000L,
+                "credit", "Devolución de producto archivado", now()
+            ),
+            listOf(SaleReturnLineEntity(
+                "return-line-archived-product", "return-archived-product",
+                "line-$saleId", "product-1", 500L, 5_000L, 2_500L, "restock"
+            ))
+        )
+
+        val restored = dao.findProduct("product-1")!!
+        assertFalse(restored.active)
+        assertEquals(1_000L, restored.stockMilliUnits)
+        assertEquals(5_000L, restored.costCents)
+        val movement = dao.stockMovementsForProduct("product-1").single {
+            it.sourceId == "return-archived-product"
+        }
+        assertEquals(500L, movement.quantityMilliUnits)
+        assertEquals(1_000L, movement.balanceAfterMilliUnits)
+    }
+
+    @Test
     fun supplierReturnRemovesStockAtCurrentAverageWithoutChangingRemainingAverage() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 5_000L))
         dao.createPurchaseWithLines(
