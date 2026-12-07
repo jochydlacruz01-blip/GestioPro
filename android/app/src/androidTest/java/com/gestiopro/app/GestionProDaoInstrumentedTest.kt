@@ -1251,12 +1251,24 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1_000L, report.cashExpensesCents)
         assertEquals(14_000L, report.cashAvailableCents)
 
+        val cashRows = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 100, 0)
+            .filter { it.cashImpactCents != 0L }
+        assertEquals(4_000L, cashRows.sumOf { it.cashImpactCents })
+        assertEquals(
+            report.cashAvailableCents,
+            report.cashOpeningBalanceCents + cashRows.sumOf { it.cashImpactCents }
+        )
+
         dao.recordCashOpeningBalance(
             CashOpeningBalanceEntity("cash-opening-2", date, 15_000L, "Corrección de apertura", LocalDateTime.now().plusSeconds(1).toString())
         )
         report = dao.periodReport(monthStart(), nextMonthStart())
         assertEquals(15_000L, report.cashOpeningBalanceCents)
         assertEquals(19_000L, report.cashAvailableCents)
+        assertEquals(
+            report.cashAvailableCents,
+            report.cashOpeningBalanceCents + cashRows.sumOf { it.cashImpactCents }
+        )
         assertEquals(2, dao.cashOpeningBalancesForDate(date).size)
     }
 
