@@ -579,7 +579,7 @@ private fun GestionProApp(
             val loaded = withContext(Dispatchers.IO) {
                 val salesHistory = dao.monthlySalesTotals()
                 val purchaseHistory = dao.monthlyPurchaseTotals()
-                val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents.coerceAtLeast(0L) }
+                val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
                     customers = dao.allCustomers(),
@@ -856,9 +856,8 @@ private fun GestionProApp(
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
-                                    val maxValue = months.maxOfOrNull { maxOf(salesByMonth[it]?.totalCents ?: 0L, purchasesByMonth[it]?.totalCents ?: 0L) }?.coerceAtLeast(1L) ?: 1L
-                                    val salesValues = months.map { (salesByMonth[it]?.totalCents ?: 0L).coerceAtLeast(0L) }
-                                    val purchaseValues = months.map { (purchasesByMonth[it]?.totalCents ?: 0L).coerceAtLeast(0L) }
+                                    val salesValues = months.map { salesByMonth[it]?.totalCents ?: 0L }
+                                    val purchaseValues = months.map { purchasesByMonth[it]?.totalCents ?: 0L }
                                     NexoraFinancialChart(months, salesValues, purchaseValues)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("● Ventas", color = Color(0xFF20C7C2), fontSize = 11.sp)
@@ -1657,7 +1656,7 @@ private fun GestionProApp(
                                 refresh++
                             }
                         }
-                        item { PanelCard("Saldos pendientes actuales", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
+                        item { PanelCard("Saldos pendientes al cierre del período", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
                         item {
                             val closed = previousClosing
                             PanelCard(
@@ -3389,20 +3388,27 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
 
 @Composable
 private fun NexoraFinancialChart(months: List<String>, sales: List<Long>, purchases: List<Long>) {
-    val maximum = (sales + purchases).maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val maxMagnitude = (sales + purchases).maxOfOrNull { kotlin.math.abs(it.toDouble()) }?.coerceAtLeast(1.0) ?: 1.0
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(168.dp)) {
         val left = 12.dp.toPx()
         val right = size.width - 10.dp.toPx()
         val top = 12.dp.toPx()
         val bottom = size.height - 12.dp.toPx()
-        repeat(4) { index ->
-            val y = top + (bottom - top) * index / 3f
-            drawLine(Color.White.copy(alpha = 0.13f), androidx.compose.ui.geometry.Offset(left, y), androidx.compose.ui.geometry.Offset(right, y), strokeWidth = 1.dp.toPx())
+        val centerY = (top + bottom) / 2f
+        repeat(5) { index ->
+            val y = top + (bottom - top) * index / 4f
+            drawLine(
+                if (index == 2) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.13f),
+                androidx.compose.ui.geometry.Offset(left, y),
+                androidx.compose.ui.geometry.Offset(right, y),
+                strokeWidth = if (index == 2) 1.5.dp.toPx() else 1.dp.toPx()
+            )
         }
         fun point(index: Int, value: Long): androidx.compose.ui.geometry.Offset {
             val x = if (months.size <= 1) (left + right) / 2f else left + (right - left) * index / (months.size - 1).toFloat()
-            val y = bottom - (bottom - top) * (value.toDouble() / maximum.toDouble()).toFloat()
-            return androidx.compose.ui.geometry.Offset(x, y)
+            val halfHeight = (bottom - top) / 2f
+            val y = centerY - halfHeight * (value.toDouble() / maxMagnitude).toFloat()
+            return androidx.compose.ui.geometry.Offset(x, y.coerceIn(top, bottom))
         }
         fun drawSeries(values: List<Long>, color: Color) {
             if (values.isEmpty()) return
