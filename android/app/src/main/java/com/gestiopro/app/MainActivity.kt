@@ -3582,12 +3582,11 @@ private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTr
 @Composable
 private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val imageState = produceState<androidx.compose.ui.graphics.ImageBitmap?>(
-        initialValue = null,
-        key1 = productId,
-        key2 = photoRevision
-    ) {
-        value = withContext(Dispatchers.IO) {
+    var image by remember(productId, photoRevision) {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    LaunchedEffect(productId, photoRevision) {
+        image = withContext(Dispatchers.IO) {
             val file = ProductPhotoSharing.photoFilesForBackup(context)
                 .firstOrNull { it.nameWithoutExtension.equals(productId, ignoreCase = true) }
             if (file == null) {
@@ -3603,7 +3602,6 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
             }
         }
     }
-    val image = imageState.value
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
