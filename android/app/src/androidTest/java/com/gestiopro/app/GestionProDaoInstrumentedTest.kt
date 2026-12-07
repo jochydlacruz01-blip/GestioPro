@@ -216,6 +216,45 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun stockMovementHistoryUsesInsertionOrderWhenTimestampsAreIdentical() = runBlocking {
+        val sameTimestamp = "2026-12-01T10:00:00"
+        dao.createProductWithOpeningStock(
+            product(stock = 2_000L).copy(updatedAt = sameTimestamp)
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                "same-time-purchase", null, 4_000L, 0L, 4_000L,
+                0L, 4_000L, "open", sameTimestamp
+            ),
+            listOf(PurchaseLineEntity(
+                "same-time-purchase-line", "same-time-purchase", "product-1",
+                "Producto de prueba", 1_000L, 4_000L, 4_000L
+            ))
+        )
+        dao.createSaleWithLines(
+            sale("same-time-sale", 10_000L).copy(createdAt = sameTimestamp),
+            listOf(saleLine("same-time-sale"))
+        )
+
+        val newestFirst = dao.stockMovementsForProduct("product-1")
+        assertEquals(
+            listOf("SALE", "PURCHASE", "OPENING_BALANCE"),
+            newestFirst.map { it.movementType }
+        )
+
+        var expectedBalance = 0L
+        newestFirst.asReversed().forEach { movement ->
+            assertEquals(expectedBalance, movement.balanceBeforeMilliUnits)
+            val delta = if (movement.direction == "IN") movement.quantityMilliUnits
+                else if (movement.direction == "OUT") -movement.quantityMilliUnits else 0L
+            assertEquals(expectedBalance + delta, movement.balanceAfterMilliUnits)
+            expectedBalance = movement.balanceAfterMilliUnits
+        }
+        assertEquals(2_000L, expectedBalance)
+        assertEquals(expectedBalance, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
+    @Test
     fun stockLedgerBalancesReconcileWithPersistedProductStockAcrossMovementTypes() = runBlocking {
         val openingAt = "2026-12-01T08:00:00"
         val adjustmentAt = "2026-12-01T09:00:00"
