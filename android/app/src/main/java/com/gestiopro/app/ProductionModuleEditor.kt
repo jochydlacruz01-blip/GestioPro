@@ -162,6 +162,22 @@ fun ProductionModuleEditor(
                             Column(Modifier.weight(1f)) {
                                 Text(product?.name ?: "Ingrediente", fontWeight = FontWeight.Medium)
                                 Text("Cantidad: ${line.quantityMilliUnits / 1000.0}", style = MaterialTheme.typography.bodySmall)
+                                if (product != null) {
+                                    val lineCost = BigDecimal.valueOf(product.costCents)
+                                        .multiply(BigDecimal.valueOf(line.quantityMilliUnits))
+                                        .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
+                                        .longValueExact()
+                                    Text(
+                                        "Costo unitario: RD$ ${"%.2f".format(product.costCents / 100.0)} · Total: RD$ ${"%.2f".format(lineCost / 100.0)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        "Existencia actual: ${product.stockMilliUnits / 1000.0}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             TextButton(onClick = { ingredients.removeAt(index) }) { Text("Quitar") }
                         }
@@ -249,13 +265,21 @@ fun ProductionModuleEditor(
 }
 
 private fun parseProductionQuantity(value: String): Long {
-    val parsed = BigDecimal(value.trim().replace(",", "."))
+    val normalized = value.trim().replace(",", ".")
+    require(normalized.matches(Regex("\\d+(?:\\.\\d{1,3})?"))) {
+        "Escribe una cantidad válida con máximo 3 decimales, sin separadores de miles."
+    }
+    val parsed = BigDecimal(normalized)
     require(parsed > BigDecimal.ZERO) { "La cantidad debe ser mayor que cero." }
-    return parsed.setScale(3, RoundingMode.HALF_UP).movePointRight(3).longValueExact()
+    return parsed.movePointRight(3).longValueExact()
 }
 
 private fun parseProductionMoney(value: String): Long {
-    val parsed = BigDecimal(value.trim().replace(",", "."))
+    val normalized = value.trim().replace(",", ".")
+    require(normalized.matches(Regex("\\d+(?:\\.\\d{1,2})?"))) {
+        "Escribe un importe válido con máximo 2 decimales, sin separadores de miles."
+    }
+    val parsed = BigDecimal(normalized)
     require(parsed > BigDecimal.ZERO) { "El costo debe ser mayor que cero." }
-    return parsed.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
+    return parsed.movePointRight(2).longValueExact()
 }
