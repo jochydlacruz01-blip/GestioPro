@@ -1827,7 +1827,8 @@ abstract class GestionProDao {
         val rounded = if (parts[1].abs().multiply(BigInteger.valueOf(2L)) >= denominator.abs()) {
             parts[0].add(BigInteger.valueOf(if (numerator.signum() >= 0) 1L else -1L))
         } else parts[0]
-        return rounded.longValueExact()
+        require(rounded >= BigInteger.valueOf(Long.MIN_VALUE) && rounded <= BigInteger.valueOf(Long.MAX_VALUE)) { "El costo de producción supera el límite permitido." }
+        return rounded.toLong()
     }
 
     private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
