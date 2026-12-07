@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.net.Uri
 import android.app.Activity
 import android.graphics.Paint
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
 import android.app.KeyguardManager
@@ -16,6 +17,7 @@ import androidx.core.content.FileProvider
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,6 +37,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -1041,7 +1046,19 @@ private fun GestionProApp(
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         items(products, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                PanelCard(p.name, "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado")
+                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
+                                if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        ProductPhotoThumbnail(p.id, Modifier.size(82.dp))
+                                        Column(Modifier.weight(1f)) { PanelCard(p.name, productDetails) }
+                                    }
+                                } else {
+                                    PanelCard(p.name, productDetails)
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = { editingProduct = p }) { Text("Editar") }
@@ -2625,14 +2642,17 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
         onDismissRequest = onDismiss,
         title = { Text("Editar producto") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(sku, { sku = it }, label = { Text("Código SKU") }, singleLine = true)
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, minLines = 2)
-                OutlinedTextField(cost, { cost = it }, label = { Text("Costo (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(price, { price = it }, label = { Text("Precio (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(leadTimeDays, { leadTimeDays = it }, label = { Text("Plazo de entrega (días)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(safetyStockDays, { safetyStockDays = it }, label = { Text("Días de seguridad") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(sku, { sku = it }, label = { Text("Código SKU") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(cost, { cost = it }, label = { Text("Costo (RD$)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(price, { price = it }, label = { Text("Precio (RD$)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(leadTimeDays, { leadTimeDays = it }, label = { Text("Plazo de entrega (días)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                OutlinedTextField(safetyStockDays, { safetyStockDays = it }, label = { Text("Días de seguridad") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
         },
         confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true)) { Text("Guardar") } },
@@ -3537,3 +3557,49 @@ private fun money(value: Long): String {
 }
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
+
+@Composable
+private fun ProductPhotoThumbnail(productId: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val imageState = produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = productId
+    ) {
+        value = withContext(Dispatchers.IO) {
+            val file = ProductPhotoSharing.photoFilesForBackup(context)
+                .firstOrNull { it.nameWithoutExtension.equals(productId, ignoreCase = true) }
+            if (file == null) {
+                null
+            } else {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                val sampleSize = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                    minOf(bounds.outWidth / 240, bounds.outHeight / 240).coerceAtLeast(1)
+                } else 1
+                val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
+            }
+        }
+    }
+    val image = imageState.value
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Panel,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+    ) {
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = "Fotografía de producto",
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Inventory, contentDescription = null, tint = Muted, modifier = Modifier.size(28.dp))
+            }
+        }
+    }
+}
+
