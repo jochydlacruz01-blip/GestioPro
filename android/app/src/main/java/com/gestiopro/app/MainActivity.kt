@@ -3602,15 +3602,16 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
             }
         }
     }
+    val thumbnail = image
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = Panel,
         border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
     ) {
-        if (image != null) {
+        if (thumbnail != null) {
             Image(
-                bitmap = image,
+                bitmap = thumbnail,
                 contentDescription = "Fotografía de producto",
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
                 contentScale = ContentScale.Crop
