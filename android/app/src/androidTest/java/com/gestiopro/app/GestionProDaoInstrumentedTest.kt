@@ -425,6 +425,35 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun damagedReturnDoesNotReduceInventoryDemandWhenStockWasNotRestored() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
+        dao.createSaleWithLines(
+            sale("sale-demand-damaged", 10_000L).copy(createdAt = timestamp),
+            listOf(saleLine("sale-demand-damaged"))
+        )
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "return-demand-damaged", "sale-demand-damaged", 5_000L,
+                "credit", "Producto devuelto dañado", timestamp
+            ),
+            listOf(SaleReturnLineEntity(
+                "return-line-demand-damaged", "return-demand-damaged",
+                "line-sale-demand-damaged", "product-1", 500L, 5_000L, 2_500L, "damaged"
+            ))
+        )
+
+        val demand = dao.productDemandBetween(monthStart(), nextMonthStart())
+
+        assertEquals(
+            "Una devolución dañada no debe reducir la demanda porque el artículo no volvió al inventario.",
+            1_000L,
+            demand.single().soldMilliUnits
+        )
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
+    @Test
     fun damagedReturnDoesNotRestoreInventoryCostInGrossProfit() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-damaged", 10_000L), listOf(saleLine("sale-damaged")))
