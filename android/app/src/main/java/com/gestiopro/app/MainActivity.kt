@@ -1368,7 +1368,7 @@ private fun GestionProApp(
                     }
                     Section.RECEIVABLES -> {
                         item {
-                            PaymentEditor(receivables) { saleId, amount, note, method, operationKey ->
+                            PaymentEditor(receivables, customers) { saleId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     try {
@@ -2808,7 +2808,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
     }
 }
 @Composable
-private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String, String, String, String) -> Unit) {
+private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, save: suspend (String, String, String, String, String) -> Unit) {
     var saleId by remember { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -2823,10 +2823,19 @@ private fun PaymentEditor(sales: List<SaleEntity>, save: suspend (String, String
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = sales.isNotEmpty()) {
                 val selected = sales.firstOrNull { it.id == saleId }
-                Text(selected?.let { "Venta " + it.id.take(8) + " · saldo " + money(it.balanceCents) } ?: "Seleccionar venta pendiente")
+                Text(selected?.let { sale ->
+                    val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
+                    "$customerName · Venta ${sale.id.take(8)} · saldo ${money(sale.balanceCents)}"
+                } ?: "Seleccionar venta pendiente")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                sales.forEach { s -> DropdownMenuItem(text = { Text("Venta " + s.id.take(8) + " · " + money(s.balanceCents)) }, onClick = { saleId = s.id; expanded = false }) }
+                sales.forEach { s ->
+                    val customerName = customers.firstOrNull { it.id == s.customerId }?.name ?: "Venta directa"
+                    DropdownMenuItem(
+                        text = { Text("$customerName · Venta ${s.id.take(8)} · ${money(s.balanceCents)}") },
+                        onClick = { saleId = s.id; expanded = false }
+                    )
+                }
             }
         }
         Field("Importe del abono (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
