@@ -1262,7 +1262,6 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        }
                     }
                     Section.SALES -> {
                         item {
