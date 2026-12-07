@@ -827,6 +827,10 @@ private fun GestionProApp(
                                     Metric("Ganancia bruta del período", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Modifier.weight(1f), Green)
                                     Metric("Total por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF7CCCF0))
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Metric("Total por pagar", summary?.let { money(it.payablesCents) } ?: "—", Modifier.weight(1f), Gold)
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                         item {
