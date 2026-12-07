@@ -675,7 +675,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT p.createdAt, 'Compra', p.id, COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
+                   COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo RD$ ' || printf('%.2f', pl.unitCostCents / 100.0) || ' · subtotal RD$ ' || printf('%.2f', pl.lineTotalCents / 100.0), ' | '), ''),
                    (p.subtotalCents - p.discountCents), 0,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM stock_movements cancel
@@ -730,7 +730,7 @@ abstract class GestionProDao {
 
             SELECT cancel.createdAt, 'Anulación de compra', p.id,
                    COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(GROUP_CONCAT(pl.description, ' / '), ''),
+                   COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo RD$ ' || printf('%.2f', pl.unitCostCents / 100.0) || ' · subtotal RD$ ' || printf('%.2f', pl.lineTotalCents / 100.0), ' | '), ''),
                    -(p.subtotalCents - p.discountCents), 0, 0, 'anulado'
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
