@@ -267,8 +267,7 @@ abstract class GestionProDao {
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
-              AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
-                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)), 0)
+), 0)
           - COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000) FROM sale_lines sl
             INNER JOIN sales s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
@@ -295,8 +294,7 @@ abstract class GestionProDao {
           CASE WHEN
             EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-                AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
-                  AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)
+  
                 AND sl.costSnapshotKnown = 0)
             OR EXISTS(SELECT 1 FROM sale_return_lines srl
               INNER JOIN sales_returns sr ON sr.id = srl.returnId
@@ -524,8 +522,7 @@ abstract class GestionProDao {
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
                 AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                   WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
-                AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
-                  AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive))
+)
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
@@ -537,8 +534,7 @@ abstract class GestionProDao {
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
                 AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                   WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
-                AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
-                  AND sm.movementType = 'PURCHASE_CANCEL' AND sm.createdAt < :endExclusive))
+)
             - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
             - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
