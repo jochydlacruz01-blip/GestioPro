@@ -26,7 +26,9 @@ import java.io.File
         PurchaseReturnLineEntity::class,
         PeriodClosingEntity::class,
         ExpenseEntity::class,
-        CashOpeningBalanceEntity::class
+        CashOpeningBalanceEntity::class,
+        ProductionBatchEntity::class,
+        ProductionConsumptionEntity::class
     ],
     version = 20,
     exportSchema = false
