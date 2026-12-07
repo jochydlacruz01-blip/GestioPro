@@ -2720,6 +2720,37 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun samePeriodSaleAndPurchaseCancellationsNetToZeroInFinancialReports() = runBlocking {
+        val timestamp = LocalDate.now().withDayOfMonth(6).atTime(10, 0).toString()
+        val cancelledAt = LocalDate.now().withDayOfMonth(6).atTime(11, 0).toString()
+        val start = LocalDate.now().withDayOfMonth(1).toString()
+        val end = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        val secondProduct = product(stock = 0L).copy(id = "product-purchase-same-period", sku = "SKU-P")
+        dao.createProductWithOpeningStock(secondProduct)
+        dao.createSaleWithLines(
+            sale("sale-same-period-cancel", 10_000L).copy(createdAt = timestamp),
+            listOf(saleLine("sale-same-period-cancel"))
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity("purchase-same-period-cancel", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
+            listOf(PurchaseLineEntity("line-purchase-same-period-cancel", "purchase-same-period-cancel",
+                secondProduct.id, secondProduct.name, 1_000L, 10_000L, 10_000L))
+        )
+        dao.cancelUnpaidSale("sale-same-period-cancel", cancelledAt)
+        dao.cancelUnpaidPurchase("purchase-same-period-cancel", cancelledAt)
+
+        val report = dao.periodReport(start, end)
+        val profit = dao.periodProfit(start, end)
+        assertEquals("La venta y su anulación en el mismo mes deben neutralizarse.", 0L, report.salesCents)
+        assertEquals("La compra y su anulación en el mismo mes deben neutralizarse.", 0L, report.purchasesCents)
+        assertEquals("La utilidad debe quedar neutralizada en el mismo mes.", 0L, profit.grossProfitCents)
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct(secondProduct.id)!!.stockMilliUnits)
+    }
+
+    @Test
     fun datedSaleAndPurchaseCancellationsReverseTheirOriginalPeriodEffects() = runBlocking {
         val originalMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val originalAt = originalMonth.plusDays(5).atTime(10, 0).toString()
