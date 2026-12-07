@@ -36,7 +36,8 @@ data class BusinessProfile(
             .putString("address", address.trim())
             .putString("email", email.trim())
             .putString("taxId", taxId.trim())
-            .putBoolean("productionModuleEnabled", productionModuleEnabled)\n            .putBoolean("productionModuleEnabled", productionModuleEnabled)
+            .putBoolean("productionModuleEnabled", productionModuleEnabled)
+
             .commit()
             .also { check(it) { "No se pudieron guardar los datos del negocio." } }
     }
@@ -104,7 +105,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var address by remember(profile) { mutableStateOf(profile.address) }
     var email by remember(profile) { mutableStateOf(profile.email) }
     var taxId by remember(profile) { mutableStateOf(profile.taxId) }
-    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }\n    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
+    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
+
     var validationError by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saveSuccess by remember { mutableStateOf<String?>(null) }
