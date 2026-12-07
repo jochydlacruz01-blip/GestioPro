@@ -192,14 +192,15 @@ internal object DatabaseEncryption {
             if (destination.exists()) check(destination.delete()) {
                 "No se pudo retirar una copia temporal anterior del respaldo."
             }
-            // Materialize the target before ATTACH. SQLCipher must open an existing,
-            // app-private file rather than relying on implicit creation by SQLite.
+            // ATTACH DATABASE creates a new SQLite database when the path does not
+            // exist. Do not pre-create a zero-byte file: let SQLCipher own creation
+            // of the destination and report any genuine filesystem/open failure.
             val destinationFile = destination.canonicalFile
-            check(destinationFile.createNewFile()) {
-                "No se pudo crear el archivo temporal del respaldo: ${destinationFile.path}"
+            check(!destinationFile.exists()) {
+                "La ruta temporal del respaldo ya existe y no se puede reutilizar: ${destinationFile.path}"
             }
-            check(destinationFile.isFile && destinationFile.canWrite()) {
-                "El archivo temporal del respaldo no permite escritura: ${destinationFile.path}"
+            check(destinationDirectory.isDirectory && destinationDirectory.canWrite()) {
+                "El directorio temporal del respaldo no permite escritura: ${destinationDirectory.path}"
             }
             val database = SQLiteDatabase.openDatabase(
                 source.absolutePath,
