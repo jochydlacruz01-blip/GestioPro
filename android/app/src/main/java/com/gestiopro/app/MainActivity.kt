@@ -80,7 +80,7 @@ private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
 private const val HISTORY_PAGE_SIZE = 25
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, BUSINESS_PROFILE }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE }
 
 class MainActivity : ComponentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
@@ -247,6 +247,7 @@ private fun GestionProApp(
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
+    var productionBatches by remember { mutableStateOf(emptyList<ProductionBatchEntity>()) }
     var stockMovementTotal by remember { mutableIntStateOf(0) }
     var stockMovementPage by remember { mutableIntStateOf(0) }
     var productDemand by remember { mutableStateOf(emptyList<ProductDemand>()) }
@@ -260,6 +261,18 @@ private fun GestionProApp(
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
+    LaunchedEffect(businessProfile.productionModuleEnabled) {
+        if (!businessProfile.productionModuleEnabled && section == Section.PRODUCTION) section = Section.HOME
+    }
+    LaunchedEffect(refresh, section, businessProfile.productionModuleEnabled) {
+        if (businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
+            try {
+                productionBatches = withContext(Dispatchers.IO) { database.gestionProDao().productionBatchesPage(30, 0) }
+            } catch (error: Exception) {
+                failure = error.message ?: "No se pudo cargar el historial de producción."
+            }
+        }
+    }
     var showWelcomeIntro by rememberSaveable { mutableStateOf(true) }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
     var productPhotoRevision by remember { mutableIntStateOf(0) }
@@ -764,7 +777,7 @@ private fun GestionProApp(
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ).forEach { (label, destination) ->
+                            ) + if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()).forEach { (label, destination) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
                         }
@@ -774,7 +787,7 @@ private fun GestionProApp(
         ) { innerPadding ->
             Surface(Modifier.fillMaxSize().padding(innerPadding), color = Navy) {
                 Row(Modifier.fillMaxSize()) {
-                    if (wideLayout) NexoraSidebar(section, onSelect = { section = it })
+                    if (wideLayout) NexoraSidebar(section, businessProfile.productionModuleEnabled, onSelect = { section = it })
                     LazyColumn(
                     Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1428,6 +1441,49 @@ private fun GestionProApp(
                                     refresh++
                                 }
                             )
+                        }
+                    }
+                    Section.PRODUCTION -> {
+                        if (businessProfile.productionModuleEnabled) {
+                            item {
+                                ProductionModuleEditor(products = products) { batch, ingredients ->
+                                    transferScope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                database.gestionProDao().registerProductionBatch(batch, ingredients)
+                                            }
+                                            message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
+                                            failure = null
+                                            refresh++
+                                        } catch (error: Exception) {
+                                            failure = error.message ?: "No se pudo registrar el lote de producción."
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                Text("Historial de producción", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                if (productionBatches.isEmpty()) {
+                                    PanelCard("Todavía no hay lotes", "Cuando registres una fabricación, aparecerá aquí con su costo y fecha.")
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        productionBatches.forEach { batch ->
+                                            val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
+                                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(productName, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted)
+                                                    Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted)
+                                                    Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
+                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            item { PanelCard("Módulo desactivado", "Activa Producción propia desde Configuración del negocio para utilizar esta función.") }
                         }
                     }
                     Section.BUSINESS_PROFILE -> {
@@ -3542,7 +3598,7 @@ private fun NexoraFinancialChart(months: List<String>, sales: List<Long>, purcha
 }
 
 @Composable
-private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
+private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
     val entries = listOf(
         Triple("Inicio", Icons.Filled.Home, Section.HOME),
         Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
@@ -3558,7 +3614,7 @@ private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
-    )
+    ) + if (showProduction) listOf(Triple("Producción propia", Icons.Filled.Factory, Section.PRODUCTION)) else emptyList()
     Column(
         Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF05292C)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
