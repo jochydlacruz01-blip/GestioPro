@@ -3587,8 +3587,7 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
     }
     LaunchedEffect(productId, photoRevision) {
         image = withContext(Dispatchers.IO) {
-            val file = ProductPhotoSharing.photoFilesForBackup(context)
-                .firstOrNull { it.nameWithoutExtension.equals(productId, ignoreCase = true) }
+            val file = ProductPhotoSharing.photoFileForThumbnail(context, productId)
             if (file == null) {
                 null
             } else {
