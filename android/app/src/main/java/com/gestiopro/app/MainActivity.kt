@@ -654,7 +654,7 @@ private fun GestionProApp(
     }
 
     if (showWelcomeIntro) {
-        NexoraWelcomeIntro(ownerName = businessProfile.ownerName, onContinue = { showWelcomeIntro = false })
+        NexoraWelcomeIntro(ownerName = businessProfile.ownerName, businessName = businessProfile.businessName, onContinue = { showWelcomeIntro = false })
         return
     }
 
@@ -3197,11 +3197,11 @@ private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
 }
 
 @Composable
-private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
+private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContinue: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF062F32), Color(0xFF0B4143), Color(0xFF14504C))
+                listOf(Color(0xFF05292C), Color(0xFF0B4143), Color(0xFF14504C))
             )
         ).padding(28.dp),
         contentAlignment = Alignment.Center
@@ -3209,13 +3209,13 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Box(
-                modifier = Modifier.size(112.dp).background(Gold.copy(alpha = 0.12f), RoundedCornerShape(34.dp)),
+                modifier = Modifier.size(116.dp).background(Gold.copy(alpha = 0.13f), RoundedCornerShape(34.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("∞", color = Gold, fontSize = 82.sp, fontWeight = FontWeight.Light, lineHeight = 82.sp)
+                Text("∞", color = Gold, fontSize = 86.sp, fontWeight = FontWeight.Light, lineHeight = 86.sp)
             }
             Text("NEXORA", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
             Box(Modifier.width(86.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
@@ -3227,12 +3227,29 @@ private fun NexoraWelcomeIntro(ownerName: String, onContinue: () -> Unit) {
                 fontWeight = FontWeight.Medium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
+            if (businessName.isNotBlank()) {
+                Text(
+                    businessName.trim(),
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
             if (ownerName.isNotBlank()) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(4.dp))
                 Text("PROPIETARIO", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Text(ownerName.trim(), color = Gold, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onContinue,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy),
+                contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)
+            ) {
+                Text("Entrar a NEXORA", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
         }
     }
 }
@@ -3268,9 +3285,20 @@ private fun Header(ownerName: String, businessName: String) {
 
 @Composable
 private fun Metric(title: String, value: String, modifier: Modifier, accent: Color) {
+    val symbol = when {
+        title.contains("venta", ignoreCase = true) -> Icons.Filled.ShoppingCart
+        title.contains("compra", ignoreCase = true) -> Icons.Filled.ShoppingBag
+        title.contains("ganancia", ignoreCase = true) -> Icons.Filled.TrendingUp
+        title.contains("cobrar", ignoreCase = true) || title.contains("cobro", ignoreCase = true) -> Icons.Filled.AttachMoney
+        title.contains("pagar", ignoreCase = true) || title.contains("pago", ignoreCase = true) -> Icons.Filled.Payment
+        title.contains("producto", ignoreCase = true) || title.contains("existencia", ignoreCase = true) -> Icons.Filled.Inventory
+        title.contains("agotado", ignoreCase = true) || title.contains("bajo", ignoreCase = true) -> Icons.Filled.Warning
+        title.contains("gasto", ignoreCase = true) -> Icons.Filled.ReceiptLong
+        else -> Icons.Filled.Assessment
+    }
     Card(
         modifier,
-        shape = RoundedCornerShape(19.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
         border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.58f))
     ) {
@@ -3278,19 +3306,41 @@ private fun Metric(title: String, value: String, modifier: Modifier, accent: Col
             Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.20f), Panel, Navy)
+                        listOf(accent.copy(alpha = 0.22f), Panel, Navy)
                     )
                 )
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Box(
-                Modifier.width(42.dp).height(4.dp)
-                    .background(accent, RoundedCornerShape(4.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Box(
+                    Modifier.size(38.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+                }
+                Text(
+                    title,
+                    color = accent,
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2
+                )
+            }
+            Text(
+                value,
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 18.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-            Text(title, color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            Text(value, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-            Text("Datos registrados", color = Muted, fontSize = 10.sp)
+            Text("Indicador del negocio", color = Muted, fontSize = 10.sp)
         }
     }
 }
