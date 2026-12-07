@@ -1839,12 +1839,11 @@ private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
     if (lines.isNotEmpty()) {
         Text("Artículos recibidos en esta compra", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         lines.forEach { (line, currentStock) ->
-            Text(
-                line.description + " · " + quantity(line.quantityMilliUnits) +
-                    " × " + money(line.unitCostCents) + " = " + money(line.lineTotalCents) +
-                    " · existencia actual: " + (currentStock?.let { quantity(it) } ?: "producto no disponible"),
-                color = Muted,
-                fontSize = 11.sp
+            PanelCard(
+                line.description,
+                quantity(line.quantityMilliUnits) + " × " + money(line.unitCostCents) +
+                    " = " + money(line.lineTotalCents) +
+                    "\nExistencia actual: " + (currentStock?.let { quantity(it) } ?: "producto no disponible")
             )
         }
     }
@@ -1888,7 +1887,10 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
         if (payments.isNotEmpty()) {
             Text("Historial de abonos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             payments.forEach { payment ->
-                Text("${payment.paidAt.take(10)} · ${money(payment.amountCents)} · ${payment.note.ifBlank { "Abono" }}", color = Muted, fontSize = 12.sp)
+                PanelCard(
+                    "Abono · ${payment.paidAt.take(10)}",
+                    money(payment.amountCents) + " · " + payment.note.ifBlank { "Sin nota adicional" }
+                )
             }
         }
         if (returns.isNotEmpty()) {
@@ -1922,7 +1924,10 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
         if (payments.isNotEmpty()) {
             Text("Historial de pagos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             payments.forEach { payment ->
-                Text("${payment.paidAt.take(10)} · ${money(payment.amountCents)} · ${payment.note.ifBlank { "Pago" }}", color = Muted, fontSize = 12.sp)
+                PanelCard(
+                    "Pago · ${payment.paidAt.take(10)}",
+                    money(payment.amountCents) + " · " + payment.note.ifBlank { "Sin nota adicional" }
+                )
             }
         }
         if (returns.isNotEmpty()) {
