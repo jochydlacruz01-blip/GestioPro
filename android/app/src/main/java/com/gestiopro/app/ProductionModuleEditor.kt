@@ -1,0 +1,229 @@
+package com.gestiopro.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.gestiopro.app.data.local.ProductEntity
+import com.gestiopro.app.data.local.ProductionBatchEntity
+import com.gestiopro.app.data.local.ProductionConsumptionEntity
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDateTime
+import java.util.UUID
+
+private data class ProductionIngredientDraft(val productId: String, val quantityMilliUnits: Long)
+
+@Composable
+fun ProductionModuleEditor(
+    products: List<ProductEntity>,
+    onSave: (ProductionBatchEntity, List<ProductionConsumptionEntity>) -> Unit
+) {
+    var recipeMode by rememberSaveable { mutableStateOf(false) }
+    var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull()?.id.orEmpty()) }
+    var outputQuantity by rememberSaveable { mutableStateOf("") }
+    var quickCost by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var ingredientProductId by rememberSaveable { mutableStateOf(products.firstOrNull()?.id.orEmpty()) }
+    var ingredientQuantity by rememberSaveable { mutableStateOf("") }
+    var outputMenu by remember { mutableStateOf(false) }
+    var ingredientMenu by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val ingredients = remember { mutableStateListOf<ProductionIngredientDraft>() }
+
+    val output = products.firstOrNull { it.id == outputProductId }
+    val ingredientCost = ingredients.sumOf { line ->
+        val product = products.firstOrNull { it.id == line.productId }
+        if (product == null) 0L else BigDecimal.valueOf(product.costCents)
+            .multiply(BigDecimal.valueOf(line.quantityMilliUnits))
+            .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
+            .longValueExact()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !recipeMode, onClick = { recipeMode = false; error = null }, label = { Text("Producción rápida") })
+            FilterChip(selected = recipeMode, onClick = { recipeMode = true; error = null }, label = { Text("Por receta") })
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Producto terminado", fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { outputMenu = true }, enabled = products.isNotEmpty()) {
+                    Text(output?.name ?: "Seleccionar producto")
+                }
+                DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
+                    products.filter { it.active }.forEach { product ->
+                        DropdownMenuItem(text = { Text(product.name) }, onClick = {
+                            outputProductId = product.id
+                            outputMenu = false
+                        })
+                    }
+                }
+                OutlinedTextField(
+                    value = outputQuantity,
+                    onValueChange = { outputQuantity = it; error = null },
+                    label = { Text("Cantidad fabricada") },
+                    supportingText = { Text("Admite hasta 3 decimales, por ejemplo 100 o 2.500.") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                if (!recipeMode) {
+                    OutlinedTextField(
+                        value = quickCost,
+                        onValueChange = { quickCost = it; error = null },
+                        label = { Text("Costo total de este lote (RD$)") },
+                        supportingText = { Text("Incluye ingredientes, envases y otros costos de fabricación. No registres esos mismos importes otra vez como gastos.") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                } else {
+                    Spacer(Modifier.height(2.dp))
+                    Text("Ingredientes consumidos", fontWeight = FontWeight.SemiBold)
+                    Text("Selecciona cada ingrediente que ya esté registrado en Inventario. Nexora usará su costo promedio y descontará sus existencias.")
+                    TextButton(onClick = { ingredientMenu = true }, enabled = products.any { it.active && it.id != outputProductId }) {
+                        Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente")
+                    }
+                    DropdownMenu(expanded = ingredientMenu, onDismissRequest = { ingredientMenu = false }) {
+                        products.filter { it.active && it.id != outputProductId }.forEach { product ->
+                            DropdownMenuItem(text = { Text("${product.name} · Stock ${product.stockMilliUnits / 1000.0}") }, onClick = {
+                                ingredientProductId = product.id
+                                ingredientMenu = false
+                            })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = ingredientQuantity,
+                        onValueChange = { ingredientQuantity = it; error = null },
+                        label = { Text("Cantidad de ingrediente utilizada") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Button(onClick = {
+                        try {
+                            val qty = parseProductionQuantity(ingredientQuantity)
+                            require(qty > 0L) { "La cantidad del ingrediente debe ser mayor que cero." }
+                            val product = products.firstOrNull { it.id == ingredientProductId && it.active }
+                                ?: error("Selecciona un ingrediente válido.")
+                            val current = ingredients.filter { it.productId == product.id }.sumOf { it.quantityMilliUnits }
+                            require(current + qty <= product.stockMilliUnits) {
+                                "No hay suficiente existencia de ${product.name}. Disponible: ${product.stockMilliUnits / 1000.0}."
+                            }
+                            ingredients.add(ProductionIngredientDraft(product.id, qty))
+                            ingredientQuantity = ""
+                            error = null
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo agregar el ingrediente."
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Agregar ingrediente") }
+                    ingredients.forEachIndexed { index, line ->
+                        val product = products.firstOrNull { it.id == line.productId }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(product?.name ?: "Ingrediente", fontWeight = FontWeight.Medium)
+                                Text("Cantidad: ${line.quantityMilliUnits / 1000.0}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { ingredients.removeAt(index) }) { Text("Quitar") }
+                        }
+                    }
+                    Text("Costo calculado de ingredientes: RD$ ${"%.2f".format(ingredientCost / 100.0)}", fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it.take(2000) },
+                    label = { Text("Notas del lote (opcional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = {
+                        try {
+                            val quantity = parseProductionQuantity(outputQuantity)
+                            require(output != null && output.active) { "Selecciona un producto terminado activo." }
+                            require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
+                            val totalCost = if (recipeMode) ingredientCost else parseProductionMoney(quickCost)
+                            require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
+                            if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
+                            val batchId = UUID.randomUUID().toString()
+                            val batch = ProductionBatchEntity(
+                                id = batchId,
+                                operationId = UUID.randomUUID().toString(),
+                                productId = output.id,
+                                quantityMilliUnits = quantity,
+                                totalCostCents = if (recipeMode) 0L else totalCost,
+                                unitCostCents = 0L,
+                                mode = if (recipeMode) "recipe" else "quick",
+                                notes = notes.trim(),
+                                createdAt = LocalDateTime.now().toString()
+                            )
+                            val lines = ingredients.map { line ->
+                                ProductionConsumptionEntity(
+                                    id = UUID.randomUUID().toString(),
+                                    batchId = batchId,
+                                    productId = line.productId,
+                                    quantityMilliUnits = line.quantityMilliUnits,
+                                    unitCostCents = 0L,
+                                    totalCostCents = 0L
+                                )
+                            }
+                            onSave(batch, lines)
+                            outputQuantity = ""
+                            quickCost = ""
+                            notes = ""
+                            ingredients.clear()
+                            error = null
+                        } catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo preparar el lote."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = products.any { it.active }
+                ) { Text("Registrar producción") }
+            }
+        }
+        Text("Importante: los ingredientes deben registrarse como productos de inventario para controlar sus existencias. Los costos consumidos pasan al costo del producto fabricado; no se crea un gasto duplicado.")
+    }
+}
+
+private fun parseProductionQuantity(value: String): Long {
+    val parsed = BigDecimal(value.trim().replace(",", "."))
+    require(parsed > BigDecimal.ZERO) { "La cantidad debe ser mayor que cero." }
+    return parsed.setScale(3, RoundingMode.HALF_UP).movePointRight(3).longValueExact()
+}
+
+private fun parseProductionMoney(value: String): Long {
+    val parsed = BigDecimal(value.trim().replace(",", "."))
+    require(parsed > BigDecimal.ZERO) { "El costo debe ser mayor que cero." }
+    return parsed.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
+}
