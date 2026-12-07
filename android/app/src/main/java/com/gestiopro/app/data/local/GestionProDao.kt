@@ -569,22 +569,22 @@ abstract class GestionProDao {
               )) AS payablesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Efectivo') AS cashCollectionsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashCollectionsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Sin clasificar') AS unclassifiedCollectionsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Efectivo') AS cashSupplierPaymentsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierPaymentsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierPaymentsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashCollectionsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'sin clasificar', '')) AS nonCashCollectionsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('sin clasificar', '')) AS unclassifiedCollectionsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierPaymentsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'sin clasificar', '')) AS nonCashSupplierPaymentsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('sin clasificar', '')) AS unclassifiedSupplierPaymentsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', '', 'sin clasificar')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', '', 'sin clasificar'))) AS nonCashExpensesCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('', 'sin clasificar')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('', 'sin clasificar'))) AS unclassifiedExpensesCents
 ,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Efectivo') AS cashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod NOT IN ('Efectivo', 'Sin clasificar')) AS nonCashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND paymentMethod = 'Sin clasificar') AS unclassifiedSupplierRefundsCents
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'sin clasificar', '')) AS nonCashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('sin clasificar', '')) AS unclassifiedRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'sin clasificar', '')) AS nonCashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('sin clasificar', '')) AS unclassifiedSupplierRefundsCents
 ,
           COALESCE((SELECT amountCents FROM cash_opening_balances
              WHERE businessDate < :endExclusive
@@ -749,7 +749,7 @@ abstract class GestionProDao {
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || ' · ' || sr.paymentMethod,
                    sr.amountCents,
-                   CASE WHEN sr.settlement = 'refund' AND sr.paymentMethod = 'Efectivo' THEN -sr.amountCents ELSE 0 END,
+                   CASE WHEN sr.settlement = 'refund' AND sr.LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
                    sr.settlement
             FROM sales_returns sr
@@ -766,7 +766,7 @@ abstract class GestionProDao {
                    COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(GROUP_CONCAT(pl.description, ' / '), '') || ' · ' || pr.paymentMethod,
                    pr.amountCents,
-                   CASE WHEN pr.settlement = 'refund' AND pr.paymentMethod = 'Efectivo' THEN pr.amountCents ELSE 0 END,
+                   CASE WHEN pr.settlement = 'refund' AND pr.LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
                    pr.settlement
             FROM purchase_returns pr
@@ -780,7 +780,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Cobro', pay.id, COALESCE(c.name, 'Cliente ocasional'),
-                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN pay.paymentMethod = 'Efectivo' THEN pay.amountCents ELSE 0 END, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN pay.LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END, 0, 'registrado'
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
@@ -789,7 +789,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN pay.paymentMethod = 'Efectivo' THEN -pay.amountCents ELSE 0 END, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN pay.LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END, 0, 'registrado'
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId

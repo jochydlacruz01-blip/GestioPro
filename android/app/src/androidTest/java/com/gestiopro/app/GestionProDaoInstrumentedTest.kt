@@ -112,8 +112,14 @@ class GestionProDaoInstrumentedTest {
         val report = dao.periodReport(start, end)
 
         assertEquals(2_000L, report.cashCollectionsCents)
+        assertEquals(0L, report.nonCashCollectionsCents)
         assertEquals(500L, report.cashSupplierPaymentsCents)
+        assertEquals(0L, report.nonCashSupplierPaymentsCents)
         assertEquals(1_500L, report.cashAvailableCents)
+
+        val transactions = dao.periodTransactionsPage(start, end, 20, 0)
+        assertEquals(2_000L, transactions.single { it.operationType == "Cobro" }.cashImpactCents)
+        assertEquals(-500L, transactions.single { it.operationType == "Pago a proveedor" }.cashImpactCents)
     }
 
     @Test
