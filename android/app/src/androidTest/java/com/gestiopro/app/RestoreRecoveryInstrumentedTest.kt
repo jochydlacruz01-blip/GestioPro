@@ -458,6 +458,83 @@ class RestoreRecoveryInstrumentedTest {
         File(databaseDirectory, "gestiopro-local.db.incoming.encrypted").delete()
     }
 
+    @Test
+    fun sqlCipherAttachComparesMissingAndPrecreatedEmptyBackupTargets() {
+        val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
+        val passphrase = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val outcomes = mutableMapOf<String, Boolean>()
+        try {
+            listOf("missing", "empty").forEach { mode ->
+                val source = File(workspace, "attach-source-$mode-${java.util.UUID.randomUUID()}.db")
+                val target = File(workspace, "attach-target-$mode-${java.util.UUID.randomUUID()}.db")
+                val encrypted = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                    source.absolutePath, passphrase, null,
+                    net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
+                        net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
+                    null, null
+                )
+                try {
+                    encrypted.execSQL("CREATE TABLE attach_probe (value TEXT NOT NULL)")
+                    encrypted.execSQL("INSERT INTO attach_probe(value) VALUES ('attach-ok')")
+                } finally {
+                    encrypted.close()
+                }
+                if (mode == "empty") assertTrue(target.createNewFile()) else assertFalse(target.exists())
+                val database = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                    source.absolutePath, passphrase, null,
+                    net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE,
+                    null, null
+                )
+                var attached = false
+                try {
+                    try {
+                        database.execSQL("ATTACH DATABASE ? AS backup_probe_db KEY ''", arrayOf(target.absolutePath))
+                        attached = true
+                        database.rawQuery("SELECT sqlcipher_export('backup_probe_db')", null).use { cursor ->
+                            assertTrue(cursor.moveToFirst())
+                        }
+                    } catch (failure: Exception) {
+                        outcomes[mode] = false
+                        android.util.Log.i("GestioProBackupAttachTest",
+                            "ATTACH mode=$mode failed: ${failure.javaClass.simpleName}: ${failure.message}")
+                        if (mode == "missing") throw failure
+                    } finally {
+                        if (attached) database.execSQL("DETACH DATABASE backup_probe_db")
+                    }
+                    if (attached) {
+                        outcomes[mode] = true
+                        val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
+                            target.absolutePath, null,
+                            android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+                        )
+                        try {
+                            plain.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                                assertTrue(cursor.moveToFirst())
+                                assertEquals("ok", cursor.getString(0))
+                            }
+                            plain.rawQuery("SELECT value FROM attach_probe", null).use { cursor ->
+                                assertTrue(cursor.moveToFirst())
+                                assertEquals("attach-ok", cursor.getString(0))
+                            }
+                        } finally {
+                            plain.close()
+                        }
+                    }
+                } finally {
+                    database.close()
+                    source.delete()
+                    target.delete()
+                }
+            }
+            assertEquals(true, outcomes["missing"])
+            android.util.Log.i("GestioProBackupAttachTest",
+                "Comparación SQLCipher ATTACH: destino inexistente=${outcomes["missing"]}, destino vacío precreado=${outcomes["empty"]}")
+        } finally {
+            passphrase.fill(0)
+        }
+    }
+
+
 /**
  * Isolates every persistent path used by restore-recovery tests. These tests
  * simulate destructive database/file replacement and must never resolve to
