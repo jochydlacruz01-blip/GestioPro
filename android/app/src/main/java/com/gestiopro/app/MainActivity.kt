@@ -226,6 +226,8 @@ private fun GestionProApp(
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
     var productFilter by rememberSaveable { mutableStateOf("") }
+    var customerFilter by rememberSaveable { mutableStateOf("") }
+    var supplierFilter by rememberSaveable { mutableStateOf("") }
     var saleCancelTarget by remember { mutableStateOf<SaleEntity?>(null) }
     var purchaseCancelTarget by remember { mutableStateOf<PurchaseEntity?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
@@ -891,6 +893,13 @@ private fun GestionProApp(
                         item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar resumen") } }
                     }
                     Section.CUSTOMERS -> {
+                        val normalizedCustomerFilter = customerFilter.trim().lowercase(Locale.ROOT)
+                        val visibleCustomers = customers.filter { customer ->
+                            normalizedCustomerFilter.isBlank() ||
+                                customer.name.lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
+                                customer.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
+                                customer.phone.lowercase(Locale.ROOT).contains(normalizedCustomerFilter)
+                        }
                         item {
                             CustomerEditor { name, doc, phone, address ->
                                 try {
@@ -908,9 +917,13 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        item { Text("Clientes registrados: " + customers.size, color = Color.White, fontWeight = FontWeight.Bold) }
+                        item {
+                            Text("Clientes: ${customers.size} · Activos: ${customers.count { it.active }} · Archivados: ${customers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(customerFilter, { customerFilter = it }, label = { Text("Buscar por nombre, documento o teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         if (customers.isEmpty()) item { PanelCard("Sin clientes", "Todavía no hay clientes registrados.") }
-                        items(customers, key = { it.id }) { c ->
+                        else if (visibleCustomers.isEmpty()) item { PanelCard("Sin resultados", "No hay clientes que coincidan con la búsqueda.") }
+                        items(visibleCustomers, key = { it.id }) { c ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1109,6 +1122,13 @@ private fun GestionProApp(
                         }
                     }
                     Section.SUPPLIERS -> {
+                        val normalizedSupplierFilter = supplierFilter.trim().lowercase(Locale.ROOT)
+                        val visibleSuppliers = suppliers.filter { supplier ->
+                            normalizedSupplierFilter.isBlank() ||
+                                supplier.name.lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
+                                supplier.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
+                                supplier.phone.lowercase(Locale.ROOT).contains(normalizedSupplierFilter)
+                        }
                         item {
                             SupplierEditor { name, document, phone, address ->
                                 withContext(Dispatchers.IO) {
@@ -1118,9 +1138,13 @@ private fun GestionProApp(
                                 refresh++
                             }
                         }
-                        item { Text("Proveedores registrados: " + suppliers.size, color = Color.White, fontWeight = FontWeight.Bold) }
+                        item {
+                            Text("Proveedores: ${suppliers.size} · Activos: ${suppliers.count { it.active }} · Archivados: ${suppliers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(supplierFilter, { supplierFilter = it }, label = { Text("Buscar por nombre, documento o teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
                         if (suppliers.isEmpty()) item { PanelCard("Sin proveedores", "Registra tus suplidores para controlar compras y pagos.") }
-                        items(suppliers, key = { it.id }) { supplier ->
+                        else if (visibleSuppliers.isEmpty()) item { PanelCard("Sin resultados", "No hay proveedores que coincidan con la búsqueda.") }
+                        items(visibleSuppliers, key = { it.id }) { supplier ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address + if (supplier.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
