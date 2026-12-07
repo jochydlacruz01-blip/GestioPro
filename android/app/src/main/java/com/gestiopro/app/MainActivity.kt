@@ -650,7 +650,7 @@ private fun GestionProApp(
                 // into the reconciliation of the physical cash balance.
                 val openingDate = dao.periodReport(start, end).cashOpeningBusinessDate
                     ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                val cashStart = (openingDate?.let { maxOf(startDate, it) } ?: startDate).toString()
+                val cashStart = (openingDate ?: startDate).toString()
                 var offset = 0
                 while (true) {
                     val page = dao.periodTransactionsPage(cashStart, end, 500, offset)
@@ -1578,7 +1578,7 @@ private fun GestionProApp(
                             )
                         }
                         item {
-                            Text("Se muestran los últimos 50 movimientos reales de efectivo del rango seleccionado, desde la última apertura registrada cuando existe. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
+                            Text("Se muestran los últimos 50 movimientos reales desde la última apertura de caja hasta el final del rango. Si la apertura es anterior al inicio del informe, también se incluyen esos movimientos para poder conciliar el efectivo disponible. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar flujo de efectivo") }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth()) { Text("Abrir reportes completos") }
                         }
