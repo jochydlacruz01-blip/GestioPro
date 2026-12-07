@@ -942,20 +942,6 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        if (editingCustomer != null) item {
-                            CustomerEditDialog(editingCustomer!!, onDismiss = { editingCustomer = null }) { name, document, phone, address ->
-                                transferScope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            database.gestionProDao().updateCustomerDetails(editingCustomer!!.id, name, document.ifBlank { null }, phone, address)
-                                        }
-                                        editingCustomer = null
-                                        message = "Cliente actualizado."
-                                        refresh++
-                                    } catch (error: Exception) { failure = if (error.message.orEmpty().contains("UNIQUE", true)) "El documento ya pertenece a otro cliente." else error.message ?: "No se pudo actualizar." }
-                                }
-                            }
-                        }
                     }
                     Section.PRODUCTS -> {
                         val normalizedProductFilter = productFilter.trim().lowercase(Locale.ROOT)
@@ -1147,20 +1133,6 @@ private fun GestionProApp(
                                             } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
                                         }
                                     }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
-                                }
-                            }
-                        }
-                        if (editingSupplier != null) item {
-                            SupplierEditDialog(editingSupplier!!, onDismiss = { editingSupplier = null }) { name, document, phone, address ->
-                                transferScope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            database.gestionProDao().updateSupplierDetails(editingSupplier!!.id, name, document.ifBlank { null }, phone, address)
-                                        }
-                                        editingSupplier = null
-                                        message = "Proveedor actualizado."
-                                        refresh++
-                                    } catch (error: Exception) { failure = if (error.message.orEmpty().contains("UNIQUE", true)) "El documento ya pertenece a otro proveedor." else error.message ?: "No se pudo actualizar." }
                                 }
                             }
                         }
@@ -1741,6 +1713,56 @@ private fun GestionProApp(
                     item { Text("NEXORA · Gestión inteligente de negocios", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
                 }
             }
+        }
+        if (editingCustomer != null) {
+            val customerToEdit = editingCustomer!!
+            CustomerEditDialog(
+                customer = customerToEdit,
+                onDismiss = { editingCustomer = null },
+                onSave = { name, document, phone, address ->
+                    transferScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                database.gestionProDao().updateCustomerDetails(
+                                    customerToEdit.id, name, document.ifBlank { null }, phone, address
+                                )
+                            }
+                            editingCustomer = null
+                            message = "Cliente actualizado."
+                            refresh++
+                        } catch (error: Exception) {
+                            failure = if (error.message.orEmpty().contains("UNIQUE", true))
+                                "El documento ya pertenece a otro cliente."
+                            else error.message ?: "No se pudo actualizar."
+                        }
+                    }
+                }
+            )
+        }
+        if (editingSupplier != null) {
+            val supplierToEdit = editingSupplier!!
+            SupplierEditDialog(
+                supplier = supplierToEdit,
+                onDismiss = { editingSupplier = null },
+                onSave = { name, document, phone, address ->
+                    transferScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                database.gestionProDao().updateSupplierDetails(
+                                    supplierToEdit.id, name, document.ifBlank { null }, phone, address
+                                )
+                            }
+                            editingSupplier = null
+                            message = "Proveedor actualizado."
+                            refresh++
+                        } catch (error: Exception) {
+                            failure = if (error.message.orEmpty().contains("UNIQUE", true))
+                                "El documento ya pertenece a otro proveedor."
+                            else error.message ?: "No se pudo actualizar."
+                        }
+                    }
+                }
+            )
         }
         if (editingProduct != null) {
             val productToEdit = editingProduct!!
