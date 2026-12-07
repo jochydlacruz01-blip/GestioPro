@@ -645,9 +645,15 @@ private fun GestionProApp(
                 val rows = mutableListOf<ReportTransactionRow>()
                 val start = startDate.toString()
                 val end = endDate.plusDays(1).toString()
+                // Keep the visible cash ledger aligned with cashAvailableCents:
+                // movements before the latest opening balance must not be mixed
+                // into the reconciliation of the physical cash balance.
+                val openingDate = dao.periodReport(start, end).cashOpeningBusinessDate
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val cashStart = (openingDate?.let { maxOf(startDate, it) } ?: startDate).toString()
                 var offset = 0
                 while (true) {
-                    val page = dao.periodTransactionsPage(start, end, 500, offset)
+                    val page = dao.periodTransactionsPage(cashStart, end, 500, offset)
                     rows.addAll(page.filter { it.cashImpactCents != 0L })
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
@@ -1572,7 +1578,7 @@ private fun GestionProApp(
                             )
                         }
                         item {
-                            Text("El historial muestra los últimos 50 movimientos de efectivo del rango seleccionado. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
+                            Text("Se muestran los últimos 50 movimientos reales de efectivo del rango seleccionado, desde la última apertura registrada cuando existe. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar flujo de efectivo") }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth()) { Text("Abrir reportes completos") }
                         }
