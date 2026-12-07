@@ -63,6 +63,7 @@ data class ReportTransactionRow(
 data class DashboardSummary(
     val salesTodayCents: Long,
     val receivablesCents: Long,
+    val payablesCents: Long,
     val customerCount: Int,
     val activeProductCount: Int
 )
@@ -990,6 +991,8 @@ abstract class GestionProDao {
                 WHERE substr(createdAt, 1, 10) = :localDate)) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled') AS receivablesCents,
+             (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases
+              WHERE status != 'cancelled') AS payablesCents,
             (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
             (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
     """)
