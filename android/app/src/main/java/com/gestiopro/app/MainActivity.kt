@@ -1549,7 +1549,7 @@ private fun GestionProApp(
                             PanelCard(
                                 "Efectivo disponible al $reportEndDate",
                                 if (r?.cashOpeningConfigured == true) {
-                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\\nEfectivo disponible: ${money(r.cashAvailableCents)}\\nCalculado con movimientos en efectivo desde esa apertura."
+                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nEfectivo disponible: ${money(r.cashAvailableCents)}\nCalculado con movimientos en efectivo desde esa apertura."
                                 } else {
                                     "No hay un saldo inicial de caja registrado antes de esa fecha. Regístralo para calcular el efectivo disponible sin confundirlo con el flujo neto del período."
                                 }
