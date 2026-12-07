@@ -149,6 +149,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun dashboardNetSalesTodayAttributesSaleCancellationsToCancellationDate() = runBlocking {
+        val today = LocalDate.now()
+        val todayTimestamp = today.atTime(12, 0).toString()
+        val yesterdayTimestamp = today.minusDays(1).atTime(12, 0).toString()
+        dao.createProductWithOpeningStock(product(stock = 3_000L).copy(updatedAt = todayTimestamp))
+
+        // A sale created and cancelled today must net to zero for today.
+        dao.createSaleWithLines(
+            sale("dashboard-same-day-cancel", 10_000L).copy(createdAt = todayTimestamp),
+            listOf(saleLine("dashboard-same-day-cancel"))
+        )
+        dao.cancelUnpaidSale("dashboard-same-day-cancel", todayTimestamp)
+
+        // A prior-day sale cancelled today is attributed to today's net movement.
+        dao.createSaleWithLines(
+            sale("dashboard-prior-day-cancel", 10_000L).copy(createdAt = yesterdayTimestamp),
+            listOf(saleLine("dashboard-prior-day-cancel"))
+        )
+        dao.cancelUnpaidSale("dashboard-prior-day-cancel", todayTimestamp)
+
+        val summary = dao.dashboardSummary(today.toString())
+
+        assertEquals(-10_000L, summary.salesTodayCents)
+        assertEquals(3_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
+    @Test
     fun dashboardSummaryMatchesPersistedSaleReturnReceivableAndActiveCounts() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
