@@ -356,3 +356,48 @@ data class ExpenseEntity(
     val voidedAt: String? = null,
     val voidReason: String? = null
 )
+
+
+@Entity(
+    tableName = "production_batches",
+    indices = [Index(value = ["operationId"], unique = true), Index("productId"), Index("createdAt")]
+)
+data class ProductionBatchEntity(
+    @PrimaryKey val id: String,
+    val operationId: String,
+    val productId: String,
+    val quantityMilliUnits: Long,
+    val totalCostCents: Long,
+    val unitCostCents: Long,
+    /** quick or recipe */
+    val mode: String,
+    val notes: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "production_consumptions",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProductionBatchEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["batchId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = ProductEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["productId"],
+            onDelete = ForeignKey.RESTRICT
+        )
+    ],
+    indices = [Index("batchId"), Index("productId")]
+)
+data class ProductionConsumptionEntity(
+    @PrimaryKey val id: String,
+    val batchId: String,
+    val productId: String,
+    val quantityMilliUnits: Long,
+    val unitCostCents: Long,
+    val totalCostCents: Long
+)
