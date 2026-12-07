@@ -1448,18 +1448,12 @@ private fun GestionProApp(
                         if (businessProfile.productionModuleEnabled) {
                             item {
                                 ProductionModuleEditor(products = products) { batch, ingredients ->
-                                    transferScope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) {
-                                                database.gestionProDao().registerProductionBatch(batch, ingredients)
-                                            }
-                                            message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
-                                            failure = null
-                                            refresh++
-                                        } catch (error: Exception) {
-                                            failure = error.message ?: "No se pudo registrar el lote de producción."
-                                        }
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().registerProductionBatch(batch, ingredients)
                                     }
+                                    message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
+                                    failure = null
+                                    refresh++
                                 }
                             }
                             item {
