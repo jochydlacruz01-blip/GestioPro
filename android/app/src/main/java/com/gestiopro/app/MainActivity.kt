@@ -249,11 +249,7 @@ private fun GestionProApp(
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
-    var showWelcomeIntro by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(2_400)
-        showWelcomeIntro = false
-    }
+    var showWelcomeIntro by rememberSaveable { mutableStateOf(true) }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onExternalPickerFinished()
@@ -3019,11 +3015,35 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String)
 
 @Composable
 private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp), content = {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            content()
-        })
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.38f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF153B43), Panel, Navy.copy(alpha = 0.45f))
+                    )
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
+            content = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Box(
+                        Modifier.width(4.dp).height(23.dp)
+                            .background(Gold, RoundedCornerShape(4.dp))
+                    )
+                    Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                }
+                content()
+            }
+        )
     }
 }
 
