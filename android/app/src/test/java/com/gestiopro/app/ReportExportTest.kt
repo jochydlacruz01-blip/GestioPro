@@ -107,6 +107,31 @@ class ReportExportTest {
         assertTrue(csv.contains("Saldo actual por pagar,,9.00"))
     }
     @Test
+    fun transactionCsvPreservesCompletePurchaseItemBreakdown() {
+        val details = "Producto prueba × 3.000 · costo RD$ 125.00 · subtotal RD$ 375.00 | Segundo producto × 2.000 · costo RD$ 80.00 · subtotal RD$ 160.00"
+        val csv = reportTransactionsCsv(
+            listOf(
+                ReportTransactionRow(
+                    occurredAt = "2026-12-07T10:00",
+                    operationType = "Compra",
+                    referenceId = "purchase-123",
+                    counterparty = "Proveedor",
+                    details = details,
+                    amountCents = 53_500L,
+                    cashImpactCents = 0L,
+                    balanceImpactCents = 53_500L,
+                    status = "open"
+                )
+            )
+        )
+
+        assertTrue(csv.contains("Producto prueba × 3.000"))
+        assertTrue(csv.contains("costo RD$ 125.00"))
+        assertTrue(csv.contains("Segundo producto × 2.000"))
+        assertTrue(csv.contains("subtotal RD$ 160.00"))
+    }
+
+    @Test
     fun transactionCsvNeutralizesSpreadsheetFormulasButKeepsNegativeAmountsNumeric() {
         val csv = reportTransactionsCsv(
             listOf(
