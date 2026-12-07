@@ -229,6 +229,8 @@ private fun GestionProApp(
     var productFilter by rememberSaveable { mutableStateOf("") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
+    var expandedCustomerStatementId by rememberSaveable { mutableStateOf<String?>(null) }
+    var expandedSupplierStatementId by rememberSaveable { mutableStateOf<String?>(null) }
     var saleCancelTarget by remember { mutableStateOf<SaleEntity?>(null) }
     var purchaseCancelTarget by remember { mutableStateOf<PurchaseEntity?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
@@ -983,6 +985,9 @@ private fun GestionProApp(
                                 PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { editingCustomer = c }) { Text("Editar") }
+                                    TextButton(onClick = {
+                                        expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id
+                                    }) { Text(if (expandedCustomerStatementId == c.id) "Ocultar estado" else "Estado de cuenta") }
                                     TextButton(
                                         enabled = c.phone.isNotBlank(),
                                         onClick = {
@@ -1206,6 +1211,10 @@ private fun GestionProApp(
                                 }
                             }
                         }
+                            if (expandedCustomerStatementId == c.id) {
+                                AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh)
+                            }
+                        }
                     }
                     Section.SUPPLIERS -> {
                         val normalizedSupplierFilter = supplierFilter.trim().lowercase(Locale.ROOT)
@@ -1235,6 +1244,9 @@ private fun GestionProApp(
                                 PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address + if (supplier.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { editingSupplier = supplier }) { Text("Editar") }
+                                     TextButton(onClick = {
+                                         expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
+                                     }) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta") }
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
@@ -1245,6 +1257,10 @@ private fun GestionProApp(
                                         }
                                     }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
                                 }
+                            }
+                        }
+                            if (expandedSupplierStatementId == supplier.id) {
+                                AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh)
                             }
                         }
                     }
@@ -2311,6 +2327,69 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
                         (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") +
                         "\nMotivo: " + item.reason
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountStatementPanel(
+    title: String,
+    dao: GestionProDao,
+    refreshKey: Int,
+    customerId: String? = null,
+    supplierId: String? = null
+) {
+    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
+    var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
+    var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(customerId, supplierId, refreshKey) {
+        loading = true
+        loadError = null
+        try {
+            rows = withContext(Dispatchers.IO) {
+                if (customerId != null) dao.customerAccountStatement(customerId)
+                else if (supplierId != null) dao.supplierAccountStatement(supplierId)
+                else emptyList()
+            }
+        } catch (error: Exception) {
+            loadError = error.message ?: "No se pudo cargar el estado de cuenta."
+        } finally {
+            loading = false
+        }
+    }
+    val totalDebits = rows.sumOf { it.debitCents }
+    val totalCredits = rows.sumOf { it.creditCents }
+    val finalBalance = rows.sumOf { it.debitCents - it.creditCents }
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        PanelCard(
+            "Estado de cuenta · " + title,
+            "Cargos: " + money(totalDebits) + "\nAbonos y créditos: " + money(totalCredits) +
+                "\nSaldo acumulado: " + money(finalBalance) +
+                "\nEl historial comienza en el primer movimiento registrado; no se inventa un saldo inicial."
+        )
+        when {
+            loading -> PanelCard("Cargando historial", "Consultando los movimientos de la cuenta…")
+            loadError != null -> PanelCard("No se pudo cargar", loadError!!)
+            rows.isEmpty() -> PanelCard("Sin movimientos", "Todavía no hay ventas/compras, abonos/pagos ni devoluciones a crédito para esta cuenta.")
+            else -> {
+                var runningBalance = 0L
+                val withBalances = rows.map { row ->
+                    runningBalance = Math.addExact(runningBalance, Math.subtractExact(row.debitCents, row.creditCents))
+                    row to runningBalance
+                }
+                withBalances.takeLast(50).asReversed().forEach { (row, balance) ->
+                    PanelCard(
+                        row.operationType + " · " + row.occurredAt.replace('T', ' '),
+                        (row.description.ifBlank { row.referenceId }) +
+                            "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
+                            "\nSaldo: " + money(balance)
+                    )
+                }
+                if (rows.size > 50) {
+                    Text("Se muestran los 50 movimientos más recientes de " + rows.size +
+                        "; los totales y el saldo incluyen el historial completo.", color = Muted, fontSize = 11.sp)
+                }
             }
         }
     }
