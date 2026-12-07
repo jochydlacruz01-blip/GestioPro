@@ -1966,30 +1966,30 @@ private fun GestionProApp(
                 title = { Text("Proteger copia de seguridad") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Crea un PIN numérico de exactamente 6 dígitos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Un PIN corto es más fácil de adivinar: conserva el archivo en un lugar privado.")
+                        Text("Crea una contraseña alfanumérica de 6 a 12 caracteres. Puedes combinar letras y números, sin espacios ni símbolos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Guarda la contraseña en un lugar seguro: no se puede recuperar si la pierdes.")
                         OutlinedTextField(
                             value = backupPassword,
-                            onValueChange = { backupPassword = it.filter { digit -> digit in '0'..'9' }.take(6) },
-                            label = { Text("PIN de 6 dígitos") },
+                            onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(12) },
+                            label = { Text("Contraseña del respaldo") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
                         OutlinedTextField(
                             value = backupPasswordConfirm,
-                            onValueChange = { backupPasswordConfirm = it.filter { digit -> digit in '0'..'9' }.take(6) },
-                            label = { Text("Confirmar PIN") },
+                            onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(12) },
+                            label = { Text("Confirmar contraseña") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        if (backupPassword.isNotEmpty() && backupPassword.length < 6) Text("El PIN debe contener exactamente 6 dígitos.", color = Red, fontSize = 12.sp)
+                        if (backupPassword.isNotEmpty() && backupPassword.length < 6) Text("La contraseña debe tener al menos 6 caracteres.", color = Red, fontSize = 12.sp)
                         if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = backupPassword.length == 6 && backupPasswordConfirm.length == 6 && backupPassword == backupPasswordConfirm,
+                        enabled = backupPassword.length in 6..12 && backupPasswordConfirm.length in 6..12 && backupPassword == backupPasswordConfirm,
                         onClick = {
                             pendingTransferPassword = backupPassword
                             backupPassword = ""
