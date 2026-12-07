@@ -174,15 +174,44 @@ class GestionProDaoInstrumentedTest {
         val adjustmentAt = "2026-12-01T09:00:00"
         val saleAt = "2026-12-01T10:00:00"
         dao.createProductWithOpeningStock(product(stock = 2_000L).copy(updatedAt = openingAt))
-        dao.adjustStock("product-1", 500L, "Recepción por ajuste", adjustmentAt)
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                "ledger-reconcile-purchase", null, 4_000L, 0L, 4_000L,
+                0L, 4_000L, "open", adjustmentAt
+            ),
+            listOf(PurchaseLineEntity(
+                "ledger-reconcile-purchase-line", "ledger-reconcile-purchase", "product-1",
+                "Producto de prueba", 1_000L, 4_000L, 4_000L
+            ))
+        )
         dao.createSaleWithLines(
             sale("ledger-reconcile-sale", 10_000L).copy(createdAt = saleAt),
             listOf(saleLine("ledger-reconcile-sale"))
         )
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "ledger-reconcile-sale-return", "ledger-reconcile-sale", 5_000L,
+                "credit", "Devolución parcial para conciliación", "2026-12-01T11:00:00"
+            ),
+            listOf(SaleReturnLineEntity(
+                "ledger-reconcile-sale-return-line", "ledger-reconcile-sale-return",
+                "line-ledger-reconcile-sale", "product-1", 500L, 5_000L, 2_500L, "restock"
+            ))
+        )
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                "ledger-reconcile-purchase-return", "ledger-reconcile-purchase",
+                2_000L, "credit", "Devolución parcial para conciliación", "2026-12-01T12:00:00"
+            ),
+            listOf(PurchaseReturnLineEntity(
+                "ledger-reconcile-purchase-return-line", "ledger-reconcile-purchase-return",
+                "ledger-reconcile-purchase-line", "product-1", 500L, 2_000L
+            ))
+        )
 
         val persistedStock = dao.findProduct("product-1")!!.stockMilliUnits
         val movements = dao.stockMovementsForProduct("product-1").sortedBy { it.createdAt }
-        assertEquals(3, movements.size)
+        assertEquals(5, movements.size)
 
         var expectedBalance = 0L
         var netMovement = 0L
@@ -205,7 +234,7 @@ class GestionProDaoInstrumentedTest {
             persistedStock, netMovement)
         assertEquals("El último saldo del libro debe coincidir con la existencia del producto.",
             persistedStock, expectedBalance)
-        assertEquals(1_500L, persistedStock)
+        assertEquals(2_000L, persistedStock)
     }
 
     @Test
