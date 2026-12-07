@@ -1170,6 +1170,91 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun monthlySalesAndPurchaseTotalsAssignReturnsAndCancellationsToEventMonth() = runBlocking {
+        val originalMonth = LocalDate.now().minusMonths(3).withDayOfMonth(1)
+        val returnMonth = originalMonth.plusMonths(1)
+        val cancellationMonth = originalMonth.plusMonths(2)
+        val originalAt = originalMonth.plusDays(5).atTime(10, 0).toString()
+        val returnAt = returnMonth.plusDays(5).atTime(10, 0).toString()
+        val cancellationAt = cancellationMonth.plusDays(5).atTime(10, 0).toString()
+
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(
+            product(stock = 1_000L).copy(id = "monthly-sale-cancel-product", sku = "MONTHLY-SALE-CANCEL")
+        )
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "monthly-purchase-cancel-product", sku = "MONTHLY-PURCHASE-CANCEL")
+        )
+
+        val returnedSale = sale("monthly-sale-return", 10_000L).copy(createdAt = originalAt)
+        val returnedSaleLine = saleLine(returnedSale.id)
+        dao.createSaleWithLines(returnedSale, listOf(returnedSaleLine))
+        dao.createSaleReturn(
+            SaleReturnEntity("monthly-sale-return-event", returnedSale.id, 5_000L, "credit", "Devolución en mes posterior", returnAt),
+            listOf(SaleReturnLineEntity(
+                "monthly-sale-return-line", "monthly-sale-return-event", returnedSaleLine.id,
+                "product-1", 500L, 5_000L, 2_500L, "restock"
+            ))
+        )
+
+        val returnedPurchase = PurchaseEntity(
+            "monthly-purchase-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", originalAt
+        )
+        val returnedPurchaseLine = PurchaseLineEntity(
+            "monthly-purchase-return-line", returnedPurchase.id, "product-1", "Producto de prueba",
+            1_000L, 10_000L, 10_000L
+        )
+        dao.createPurchaseWithLines(returnedPurchase, listOf(returnedPurchaseLine))
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                "monthly-purchase-return-event", returnedPurchase.id, 5_000L,
+                "credit", "Devolución al proveedor en mes posterior", returnAt
+            ),
+            listOf(PurchaseReturnLineEntity(
+                "monthly-purchase-return-line-event", "monthly-purchase-return-event",
+                returnedPurchaseLine.id, "product-1", 500L, 5_000L
+            ))
+        )
+
+        val cancelledSaleId = "monthly-sale-cancel"
+        val cancelledSaleLine = saleLine(cancelledSaleId).copy(
+            productId = "monthly-sale-cancel-product",
+            unitPriceCents = 7_000L,
+            lineTotalCents = 7_000L
+        )
+        dao.createSaleWithLines(
+            sale(cancelledSaleId, 7_000L).copy(createdAt = originalAt),
+            listOf(cancelledSaleLine)
+        )
+        val cancelledPurchaseId = "monthly-purchase-cancel"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                cancelledPurchaseId, null, 9_000L, 0L, 9_000L, 0L, 9_000L, "open", originalAt
+            ),
+            listOf(PurchaseLineEntity(
+                "monthly-purchase-cancel-line", cancelledPurchaseId,
+                "monthly-purchase-cancel-product", "Producto compra anulada",
+                1_000L, 9_000L, 9_000L
+            ))
+        )
+        dao.cancelUnpaidSale(cancelledSaleId, cancellationAt)
+        dao.cancelUnpaidPurchase(cancelledPurchaseId, cancellationAt)
+
+        val salesByMonth = dao.monthlySalesTotals().associate { it.month to it.totalCents }
+        val purchasesByMonth = dao.monthlyPurchaseTotals().associate { it.month to it.totalCents }
+        val originalKey = originalMonth.toString().take(7)
+        val returnKey = returnMonth.toString().take(7)
+        val cancellationKey = cancellationMonth.toString().take(7)
+
+        assertEquals(17_000L, salesByMonth[originalKey])
+        assertEquals(-5_000L, salesByMonth[returnKey])
+        assertEquals(-7_000L, salesByMonth[cancellationKey])
+        assertEquals(19_000L, purchasesByMonth[originalKey])
+        assertEquals(-5_000L, purchasesByMonth[returnKey])
+        assertEquals(-9_000L, purchasesByMonth[cancellationKey])
+    }
+
+    @Test
     fun monthlyClosingSnapshotsNetSupplierReturnsAndRefundCashFlow() = runBlocking {
         val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val timestamp = month.plusDays(5).atTime(10, 0).toString()
