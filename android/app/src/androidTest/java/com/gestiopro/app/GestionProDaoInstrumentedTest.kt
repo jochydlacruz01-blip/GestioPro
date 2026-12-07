@@ -177,6 +177,20 @@ class GestionProDaoInstrumentedTest {
 
         assertEquals(5_000L, summary.salesTodayCents)
         assertEquals(5_000L, summary.receivablesCents)
+        dao.insertPurchase(
+            PurchaseEntity(
+                "dashboard-purchase", null, 8_000L, 0L, 8_000L,
+                0L, 8_000L, "open", timestamp
+            )
+        )
+        assertTrue(
+            dao.registerSupplierPayment(
+                "dashboard-purchase", 3_000L, timestamp, "Abono a proveedor"
+            ) is PaymentValidation.Accepted
+        )
+        val refreshedSummary = dao.dashboardSummary(timestamp.substring(0, 10))
+        assertEquals(5_000L, refreshedSummary.payablesCents)
+        assertEquals(5_000L, refreshedSummary.receivablesCents)
         assertEquals(1, summary.customerCount)
         assertEquals(1, summary.activeProductCount)
     }
