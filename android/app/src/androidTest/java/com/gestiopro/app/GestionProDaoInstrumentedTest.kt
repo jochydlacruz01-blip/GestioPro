@@ -669,6 +669,46 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierReturnWorksForArchivedProduct() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 5_000L))
+        val purchaseId = "purchase-return-archived-product"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                purchaseId, null, 8_000L, 0L, 8_000L,
+                0L, 8_000L, "open", now()
+            ),
+            listOf(PurchaseLineEntity(
+                "purchase-line-archived-product", purchaseId, "product-1",
+                "Producto de prueba", 1_000L, 8_000L, 8_000L
+            ))
+        )
+        dao.setProductActive("product-1", false, now())
+
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                "purchase-return-archived-product", purchaseId,
+                4_000L, "credit", "Devolución al proveedor de producto archivado", now()
+            ),
+            listOf(PurchaseReturnLineEntity(
+                "purchase-return-line-archived-product",
+                "purchase-return-archived-product",
+                "purchase-line-archived-product", "product-1",
+                500L, 4_000L
+            ))
+        )
+
+        val returned = dao.findProduct("product-1")!!
+        assertFalse(returned.active)
+        assertEquals(500L, returned.stockMilliUnits)
+        assertEquals(4_000L, dao.findPurchase(purchaseId)!!.balanceCents)
+        val movement = dao.stockMovementsForProduct("product-1").single {
+            it.sourceId == "purchase-return-archived-product"
+        }
+        assertEquals(500L, movement.quantityMilliUnits)
+        assertEquals(500L, movement.balanceAfterMilliUnits)
+    }
+
+    @Test
     fun supplierReturnRemovesStockAtCurrentAverageWithoutChangingRemainingAverage() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 5_000L))
         dao.createPurchaseWithLines(
