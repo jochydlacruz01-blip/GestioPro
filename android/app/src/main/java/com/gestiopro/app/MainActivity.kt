@@ -224,6 +224,7 @@ private fun GestionProApp(
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
+    var productFilter by rememberSaveable { mutableStateOf("") }
     var saleCancelTarget by remember { mutableStateOf<SaleEntity?>(null) }
     var purchaseCancelTarget by remember { mutableStateOf<PurchaseEntity?>(null) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
@@ -957,6 +958,13 @@ private fun GestionProApp(
                         }
                     }
                     Section.PRODUCTS -> {
+                        val normalizedProductFilter = productFilter.trim().lowercase(Locale.ROOT)
+                        val visibleProducts = products.filter { product ->
+                            normalizedProductFilter.isBlank() ||
+                                product.name.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
+                                product.sku.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
+                                product.description.lowercase(Locale.ROOT).contains(normalizedProductFilter)
+                        }
                         item {
                             StockAdjustmentEditor(products.filter { it.active }) { productId, delta, reason ->
                                 withContext(Dispatchers.IO) {
@@ -1044,9 +1052,20 @@ private fun GestionProApp(
                                 }
                             }
                         }
+                        item {
+                            OutlinedTextField(
+                                value = productFilter,
+                                onValueChange = { productFilter = it },
+                                label = { Text("Buscar producto") },
+                                placeholder = { Text("Nombre, SKU o descripción") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         item { Text("Productos: " + products.count { it.active } + " activos · " + products.count { !it.active } + " archivados", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
-                        items(products, key = { it.id }) { p ->
+                        else if (visibleProducts.isEmpty()) item { PanelCard("Sin coincidencias", "No hay productos que coincidan con «$productFilter». Prueba con otro nombre o SKU.") }
+                        items(visibleProducts, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
                                 if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
