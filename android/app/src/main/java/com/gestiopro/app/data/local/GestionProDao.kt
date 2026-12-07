@@ -71,6 +71,24 @@ data class DashboardSummary(
 @Dao
 abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertProductionBatch(batch: ProductionBatchEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertProductionConsumptions(lines: List<ProductionConsumptionEntity>)
+
+    @Query("SELECT * FROM production_batches ORDER BY createdAt DESC, rowid DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun productionBatchesPage(limit: Int, offset: Int): List<ProductionBatchEntity>
+
+    @Query("SELECT COUNT(*) FROM production_batches")
+    abstract suspend fun productionBatchCount(): Int
+
+    @Query("UPDATE products SET stockMilliUnits = :stock, costCents = :cost, updatedAt = :updatedAt WHERE id = :productId AND active = 1")
+    abstract suspend fun updateProductStockAndCost(productId: String, stock: Long, cost: Long, updatedAt: String): Int
+
+    @Query("SELECT * FROM production_consumptions WHERE batchId = :batchId ORDER BY rowid")
+    abstract suspend fun productionConsumptionsForBatch(batchId: String): List<ProductionConsumptionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCustomer(customer: CustomerEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
