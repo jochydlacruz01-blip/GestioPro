@@ -1213,6 +1213,55 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cashLedgerIncludesMovementsBeforeSelectedReportStartSinceLastOpening() = runBlocking {
+        val openingDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val openingTimestamp = openingDate.plusDays(2).atTime(8, 0).toString()
+        val cashPaymentAt = openingDate.plusDays(2).atTime(9, 0).toString()
+        val reportStart = LocalDate.now().withDayOfMonth(1).toString()
+        val reportEnd = LocalDate.now().plusDays(1).toString()
+
+        dao.recordCashOpeningBalance(
+            CashOpeningBalanceEntity(
+                "cash-ledger-prior-opening", openingDate.toString(), 10_000L,
+                "Apertura anterior al informe", openingTimestamp
+            )
+        )
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(
+            sale("cash-ledger-prior-sale", 5_000L).copy(createdAt = openingTimestamp),
+            listOf(
+                saleLine("cash-ledger-prior-sale").copy(
+                    unitPriceCents = 5_000L,
+                    lineTotalCents = 5_000L
+                )
+            )
+        )
+        assertTrue(
+            dao.registerPayment(
+                "cash-ledger-prior-sale", 5_000L, cashPaymentAt,
+                "Cobro anterior al inicio del informe", paymentMethod = "Efectivo"
+            ) is PaymentValidation.Accepted
+        )
+
+        val report = dao.periodReport(reportStart, reportEnd)
+        val ledgerRows = dao.periodTransactionsPage(
+            report.cashOpeningBusinessDate!!, reportEnd, 100, 0
+        ).filter { it.cashImpactCents != 0L }
+
+        assertEquals(openingDate.toString(), report.cashOpeningBusinessDate)
+        assertEquals(15_000L, report.cashAvailableCents)
+        assertTrue(
+            "El historial debe incluir el cobro posterior a la apertura aunque preceda al rango del informe.",
+            ledgerRows.any { it.referenceId == "cash-ledger-prior-sale" && it.cashImpactCents == 5_000L }
+        )
+        assertEquals(
+            "La apertura más los movimientos visibles debe conciliar con el efectivo disponible.",
+            report.cashAvailableCents,
+            report.cashOpeningBalanceCents + ledgerRows.sumOf { it.cashImpactCents }
+        )
+    }
+
+    @Test
     fun cashOpeningBalanceHistoryCalculatesPhysicalCashAvailable() = runBlocking {
         val date = monthStart()
         dao.recordCashOpeningBalance(
