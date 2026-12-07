@@ -240,7 +240,7 @@ fun ProductionModuleEditor(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = products.any { it.active } && !saving
-                ) { Text(if (saving) "Registrando..." else "Registrar producción") }r producción") }
+                ) { Text(if (saving) "Registrando..." else "Registrar producción") }
             }
         }
         Text("Importante: los ingredientes deben registrarse como productos de inventario para controlar sus existencias. Los costos consumidos pasan al costo del producto fabricado; no se crea un gasto duplicado.")
