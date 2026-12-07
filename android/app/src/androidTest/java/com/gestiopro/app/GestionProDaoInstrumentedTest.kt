@@ -51,6 +51,43 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun customerAndSupplierAccountStatementsShowChronologicalDebitsAndCredits() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "statement-customer", name = "Cliente de prueba", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "statement-supplier", name = "Proveedor de prueba", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("statement-sale", 10_000L).copy(customerId = "statement-customer", createdAt = timestamp))
+        dao.insertPurchase(PurchaseEntity(
+            id = "statement-purchase", supplierId = "statement-supplier",
+            subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            "statement-sale", 3_000L, timestamp, "Abono cliente", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment(
+            "statement-purchase", 2_000L, timestamp, "Pago proveedor", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+
+        val customerRows = dao.customerAccountStatement("statement-customer")
+        assertEquals(2, customerRows.size)
+        assertEquals(10_000L, customerRows.single { it.operationType == "Venta" }.debitCents)
+        assertEquals(3_000L, customerRows.single { it.operationType == "Abono" }.creditCents)
+        assertEquals(7_000L, customerRows.sumOf { it.debitCents - it.creditCents })
+
+        val supplierRows = dao.supplierAccountStatement("statement-supplier")
+        assertEquals(2, supplierRows.size)
+        assertEquals(8_000L, supplierRows.single { it.operationType == "Compra" }.debitCents)
+        assertEquals(2_000L, supplierRows.single { it.operationType == "Pago" }.creditCents)
+        assertEquals(6_000L, supplierRows.sumOf { it.debitCents - it.creditCents })
+    }
+
+    @Test
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
