@@ -1505,13 +1505,13 @@ private fun GestionProApp(
                                                             details.forEach { line ->
                                                                 val ingredientName = products.firstOrNull { it.id == line.productId }?.name ?: "Ingrediente archivado"
                                                                 Text(
-                                                                    "\${ingredientName} · \${quantity(line.quantityMilliUnits)} × \${money(line.unitCostCents)} = \${money(line.totalCostCents)}",
+                                                                    "${ingredientName} · ${quantity(line.quantityMilliUnits)} × ${money(line.unitCostCents)} = ${money(line.totalCostCents)}",
                                                                     color = Muted,
                                                                     fontSize = 12.sp
                                                                 )
                                                             }
                                                             if (batch.additionalCostCents > 0L) {
-                                                                Text("Costos adicionales: \${money(batch.additionalCostCents)}", color = Muted, fontSize = 12.sp)
+                                                                Text("Costos adicionales: ${money(batch.additionalCostCents)}", color = Muted, fontSize = 12.sp)
                                                             }
                                                         }
                                                     }
