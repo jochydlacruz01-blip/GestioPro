@@ -2782,6 +2782,73 @@ class GestionProDaoInstrumentedTest {
         })
     }
 
+    @Test
+    fun recipeProductionConsumesIngredientsAndAddsFinishedStockAtCalculatedCostAtomically() = runBlocking {
+        val timestamp = now()
+        val milk = product(10_000L).copy(id = "production-milk", sku = "MILK", name = "Leche", costCents = 100L, updatedAt = timestamp)
+        val sugar = product(5_000L).copy(id = "production-sugar", sku = "SUGAR", name = "Azúcar", costCents = 50L, updatedAt = timestamp)
+        val iceCream = product(0L).copy(id = "production-icecream", sku = "ICE", name = "Helado", costCents = 0L, updatedAt = timestamp)
+        dao.createProductWithOpeningStock(milk)
+        dao.createProductWithOpeningStock(sugar)
+        dao.createProductWithOpeningStock(iceCream)
+
+        val batch = ProductionBatchEntity(
+            id = "production-batch-recipe",
+            operationId = "production-operation-recipe",
+            productId = iceCream.id,
+            quantityMilliUnits = 10_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "Lote de prueba",
+            createdAt = timestamp
+        )
+        val ingredients = listOf(
+            ProductionConsumptionEntity("temp-milk", batch.id, milk.id, 2_000L, 0L, 0L),
+            ProductionConsumptionEntity("temp-sugar", batch.id, sugar.id, 1_000L, 0L, 0L)
+        )
+        dao.registerProductionBatch(batch, ingredients)
+
+        assertEquals(8_000L, dao.findProduct(milk.id)?.stockMilliUnits)
+        assertEquals(4_000L, dao.findProduct(sugar.id)?.stockMilliUnits)
+        assertEquals(10_000L, dao.findProduct(iceCream.id)?.stockMilliUnits)
+        assertEquals(25L, dao.findProduct(iceCream.id)?.costCents)
+        val saved = dao.productionBatchesPage(10, 0).single()
+        assertEquals(250L, saved.totalCostCents)
+        assertEquals(25L, saved.unitCostCents)
+        assertEquals(2, dao.productionConsumptionsForBatch(batch.id).size)
+
+        assertTrue(runCatching { dao.registerProductionBatch(batch, ingredients) }.isFailure)
+        assertEquals("Un reintento no debe volver a consumir ingredientes.", 8_000L, dao.findProduct(milk.id)?.stockMilliUnits)
+        assertEquals("Un reintento no debe volver a producir unidades.", 10_000L, dao.findProduct(iceCream.id)?.stockMilliUnits)
+    }
+
+    @Test
+    fun quickProductionAddsFinishedStockAndUsesWeightedAverageCost() = runBlocking {
+        val timestamp = now()
+        val iceCream = product(5_000L).copy(
+            id = "production-quick-icecream", sku = "ICE-QUICK", name = "Helado rápido",
+            costCents = 100L, updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(iceCream)
+        val batch = ProductionBatchEntity(
+            id = "production-batch-quick",
+            operationId = "production-operation-quick",
+            productId = iceCream.id,
+            quantityMilliUnits = 5_000L,
+            totalCostCents = 1_000L,
+            unitCostCents = 0L,
+            mode = "quick",
+            notes = "",
+            createdAt = timestamp
+        )
+        dao.registerProductionBatch(batch, emptyList())
+        val updated = dao.findProduct(iceCream.id)!!
+        assertEquals(10_000L, updated.stockMilliUnits)
+        assertEquals(150L, updated.costCents)
+        assertEquals(1, dao.productionBatchCount())
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
