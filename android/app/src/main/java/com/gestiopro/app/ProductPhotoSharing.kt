@@ -275,6 +275,9 @@ object ProductPhotoSharing {
         )
     }
 
+    /** Resolves one product image directly without enumerating every saved photo. */
+    fun photoFileForThumbnail(context: Context, productId: String): File? = photoFile(context, productId)
+
     private fun photoFile(context: Context, productId: String): File? {
         if (!productId.matches(Regex("[0-9a-fA-F-]{36}"))) return null
         val directory = File(context.filesDir, "product_images")
