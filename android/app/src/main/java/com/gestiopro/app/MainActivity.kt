@@ -1013,7 +1013,7 @@ private fun GestionProApp(
                                                 failure = error.message ?: "No se pudo preparar el catálogo para WhatsApp."
                                             }
                                         }
-                                    ) { Text("Compartir catálogo por WhatsApp") }
+                                    ) { Text("Catálogo") }
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
