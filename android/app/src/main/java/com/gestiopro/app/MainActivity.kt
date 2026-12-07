@@ -2009,7 +2009,7 @@ private fun GestionProApp(
                 title = { Text("Restaurar copia cifrada") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Busca el archivo .gpb y escribe el PIN de 6 dígitos si fue creado con la versión nueva. Los respaldos anteriores pueden necesitar su contraseña original. Los datos actuales solo se reemplazarán después de verificar el archivo.")
+                        Text("Busca el archivo .gpb y escribe la contraseña con la que fue creado. Los respaldos nuevos usan de 6 a 12 caracteres alfanuméricos; los respaldos anteriores siguen aceptando su contraseña original. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
