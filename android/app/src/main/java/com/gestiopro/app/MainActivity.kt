@@ -820,7 +820,7 @@ private fun GestionProApp(
                             Spacer(Modifier.height(8.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF20C7C2))
+                                    Metric("Ventas netas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF20C7C2))
                                     Metric("Compras del mes", money(monthlyPurchaseHistory.firstOrNull { it.month == LocalDate.now().toString().take(7) }?.totalCents ?: 0L), Modifier.weight(1f), Gold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
