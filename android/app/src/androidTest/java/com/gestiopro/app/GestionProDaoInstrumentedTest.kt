@@ -1538,6 +1538,40 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun voidedCashExpenseLedgerReconcilesWithCashAvailable() = runBlocking {
+        val date = monthStart()
+        val occurredAt = now()
+        val voidedAt = LocalDateTime.parse(occurredAt).plusSeconds(1).toString()
+        dao.recordCashOpeningBalance(
+            CashOpeningBalanceEntity("void-expense-opening", date, 10_000L, "Apertura", occurredAt)
+        )
+        dao.recordExpense(ExpenseEntity(
+            id = "void-cash-expense",
+            category = "Transporte",
+            description = "Gasto luego anulado",
+            amountCents = 2_500L,
+            occurredAt = occurredAt,
+            paymentMethod = "Efectivo",
+            note = "",
+            createdAt = occurredAt
+        ))
+        dao.voidExpense("void-cash-expense", "Registro incorrecto", voidedAt)
+
+        val report = dao.periodReport(monthStart(), nextMonthStart())
+        val cashRows = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 100, 0)
+            .filter { it.cashImpactCents != 0L }
+
+        assertEquals(0L, report.cashExpensesCents)
+        assertEquals(10_000L, report.cashAvailableCents)
+        assertEquals(0L, cashRows.sumOf { it.cashImpactCents })
+        assertEquals(
+            "La apertura más los movimientos del historial debe coincidir con el efectivo disponible.",
+            report.cashAvailableCents,
+            report.cashOpeningBalanceCents + cashRows.sumOf { it.cashImpactCents }
+        )
+    }
+
+    @Test
     fun voidedExpenseRemainsAuditableButDoesNotAffectReports() = runBlocking {
         val timestamp = now()
         dao.recordExpense(ExpenseEntity(
