@@ -149,6 +149,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun dashboardSummaryMatchesPersistedSaleReturnReceivableAndActiveCounts() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
+        dao.insertCustomer(
+            CustomerEntity("dashboard-customer", "Cliente de prueba", null, "", "", timestamp, true)
+        )
+        dao.createSaleWithLines(
+            sale("dashboard-sale", 10_000L).copy(
+                customerId = "dashboard-customer",
+                createdAt = timestamp
+            ),
+            listOf(saleLine("dashboard-sale"))
+        )
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "dashboard-return", "dashboard-sale", 5_000L,
+                "credit", "Devolución parcial", timestamp
+            ),
+            listOf(SaleReturnLineEntity(
+                "dashboard-return-line", "dashboard-return", "line-dashboard-sale",
+                "product-1", 500L, 5_000L, 2_500L, "restock"
+            ))
+        )
+
+        val summary = dao.dashboardSummary(timestamp.substring(0, 10))
+
+        assertEquals(5_000L, summary.salesTodayCents)
+        assertEquals(5_000L, summary.receivablesCents)
+        assertEquals(1, summary.customerCount)
+        assertEquals(1, summary.activeProductCount)
+    }
+
+    @Test
     fun openingStockSaleAndPaymentKeepInventoryAndReceivableInSync() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(sale("sale-1", 10_000L), listOf(saleLine("sale-1")))
