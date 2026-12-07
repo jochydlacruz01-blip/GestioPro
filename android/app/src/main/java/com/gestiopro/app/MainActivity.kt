@@ -3587,7 +3587,7 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
         key1 = productId,
         key2 = photoRevision
     ) {
-        val loadedImage = withContext(Dispatchers.IO) {
+        value = withContext(Dispatchers.IO) {
             val file = ProductPhotoSharing.photoFilesForBackup(context)
                 .firstOrNull { it.nameWithoutExtension.equals(productId, ignoreCase = true) }
             if (file == null) {
@@ -3602,7 +3602,6 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
                 BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
             }
         }
-        value = loadedImage
     }
     val image = imageState.value
     Surface(
