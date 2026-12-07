@@ -206,7 +206,7 @@ internal object DatabaseEncryption {
                 source.absolutePath,
                 passphrase,
                 null,
-                SQLiteDatabase.OPEN_READWRITE,
+                SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
                 null,
                 null
             )
@@ -385,11 +385,19 @@ internal object DatabaseEncryption {
     }
 
     internal fun exportPlaintextDatabase(source: File, destination: File, passphrase: ByteArray) {
+        check(source.isFile && source.canRead()) {
+            "La base de datos de origen no existe o no se puede leer; no se creará una base vacía durante la exportación."
+        }
+        val destinationDirectory = destination.absoluteFile.parentFile
+            ?: error("No se encontró el directorio de destino de la base cifrada.")
+        check(destinationDirectory.isDirectory || destinationDirectory.mkdirs()) {
+            "No se pudo crear el directorio de destino de la base cifrada."
+        }
         val database = SQLiteDatabase.openDatabase(
             source.absolutePath,
             byteArrayOf(),
             null,
-            SQLiteDatabase.OPEN_READWRITE,
+            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY,
             null,
             null
         )
