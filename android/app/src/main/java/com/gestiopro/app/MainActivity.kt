@@ -1214,7 +1214,6 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        }
                     }
                     Section.SUPPLIERS -> {
                         val normalizedSupplierFilter = supplierFilter.trim().lowercase(Locale.ROOT)
@@ -2185,7 +2184,6 @@ private fun GestionProApp(
             )
         }
     }
-}
 }
 
 @Composable
