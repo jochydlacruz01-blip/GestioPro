@@ -257,6 +257,7 @@ private fun GestionProApp(
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var showWelcomeIntro by rememberSaveable { mutableStateOf(true) }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
+    var productPhotoRevision by remember { mutableIntStateOf(0) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onExternalPickerFinished()
         val productId = pendingProductPhotoId
@@ -264,6 +265,7 @@ private fun GestionProApp(
         if (uri != null && productId != null) {
             try {
                 ProductPhotoSharing.saveProductPhoto(context, productId, uri)
+                productPhotoRevision++
                 message = "Fotografía del producto guardada."
                 failure = null
             } catch (error: Exception) {
@@ -1053,7 +1055,7 @@ private fun GestionProApp(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        ProductPhotoThumbnail(p.id, Modifier.size(82.dp))
+                                        ProductPhotoThumbnail(p.id, productPhotoRevision, Modifier.size(82.dp))
                                         Column(Modifier.weight(1f)) { PanelCard(p.name, productDetails) }
                                     }
                                 } else {
@@ -3559,11 +3561,12 @@ private fun money(value: Long): String {
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
 @Composable
-private fun ProductPhotoThumbnail(productId: String, modifier: Modifier = Modifier) {
+private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val imageState = produceState<androidx.compose.ui.graphics.ImageBitmap?>(
         initialValue = null,
-        key1 = productId
+        key1 = productId,
+        key2 = photoRevision
     ) {
         value = withContext(Dispatchers.IO) {
             val file = ProductPhotoSharing.photoFilesForBackup(context)
