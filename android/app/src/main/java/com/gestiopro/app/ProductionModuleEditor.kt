@@ -90,8 +90,13 @@ fun ProductionModuleEditor(
                 DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
                     products.filter { it.active }.forEach { product ->
                         DropdownMenuItem(text = { Text(product.name) }, onClick = {
-                            outputProductId = product.id
-                            if (ingredientProductId == product.id) ingredientProductId = products.firstOrNull { it.active && it.id != product.id }?.id.orEmpty()
+                            if (ingredients.any { it.productId == product.id }) {
+                                error = "Este producto ya está agregado como ingrediente. Quítalo de la receta antes de seleccionarlo como producto terminado."
+                            } else {
+                                outputProductId = product.id
+                                if (ingredientProductId == product.id) ingredientProductId = products.firstOrNull { it.active && it.id != product.id }?.id.orEmpty()
+                                error = null
+                            }
                             outputMenu = false
                         })
                     }
