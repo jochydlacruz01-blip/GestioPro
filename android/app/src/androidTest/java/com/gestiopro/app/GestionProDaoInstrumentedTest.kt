@@ -2376,7 +2376,8 @@ class GestionProDaoInstrumentedTest {
             BusinessProfile(
                 businessName = "Negocio de respaldo",
                 ownerName = "Propietario de prueba",
-                whatsapp = "18095550123"
+                whatsapp = "18095550123",
+                productionModuleEnabled = true
             ).save(context)
             val persistent = GestionProDatabase.getInstance(context)
             persistent.gestionProDao().createProductWithOpeningStock(
@@ -2403,6 +2404,7 @@ class GestionProDaoInstrumentedTest {
             assertArrayEquals(originalPhoto, photoFile.readBytes())
             assertEquals("Negocio de respaldo", BusinessProfile.load(context).businessName)
             assertEquals("18095550123", BusinessProfile.load(context).whatsapp)
+            assertTrue("La configuración del módulo debe conservarse en el respaldo.", BusinessProfile.load(context).productionModuleEnabled)
         } finally {
             GestionProDatabase.closeInstance()
             context.deleteDatabase("gestiopro-local.db")
