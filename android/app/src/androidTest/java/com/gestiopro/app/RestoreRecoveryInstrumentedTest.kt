@@ -486,6 +486,8 @@ class RestoreRecoveryInstrumentedTest {
                     null, null
                 )
                 var attached = false
+                var exportCompleted = false
+                var operationFailure: Exception? = null
                 try {
                     try {
                         database.execSQL("ATTACH DATABASE ? AS backup_probe_db KEY ''", arrayOf(target.absolutePath))
@@ -493,16 +495,21 @@ class RestoreRecoveryInstrumentedTest {
                         database.rawQuery("SELECT sqlcipher_export('backup_probe_db')", null).use { cursor ->
                             assertTrue(cursor.moveToFirst())
                         }
+                        exportCompleted = true
                     } catch (failure: Exception) {
-                        outcomes[mode] = false
-                        android.util.Log.i("GestioProBackupAttachTest",
-                            "ATTACH mode=$mode failed: ${failure.javaClass.simpleName}: ${failure.message}")
-                        if (mode == "missing") throw failure
+                        operationFailure = failure
                     } finally {
-                        if (attached) database.execSQL("DETACH DATABASE backup_probe_db")
+                        if (attached) {
+                            try {
+                                database.execSQL("DETACH DATABASE backup_probe_db")
+                            } catch (detachFailure: Exception) {
+                                operationFailure?.addSuppressed(detachFailure) ?: run {
+                                    operationFailure = detachFailure
+                                }
+                            }
+                        }
                     }
-                    if (attached) {
-                        outcomes[mode] = true
+                    if (operationFailure == null && attached && exportCompleted) {
                         val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
                             target.absolutePath, null,
                             android.database.sqlite.SQLiteDatabase.OPEN_READONLY
@@ -518,6 +525,16 @@ class RestoreRecoveryInstrumentedTest {
                             }
                         } finally {
                             plain.close()
+                        }
+                        outcomes[mode] = true
+                    } else {
+                        outcomes[mode] = false
+                        android.util.Log.i(
+                            "GestioProBackupAttachTest",
+                            "ATTACH/export mode=$mode failed: ${operationFailure?.javaClass?.simpleName}: ${operationFailure?.message}"
+                        )
+                        if (mode == "missing") {
+                            throw operationFailure ?: AssertionError("La exportación del destino inexistente no se completó.")
                         }
                     }
                 } finally {
