@@ -2713,11 +2713,11 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
         onDismissRequest = onDismiss,
         title = { Text("Editar cliente") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true)
-                OutlinedTextField(document, { document = it }, label = { Text("Documento") }, singleLine = true)
-                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true)
-                OutlinedTextField(address, { address = it }, label = { Text("Dirección") })
+            Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(document, { document = it }, label = { Text("Documento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") } },
@@ -2735,11 +2735,11 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
         onDismissRequest = onDismiss,
         title = { Text("Editar proveedor") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre o razón social") }, singleLine = true)
-                OutlinedTextField(document, { document = it }, label = { Text("RNC / documento") }, singleLine = true)
-                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true)
-                OutlinedTextField(address, { address = it }, label = { Text("Dirección") })
+            Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nombre o razón social") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(document, { document = it }, label = { Text("RNC / documento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") } },
