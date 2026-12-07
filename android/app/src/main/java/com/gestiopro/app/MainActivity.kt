@@ -1462,7 +1462,7 @@ private fun GestionProApp(
                     }
                     Section.PAYABLES -> {
                         item {
-                            SupplierPaymentEditor(payables) { purchaseId, amount, note, method, operationKey ->
+                            SupplierPaymentEditor(payables, suppliers) { purchaseId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     try {
@@ -2826,7 +2826,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String) -> Uni
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend (String, String, String, String, String) -> Unit) {
+private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, save: suspend (String, String, String, String, String) -> Unit) {
     var purchaseId by remember { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -2841,10 +2841,19 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, save: suspend
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = purchases.isNotEmpty()) {
                 val selected = purchases.firstOrNull { it.id == purchaseId }
-                Text(selected?.let { "Compra " + it.id.take(8) + " · saldo " + money(it.balanceCents) } ?: "Seleccionar compra pendiente")
+                Text(selected?.let { purchase ->
+                    val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
+                    "$supplierName · Compra ${purchase.id.take(8)} · saldo ${money(purchase.balanceCents)}"
+                } ?: "Seleccionar compra pendiente")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                purchases.forEach { p -> DropdownMenuItem(text = { Text("Compra " + p.id.take(8) + " · " + money(p.balanceCents)) }, onClick = { purchaseId = p.id; expanded = false }) }
+                purchases.forEach { purchase ->
+                    val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
+                    DropdownMenuItem(
+                        text = { Text("$supplierName · Compra ${purchase.id.take(8)} · ${money(purchase.balanceCents)}") },
+                        onClick = { purchaseId = purchase.id; expanded = false }
+                    )
+                }
             }
         }
         Field("Importe del pago (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
@@ -2937,27 +2946,14 @@ private fun CashOpeningBalanceEditor(
     var error by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Registrar saldo inicial de caja", color = Color.White, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = businessDate,
-            onValueChange = { businessDate = it.take(10) },
-            label = { Text("Fecha de apertura (AAAA-MM-DD)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+        Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
+        Field(
+            "Efectivo al abrir (RD$)",
+            amount,
+            { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+            KeyboardType.Decimal
         )
-        OutlinedTextField(
-            value = amount,
-            onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-            label = { Text("Efectivo al abrir (RD$)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text("Nota (opcional)") },
-            modifier = Modifier.fillMaxWidth()
-        )
+        Field("Nota (opcional)", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(
             enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
@@ -3233,22 +3229,28 @@ private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
             }
         }
         HorizontalDivider(color = Gold.copy(alpha = 0.35f))
-        entries.forEach { (label, icon, destination) ->
-            val active = selected == destination
-            Surface(
-                onClick = { onSelect(destination) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 43.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = if (active) Color(0xFF80621B) else Color.Transparent,
-                border = if (active) androidx.compose.foundation.BorderStroke(1.dp, Gold) else null
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            Modifier.weight(1f).fillMaxWidth()
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            entries.forEach { (label, icon, destination) ->
+                val active = selected == destination
+                Surface(
+                    onClick = { onSelect(destination) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) Color(0xFF80621B) else Color.Transparent,
+                    border = if (active) androidx.compose.foundation.BorderStroke(1.dp, Gold) else null
                 ) {
-                    Icon(icon, contentDescription = null, tint = if (active) Gold else Muted, modifier = Modifier.size(20.dp))
-                    Text(label, color = if (active) Color.White else Muted, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(icon, contentDescription = null, tint = if (active) Gold else Muted, modifier = Modifier.size(20.dp))
+                        Text(label, color = if (active) Color.White else Muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                    }
                 }
             }
         }
