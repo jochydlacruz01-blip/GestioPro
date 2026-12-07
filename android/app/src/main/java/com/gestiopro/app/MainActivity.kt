@@ -765,7 +765,7 @@ private fun GestionProApp(
                             )
                         )
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                            listOf(
+                            (listOf(
                                 "Clientes" to Section.CUSTOMERS,
                                 "Proveedores" to Section.SUPPLIERS,
                                 "Compras" to Section.PURCHASES,
@@ -3614,7 +3614,7 @@ private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: 
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
-    ) + if (showProduction) listOf(Triple("Producción propia", Icons.Filled.Factory, Section.PRODUCTION)) else emptyList()
+    ) + if (showProduction) listOf(Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION)) else emptyList()
     Column(
         Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF05292C)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
