@@ -973,7 +973,7 @@ private fun GestionProApp(
                                             try {
                                                 val greeting = buildString {
                                                     append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "NEXORA" }}.\n\n")
-                                                    append("Estamos a tu disposición para atenderte, compartir nuestro catálogo o ayudarte con tus pedidos.\n")
+                                                    append("Queremos darte la bienvenida y agradecerte por permitirnos estar en contacto. Si necesitas información sobre nuestro negocio, horarios o atención, puedes escribirnos por este medio.\n")
                                                     if (businessProfile.whatsapp.isNotBlank()) append("WhatsApp del negocio: ${businessProfile.whatsapp}\n")
                                                     if (businessProfile.phone.isNotBlank()) append("Teléfono: ${businessProfile.phone}\n")
                                                     append("\n¡Gracias por preferirnos!")
@@ -982,7 +982,7 @@ private fun GestionProApp(
                                                 failure = null
                                             } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         }
-                                    ) { Text("Mensaje por WhatsApp") }
+                                    ) { Text("Presentación del negocio") }
                                     TextButton(
                                         enabled = c.phone.isNotBlank() && products.any { it.active },
                                         onClick = {
