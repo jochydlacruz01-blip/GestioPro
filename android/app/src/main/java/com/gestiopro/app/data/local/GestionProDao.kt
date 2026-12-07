@@ -1746,7 +1746,8 @@ abstract class GestionProDao {
                 totalCostCents = lineCost
             )
         }
-        val totalCost = if (batch.mode == "recipe") calculatedCost else batch.totalCostCents
+        require(batch.additionalCostCents >= 0L) { "Los costos adicionales no pueden ser negativos." }
+        val totalCost = if (batch.mode == "recipe") Math.addExact(calculatedCost, batch.additionalCostCents) else batch.totalCostCents
         require(totalCost > 0L) { "El costo de producción debe ser mayor que cero para calcular correctamente la ganancia." }
         if (batch.mode == "recipe") {
             require(batch.totalCostCents == 0L || batch.totalCostCents == totalCost) {
