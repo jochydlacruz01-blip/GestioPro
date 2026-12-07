@@ -459,95 +459,83 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
-    fun sqlCipherAttachComparesMissingAndPrecreatedEmptyBackupTargets() {
+    fun sqlCipherAttachCreatesMissingBackupTargetAndExportsRows() {
         val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
         val passphrase = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
-        val outcomes = mutableMapOf<String, Boolean>()
+        val source = File(workspace, "attach-source-${java.util.UUID.randomUUID()}.db")
+        val target = File(workspace, "attach-target-${java.util.UUID.randomUUID()}.db")
         try {
-            listOf("missing", "empty").forEach { mode ->
-                val source = File(workspace, "attach-source-$mode-${java.util.UUID.randomUUID()}.db")
-                val target = File(workspace, "attach-target-$mode-${java.util.UUID.randomUUID()}.db")
-                val encrypted = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
-                    source.absolutePath, passphrase, null,
-                    net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
-                        net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
-                    null, null
+            val sourceDatabase = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                source.absolutePath,
+                passphrase,
+                null,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
+                    net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
+                null,
+                null
+            )
+            try {
+                sourceDatabase.execSQL("CREATE TABLE attach_probe (value TEXT NOT NULL)")
+                sourceDatabase.execSQL("INSERT INTO attach_probe(value) VALUES ('attach-ok')")
+            } finally {
+                sourceDatabase.close()
+            }
+
+            assertFalse("El destino debe empezar sin existir para reproducir el code 14.", target.exists())
+            val database = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                source.absolutePath,
+                passphrase,
+                null,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
+                    net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
+                null,
+                null
+            )
+            var attached = false
+            try {
+                database.execSQL(
+                    "ATTACH DATABASE ? AS backup_probe_db KEY ''",
+                    arrayOf(target.absolutePath)
                 )
-                try {
-                    encrypted.execSQL("CREATE TABLE attach_probe (value TEXT NOT NULL)")
-                    encrypted.execSQL("INSERT INTO attach_probe(value) VALUES ('attach-ok')")
-                } finally {
-                    encrypted.close()
+                attached = true
+                database.rawQuery("SELECT sqlcipher_export('backup_probe_db')", null).use { cursor ->
+                    assertTrue("SQLCipher debe completar sqlcipher_export.", cursor.moveToFirst())
                 }
-                if (mode == "empty") assertTrue(target.createNewFile()) else assertFalse(target.exists())
-                val database = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
-                    source.absolutePath, passphrase, null,
-                    net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE,
-                    null, null
-                )
-                var attached = false
-                var exportCompleted = false
-                var operationFailure: Exception? = null
+            } finally {
                 try {
-                    try {
-                        database.execSQL("ATTACH DATABASE ? AS backup_probe_db KEY ''", arrayOf(target.absolutePath))
-                        attached = true
-                        database.rawQuery("SELECT sqlcipher_export('backup_probe_db')", null).use { cursor ->
-                            assertTrue(cursor.moveToFirst())
-                        }
-                        exportCompleted = true
-                    } catch (failure: Exception) {
-                        operationFailure = failure
-                    } finally {
-                        if (attached) {
-                            try {
-                                database.execSQL("DETACH DATABASE backup_probe_db")
-                            } catch (detachFailure: Exception) {
-                                operationFailure?.addSuppressed(detachFailure) ?: run {
-                                    operationFailure = detachFailure
-                                }
-                            }
-                        }
-                    }
-                    if (operationFailure == null && attached && exportCompleted) {
-                        val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
-                            target.absolutePath, null,
-                            android.database.sqlite.SQLiteDatabase.OPEN_READONLY
-                        )
-                        try {
-                            plain.rawQuery("PRAGMA integrity_check", null).use { cursor ->
-                                assertTrue(cursor.moveToFirst())
-                                assertEquals("ok", cursor.getString(0))
-                            }
-                            plain.rawQuery("SELECT value FROM attach_probe", null).use { cursor ->
-                                assertTrue(cursor.moveToFirst())
-                                assertEquals("attach-ok", cursor.getString(0))
-                            }
-                        } finally {
-                            plain.close()
-                        }
-                        outcomes[mode] = true
-                    } else {
-                        outcomes[mode] = false
-                        android.util.Log.i(
-                            "GestioProBackupAttachTest",
-                            "ATTACH/export mode=$mode failed: ${operationFailure?.javaClass?.simpleName}: ${operationFailure?.message}"
-                        )
-                        if (mode == "missing") {
-                            throw operationFailure ?: AssertionError("La exportación del destino inexistente no se completó.")
-                        }
-                    }
+                    if (attached) database.execSQL("DETACH DATABASE backup_probe_db")
                 } finally {
                     database.close()
-                    source.delete()
-                    target.delete()
                 }
             }
-            assertEquals(true, outcomes["missing"])
-            android.util.Log.i("GestioProBackupAttachTest",
-                "Comparación SQLCipher ATTACH: destino inexistente=${outcomes["missing"]}, destino vacío precreado=${outcomes["empty"]}")
+
+            assertTrue("ATTACH debe crear el archivo de destino.", target.isFile)
+            assertTrue("El archivo exportado no debe estar vacío.", target.length() > 0L)
+            val plain = android.database.sqlite.SQLiteDatabase.openDatabase(
+                target.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+            try {
+                plain.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                plain.rawQuery("SELECT value FROM attach_probe", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("attach-ok", cursor.getString(0))
+                }
+            } finally {
+                plain.close()
+            }
+            android.util.Log.i(
+                "GestioProBackupAttachTest",
+                "SQLCipher ATTACH con destino inexistente: archivo creado, integridad ok y fila attach-ok recuperada."
+            )
         } finally {
             passphrase.fill(0)
+            source.delete()
+            target.delete()
         }
     }
 
