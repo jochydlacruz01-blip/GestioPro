@@ -285,6 +285,8 @@ private fun GestionProApp(
             val secret = pendingTransferPassword.toCharArray()
             pendingTransferPassword = ""
             transferBusy = true
+            var backupReloadNotice: String? = null
+            var backupReloadIsError = false
             try {
                 withContext(Dispatchers.IO) {
                     val verificationSecret = secret.copyOf()
@@ -304,15 +306,20 @@ private fun GestionProApp(
                         verificationSecret.fill(0.toChar())
                     }
                 }
-                message = "Respaldo cifrado guardado y verificado correctamente. Se comprobó que contiene una base de datos íntegra. Conserva el PIN: no se puede recuperar si lo pierdes."
+                backupReloadNotice = "Respaldo cifrado guardado y verificado correctamente. Se comprobó que contiene una base de datos íntegra. Conserva el PIN: no se puede recuperar si lo pierdes."
                 failure = null
             } catch (error: Exception) {
-                failure = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
+                backupReloadNotice = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
+                backupReloadIsError = true
             } finally {
                 secret.fill(0.toChar())
                 pendingTransferPassword = ""
                 transferBusy = false
             }
+            // DatabaseTransfer.export closes Room while SQLCipher builds the
+            // portable snapshot. Replace the Activity's cached Room reference
+            // after every attempt so the UI never keeps using that closed instance.
+            backupReloadNotice?.let { onRestoreReloadRequired(it, backupReloadIsError, false) }
         } else {
             pendingTransferPassword = ""
         }
