@@ -1747,7 +1747,7 @@ abstract class GestionProDao {
             )
         }
         val totalCost = if (batch.mode == "recipe") calculatedCost else batch.totalCostCents
-        require(totalCost >= 0L) { "El costo de producción no puede ser negativo." }
+        require(totalCost > 0L) { "El costo de producción debe ser mayor que cero para calcular correctamente la ganancia." }
         if (batch.mode == "recipe") {
             require(batch.totalCostCents == 0L || batch.totalCostCents == totalCost) {
                 "El costo de la receta cambió; vuelve a calcular el lote antes de guardarlo."
@@ -1808,7 +1808,8 @@ abstract class GestionProDao {
         } else parts[0]
         return rounded.longValueExact()
     }
-\n    private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
+
+    private fun aggregateQuantities(items: List<Pair<String, Long>>): Map<String, Long> {
         val result = linkedMapOf<String, Long>()
         items.forEach { (id, quantity) ->
             require(quantity > 0)
