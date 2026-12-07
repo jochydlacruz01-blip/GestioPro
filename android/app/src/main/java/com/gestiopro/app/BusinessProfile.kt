@@ -34,7 +34,7 @@ data class BusinessProfile(
             .putString("whatsapp", whatsapp.trim())
             .putString("address", address.trim())
             .putString("email", email.trim())
-            .putString("taxId", taxId.trim())
+            .putString("taxId", taxId.trim())\n            .putBoolean("productionModuleEnabled", productionModuleEnabled)
             .commit()
             .also { check(it) { "No se pudieron guardar los datos del negocio." } }
     }
@@ -98,7 +98,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var whatsapp by remember(profile) { mutableStateOf(profile.whatsapp) }
     var address by remember(profile) { mutableStateOf(profile.address) }
     var email by remember(profile) { mutableStateOf(profile.email) }
-    var taxId by remember(profile) { mutableStateOf(profile.taxId) }
+    var taxId by remember(profile) { mutableStateOf(profile.taxId) }\n    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saveSuccess by remember { mutableStateOf<String?>(null) }
@@ -121,6 +121,26 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
         OutlinedTextField(address, { address = it; saveError = null; saveSuccess = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(email, { email = it; saveError = null; saveSuccess = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(taxId, { taxId = it; saveError = null; saveSuccess = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Producción propia", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = productionModuleEnabled, onCheckedChange = {
+                        productionModuleEnabled = it
+                        saveError = null
+                        saveSuccess = null
+                    })
+                }
+            }
+        }
         if (validationError != null) {
             Text(validationError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -136,7 +156,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
                 return@Button
             }
             try {
-                onSave(BusinessProfile(businessName.trim(), ownerName.trim(), phone.trim(), whatsapp.trim(), address.trim(), email.trim(), taxId.trim()))
+                onSave(BusinessProfile(businessName.trim(), ownerName.trim(), phone.trim(), whatsapp.trim(), address.trim(), email.trim(), taxId.trim(), productionModuleEnabled))
                 validationError = null
                 saveError = null
                 saveSuccess = "✓ Datos del negocio guardados correctamente."
