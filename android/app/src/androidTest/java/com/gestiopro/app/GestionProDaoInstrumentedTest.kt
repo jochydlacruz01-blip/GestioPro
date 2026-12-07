@@ -1835,6 +1835,38 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cancellationInOpenMonthDoesNotRewritePreviousClosedPeriodSnapshot() = runBlocking {
+        val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val closedMonth = closedMonthDate.toString().take(7)
+        val originalAt = closedMonthDate.plusDays(5).atTime(10, 0).toString()
+        val currentStart = LocalDate.now().withDayOfMonth(1).toString()
+        val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+        val cancellationAt = now()
+
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createSaleWithLines(
+            sale("sale-after-period-close", 10_000L).copy(createdAt = originalAt),
+            listOf(saleLine("sale-after-period-close"))
+        )
+
+        val closing = dao.closePeriod(closedMonth, cancellationAt)
+        assertEquals(10_000L, closing.salesTotalCents)
+        assertEquals(5_000L, closing.grossProfitCents)
+
+        dao.cancelUnpaidSale("sale-after-period-close", cancellationAt)
+
+        val persistedClosing = dao.periodClosingForMonth(closedMonth)!!
+        val originalReport = dao.periodReport(closedMonthDate.toString(), currentStart)
+        val cancellationReport = dao.periodReport(currentStart, nextMonthStart)
+        val cancellationProfit = dao.periodProfit(currentStart, nextMonthStart)
+
+        assertEquals("El cierre histórico debe permanecer inmutable.", closing, persistedClosing)
+        assertEquals("La venta debe permanecer atribuida al mes cerrado.", 10_000L, originalReport.salesCents)
+        assertEquals("La anulación debe afectar el mes abierto.", -10_000L, cancellationReport.salesCents)
+        assertEquals("La reversión del costo debe afectar el mes de anulación.", -5_000L, cancellationProfit.grossProfitCents)
+    }
+
+    @Test
     fun malformedTransactionDatesAreRejectedWithoutChangingFinancialData() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-invalid-date", 10_000L), listOf(saleLine("sale-invalid-date")))
