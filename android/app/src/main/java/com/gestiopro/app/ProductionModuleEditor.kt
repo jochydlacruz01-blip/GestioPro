@@ -135,7 +135,7 @@ fun ProductionModuleEditor(
                             val qty = parseProductionQuantity(ingredientQuantity)
                             require(qty > 0L) { "La cantidad del ingrediente debe ser mayor que cero." }
                             val product = products.firstOrNull { it.id == ingredientProductId && it.active }
-                                ?: error("Selecciona un ingrediente válido.")
+                                ?: throw IllegalArgumentException("Selecciona un ingrediente válido.")
                             val current = ingredients.filter { it.productId == product.id }.sumOf { it.quantityMilliUnits }
                             require(current + qty <= product.stockMilliUnits) {
                                 "No hay suficiente existencia de ${product.name}. Disponible: ${product.stockMilliUnits / 1000.0}."
