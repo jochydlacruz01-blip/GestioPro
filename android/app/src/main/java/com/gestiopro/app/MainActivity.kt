@@ -1813,14 +1813,15 @@ private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
         returns = withContext(Dispatchers.IO) { dao.saleReturnsForSale(saleId) }
     }
     if (returns.isNotEmpty()) {
-        Text(
-            "Devoluciones: " + returns.joinToString(" · ") {
-                "${it.createdAt.take(10)} ${money(it.amountCents)} " +
-                    if (it.settlement == "credit") "(crédito)" else "(reembolso)"
-            },
-            color = Muted,
-            fontSize = 11.sp
-        )
+        Text("Devoluciones registradas", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        returns.forEach { item ->
+            PanelCard(
+                "Devolución · ${item.createdAt.take(10)}",
+                money(item.amountCents) + " · " +
+                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso realizado") +
+                    "\nMotivo: " + item.reason
+            )
+        }
     }
 }
 
@@ -1856,14 +1857,15 @@ private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) 
         returns = withContext(Dispatchers.IO) { dao.purchaseReturnsForPurchase(purchaseId) }
     }
     if (returns.isNotEmpty()) {
-        Text(
-            "Devoluciones al proveedor: " + returns.joinToString(" · ") {
-                "${it.createdAt.take(10)} ${money(it.amountCents)} " +
-                    if (it.settlement == "credit") "(crédito)" else "(reembolso)"
-            },
-            color = Muted,
-            fontSize = 11.sp
-        )
+        Text("Devoluciones al proveedor", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        returns.forEach { item ->
+            PanelCard(
+                "Devolución · ${item.createdAt.take(10)}",
+                money(item.amountCents) + " · " +
+                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") +
+                    "\nMotivo: " + item.reason
+            )
+        }
     }
 }
 
@@ -1896,9 +1898,12 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
         if (returns.isNotEmpty()) {
             Text("Devoluciones registradas", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             returns.forEach { item ->
-                Text("${item.createdAt.take(10)} · ${money(item.amountCents)} · " +
-                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso realizado") +
-                    " · ${item.reason}", color = Muted, fontSize = 12.sp)
+                PanelCard(
+                    "Devolución · ${item.createdAt.take(10)}",
+                    money(item.amountCents) + " · " +
+                        (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso realizado") +
+                        "\nMotivo: " + item.reason
+                )
             }
         }
     }
@@ -1933,9 +1938,12 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
         if (returns.isNotEmpty()) {
             Text("Devoluciones al proveedor", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             returns.forEach { item ->
-                Text("${item.createdAt.take(10)} · ${money(item.amountCents)} · " +
-                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") +
-                    " · ${item.reason}", color = Muted, fontSize = 12.sp)
+                PanelCard(
+                    "Devolución · ${item.createdAt.take(10)}",
+                    money(item.amountCents) + " · " +
+                        (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido") +
+                        "\nMotivo: " + item.reason
+                )
             }
         }
     }
