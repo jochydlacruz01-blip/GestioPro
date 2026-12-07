@@ -1207,26 +1207,7 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        if (saleCancelTarget != null) item {
-                            AlertDialog(
-                                onDismissRequest = { saleCancelTarget = null },
-                                title = { Text("Confirmar anulación") },
-                                text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        transferScope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidSale(saleCancelTarget!!.id, LocalDateTime.now().toString()) }
-                                                saleCancelTarget = null
-                                                message = "Venta anulada e inventario restaurado."
-                                                refresh++
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
-                                        }
-                                    }) { Text("Confirmar anulación") }
-                                },
-                                dismissButton = { TextButton(onClick = { saleCancelTarget = null }) { Text("Volver") } }
-                            )
-                        }
+
                     }
                     Section.PURCHASES -> {
                         item {
@@ -1268,26 +1249,7 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        if (purchaseCancelTarget != null) item {
-                            AlertDialog(
-                                onDismissRequest = { purchaseCancelTarget = null },
-                                title = { Text("Confirmar anulación") },
-                                text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        transferScope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidPurchase(purchaseCancelTarget!!.id, LocalDateTime.now().toString()) }
-                                                purchaseCancelTarget = null
-                                                message = "Compra anulada e inventario revertido."
-                                                refresh++
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
-                                        }
-                                    }) { Text("Confirmar anulación") }
-                                },
-                                dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
-                            )
-                        }
+
                     }
                     Section.RETURNS -> {
                         item {
@@ -1665,45 +1627,7 @@ private fun GestionProApp(
                                 TextButton(onClick = { expenseToVoid = expense; expenseVoidReason = "" }) { Text("Anular gasto") }
                             }
                         }
-                        if (expenseToVoid != null) item {
-                            AlertDialog(
-                                onDismissRequest = { expenseToVoid = null },
-                                title = { Text("Anular gasto") },
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("El gasto dejará de afectar los reportes, pero su registro y motivo se conservarán en el historial.")
-                                        OutlinedTextField(
-                                            value = expenseVoidReason,
-                                            onValueChange = { expenseVoidReason = it },
-                                            label = { Text("Motivo de anulación") },
-                                            minLines = 2
-                                        )
-                                    }
-                                },
-                                confirmButton = {
-                                    TextButton(
-                                        enabled = expenseVoidReason.trim().length >= 3,
-                                        onClick = {
-                                            val target = expenseToVoid ?: return@TextButton
-                                            transferScope.launch {
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        database.gestionProDao().voidExpense(target.id, expenseVoidReason, LocalDateTime.now().toString())
-                                                    }
-                                                    expenseToVoid = null
-                                                    message = "Gasto anulado; el movimiento quedó en el historial."
-                                                    refresh++
-                                                } catch (error: Exception) {
-                                                    failure = error.message ?: "No se pudo anular el gasto."
-                                                    expenseToVoid = null
-                                                }
-                                            }
-                                        }
-                                    ) { Text("Confirmar anulación") }
-                                },
-                                dismissButton = { TextButton(onClick = { expenseToVoid = null }) { Text("Volver") } }
-                            )
-                        }
+
                         item { Text("Gastos anulados del mes", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
                         items(voidedExpenses, key = { it.id }) { expense ->
@@ -1763,6 +1687,88 @@ private fun GestionProApp(
                         }
                     }
                 }
+            )
+        }
+        if (saleCancelTarget != null) {
+            val saleToCancel = saleCancelTarget!!
+            AlertDialog(
+                onDismissRequest = { saleCancelTarget = null },
+                title = { Text("Confirmar anulación") },
+                text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        transferScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidSale(saleToCancel.id, LocalDateTime.now().toString()) }
+                                saleCancelTarget = null
+                                message = "Venta anulada e inventario restaurado."
+                                refresh++
+                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
+                        }
+                    }) { Text("Confirmar anulación") }
+                },
+                dismissButton = { TextButton(onClick = { saleCancelTarget = null }) { Text("Volver") } }
+            )
+        }
+        if (purchaseCancelTarget != null) {
+            val purchaseToCancel = purchaseCancelTarget!!
+            AlertDialog(
+                onDismissRequest = { purchaseCancelTarget = null },
+                title = { Text("Confirmar anulación") },
+                text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        transferScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidPurchase(purchaseToCancel.id, LocalDateTime.now().toString()) }
+                                purchaseCancelTarget = null
+                                message = "Compra anulada e inventario revertido."
+                                refresh++
+                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
+                        }
+                    }) { Text("Confirmar anulación") }
+                },
+                dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
+            )
+        }
+        if (expenseToVoid != null) {
+            val expenseTarget = expenseToVoid!!
+            AlertDialog(
+                onDismissRequest = { expenseToVoid = null },
+                title = { Text("Anular gasto") },
+                text = {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("El gasto dejará de afectar los reportes, pero su registro y motivo se conservarán en el historial.")
+                        OutlinedTextField(
+                            value = expenseVoidReason,
+                            onValueChange = { expenseVoidReason = it },
+                            label = { Text("Motivo de anulación") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = expenseVoidReason.trim().length >= 3,
+                        onClick = {
+                            transferScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().voidExpense(expenseTarget.id, expenseVoidReason, LocalDateTime.now().toString())
+                                    }
+                                    expenseToVoid = null
+                                    message = "Gasto anulado; el movimiento quedó en el historial."
+                                    refresh++
+                                } catch (error: Exception) {
+                                    failure = error.message ?: "No se pudo anular el gasto."
+                                    expenseToVoid = null
+                                }
+                            }
+                        }
+                    ) { Text("Confirmar anulación") }
+                },
+                dismissButton = { TextButton(onClick = { expenseToVoid = null }) { Text("Volver") } }
             )
         }
         if (editingProduct != null) {
