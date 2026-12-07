@@ -48,6 +48,15 @@ data class PeriodReport(
     val cashAvailableCents: Long = 0L
 )
 
+data class AccountStatementRow(
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val description: String,
+    val debitCents: Long,
+    val creditCents: Long
+)
+
 data class ReportTransactionRow(
     val occurredAt: String,
     val operationType: String,
@@ -835,6 +844,88 @@ abstract class GestionProDao {
         limit: Int,
         offset: Int
     ): List<ReportTransactionRow>
+
+    /**
+     * Complete chronological customer account ledger. Sales increase the balance;
+     * receipts, credit returns and recorded sale cancellations reduce it.
+     * Cash refunds are intentionally excluded because they do not settle receivables.
+     */
+    @Query("""
+        SELECT * FROM (
+            SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
+                   'Factura de venta' AS description,
+                   (s.subtotalCents - s.discountCents) AS debitCents, 0 AS creditCents
+            FROM sales s
+            WHERE s.customerId = :customerId
+              AND (s.status != 'cancelled' OR EXISTS (
+                  SELECT 1 FROM stock_movements sm
+                  WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
+              ))
+            UNION ALL
+            SELECT pay.paidAt, 'Abono', pay.id, pay.note, 0, pay.amountCents
+            FROM payments pay
+            INNER JOIN sales s ON s.id = pay.saleId
+            WHERE s.customerId = :customerId
+            UNION ALL
+            SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
+            FROM sales_returns ret
+            INNER JOIN sales s ON s.id = ret.saleId
+            WHERE s.customerId = :customerId AND ret.settlement = 'credit'
+            UNION ALL
+            SELECT cancel.cancelledAt, 'Anulación de venta', s.id, 'Anulación de factura',
+                   0, (s.subtotalCents - s.discountCents)
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS cancelledAt
+                FROM stock_movements WHERE movementType = 'SALE_CANCEL'
+                GROUP BY sourceId
+            ) cancel
+            INNER JOIN sales s ON s.id = cancel.sourceId
+            WHERE s.customerId = :customerId
+        )
+        ORDER BY occurredAt, operationType, referenceId
+    """)
+    abstract suspend fun customerAccountStatement(customerId: String): List<AccountStatementRow>
+
+    /**
+     * Complete chronological supplier ledger. Purchases increase the payable;
+     * supplier payments, credit returns and purchase cancellations reduce it.
+     * Cash refunds are intentionally excluded because they do not settle payables.
+     */
+    @Query("""
+        SELECT * FROM (
+            SELECT p.createdAt AS occurredAt, 'Compra' AS operationType, p.id AS referenceId,
+                   'Factura de compra' AS description,
+                   (p.subtotalCents - p.discountCents) AS debitCents, 0 AS creditCents
+            FROM purchases p
+            WHERE p.supplierId = :supplierId
+              AND (p.status != 'cancelled' OR EXISTS (
+                  SELECT 1 FROM stock_movements sm
+                  WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
+              ))
+            UNION ALL
+            SELECT pay.paidAt, 'Pago', pay.id, pay.note, 0, pay.amountCents
+            FROM supplier_payments pay
+            INNER JOIN purchases p ON p.id = pay.purchaseId
+            WHERE p.supplierId = :supplierId
+            UNION ALL
+            SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
+            FROM purchase_returns ret
+            INNER JOIN purchases p ON p.id = ret.purchaseId
+            WHERE p.supplierId = :supplierId AND ret.settlement = 'credit'
+            UNION ALL
+            SELECT cancel.cancelledAt, 'Anulación de compra', p.id, 'Anulación de factura',
+                   0, (p.subtotalCents - p.discountCents)
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS cancelledAt
+                FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
+                GROUP BY sourceId
+            ) cancel
+            INNER JOIN purchases p ON p.id = cancel.sourceId
+            WHERE p.supplierId = :supplierId
+        )
+        ORDER BY occurredAt, operationType, referenceId
+    """)
+    abstract suspend fun supplierAccountStatement(supplierId: String): List<AccountStatementRow>
 
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
     abstract suspend fun findCustomer(customerId: String): CustomerEntity?
