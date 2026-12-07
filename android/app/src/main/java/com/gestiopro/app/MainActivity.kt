@@ -757,7 +757,7 @@ private fun GestionProApp(
                                         Modifier.size(58.dp).background(Color(0xFF0D6660), RoundedCornerShape(18.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("N", color = Gold, fontSize = 38.sp, fontWeight = FontWeight.Black)
+                                        Text("∞", color = Gold, fontSize = 44.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("NEXORA", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
@@ -3266,7 +3266,7 @@ private fun Header(ownerName: String, businessName: String) {
                 Modifier.size(46.dp).background(Panel, RoundedCornerShape(15.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("N", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                Text("∞", color = Gold, fontSize = 36.sp, fontWeight = FontWeight.Bold)
             }
             Column {
                 Text("NEXORA", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
