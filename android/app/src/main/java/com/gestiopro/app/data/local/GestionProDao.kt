@@ -794,7 +794,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod, e.amountCents,
-                   CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') AND (e.voidedAt IS NULL OR e.voidedAt >= :endExclusive) THEN -e.amountCents ELSE 0 END,
+                   CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN -e.amountCents ELSE 0 END,
                    0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END
             FROM expenses e
             WHERE e.occurredAt >= :startInclusive AND e.occurredAt < :endExclusive
