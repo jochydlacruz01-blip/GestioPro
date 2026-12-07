@@ -47,7 +47,7 @@ fun ProductionModuleEditor(
     onSave: (ProductionBatchEntity, List<ProductionConsumptionEntity>) -> Unit
 ) {
     var recipeMode by rememberSaveable { mutableStateOf(false) }
-    var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull()?.id.orEmpty()) }
+    var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull { it.active }?.id.orEmpty()) }
     var outputQuantity by rememberSaveable { mutableStateOf("") }
     var quickCost by rememberSaveable { mutableStateOf("") }
     var additionalCost by rememberSaveable { mutableStateOf("") }
@@ -85,6 +85,7 @@ fun ProductionModuleEditor(
                     products.filter { it.active }.forEach { product ->
                         DropdownMenuItem(text = { Text(product.name) }, onClick = {
                             outputProductId = product.id
+                            if (ingredientProductId == product.id) ingredientProductId = products.firstOrNull { it.active && it.id != product.id }?.id.orEmpty()
                             outputMenu = false
                         })
                     }
