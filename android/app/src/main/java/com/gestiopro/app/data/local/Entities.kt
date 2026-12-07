@@ -360,6 +360,12 @@ data class ExpenseEntity(
 
 @Entity(
     tableName = "production_batches",
+    foreignKeys = [ForeignKey(
+        entity = ProductEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["productId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
     indices = [Index(value = ["operationId"], unique = true), Index("productId"), Index("createdAt")]
 )
 data class ProductionBatchEntity(
