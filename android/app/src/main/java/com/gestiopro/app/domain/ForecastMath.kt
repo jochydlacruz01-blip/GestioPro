@@ -133,8 +133,10 @@ fun forecastNextMonthFromHistory(
     val earliestRecordedMonth = monthlySalesByMonth.keys.minOrNull() ?: return null
     if (earliestRecordedMonth.isAfter(firstRequiredMonth)) return null
 
+    // Net monthly sales may be negative after returns/cancellations. Keep those
+    // values intact in reporting, but a demand forecast cannot predict negative sales.
     val completedMonths = (3 downTo 1).map { offset ->
-        monthlySalesByMonth[currentMonth.minusMonths(offset.toLong())] ?: 0L
+        (monthlySalesByMonth[currentMonth.minusMonths(offset.toLong())] ?: 0L).coerceAtLeast(0L)
     }
     return forecastNextMonth(completedMonths)
 }

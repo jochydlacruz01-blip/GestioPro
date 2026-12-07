@@ -67,6 +67,18 @@ class ForecastMathTest {
     }
 
     @Test
+    fun calendarForecastFloorsNegativeNetSalesOnlyForForecast() {
+        val history = mapOf(
+            YearMonth.of(2026, 9) to 10_000L,
+            YearMonth.of(2026, 10) to -20_000L,
+            YearMonth.of(2026, 11) to 10_000L
+        )
+        val forecast = forecastNextMonthFromHistory(history, YearMonth.of(2026, 12))!!
+        assertEquals(6_666L, forecast.expectedCents)
+        assertEquals(3, forecast.monthsUsed)
+    }
+
+    @Test
     fun calendarForecastTreatsMissingCompletedMonthsAsZero() {
         val history = mapOf(
             YearMonth.of(2026, 9) to 9_000L,
