@@ -1082,20 +1082,6 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                        if (editingProduct != null) item {
-                            ProductEditDialog(editingProduct!!, onDismiss = { editingProduct = null }) { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
-                                transferScope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            database.gestionProDao().updateProductDetails(editingProduct!!.id, sku, name, description, cents(cost), cents(price), leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString())
-                                        }
-                                        editingProduct = null
-                                        message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
-                                        refresh++
-                                    } catch (error: Exception) { failure = if (error.message.orEmpty().contains("UNIQUE", true)) "El SKU ya pertenece a otro producto." else error.message ?: "No se pudo actualizar." }
-                                }
-                            }
-                        }
                     }
                     Section.SUPPLIERS -> {
                         item {
@@ -1717,6 +1703,33 @@ private fun GestionProApp(
                     item { Text("NEXORA · Gestión inteligente de negocios", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
                 }
             }
+        }
+        if (editingProduct != null) {
+            val productToEdit = editingProduct!!
+            ProductEditDialog(
+                product = productToEdit,
+                onDismiss = { editingProduct = null },
+                onSave = { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
+                    transferScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                database.gestionProDao().updateProductDetails(
+                                    productToEdit.id, sku, name, description,
+                                    cents(cost), cents(price), leadTimeDays.toInt(),
+                                    safetyStockDays.toInt(), LocalDateTime.now().toString()
+                                )
+                            }
+                            editingProduct = null
+                            message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
+                            refresh++
+                        } catch (error: Exception) {
+                            failure = if (error.message.orEmpty().contains("UNIQUE", true))
+                                "El SKU ya pertenece a otro producto."
+                            else error.message ?: "No se pudo actualizar el producto."
+                        }
+                    }
+                }
+            )
         }
         if (showBackupPasswordDialog) {
             AlertDialog(
