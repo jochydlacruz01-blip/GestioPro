@@ -2801,6 +2801,7 @@ class GestionProDaoInstrumentedTest {
             quantityMilliUnits = 10_000L,
             totalCostCents = 0L,
             unitCostCents = 0L,
+            additionalCostCents = 100L,
             mode = "recipe",
             notes = "Lote de prueba",
             createdAt = timestamp
@@ -2814,10 +2815,10 @@ class GestionProDaoInstrumentedTest {
         assertEquals(8_000L, dao.findProduct(milk.id)?.stockMilliUnits)
         assertEquals(4_000L, dao.findProduct(sugar.id)?.stockMilliUnits)
         assertEquals(10_000L, dao.findProduct(iceCream.id)?.stockMilliUnits)
-        assertEquals(25L, dao.findProduct(iceCream.id)?.costCents)
+        assertEquals(35L, dao.findProduct(iceCream.id)?.costCents)
         val saved = dao.productionBatchesPage(10, 0).single()
-        assertEquals(250L, saved.totalCostCents)
-        assertEquals(25L, saved.unitCostCents)
+        assertEquals(350L, saved.totalCostCents)
+        assertEquals(35L, saved.unitCostCents)
         assertEquals(2, dao.productionConsumptionsForBatch(batch.id).size)
 
         assertTrue(runCatching { dao.registerProductionBatch(batch, ingredients) }.isFailure)
