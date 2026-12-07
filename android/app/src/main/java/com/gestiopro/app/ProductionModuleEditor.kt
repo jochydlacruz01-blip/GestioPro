@@ -52,7 +52,7 @@ fun ProductionModuleEditor(
     var quickCost by rememberSaveable { mutableStateOf("") }
     var additionalCost by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
-    var ingredientProductId by rememberSaveable { mutableStateOf(products.firstOrNull()?.id.orEmpty()) }
+    var ingredientProductId by rememberSaveable { mutableStateOf(products.firstOrNull { it.active && it.id != outputProductId }?.id.orEmpty()) }
     var ingredientQuantity by rememberSaveable { mutableStateOf("") }
     var outputMenu by remember { mutableStateOf(false) }
     var ingredientMenu by remember { mutableStateOf(false) }
@@ -78,7 +78,7 @@ fun ProductionModuleEditor(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Producto terminado", fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { outputMenu = true }, enabled = products.isNotEmpty()) {
+                TextButton(onClick = { outputMenu = true }, enabled = products.any { it.active }) {
                     Text(output?.name ?: "Seleccionar producto")
                 }
                 DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
