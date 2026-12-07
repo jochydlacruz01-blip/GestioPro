@@ -1045,6 +1045,9 @@ private fun GestionProApp(
                                         }
                                     }) { Text(if (c.active) "Archivar" else "Reactivar") }
                                 }
+                                if (expandedCustomerStatementId == c.id) {
+                                    AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh)
+                                }
                             }
                         }
                     }
@@ -1211,9 +1214,6 @@ private fun GestionProApp(
                                 }
                             }
                         }
-                            if (expandedCustomerStatementId == c.id) {
-                                AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh)
-                            }
                         }
                     }
                     Section.SUPPLIERS -> {
@@ -1257,11 +1257,11 @@ private fun GestionProApp(
                                         }
                                     }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
                                 }
+                                if (expandedSupplierStatementId == supplier.id) {
+                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh)
+                                }
                             }
                         }
-                            if (expandedSupplierStatementId == supplier.id) {
-                                AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh)
-                            }
                         }
                     }
                     Section.SALES -> {
