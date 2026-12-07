@@ -1835,6 +1835,97 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun crossPeriodSaleAndSupplierRefundsReconcileCashAndOpenBalances() = runBlocking {
+        val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val closedMonth = closedMonthDate.toString().take(7)
+        val originalAt = closedMonthDate.plusDays(5).atTime(10, 0).toString()
+        val currentDate = LocalDate.now().withDayOfMonth(1)
+        val currentStart = currentDate.toString()
+        val nextMonthStart = currentDate.plusMonths(1).toString()
+        val openingAt = now()
+
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createSaleWithLines(
+            sale("cross-period-cash-sale", 10_000L).copy(createdAt = originalAt),
+            listOf(saleLine("cross-period-cash-sale"))
+        )
+        assertTrue(
+            dao.registerPayment(
+                "cross-period-cash-sale", 10_000L, originalAt, "Cobro original",
+                paymentMethod = "Efectivo"
+            ) is PaymentValidation.Accepted
+        )
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                "cross-period-cash-purchase", null, 8_000L, 0L, 8_000L,
+                0L, 8_000L, "open", originalAt
+            ),
+            listOf(PurchaseLineEntity(
+                "cross-period-cash-purchase-line", "cross-period-cash-purchase",
+                "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L
+            ))
+        )
+        assertTrue(
+            dao.registerSupplierPayment(
+                "cross-period-cash-purchase", 8_000L, originalAt, "Pago original",
+                paymentMethod = "Efectivo"
+            ) is PaymentValidation.Accepted
+        )
+        dao.closePeriod(closedMonth, openingAt)
+
+        dao.recordCashOpeningBalance(
+            CashOpeningBalanceEntity(
+                "cross-period-cash-opening", currentStart, 100_000L,
+                "Apertura del período de devoluciones", openingAt
+            )
+        )
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "cross-period-sale-refund", "cross-period-cash-sale", 5_000L,
+                "refund", "Reembolso parcial en efectivo", now(), "Efectivo"
+            ),
+            listOf(SaleReturnLineEntity(
+                "cross-period-sale-refund-line", "cross-period-sale-refund",
+                "line-cross-period-cash-sale", "product-1", 500L, 5_000L, 2_500L, "damaged"
+            ))
+        )
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                "cross-period-supplier-refund", "cross-period-cash-purchase", 4_000L,
+                "refund", "Reembolso parcial del proveedor", now(), "Efectivo"
+            ),
+            listOf(PurchaseReturnLineEntity(
+                "cross-period-supplier-refund-line", "cross-period-cash-purchase",
+                "cross-period-cash-purchase-line", "product-1", 500L, 4_000L
+            ))
+        )
+
+        val originalReport = dao.periodReport(closedMonthDate.toString(), currentStart)
+        val currentReport = dao.periodReport(currentStart, nextMonthStart)
+        val currentRows = dao.periodTransactionsPage(currentStart, nextMonthStart, 100, 0)
+            .filter { it.cashImpactCents != 0L }
+
+        assertEquals("El mes cerrado conserva su cobro efectivo original.", 10_000L, originalReport.cashCollectionsCents)
+        assertEquals("El mes cerrado conserva su pago efectivo original.", 8_000L, originalReport.cashSupplierPaymentsCents)
+        assertEquals(5_000L, currentReport.cashRefundsCents)
+        assertEquals(4_000L, currentReport.cashSupplierRefundsCents)
+        assertEquals(0L, currentReport.receivablesCents)
+        assertEquals(0L, currentReport.payablesCents)
+        assertEquals(-5_000L, currentRows.single { it.referenceId == "cross-period-sale-refund" }.cashImpactCents)
+        assertEquals(4_000L, currentRows.single { it.referenceId == "cross-period-supplier-refund" }.cashImpactCents)
+        assertEquals(
+            "El saldo físico debe conciliar con las devoluciones del período.",
+            99_000L,
+            currentReport.cashAvailableCents
+        )
+        assertEquals(
+            currentReport.cashAvailableCents,
+            currentReport.cashOpeningBalanceCents + currentRows.sumOf { it.cashImpactCents }
+        )
+        assertEquals(1_500L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
+    @Test
     fun cancellationInOpenMonthDoesNotRewritePreviousClosedPeriodSnapshot() = runBlocking {
         val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val closedMonth = closedMonthDate.toString().take(7)
