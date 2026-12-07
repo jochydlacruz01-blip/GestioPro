@@ -80,7 +80,7 @@ private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
 private const val HISTORY_PAGE_SIZE = 25
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, REPORTS, BUSINESS_PROFILE }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, BUSINESS_PROFILE }
 
 class MainActivity : ComponentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
@@ -222,6 +222,7 @@ private fun GestionProApp(
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -631,6 +632,34 @@ private fun GestionProApp(
         }
     }
 
+    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+        val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
+        val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
+        if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
+            cashTransactions = emptyList()
+            return@LaunchedEffect
+        }
+        try {
+            cashTransactions = withContext(Dispatchers.IO) {
+                val dao = database.gestionProDao()
+                val rows = mutableListOf<ReportTransactionRow>()
+                val start = startDate.toString()
+                val end = endDate.plusDays(1).toString()
+                var offset = 0
+                while (true) {
+                    val page = dao.periodTransactionsPage(start, end, 500, offset)
+                    rows.addAll(page.filter { it.cashImpactCents != 0L })
+                    offset = Math.addExact(offset, page.size)
+                    if (page.size < 500) break
+                }
+                rows
+            }
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudieron cargar los movimientos de efectivo."
+            cashTransactions = emptyList()
+        }
+    }
+
     LaunchedEffect(refresh, salesPageIndex, section) {
         try {
             val dao = database.gestionProDao()
@@ -726,6 +755,7 @@ private fun GestionProApp(
                                 "Por cobrar" to Section.RECEIVABLES,
                                 "Por pagar" to Section.PAYABLES,
                                 "Gastos" to Section.EXPENSES,
+                                "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
                             ).forEach { (label, destination) ->
@@ -871,7 +901,7 @@ private fun GestionProApp(
                                 Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
                                 Triple("Devoluciones", Icons.Filled.Replay, Section.RETURNS),
                                 Triple("Devoluciones a proveedor", Icons.Filled.Undo, Section.PURCHASE_RETURNS),
-                                Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.REPORTS)
+                                Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
                             shortcuts.chunked(2).forEach { pair ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1478,6 +1508,74 @@ private fun GestionProApp(
                         if (payables.isEmpty()) item { PanelCard("Sin cuentas pendientes", "No hay compras con saldo pendiente.") }
                         items(payables, key = { it.id }) { purchase ->
                             SupplierPayableHistoryCard(purchase, suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor", database.gestionProDao())
+                        }
+                    }
+                    Section.CASH_FLOW -> {
+                        val r = report
+                        val selectedStart = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
+                        val selectedEnd = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
+                        val validRange = selectedStart != null && selectedEnd != null &&
+                            !selectedEnd.isBefore(selectedStart) && !selectedEnd.isAfter(LocalDate.now())
+                        item {
+                            Text("Flujo de efectivo", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = reportStartDate,
+                                onValueChange = { reportStartDate = it.take(10) },
+                                label = { Text("Desde (AAAA-MM-DD)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = reportEndDate,
+                                onValueChange = { reportEndDate = it.take(10) },
+                                label = { Text("Hasta (AAAA-MM-DD)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text("Se muestran entradas y salidas reales de efectivo. Las ventas y compras no son movimientos de caja hasta que se registra un cobro o pago.", color = Muted, fontSize = 12.sp)
+                        }
+                        item {
+                            PanelCard("Flujo neto en efectivo",
+                                r?.let { money(calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents)) } ?: "—")
+                        }
+                        item {
+                            PanelCard("Entradas de efectivo",
+                                "Cobros de clientes: ${money(r?.cashCollectionsCents ?: 0L)}\nReembolsos de proveedores: ${money(r?.cashSupplierRefundsCents ?: 0L)}")
+                        }
+                        item {
+                            PanelCard("Salidas de efectivo",
+                                "Reembolsos a clientes: ${money(r?.cashRefundsCents ?: 0L)}\nPagos a proveedores: ${money(r?.cashSupplierPaymentsCents ?: 0L)}\nGastos pagados en efectivo: ${money(r?.cashExpensesCents ?: 0L)}")
+                        }
+                        item {
+                            PanelCard("Efectivo disponible al ${reportEndDate}",
+                                if (r?.cashOpeningConfigured == true)
+                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nSaldo calculado: ${money(r.cashAvailableCents)}"
+                                else "No hay saldo inicial registrado antes de la fecha final. Registra una apertura para calcular el efectivo disponible.")
+                        }
+                        item {
+                            CashOpeningBalanceEditor(cashOpeningHistory) { businessDate, amount, note ->
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().recordCashOpeningBalance(
+                                        CashOpeningBalanceEntity(UUID.randomUUID().toString(), businessDate, cents(amount), note, LocalDateTime.now().toString())
+                                    )
+                                }
+                                message = "Saldo inicial de caja registrado; el historial conserva las aperturas anteriores."
+                                refresh++
+                            }
+                        }
+                        item { Text("Movimientos reales de efectivo", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                        if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
+                        else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
+                        items(cashTransactions.takeLast(50).asReversed(), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                            PanelCard(
+                                row.operationType + " · " + row.counterparty,
+                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents)}"
+                            )
+                        }
+                        item {
+                            Text("El historial muestra los últimos 50 movimientos de efectivo del rango seleccionado. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
+                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar flujo de efectivo") }
+                            OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth()) { Text("Abrir reportes completos") }
                         }
                     }
                     Section.REPORTS -> {
@@ -3338,6 +3436,7 @@ private fun NexoraSidebar(selected: Section, onSelect: (Section) -> Unit) {
         Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
         Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
         Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
+        Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
     )
