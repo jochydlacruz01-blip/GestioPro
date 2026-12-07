@@ -1473,23 +1473,49 @@ private fun GestionProApp(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 SaleReceivableHistoryCard(sale, customer?.name ?: "Venta directa", database.gestionProDao(), refresh)
                                 TextButton(
+                                    enabled = !customer?.phone.isNullOrBlank() && products.any { it.active },
+                                    onClick = {
+                                        try {
+                                            val availableProducts = products.filter { it.active }.take(35)
+                                            require(availableProducts.isNotEmpty()) { "Agrega productos activos para compartir el catálogo." }
+                                            val catalogReminder = buildString {
+                                                append("Hola \${customer?.name ?: "cliente"}, te saludamos de parte de \${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
+                                                append("Queremos recordarte que tenemos nuestro catálogo actualizado. Aquí puedes ver algunos de nuestros productos disponibles:\n\n")
+                                                append("CATÁLOGO DE PRODUCTOS\n")
+                                                availableProducts.forEachIndexed { index, product ->
+                                                    append("\${index + 1}. \${product.name} — \${money(product.priceCents)}\n")
+                                                }
+                                                val remaining = products.count { it.active } - availableProducts.size
+                                                if (remaining > 0) append("\nTenemos \${remaining} producto(s) adicionales.\n")
+                                                append("\nSi te interesa algún producto o deseas realizar un pedido, responde a este mensaje y con gusto te atenderemos. ¡Gracias!")
+                                            }
+                                            require(catalogReminder.length <= 15000) { "El catálogo es demasiado extenso para un solo mensaje." }
+                                            openWhatsAppMessage(context, customer?.phone.orEmpty(), catalogReminder)
+                                            failure = null
+                                        } catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recordatorio del catálogo." }
+                                    }
+                                ) { Text("Recordar catálogo por WhatsApp") }
+                                TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
                                         try {
-                                            val reminder = buildString {
-                                                append("Hola ${customer?.name ?: "cliente"}, te escribimos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
-                                                append("Este es un recordatorio amable de tu saldo pendiente.\n")
-                                                if (businessProfile.whatsapp.isNotBlank()) append("Puedes comunicarte con nosotros al ${businessProfile.whatsapp}.\n")
-                                                append("Venta: ${sale.id.take(8)}\n")
-                                                append("Total: ${money(sale.totalCents)}\nPagado: ${money(sale.paidCents)}\nSaldo pendiente: ${money(sale.balanceCents)}\n")
-                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: ${sale.dueAt.take(10)}\n")
-                                                append("\nSi ya realizaste el pago, por favor ignora este mensaje. ¡Gracias!")
+                                            val collectionMessage = buildString {
+                                                append("Hola \${customer?.name ?: "cliente"}, te contactamos de parte de \${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
+                                                append("Te escribimos para recordarte que tienes un pago pendiente correspondiente a una venta realizada con nosotros. Te solicitamos amablemente realizar el pago del saldo adeudado.\n\n")
+                                                append("DETALLE DE TU CUENTA\n")
+                                                append("Referencia de venta: \${sale.id.take(8)}\n")
+                                                append("Total de la venta: \${money(sale.totalCents)}\n")
+                                                append("Abonos recibidos: \${money(sale.paidCents)}\n")
+                                                append("MONTO QUE NOS ADEUDAS: \${money(sale.balanceCents)}\n")
+                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: \${sale.dueAt.take(10)}\n")
+                                                if (businessProfile.whatsapp.isNotBlank()) append("\nPuedes coordinar el pago o solicitar cualquier aclaración escribiéndonos al \${businessProfile.whatsapp}.\n")
+                                                append("\nSi ya realizaste este pago, por favor envíanos el comprobante para actualizar tu cuenta. Gracias por tu atención.")
                                             }
-                                            openWhatsAppMessage(context, customer?.phone.orEmpty(), reminder)
+                                            openWhatsAppMessage(context, customer?.phone.orEmpty(), collectionMessage)
                                             failure = null
-                                        } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
+                                        } catch (error: Exception) { failure = error.message ?: "No se pudo preparar el mensaje de cobro." }
                                     }
-                                ) { Text("Recordatorio de cobro por WhatsApp") }
+                                ) { Text("Solicitar pago del saldo por WhatsApp") }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
