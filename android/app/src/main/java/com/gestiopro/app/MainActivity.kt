@@ -1479,14 +1479,14 @@ private fun GestionProApp(
                                             val availableProducts = products.filter { it.active }.take(35)
                                             require(availableProducts.isNotEmpty()) { "Agrega productos activos para compartir el catálogo." }
                                             val catalogReminder = buildString {
-                                                append("Hola \${customer?.name ?: "cliente"}, te saludamos de parte de \${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
+                                                append("Hola ${customer?.name ?: "cliente"}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
                                                 append("Queremos recordarte que tenemos nuestro catálogo actualizado. Aquí puedes ver algunos de nuestros productos disponibles:\n\n")
                                                 append("CATÁLOGO DE PRODUCTOS\n")
                                                 availableProducts.forEachIndexed { index, product ->
-                                                    append("\${index + 1}. \${product.name} — \${money(product.priceCents)}\n")
+                                                    append("${index + 1}. ${product.name} — ${money(product.priceCents)}\n")
                                                 }
                                                 val remaining = products.count { it.active } - availableProducts.size
-                                                if (remaining > 0) append("\nTenemos \${remaining} producto(s) adicionales.\n")
+                                                if (remaining > 0) append("\nTenemos ${remaining} producto(s) adicionales.\n")
                                                 append("\nSi te interesa algún producto o deseas realizar un pedido, responde a este mensaje y con gusto te atenderemos. ¡Gracias!")
                                             }
                                             require(catalogReminder.length <= 15000) { "El catálogo es demasiado extenso para un solo mensaje." }
@@ -1500,15 +1500,15 @@ private fun GestionProApp(
                                     onClick = {
                                         try {
                                             val collectionMessage = buildString {
-                                                append("Hola \${customer?.name ?: "cliente"}, te contactamos de parte de \${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
+                                                append("Hola ${customer?.name ?: "cliente"}, te contactamos de parte de ${businessProfile.businessName.ifBlank { "nuestro negocio" }}.\n\n")
                                                 append("Te escribimos para recordarte que tienes un pago pendiente correspondiente a una venta realizada con nosotros. Te solicitamos amablemente realizar el pago del saldo adeudado.\n\n")
                                                 append("DETALLE DE TU CUENTA\n")
-                                                append("Referencia de venta: \${sale.id.take(8)}\n")
-                                                append("Total de la venta: \${money(sale.totalCents)}\n")
-                                                append("Abonos recibidos: \${money(sale.paidCents)}\n")
-                                                append("MONTO QUE NOS ADEUDAS: \${money(sale.balanceCents)}\n")
-                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: \${sale.dueAt.take(10)}\n")
-                                                if (businessProfile.whatsapp.isNotBlank()) append("\nPuedes coordinar el pago o solicitar cualquier aclaración escribiéndonos al \${businessProfile.whatsapp}.\n")
+                                                append("Referencia de venta: ${sale.id.take(8)}\n")
+                                                append("Total de la venta: ${money(sale.totalCents)}\n")
+                                                append("Abonos recibidos: ${money(sale.paidCents)}\n")
+                                                append("MONTO QUE NOS ADEUDAS: ${money(sale.balanceCents)}\n")
+                                                if (!sale.dueAt.isNullOrBlank()) append("Fecha de vencimiento: ${sale.dueAt.take(10)}\n")
+                                                if (businessProfile.whatsapp.isNotBlank()) append("\nPuedes coordinar el pago o solicitar cualquier aclaración escribiéndonos al ${businessProfile.whatsapp}.\n")
                                                 append("\nSi ya realizaste este pago, por favor envíanos el comprobante para actualizar tu cuenta. Gracias por tu atención.")
                                             }
                                             openWhatsAppMessage(context, customer?.phone.orEmpty(), collectionMessage)
