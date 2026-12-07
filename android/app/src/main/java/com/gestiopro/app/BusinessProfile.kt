@@ -149,26 +149,6 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
                 }
             }
         }
-        androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Producción propia", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = productionModuleEnabled, onCheckedChange = {
-                        productionModuleEnabled = it
-                        saveError = null
-                        saveSuccess = null
-                    })
-                }
-            }
-        }
         if (validationError != null) {
             Text(validationError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
