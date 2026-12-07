@@ -3367,10 +3367,52 @@ private fun Metric(title: String, value: String, modifier: Modifier, accent: Col
 
 @Composable
 private fun PanelCard(title: String, detail: String) {
-    Card(shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
-            Text(detail, color = Muted, fontSize = 12.sp)
+    val accent = when {
+        title.contains("venta", true) || title.contains("cobro", true) -> Color(0xFF35D6C8)
+        title.contains("compra", true) || title.contains("proveedor", true) -> Color(0xFF56C8E8)
+        title.contains("inventario", true) || title.contains("producto", true) -> Color(0xFF65D9B0)
+        title.contains("cliente", true) || title.contains("cobrar", true) -> Color(0xFF75DCE5)
+        title.contains("gasto", true) || title.contains("pagar", true) -> Color(0xFFE3C36B)
+        title.contains("reporte", true) || title.contains("resultado", true) -> Color(0xFF9C83FF)
+        else -> Blue
+    }
+    Card(
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.13f), Panel, Navy.copy(alpha = 0.32f))
+                    )
+                )
+                .padding(15.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                Modifier.size(34.dp).background(accent.copy(alpha = 0.17f), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(9.dp).background(accent, RoundedCornerShape(5.dp))
+                )
+            }
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 19.sp)
+                Text(
+                    detail,
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+            }
         }
     }
 }
