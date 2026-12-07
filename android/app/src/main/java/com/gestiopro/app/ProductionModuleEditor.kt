@@ -142,6 +142,7 @@ fun ProductionModuleEditor(
                             require(qty > 0L) { "La cantidad del ingrediente debe ser mayor que cero." }
                             val product = products.firstOrNull { it.id == ingredientProductId && it.active }
                                 ?: throw IllegalArgumentException("Selecciona un ingrediente válido.")
+                            require(product.costCents > 0L) { "El costo promedio de ${product.name} no está configurado. Corrige el costo del ingrediente antes de usarlo." }
                             val current = ingredients.filter { it.productId == product.id }.sumOf { it.quantityMilliUnits }
                             require(current + qty <= product.stockMilliUnits) {
                                 "No hay suficiente existencia de ${product.name}. Disponible: ${product.stockMilliUnits / 1000.0}."
@@ -191,6 +192,7 @@ fun ProductionModuleEditor(
                                 try {
                                     val quantity = parseProductionQuantity(outputQuantity)
                                     require(output != null && output.active) { "Selecciona un producto terminado activo." }
+                                    require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual no está configurado. Corrígelo antes de fabricar más unidades." }
                                     require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
                                     val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
                                     val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
