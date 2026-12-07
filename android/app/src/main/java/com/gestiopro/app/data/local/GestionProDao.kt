@@ -469,6 +469,11 @@ abstract class GestionProDao {
     @Query("UPDATE products SET costCents = :costCents, updatedAt = :updatedAt WHERE id = :productId AND active = 1")
     abstract suspend fun updateProductCostIfActive(productId: String, costCents: Long, updatedAt: String): Int
 
+    // Returns may restore stock for an archived product; inactivity must not block
+    // the inventory and cost correction associated with a valid historical return.
+    @Query("UPDATE products SET costCents = :costCents, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun updateProductCostForReturn(productId: String, costCents: Long, updatedAt: String): Int
+
     @Query("""
         SELECT productId, SUM(deltaMilliUnits) AS soldMilliUnits
         FROM (
@@ -1586,7 +1591,7 @@ abstract class GestionProDao {
             check(addReturnedStock(productId, quantity, saleReturn.createdAt) == 1) {
                 "No se pudo reponer el inventario."
             }
-            check(updateProductCostIfActive(productId, costAfter, saleReturn.createdAt) == 1) {
+            check(updateProductCostForReturn(productId, costAfter, saleReturn.createdAt) == 1) {
                 "No se pudo actualizar el costo promedio del producto devuelto."
             }
             insertStockMovements(listOf(StockMovementEntity(
