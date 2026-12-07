@@ -2566,6 +2566,75 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun fullCreditSaleAndPurchaseCreateReceivableAndPayableWithoutFakePayments() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.insertCustomer(CustomerEntity(
+            id = "customer-full-credit",
+            name = "Cliente crédito total",
+            createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "supplier-full-credit",
+            name = "Proveedor crédito total",
+            document = null,
+            phone = "",
+            address = "",
+            createdAt = timestamp
+        ))
+
+        val saleId = "sale-full-credit"
+        dao.createSaleWithInitialPayment(
+            sale(saleId, 10_000L).copy(customerId = "customer-full-credit"),
+            listOf(saleLine(saleId)),
+            initialPaymentCents = 0L,
+            paidAt = timestamp
+        )
+        val savedSale = dao.saleById(saleId)!!
+        assertEquals(0L, savedSale.paidCents)
+        assertEquals(10_000L, savedSale.balanceCents)
+        assertEquals("open", savedSale.status)
+        assertTrue(dao.paymentHistoryForSale(saleId).isEmpty())
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        val purchaseId = "purchase-full-credit"
+        dao.createPurchaseWithInitialPayment(
+            PurchaseEntity(
+                id = purchaseId,
+                supplierId = "supplier-full-credit",
+                subtotalCents = 10_000L,
+                discountCents = 0L,
+                totalCents = 10_000L,
+                paidCents = 0L,
+                balanceCents = 10_000L,
+                status = "open",
+                createdAt = timestamp
+            ),
+            listOf(PurchaseLineEntity(
+                id = "line-$purchaseId",
+                purchaseId = purchaseId,
+                productId = "product-1",
+                description = "Producto de prueba",
+                quantityMilliUnits = 1_000L,
+                unitCostCents = 10_000L,
+                lineTotalCents = 10_000L
+            )),
+            initialPaymentCents = 0L,
+            paidAt = timestamp
+        )
+        val savedPurchase = dao.purchaseById(purchaseId)!!
+        assertEquals(0L, savedPurchase.paidCents)
+        assertEquals(10_000L, savedPurchase.balanceCents)
+        assertEquals("open", savedPurchase.status)
+        assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        val summary = dao.dashboardSummary(LocalDate.now().toString())
+        assertEquals(10_000L, summary.receivablesCents)
+        assertEquals(10_000L, summary.payablesCents)
+    }
+
+    @Test
     fun occasionalSaleMustBePaidInFullAndCannotCreateReceivable() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L))
 
