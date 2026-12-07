@@ -983,6 +983,37 @@ private fun GestionProApp(
                                             } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         }
                                     ) { Text("Mensaje por WhatsApp") }
+                                    TextButton(
+                                        enabled = c.phone.isNotBlank() && products.any { it.active },
+                                        onClick = {
+                                            try {
+                                                val availableProducts = products.filter { it.active }.take(35)
+                                                require(availableProducts.isNotEmpty()) {
+                                                    "Agrega productos activos para compartir el catálogo."
+                                                }
+                                                val catalogMessage = buildString {
+                                                    append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "NEXORA" }}.\n\n")
+                                                    append("Te compartimos nuestro catálogo actualizado para que puedas conocer los productos disponibles.\n\n")
+                                                    append("CATÁLOGO DE PRODUCTOS\n")
+                                                    availableProducts.forEachIndexed { index, product ->
+                                                        append("${index + 1}. ${product.name} — ${money(product.priceCents)}")
+                                                        if (product.description.isNotBlank()) append("\n   ${product.description.trim()}")
+                                                        append("\n")
+                                                    }
+                                                    val remaining = products.count { it.active } - availableProducts.size
+                                                    if (remaining > 0) append("\nY ${remaining} producto(s) más. Escríbenos para compartirte el catálogo completo.\n")
+                                                    append("\nSi deseas información o hacer un pedido, estamos a tu disposición. ¡Gracias por preferirnos!")
+                                                }
+                                                require(catalogMessage.length <= 15000) {
+                                                    "El catálogo es demasiado extenso para un solo mensaje. Reduce la cantidad de productos o comparte una selección."
+                                                }
+                                                openWhatsAppMessage(context, c.phone, catalogMessage)
+                                                failure = null
+                                            } catch (error: Exception) {
+                                                failure = error.message ?: "No se pudo preparar el catálogo para WhatsApp."
+                                            }
+                                        }
+                                    ) { Text("Compartir catálogo por WhatsApp") }
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
@@ -1458,7 +1489,7 @@ private fun GestionProApp(
                                             failure = null
                                         } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                     }
-                                ) { Text("Enviar recordatorio de cobro por WhatsApp") }
+                                ) { Text("Recordatorio de cobro por WhatsApp") }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
