@@ -425,7 +425,7 @@ private fun GestionProApp(
                                 var offset = 0
                                 var pageNumber = 2
                                 while (true) {
-                                    val pageRows = database.gestionProDao().periodTransactionsPage(startDate, endDate, 13, offset)
+                                    val pageRows = database.gestionProDao().periodTransactionsPage(startDate, endDate, 6, offset)
                                     if (pageRows.isEmpty()) break
                                     val page = document.startPage(
                                         PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
@@ -435,6 +435,25 @@ private fun GestionProApp(
                                     canvas.drawText("NEXORA - Detalle de operaciones", 40f, 55f, paint)
                                     paint.textSize = 9f
                                     canvas.drawText("Período: $reportStartDate al $reportEndDate · Página $pageNumber", 40f, 75f, paint)
+                                    fun drawWrappedText(value: String, startY: Float): Float {
+                                        var line = ""
+                                        var currentY = startY
+                                        value.split(Regex("\\s+")).forEach { word ->
+                                            val candidate = if (line.isEmpty()) word else "$line $word"
+                                            if (line.isNotEmpty() && paint.measureText(candidate) > 515f) {
+                                                canvas.drawText(line, 40f, currentY, paint)
+                                                currentY += 12f
+                                                line = word
+                                            } else {
+                                                line = candidate
+                                            }
+                                        }
+                                        if (line.isNotEmpty()) {
+                                            canvas.drawText(line, 40f, currentY, paint)
+                                            currentY += 12f
+                                        }
+                                        return currentY
+                                    }
                                     var rowY = 112f
                                     pageRows.forEach { operation ->
                                         paint.textSize = 9f
@@ -443,16 +462,16 @@ private fun GestionProApp(
                                             40f, rowY, paint
                                         )
                                         rowY += 14f
-                                        canvas.drawText(
-                                            "${operation.counterparty.take(32)} · ${operation.details.take(68)}",
-                                            40f, rowY, paint
+                                        rowY = drawWrappedText(
+                                            "${operation.counterparty} · ${operation.details}",
+                                            rowY
+                                        )
+                                        rowY += 3f
+                                        rowY = drawWrappedText(
+                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}",
+                                            rowY
                                         )
                                         rowY += 14f
-                                        canvas.drawText(
-                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}",
-                                            40f, rowY, paint
-                                        )
-                                        rowY += 28f
                                     }
                                     document.finishPage(page)
                                     offset = Math.addExact(offset, pageRows.size)
