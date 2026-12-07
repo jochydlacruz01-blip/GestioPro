@@ -985,10 +985,22 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-            ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales
-             WHERE substr(createdAt, 1, 10) = :localDate AND status != 'cancelled')
+            ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales s
+             WHERE substr(s.createdAt, 1, 10) = :localDate
+               AND (s.status != 'cancelled' OR EXISTS (
+                   SELECT 1 FROM stock_movements sm
+                   WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
+               )))
              - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
-                WHERE substr(createdAt, 1, 10) = :localDate)) AS salesTodayCents,
+                WHERE substr(createdAt, 1, 10) = :localDate)
+             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0)
+                FROM (SELECT sourceId, MIN(createdAt) AS cancelledAt
+                      FROM stock_movements
+                      WHERE movementType = 'SALE_CANCEL'
+                      GROUP BY sourceId) cancelled
+                INNER JOIN sales s ON s.id = cancelled.sourceId
+                WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate)
+            ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled') AS receivablesCents,
              (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases
