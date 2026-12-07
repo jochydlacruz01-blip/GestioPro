@@ -375,6 +375,7 @@ data class ProductionBatchEntity(
     val quantityMilliUnits: Long,
     val totalCostCents: Long,
     val unitCostCents: Long,
+    @ColumnInfo(defaultValue = "0") val additionalCostCents: Long = 0L,
     /** quick or recipe */
     val mode: String,
     val notes: String,
