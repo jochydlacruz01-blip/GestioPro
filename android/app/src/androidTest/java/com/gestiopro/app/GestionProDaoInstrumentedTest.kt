@@ -169,6 +169,46 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun stockLedgerBalancesReconcileWithPersistedProductStockAcrossMovementTypes() = runBlocking {
+        val openingAt = "2026-12-01T08:00:00"
+        val adjustmentAt = "2026-12-01T09:00:00"
+        val saleAt = "2026-12-01T10:00:00"
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(updatedAt = openingAt))
+        dao.adjustStock("product-1", 500L, "Recepción por ajuste", adjustmentAt)
+        dao.createSaleWithLines(
+            sale("ledger-reconcile-sale", 10_000L).copy(createdAt = saleAt),
+            listOf(saleLine("ledger-reconcile-sale"))
+        )
+
+        val persistedStock = dao.findProduct("product-1")!!.stockMilliUnits
+        val movements = dao.stockMovementsForProduct("product-1").sortedBy { it.createdAt }
+        assertEquals(3, movements.size)
+
+        var expectedBalance = 0L
+        var netMovement = 0L
+        movements.forEach { movement ->
+            assertEquals("El saldo inicial de cada movimiento debe coincidir con el saldo anterior.",
+                expectedBalance, movement.balanceBeforeMilliUnits)
+            val delta = when (movement.direction) {
+                "IN" -> movement.quantityMilliUnits
+                "OUT" -> -movement.quantityMilliUnits
+                "NONE" -> 0L
+                else -> throw AssertionError("Dirección de inventario desconocida: ${movement.direction}")
+            }
+            assertEquals("El saldo posterior debe reflejar la dirección y cantidad del movimiento.",
+                movement.balanceBeforeMilliUnits + delta, movement.balanceAfterMilliUnits)
+            expectedBalance = movement.balanceAfterMilliUnits
+            netMovement += delta
+        }
+
+        assertEquals("La suma neta del libro de movimientos debe coincidir con el stock persistido.",
+            persistedStock, netMovement)
+        assertEquals("El último saldo del libro debe coincidir con la existencia del producto.",
+            persistedStock, expectedBalance)
+        assertEquals(1_500L, persistedStock)
+    }
+
+    @Test
     fun stockMovementHistoryCanBeReadAcrossPagesWithoutOmittingRows() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.adjustStock("product-1", 100L, "Ajuste de prueba 1", now())
