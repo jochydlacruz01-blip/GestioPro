@@ -248,6 +248,8 @@ private fun GestionProApp(
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var productionBatches by remember { mutableStateOf(emptyList<ProductionBatchEntity>()) }
+    var expandedProductionBatchId by remember { mutableStateOf<String?>(null) }
+    var productionConsumptionDetails by remember { mutableStateOf<Map<String, List<ProductionConsumptionEntity>>>(emptyMap()) }
     var stockMovementTotal by remember { mutableIntStateOf(0) }
     var stockMovementPage by remember { mutableIntStateOf(0) }
     var productDemand by remember { mutableStateOf(emptyList<ProductDemand>()) }
@@ -1471,6 +1473,48 @@ private fun GestionProApp(
                                                     Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted)
                                                     Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
                                                     if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp)
+                                                    TextButton(
+                                                        onClick = {
+                                                            if (expandedProductionBatchId == batch.id) {
+                                                                expandedProductionBatchId = null
+                                                            } else {
+                                                                expandedProductionBatchId = batch.id
+                                                                if (!productionConsumptionDetails.containsKey(batch.id)) {
+                                                                    transferScope.launch {
+                                                                        try {
+                                                                            val details = withContext(Dispatchers.IO) {
+                                                                                database.gestionProDao().productionConsumptionsForBatch(batch.id)
+                                                                            }
+                                                                            productionConsumptionDetails = productionConsumptionDetails + (batch.id to details)
+                                                                        } catch (error: Exception) {
+                                                                            failure = error.message ?: "No se pudo cargar el detalle del lote."
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    ) { Text(if (expandedProductionBatchId == batch.id) "Ocultar detalle" else "Ver ingredientes y costos") }
+                                                    if (expandedProductionBatchId == batch.id) {
+                                                        val details = productionConsumptionDetails[batch.id]
+                                                        if (details == null) {
+                                                            Text("Cargando detalle...", color = Muted, fontSize = 12.sp)
+                                                        } else if (details.isEmpty()) {
+                                                            Text("Producción rápida: no se registraron ingredientes por separado. El costo total fue introducido manualmente.", color = Muted, fontSize = 12.sp)
+                                                        } else {
+                                                            Text("Ingredientes consumidos", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                            details.forEach { line ->
+                                                                val ingredientName = products.firstOrNull { it.id == line.productId }?.name ?: "Ingrediente archivado"
+                                                                Text(
+                                                                    "\${ingredientName} · \${quantity(line.quantityMilliUnits)} × \${money(line.unitCostCents)} = \${money(line.totalCostCents)}",
+                                                                    color = Muted,
+                                                                    fontSize = 12.sp
+                                                                )
+                                                            }
+                                                            if (batch.additionalCostCents > 0L) {
+                                                                Text("Costos adicionales: \${money(batch.additionalCostCents)}", color = Muted, fontSize = 12.sp)
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
