@@ -856,7 +856,11 @@ private fun GestionProApp(
                                 Triple("Clientes", Icons.Filled.Person, Section.CUSTOMERS),
                                 Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
                                 Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
-                                Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES)
+                                Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
+                                Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
+                                Triple("Devoluciones", Icons.Filled.Replay, Section.RETURNS),
+                                Triple("Devoluciones a proveedor", Icons.Filled.Undo, Section.PURCHASE_RETURNS),
+                                Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.REPORTS)
                             )
                             shortcuts.chunked(2).forEach { pair ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
