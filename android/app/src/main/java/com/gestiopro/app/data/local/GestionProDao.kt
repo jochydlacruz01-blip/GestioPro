@@ -1736,6 +1736,7 @@ abstract class GestionProDao {
         require(batch.notes.length <= 2_000) { "Las notas superan el tamaño permitido." }
         val output = findProduct(batch.productId) ?: throw IllegalArgumentException("El producto terminado no existe.")
         require(output.active) { "El producto terminado está inactivo." }
+        require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual de ${output.name} no está configurado. Corrige su costo antes de fabricar más unidades." }
         require(consumptions.all { it.quantityMilliUnits > 0L }) { "Las cantidades de ingredientes deben ser mayores que cero." }
         require(consumptions.none { it.productId == batch.productId }) { "El producto terminado no puede consumirse como ingrediente del mismo lote." }
         if (batch.mode == "quick") {
@@ -1751,6 +1752,7 @@ abstract class GestionProDao {
             val ingredient = findProduct(ingredientId)
                 ?: throw IllegalArgumentException("Uno de los ingredientes ya no existe.")
             require(ingredient.active) { "Un ingrediente está inactivo: ${ingredient.name}." }
+            require(ingredient.costCents > 0L) { "El costo promedio de ${ingredient.name} no está configurado. Registra su costo antes de usarlo en una receta." }
             val quantity = lines.fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
             require(ingredient.stockMilliUnits >= quantity) { "Existencia insuficiente de ${ingredient.name}. Disponible: ${ingredient.stockMilliUnits / 1000.0}." }
             val lineCost = divideHalfUp(BigInteger.valueOf(ingredient.costCents).multiply(BigInteger.valueOf(quantity)), BigInteger.valueOf(1000L))
