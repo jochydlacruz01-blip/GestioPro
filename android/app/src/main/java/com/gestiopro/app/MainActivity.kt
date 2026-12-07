@@ -1263,6 +1263,7 @@ private fun GestionProApp(
                         items(purchases, key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
+                                PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
                                 PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
                                 if (purchase.status != "cancelled") {
                                     TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L) { Text("Anular compra sin pagos") }
@@ -1823,6 +1824,32 @@ private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
             color = Muted,
             fontSize = 11.sp
         )
+    }
+}
+
+@Composable
+private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
+    var lines by remember(purchaseId) {
+        mutableStateOf(emptyList<Pair<PurchaseLineEntity, Long?>>())
+    }
+    LaunchedEffect(purchaseId) {
+        lines = withContext(Dispatchers.IO) {
+            dao.purchaseLinesForPurchase(purchaseId).map { line ->
+                line to dao.findProduct(line.productId)?.stockMilliUnits
+            }
+        }
+    }
+    if (lines.isNotEmpty()) {
+        Text("Artículos recibidos en esta compra", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        lines.forEach { (line, currentStock) ->
+            Text(
+                line.description + " · " + quantity(line.quantityMilliUnits) +
+                    " × " + money(line.unitCostCents) + " = " + money(line.lineTotalCents) +
+                    " · existencia actual: " + (currentStock?.let { quantity(it) } ?: "producto no disponible"),
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
     }
 }
 
