@@ -24,7 +24,8 @@ data class BusinessProfile(
     val whatsapp: String = "",
     val address: String = "",
     val email: String = "",
-    val taxId: String = ""
+    val taxId: String = "",
+    val productionModuleEnabled: Boolean = false
 ) {
     fun save(context: Context) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -34,7 +35,8 @@ data class BusinessProfile(
             .putString("whatsapp", whatsapp.trim())
             .putString("address", address.trim())
             .putString("email", email.trim())
-            .putString("taxId", taxId.trim())\n            .putBoolean("productionModuleEnabled", productionModuleEnabled)
+            .putString("taxId", taxId.trim())
+            .putBoolean("productionModuleEnabled", productionModuleEnabled)\n            .putBoolean("productionModuleEnabled", productionModuleEnabled)
             .commit()
             .also { check(it) { "No se pudieron guardar los datos del negocio." } }
     }
@@ -54,6 +56,7 @@ data class BusinessProfile(
                 .put("address", profile.address)
                 .put("email", profile.email)
                 .put("taxId", profile.taxId)
+                .put("productionModuleEnabled", profile.productionModuleEnabled)
                 .toString()
                 .also { require(it.length <= 32_768) { "Los datos del negocio superan el tamaño permitido para el respaldo." } }
         }
@@ -68,7 +71,8 @@ data class BusinessProfile(
                 whatsapp = json.optString("whatsapp"),
                 address = json.optString("address"),
                 email = json.optString("email"),
-                taxId = json.optString("taxId")
+                taxId = json.optString("taxId"),
+                productionModuleEnabled = json.optBoolean("productionModuleEnabled", false)
             )
             listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
                 .forEach { require(it.length <= 2_048) { "Un dato del negocio supera el tamaño permitido." } }
@@ -84,7 +88,8 @@ data class BusinessProfile(
                 whatsapp = preferences.getString("whatsapp", "").orEmpty(),
                 address = preferences.getString("address", "").orEmpty(),
                 email = preferences.getString("email", "").orEmpty(),
-                taxId = preferences.getString("taxId", "").orEmpty()
+                taxId = preferences.getString("taxId", "").orEmpty(),
+                productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false)
             )
         }
     }
@@ -98,7 +103,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var whatsapp by remember(profile) { mutableStateOf(profile.whatsapp) }
     var address by remember(profile) { mutableStateOf(profile.address) }
     var email by remember(profile) { mutableStateOf(profile.email) }
-    var taxId by remember(profile) { mutableStateOf(profile.taxId) }\n    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
+    var taxId by remember(profile) { mutableStateOf(profile.taxId) }
+    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }\n    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var saveSuccess by remember { mutableStateOf<String?>(null) }
@@ -121,6 +127,26 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
         OutlinedTextField(address, { address = it; saveError = null; saveSuccess = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(email, { email = it; saveError = null; saveSuccess = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(taxId, { taxId = it; saveError = null; saveSuccess = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Producción propia", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(checked = productionModuleEnabled, onCheckedChange = {
+                        productionModuleEnabled = it
+                        saveError = null
+                        saveSuccess = null
+                    })
+                }
+            }
+        }
         androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium)
