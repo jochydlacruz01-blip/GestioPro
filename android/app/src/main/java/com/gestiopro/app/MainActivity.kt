@@ -765,7 +765,7 @@ private fun GestionProApp(
                             )
                         )
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                            (listOf(
+                            val moreEntries = listOf(
                                 "Clientes" to Section.CUSTOMERS,
                                 "Proveedores" to Section.SUPPLIERS,
                                 "Compras" to Section.PURCHASES,
@@ -777,7 +777,8 @@ private fun GestionProApp(
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ) + if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()).forEach { (label, destination) ->
+                            ) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList())
+                            moreEntries.forEach { (label, destination) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
                         }
