@@ -846,7 +846,7 @@ private fun GestionProApp(
                                     val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Metric("Activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0), compact = true)
-                                        Metric("Bajo mínimo", lowStock.size.toString(), Modifier.weight(1f), Gold, compact = true)
+                                        Metric("Bajo stock", lowStock.size.toString(), Modifier.weight(1f), Gold, compact = true)
                                         Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red, compact = true)
                                     }
                                     Text(
@@ -1137,7 +1137,7 @@ private fun GestionProApp(
                         else if (visibleProducts.isEmpty()) item { PanelCard("Sin coincidencias", "No hay productos que coincidan con «$productFilter». Prueba con otro nombre o SKU.") }
                         items(visibleProducts, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nExistencia: " + quantity(p.stockMilliUnits) + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
+                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nStock: " + quantity(p.stockMilliUnits) + (if (isOutOfStock(p.stockMilliUnits)) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
                                 if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
                                     Row(
                                         Modifier.fillMaxWidth(),
