@@ -633,18 +633,32 @@ private fun GestionProApp(
     val inventoryCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         onExternalPickerFinished()
         if (uri != null) {
-            val rows = inventoryReportRows.toList()
             val start = reportStartDate
             val end = reportEndDate
             transferScope.launch {
                 transferBusy = true
                 try {
-                    withContext(Dispatchers.IO) {
+                    val rows = withContext(Dispatchers.IO) {
+                        val startDate = LocalDate.parse(start)
+                        val endDate = LocalDate.parse(end)
+                        require(!endDate.isBefore(startDate) && !endDate.isAfter(LocalDate.now())) {
+                            "El rango del auxiliar de inventario no es válido."
+                        }
+                        val freshRows = database.gestionProDao().inventoryMovementsReport(
+                            startDate.toString() + "T00:00:00",
+                            endDate.plusDays(1).toString() + "T00:00:00"
+                        )
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(inventoryMovementsCsv(rows))
+                            it.write(inventoryMovementsCsv(freshRows))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
+                        freshRows
                     }
-                    message = "Auxiliar de inventario exportado correctamente."
+                    inventoryReportRows = rows
+                    message = if (rows.isEmpty()) {
+                        "El auxiliar de inventario se generó; no hay movimientos en el rango seleccionado."
+                    } else {
+                        "Auxiliar de inventario exportado correctamente (" + rows.size + " movimientos)."
+                    }
                     failure = null
                 } catch (error: Exception) {
                     failure = "No se pudo exportar inventario: " + (error.message ?: "error de escritura")
@@ -657,17 +671,23 @@ private fun GestionProApp(
     val receivablesCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         onExternalPickerFinished()
         if (uri != null) {
-            val rows = receivablesAgingRows.toList()
             val calculatedAt = LocalDate.now().toString()
             transferScope.launch {
                 transferBusy = true
                 try {
-                    withContext(Dispatchers.IO) {
+                    val rows = withContext(Dispatchers.IO) {
+                        val freshRows = database.gestionProDao().receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(receivablesAgingCsv(rows, calculatedAt))
+                            it.write(receivablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
+                        freshRows
                     }
-                    message = "Auxiliar de cuentas por cobrar exportado correctamente."
+                    receivablesAgingRows = rows
+                    message = if (rows.isEmpty()) {
+                        "El auxiliar de CxC se generó; no hay facturas pendientes de cobro."
+                    } else {
+                        "Auxiliar de cuentas por cobrar exportado correctamente (" + rows.size + " facturas)."
+                    }
                     failure = null
                 } catch (error: Exception) {
                     failure = "No se pudo exportar CxC: " + (error.message ?: "error de escritura")
