@@ -230,6 +230,7 @@ private data class DashboardLoad(
     val previousClosing: PeriodClosingEntity?,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
+    val recentActivities: List<ReportTransactionRow>,
 )
 
 @Composable
@@ -294,6 +295,7 @@ private fun GestionProApp(
     var forecast by remember { mutableStateOf<SalesForecast?>(null) }
     var monthlySalesHistory by remember { mutableStateOf(emptyList<MonthlyAmount>()) }
     var monthlyPurchaseHistory by remember { mutableStateOf(emptyList<MonthlyAmount>()) }
+    var recentActivities by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var message by remember { mutableStateOf(if (initialNoticeIsError) null else initialNotice) }
     var failure by remember { mutableStateOf(if (initialNoticeIsError) initialNotice else null) }
     LaunchedEffect(initialNotice) {
@@ -748,6 +750,7 @@ private fun GestionProApp(
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
+                    recentActivities = dao.recentBusinessActivities(10),
                 )
             }
             summary = loaded.summary
@@ -766,6 +769,7 @@ private fun GestionProApp(
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
+            recentActivities = loaded.recentActivities
             monthlySalesHistory = withContext(Dispatchers.IO) { dao.monthlySalesTotals() }
             monthlyPurchaseHistory = withContext(Dispatchers.IO) { dao.monthlyPurchaseTotals() }
             failure = null
@@ -1069,18 +1073,31 @@ private fun GestionProApp(
                             Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Últimas actividades", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                    val activities = (sales.map { Triple(it.createdAt, "Venta", money(it.totalCents)) } +
-                                        purchases.map { Triple(it.createdAt, "Compra", money(it.totalCents)) })
-                                        .sortedByDescending { it.first }.take(6)
-                                    if (activities.isEmpty()) Text("Todavía no hay operaciones registradas.", color = Muted, fontSize = 12.sp)
-                                    activities.forEach { activity ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(activity.second + " · " + activity.first.take(16), color = Color.White, fontSize = 12.sp)
-                                            Text(activity.third, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    if (recentActivities.isEmpty()) {
+                                        Text("Todavía no hay actividades registradas.", color = Muted, fontSize = 12.sp)
+                                    } else {
+                                        recentActivities.take(10).forEach { activity ->
+                                            val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) {
+                                                activity.details
+                                            } else {
+                                                money(kotlin.math.abs(activity.amountCents))
+                                            }
+                                            val movementLabel = when {
+                                                activity.cashImpactCents > 0L -> " · Entrada de efectivo"
+                                                activity.cashImpactCents < 0L -> " · Salida de efectivo"
+                                                else -> ""
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(activity.operationType + " · " + activity.occurredAt.take(16), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                Text(activity.counterparty + " · " + activity.details + movementLabel, color = Muted, fontSize = 10.sp)
+                                            }
+                                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                                         }
-                                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                                     }
-                                    Text("Se muestran las operaciones recientes disponibles en el historial cargado.", color = Muted, fontSize = 10.sp)
+                                    Text("Últimos 10 movimientos: ventas, compras, cobros, pagos, gastos, devoluciones, anulaciones, ajustes y producción.", color = Muted, fontSize = 10.sp)
                                 }
                             }
                         }
