@@ -82,6 +82,11 @@ private const val HISTORY_PAGE_SIZE = 25
 
 private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE }
 
+internal data class MainActivityRetainedState(
+    val unlocked: Boolean,
+    val authenticationInProgress: Boolean
+)
+
 class MainActivity : ComponentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
     private var authenticationInProgress: Boolean = false
@@ -93,7 +98,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
-        val retainedUnlocked = lastCustomNonConfigurationInstance as? Boolean ?: false
+        val retainedState = lastCustomNonConfigurationInstance as? MainActivityRetainedState
+        authenticationInProgress = retainedState?.authenticationInProgress ?: false
+        val retainedUnlocked = retainedState?.unlocked ?: false
         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         setContent {
             // Retain authentication only across configuration changes. A process restart starts locked.
@@ -176,7 +183,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onRetainCustomNonConfigurationInstance(): Any = unlockedState?.value ?: false
+    override fun onRetainCustomNonConfigurationInstance(): Any = MainActivityRetainedState(
+        unlocked = unlockedState?.value ?: false,
+        authenticationInProgress = authenticationInProgress
+    )
 
     override fun onResume() {
         super.onResume()
