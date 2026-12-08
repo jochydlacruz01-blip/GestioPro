@@ -412,7 +412,7 @@ private fun GestionProApp(
                                     PdfDocument.PageInfo.Builder(595, 842, 1).create()
                                 )
                                 var y = 64f
-                                summaryPage.canvas.drawText("NEXORA - Reporte del período", 40f, y, paint)
+                                summaryPage.canvas.drawText("PrimordiaSyn - Reporte del período", 40f, y, paint)
                                 paint.textSize = 11f
                                 y += 30f
                                 summaryPage.canvas.drawText("Período: $reportStartDate al $reportEndDate", 40f, y, paint)
@@ -458,7 +458,7 @@ private fun GestionProApp(
                                     )
                                     val canvas = page.canvas
                                     paint.textSize = 13f
-                                    canvas.drawText("NEXORA - Detalle de operaciones", 40f, 55f, paint)
+                                    canvas.drawText("PrimordiaSyn - Detalle de operaciones", 40f, 55f, paint)
                                     paint.textSize = 9f
                                     canvas.drawText("Período: $reportStartDate al $reportEndDate · Página $pageNumber", 40f, 75f, paint)
                                     fun drawWrappedText(value: String, startY: Float): Float {
@@ -822,8 +822,8 @@ private fun GestionProApp(
                                         Text("∞", color = Gold, fontSize = 44.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("NEXORA", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                                        Text("Bienvenido a ${businessProfile.businessName.ifBlank { "NEXORA" }}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("PrimordiaSyn", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                                        Text("Bienvenido a ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                                         Text("Conecta. Trabaja. Disfruta. Todo en un solo lugar.", color = Muted, fontSize = 12.sp)
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
@@ -997,7 +997,7 @@ private fun GestionProApp(
                                         onClick = {
                                             try {
                                                 val greeting = buildString {
-                                                    append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "NEXORA" }}.\n\n")
+                                                    append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}.\n\n")
                                                     append("Queremos darte la bienvenida y agradecerte por permitirnos estar en contacto. Si necesitas información sobre nuestro negocio, horarios o atención, puedes escribirnos por este medio.\n")
                                                     if (businessProfile.whatsapp.isNotBlank()) append("WhatsApp del negocio: ${businessProfile.whatsapp}\n")
                                                     if (businessProfile.phone.isNotBlank()) append("Teléfono: ${businessProfile.phone}\n")
@@ -1017,7 +1017,7 @@ private fun GestionProApp(
                                                     "Agrega productos activos para compartir el catálogo."
                                                 }
                                                 val catalogMessage = buildString {
-                                                    append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "NEXORA" }}.\n\n")
+                                                    append("Hola ${c.name}, te saludamos de parte de ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}.\n\n")
                                                     append("Te compartimos nuestro catálogo actualizado para que puedas conocer los productos disponibles.\n\n")
                                                     append("CATÁLOGO DE PRODUCTOS\n")
                                                     availableProducts.forEachIndexed { index, product ->
@@ -1315,7 +1315,7 @@ private fun GestionProApp(
                                                 val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
                                                 val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
                                                 val invoice = buildString {
-                                                    append("FACTURA / RECIBO · ${businessProfile.businessName.ifBlank { "NEXORA" }}\n")
+                                                    append("FACTURA / RECIBO · ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}\n")
                                                     if (businessProfile.ownerName.isNotBlank()) append("Atendido por: ${businessProfile.ownerName}\n")
                                                     if (businessProfile.phone.isNotBlank()) append("Tel.: ${businessProfile.phone}\n")
                                                     if (businessProfile.address.isNotBlank()) append("${businessProfile.address}\n")
@@ -1645,7 +1645,7 @@ private fun GestionProApp(
                                                 val latestPayment = history.maxByOrNull { it.paidAt }
                                                 require(latestPayment != null) { "Esta venta todavía no tiene abonos registrados." }
                                                 val receipt = buildString {
-                                                    append("RECIBO DE ABONO · ${businessProfile.businessName.ifBlank { "NEXORA" }}\n")
+                                                    append("RECIBO DE ABONO · ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}\n")
                                                     append("Cliente: ${customer?.name ?: "Cliente"}\n")
                                                     append("Venta: ${sale.id.take(8)}\n")
                                                     append("Fecha del abono: ${latestPayment.paidAt.take(10)}\n")
@@ -1908,8 +1908,8 @@ private fun GestionProApp(
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
-                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("NEXORA-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
+                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                     }
@@ -1943,7 +1943,7 @@ private fun GestionProApp(
                         }
                     }
                 }
-                    item { Text("NEXORA · Gestión inteligente de negocios", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
+                    item { Text("PrimordiaSyn · Gestión inteligente de negocios", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 22.dp)) }
                 }
             }
         }
@@ -2148,7 +2148,7 @@ private fun GestionProApp(
                             backupPasswordConfirm = ""
                             showBackupPasswordDialog = false
                             onExternalPickerStarted()
-                            try { backupLauncher.launch("NEXORA-respaldo-cifrado-" + LocalDate.now() + ".gpb") } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para guardar el respaldo." }
+                            try { backupLauncher.launch("PrimordiaSyn-respaldo-cifrado-" + LocalDate.now() + ".gpb") } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para guardar el respaldo." }
                         }
                     ) { Text("Continuar") }
                 },
@@ -3152,7 +3152,7 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
                 OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(openingBalance, { openingBalance = it }, label = { Text("Saldo inicial pendiente (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(openingBalanceDate, { openingBalanceDate = it }, label = { Text("Fecha del saldo inicial (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar NEXORA. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
+                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank()) { Text("Guardar") } },
@@ -3179,7 +3179,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
                 OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(openingBalance, { openingBalance = it }, label = { Text("Saldo inicial pendiente (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(openingBalanceDate, { openingBalanceDate = it }, label = { Text("Fecha del saldo inicial (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar NEXORA. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
+                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank()) { Text("Guardar") } },
@@ -3205,7 +3205,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
         Field("Dirección", address, { address = it })
         Field("Saldo inicial pendiente (RD$ · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
-        Text("Solo registra la deuda que ya existía antes de usar NEXORA. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
+        Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
@@ -3355,7 +3355,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
         Field("Dirección", address, { address = it })
         Field("Saldo inicial pendiente (RD$ · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
-        Text("Solo registra la deuda que ya existía antes de usar NEXORA. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
+        Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
@@ -3776,7 +3776,7 @@ private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: 
             Text("∞", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(9.dp))
             Column {
-                Text("NEXORA", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text("PrimordiaSyn", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                 Text("Inteligencia para administrar", color = Muted, fontSize = 9.sp)
             }
         }
@@ -3830,7 +3830,7 @@ private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContin
             ) {
                 Text("∞", color = Gold, fontSize = 86.sp, fontWeight = FontWeight.Light, lineHeight = 86.sp)
             }
-            Text("NEXORA", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+            Text("PrimordiaSyn", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
             Box(Modifier.width(86.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
             Text(
                 "Inteligencia para administrar.\nControl para crecer.",
@@ -3861,7 +3861,7 @@ private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContin
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy),
                 contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)
             ) {
-                Text("Entrar a NEXORA", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
@@ -3900,7 +3900,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Text("∞", color = Gold, fontSize = 37.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("NEXORA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                    Text("PrimordiaSyn", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
                     Text(
                         ownerName.ifBlank { businessName.ifBlank { "Administración del negocio" } },
                         color = Muted,
