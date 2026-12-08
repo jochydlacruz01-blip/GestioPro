@@ -82,7 +82,7 @@ class GestionProDaoInstrumentedTest {
 
         assertTrue(dao.paymentsForSale("method-sale").isEmpty())
         assertTrue(dao.supplierPaymentsForPurchase("method-purchase").isEmpty())
-        assertTrue(dao.expensesBetween(timestamp.substringBefore('T'), LocalDate.now().plusDays(1).toString()).isEmpty())
+        assertTrue(dao.expensesBetween(LocalDate.now().toString() + "T00:00:00", LocalDate.now().plusDays(1).toString() + "T00:00:00").isEmpty())
     }
 
     @Test
@@ -120,6 +120,24 @@ class GestionProDaoInstrumentedTest {
         assertEquals(8_000L, supplierRows.single { it.operationType == "Compra" }.debitCents)
         assertEquals(2_000L, supplierRows.single { it.operationType == "Pago" }.creditCents)
         assertEquals(6_000L, supplierRows.sumOf { it.debitCents - it.creditCents })
+    }
+
+    @Test
+    fun legacyCardEntriesAreNotMisreportedAsBankTransfers() = runBlocking {
+        val timestamp = now()
+        dao.insertSale(sale("legacy-card-sale", 10_000L))
+        dao.insertPayment(PaymentEntity(
+            id = "legacy-card-payment", saleId = "legacy-card-sale",
+            amountCents = 2_000L, paidAt = timestamp, note = "Registro histórico",
+            paymentMethod = "Tarjeta"
+        ))
+        val report = dao.periodReport(
+            LocalDate.now().toString() + "T00:00:00",
+            LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(0L, report.nonCashCollectionsCents)
+        assertEquals(2_000L, report.unclassifiedCollectionsCents)
+        assertEquals(0L, dao.bankBalanceAt(LocalDate.now().plusDays(1).toString()).availableCents)
     }
 
     @Test
