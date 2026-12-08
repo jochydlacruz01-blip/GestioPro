@@ -197,6 +197,16 @@ abstract class GestionProDao {
         amountCents: Long, businessDate: String?
     ) {
         require(amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del cliente." }
+        val previous = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
+        if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
+            previous.openingBalanceAt?.let { requireOpenPeriod(it) }
+            businessDate?.let { date ->
+                val parsedDate = parseBusinessDate(date)
+                require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
+                requireOpenPeriod(date)
+            }
+        }
         val changed = updateCustomerDetails(customerId, name.trim(), document, phone.trim(), address.trim())
         check(changed == 1) { "No se encontró el cliente para actualizar." }
         check(updateCustomerOpeningBalance(customerId, amountCents, businessDate) == 1) {
@@ -219,6 +229,16 @@ abstract class GestionProDao {
         amountCents: Long, businessDate: String?
     ) {
         require(amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del proveedor." }
+        val previous = findSupplier(supplierId) ?: throw IllegalArgumentException("El proveedor no existe.")
+        if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
+            previous.openingBalanceAt?.let { requireOpenPeriod(it) }
+            businessDate?.let { date ->
+                val parsedDate = parseBusinessDate(date)
+                require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
+                requireOpenPeriod(date)
+            }
+        }
         val changed = updateSupplierDetails(supplierId, name.trim(), document, phone.trim(), address.trim())
         check(changed == 1) { "No se encontró el proveedor para actualizar." }
         check(updateSupplierOpeningBalance(supplierId, amountCents, businessDate) == 1) {

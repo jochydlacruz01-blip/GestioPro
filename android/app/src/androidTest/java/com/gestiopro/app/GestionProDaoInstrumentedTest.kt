@@ -121,6 +121,74 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun openingBalancesCannotBeAddedOrChangedInsideClosedPeriods() = runBlocking {
+        val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val closedMonth = closedMonthDate.toString().take(7)
+        val closedOpeningDate = closedMonthDate.plusDays(5).toString()
+        val timestamp = now()
+
+        dao.insertCustomer(CustomerEntity(
+            id = "closed-opening-customer", name = "Cliente", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "closed-opening-supplier", name = "Proveedor", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.closePeriod(closedMonth, timestamp)
+
+        val customerAttempt = runCatching {
+            dao.updateCustomerWithOpeningBalance(
+                "closed-opening-customer", "Cliente", null, "", "", 5_000L, closedOpeningDate
+            )
+        }
+        val supplierAttempt = runCatching {
+            dao.updateSupplierWithOpeningBalance(
+                "closed-opening-supplier", "Proveedor", null, "", "", 7_000L, closedOpeningDate
+            )
+        }
+        assertTrue("No se debe insertar un saldo inicial dentro de un mes cerrado.", customerAttempt.isFailure)
+        assertTrue("No se debe insertar un saldo inicial de proveedor dentro de un mes cerrado.", supplierAttempt.isFailure)
+        assertEquals(0L, dao.findCustomer("closed-opening-customer")!!.openingBalanceCents)
+        assertEquals(0L, dao.findSupplier("closed-opening-supplier")!!.openingBalanceCents)
+    }
+
+    @Test
+    fun openingBalancesCannotBeClearedAfterTheirPeriodIsClosed() = runBlocking {
+        val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val closedMonth = closedMonthDate.toString().take(7)
+        val closedOpeningDate = closedMonthDate.plusDays(5).toString()
+        val timestamp = now()
+
+        dao.insertCustomer(CustomerEntity(
+            id = "existing-opening-customer", name = "Cliente", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "existing-opening-supplier", name = "Proveedor", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate
+        ))
+        dao.closePeriod(closedMonth, timestamp)
+
+        val customerAttempt = runCatching {
+            dao.updateCustomerWithOpeningBalance(
+                "existing-opening-customer", "Cliente", null, "", "", 0L, null
+            )
+        }
+        val supplierAttempt = runCatching {
+            dao.updateSupplierWithOpeningBalance(
+                "existing-opening-supplier", "Proveedor", null, "", "", 0L, null
+            )
+        }
+        assertTrue("No se debe borrar un saldo inicial histórico ya cerrado.", customerAttempt.isFailure)
+        assertTrue("No se debe borrar un saldo inicial de proveedor ya cerrado.", supplierAttempt.isFailure)
+        assertEquals(5_000L, dao.findCustomer("existing-opening-customer")!!.openingBalanceCents)
+        assertEquals(7_000L, dao.findSupplier("existing-opening-supplier")!!.openingBalanceCents)
+    }
+
+    @Test
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
