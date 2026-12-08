@@ -592,6 +592,15 @@ class RestoreRecoveryInstrumentedTest {
                 "Ab3xY9".toCharArray()
             )
 
+            val verificationFailure = runCatching {
+                com.gestiopro.app.data.local.DatabaseTransfer.verifyBackup(
+                    context,
+                    java.io.ByteArrayInputStream(encryptedBackup.toByteArray()),
+                    "Ab3xY9".toCharArray()
+                )
+            }.exceptionOrNull()
+            assertTrue("La verificación debe rechazar metadatos de perfil inválidos.", verificationFailure != null)
+
             val failure = runCatching {
                 com.gestiopro.app.data.local.DatabaseTransfer.restore(
                     context,
