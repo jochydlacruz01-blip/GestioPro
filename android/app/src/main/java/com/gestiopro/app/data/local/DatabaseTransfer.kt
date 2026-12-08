@@ -19,6 +19,7 @@ import java.util.zip.ZipOutputStream
  */
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
+    private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
     private const val SUPPORTED_SCHEMA_VERSION = 25
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
@@ -412,10 +413,13 @@ object DatabaseTransfer {
                     "La copia no superó la comprobación de integridad."
                 }
             }
-            database.rawQuery("PRAGMA user_version", null).use { cursor ->
-                check(cursor.moveToFirst() && cursor.getInt(0) == SUPPORTED_SCHEMA_VERSION) {
-                    "La copia no corresponde a esta versión de GestiónPro."
-                }
+            val backupSchemaVersion = database.rawQuery("PRAGMA user_version", null).use { cursor ->
+                check(cursor.moveToFirst()) { "No se pudo leer la versión interna del respaldo." }
+                cursor.getInt(0)
+            }
+            check(backupSchemaVersion in MIN_SUPPORTED_SCHEMA_VERSION..SUPPORTED_SCHEMA_VERSION) {
+                "La copia usa un esquema $backupSchemaVersion no compatible. Esta versión admite esquemas " +
+                    "$MIN_SUPPORTED_SCHEMA_VERSION a $SUPPORTED_SCHEMA_VERSION."
             }
             val requiredTables = setOf(
                 "customers", "products", "sales", "sale_lines", "payments",
@@ -438,8 +442,8 @@ object DatabaseTransfer {
                 "period_closings" to setOf("profitReliable", "grossProfitCents", "expensesTotalCents", "netCashFlowCents", "refundsTotalCents"),
                 "customers" to setOf("active", "openingBalanceCents", "openingBalanceAt"),
                 "suppliers" to setOf("active", "openingBalanceCents", "openingBalanceAt"),
-                "customer_opening_balance_payments" to setOf("customerId", "amountCents", "paidAt", "paymentMethod", "reversalOfPaymentId"),
-                "supplier_opening_balance_payments" to setOf("supplierId", "amountCents", "paidAt", "paymentMethod", "reversalOfPaymentId"),
+                "customer_opening_balance_payments" to setOf("customerId", "amountCents", "paidAt", "paymentMethod"),
+                "supplier_opening_balance_payments" to setOf("supplierId", "amountCents", "paidAt", "paymentMethod"),
                 "bank_opening_balances" to setOf("businessDate", "amountCents", "note", "createdAt"),
                 "expenses" to setOf("voidedAt", "voidReason"),
                 "sales_returns" to setOf("paymentMethod"),
@@ -448,7 +452,14 @@ object DatabaseTransfer {
                 "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId"),
                 "production_batches" to setOf("additionalCostCents")
             )
-            requiredColumns.forEach { (table, columns) ->
+            val schemaSpecificColumns = if (backupSchemaVersion >= 25) {
+                mapOf(
+                    "customer_opening_balance_payments" to setOf("reversalOfPaymentId"),
+                    "supplier_opening_balance_payments" to setOf("reversalOfPaymentId")
+                )
+            } else emptyMap()
+            val allRequiredColumns = requiredColumns + schemaSpecificColumns
+            allRequiredColumns.forEach { (table, columns) ->
                 val foundColumns = mutableSetOf<String>()
                 database.rawQuery("PRAGMA table_info(" + table + ")", null).use { cursor ->
                     val nameIndex = cursor.getColumnIndexOrThrow("name")
