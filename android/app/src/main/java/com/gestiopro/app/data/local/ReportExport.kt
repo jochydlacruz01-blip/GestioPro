@@ -43,6 +43,48 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
     }
 }
 
+/** CSV export for audited stock movements; quantities remain numeric cells. */
+fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
+    fun quantity(milliUnits: Long) = BigDecimal.valueOf(milliUnits, 3).stripTrailingZeros().toPlainString()
+    return buildString {
+        appendLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (DOP),Costo posterior (DOP)")
+        rows.forEach { row ->
+            appendLine(listOf(
+                row.createdAt, row.productName, row.sku, row.movementType, row.direction,
+                quantity(row.quantityMilliUnits), quantity(row.balanceBeforeMilliUnits),
+                quantity(row.balanceAfterMilliUnits), row.reference,
+                row.costBeforeCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "",
+                row.costAfterCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
+            ).mapIndexed { index, value ->
+                if (index in 0..4 || index == 8) csvTextCell(value) else csvCell(value)
+            }.joinToString(","))
+        }
+    }
+}
+
+/** Invoice-level receivables aging export; overdue days are supplied by the DAO's due-date calculation. */
+fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String): String {
+    fun amount(cents: Long) = BigDecimal.valueOf(cents, 2).toPlainString()
+    return buildString {
+        appendLine("Fecha de cálculo,Cliente,Referencia de venta,Fecha de venta,Vencimiento,Total (DOP),Abonado (DOP),Saldo pendiente (DOP),Días de mora,Estado")
+        rows.forEach { row ->
+            val status = when {
+                row.dueDate == null -> "Sin fecha de vencimiento"
+                row.overdueDays > 0 -> "En mora"
+                row.dueDate.take(10) == calculatedAt -> "Vence hoy"
+                else -> "Al día"
+            }
+            appendLine(listOf(
+                calculatedAt, row.customerName, row.saleId, row.saleDate,
+                row.dueDate ?: "", amount(row.totalCents), amount(row.paidCents),
+                amount(row.balanceCents), row.overdueDays.toString(), status
+            ).mapIndexed { index, value ->
+                if (index in 0..4 || index == 9) csvTextCell(value) else csvCell(value)
+            }.joinToString(","))
+        }
+    }
+}
+
 /** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
 fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()

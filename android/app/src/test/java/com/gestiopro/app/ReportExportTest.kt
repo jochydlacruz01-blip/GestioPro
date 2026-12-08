@@ -3,6 +3,10 @@ package com.gestiopro.app
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.PeriodProfit
 import com.gestiopro.app.data.local.ReportTransactionRow
+import com.gestiopro.app.data.local.InventoryMovementReportRow
+import com.gestiopro.app.data.local.ReceivableAgingRow
+import com.gestiopro.app.data.local.inventoryMovementsCsv
+import com.gestiopro.app.data.local.receivablesAgingCsv
 import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
 import com.gestiopro.app.data.local.hasMoreReportPages
@@ -11,6 +15,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReportExportTest {
+    @Test
+    fun inventoryCsvExportsAuditedBalancesAndNeutralizesTextFormulas() {
+        val csv = inventoryMovementsCsv(listOf(
+            InventoryMovementReportRow(
+                movementId = "m1", productId = "p1", productName = "=Producto",
+                sku = "SKU-1", movementType = "PURCHASE", direction = "IN",
+                quantityMilliUnits = 1_250L, balanceBeforeMilliUnits = 500L,
+                balanceAfterMilliUnits = 1_750L, reference = "Compra, #1",
+                sourceId = "purchase-1", createdAt = "2026-12-08T10:00:00",
+                costBeforeCents = 1000L, costAfterCents = 1200L
+            )
+        ))
+        assertTrue(csv.contains("\"'=Producto\""))
+        assertTrue(csv.contains("\"1.25\",\"0.5\",\"1.75\""))
+        assertTrue(csv.contains("\"Compra, #1\""))
+        assertTrue(csv.contains("\"10.00\",\"12.00\""))
+    }
+
+    @Test
+    fun receivablesCsvShowsDueDateAgingBalancesAndStatus() {
+        val csv = receivablesAgingCsv(listOf(
+            ReceivableAgingRow(
+                saleId = "sale-1", customerId = "c1", customerName = "Cliente A",
+                saleDate = "2026-11-01", dueDate = "2026-11-30",
+                totalCents = 10000L, paidCents = 2500L, balanceCents = 7500L,
+                overdueDays = 8
+            ),
+            ReceivableAgingRow(
+                saleId = "sale-2", customerId = "c1", customerName = "Cliente A",
+                saleDate = "2026-12-01", dueDate = null,
+                totalCents = 5000L, paidCents = 0L, balanceCents = 5000L,
+                overdueDays = 0
+            )
+        ), "2026-12-08")
+        assertTrue(csv.contains("\"Cliente A\""))
+        assertTrue(csv.contains("\"75.00\",\"8\",\"En mora\""))
+        assertTrue(csv.contains("\"50.00\",\"0\",\"Sin fecha de vencimiento\""))
+    }
+
     @Test
     fun reportPaginationContinuesOnlyWhenTheRequestedPageIsFull() {
         assertTrue(hasMoreReportPages(6, 6))
