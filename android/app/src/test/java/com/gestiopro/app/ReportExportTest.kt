@@ -172,7 +172,7 @@ class ReportExportTest {
                     operationType = "+HYPERLINK(1)",
                     referenceId = "@reference",
                     counterparty = "-1+1",
-                    details = "  \\t=SUM(1,1)\\nDetalle, con \\"comillas\\"",
+                    details = "  \t=SUM(1,1)\nDetalle, con \"comillas\"",
                     amountCents = 1_250L,
                     cashImpactCents = -250L,
                     balanceImpactCents = 0L,
@@ -181,13 +181,13 @@ class ReportExportTest {
             )
         )
 
-        assertTrue(csv.contains("\\"'=2026-12-05\\""))
-        assertTrue(csv.contains("\\"'+HYPERLINK(1)\\""))
-        assertTrue(csv.contains("\\"'@reference\\""))
-        assertTrue(csv.contains("\\"'-1+1\\""))
-        assertTrue(csv.contains("\\"'  \\t=SUM(1,1)\\nDetalle, con \\"\\"comillas\\"\\"\\""))
-        assertTrue(csv.contains("\\"' =pending\\""))
-        assertTrue(csv.contains("\\"12.50\\",\\"-2.50\\",\\"0.00\\""))
+        assertTrue(csv.contains("\"'=2026-12-05\""))
+        assertTrue(csv.contains("\"'+HYPERLINK(1)\""))
+        assertTrue(csv.contains("\"'@reference\""))
+        assertTrue(csv.contains("\"'-1+1\""))
+        assertTrue(csv.contains("\"'  \t=SUM(1,1)\nDetalle, con \"\"comillas\"\"\""))
+        assertTrue(csv.contains("\"' =pending\""))
+        assertTrue(csv.contains("\"12.50\",\"-2.50\",\"0.00\""))
     }
 
     @Test
