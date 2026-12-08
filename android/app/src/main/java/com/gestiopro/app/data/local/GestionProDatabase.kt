@@ -19,6 +19,8 @@ import java.io.File
         PurchaseEntity::class,
         PurchaseLineEntity::class,
         SupplierPaymentEntity::class,
+        CustomerOpeningBalancePaymentEntity::class,
+        SupplierOpeningBalancePaymentEntity::class,
         StockMovementEntity::class,
         SaleReturnEntity::class,
         SaleReturnLineEntity::class,
@@ -31,7 +33,7 @@ import java.io.File
         ProductionBatchEntity::class,
         ProductionConsumptionEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -375,6 +377,39 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS customer_opening_balance_payments (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    customerId TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL,
+                    paidAt TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    externalReference TEXT,
+                    paymentMethod TEXT NOT NULL DEFAULT 'Sin clasificar',
+                    FOREIGN KEY(customerId) REFERENCES customers(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_customer_opening_balance_payments_customerId ON customer_opening_balance_payments(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_customer_opening_balance_payments_paidAt ON customer_opening_balance_payments(paidAt)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_customer_opening_balance_payments_externalReference ON customer_opening_balance_payments(externalReference)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS supplier_opening_balance_payments (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    supplierId TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL,
+                    paidAt TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    externalReference TEXT,
+                    paymentMethod TEXT NOT NULL DEFAULT 'Sin clasificar',
+                    FOREIGN KEY(supplierId) REFERENCES suppliers(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_opening_balance_payments_supplierId ON supplier_opening_balance_payments(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_supplier_opening_balance_payments_paidAt ON supplier_opening_balance_payments(paidAt)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_supplier_opening_balance_payments_externalReference ON supplier_opening_balance_payments(externalReference)")
+            }
+        }
+
         @Volatile private var INSTANCE: GestionProDatabase? = null
 
         private const val DATABASE_NAME = "gestiopro-local.db"
@@ -414,7 +449,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 databaseName
             ).addMigrations(
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24
             ).build()
             try {
                 backup.openHelper.writableDatabase
@@ -435,7 +470,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                         DATABASE_NAME
                     ).openHelperFactory(encryptedFactory).addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
-                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24
                     ).build().also { database ->
                         try {
                             // Force the encrypted database open before marking first-run initialization complete.
