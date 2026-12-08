@@ -115,6 +115,23 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun interruptedLegacyDatabaseOnlyRestoreKeepsExistingProductPhotos() {
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        database.writeText("partially-restored-database")
+        databaseRollback.writeText("previous-database")
+        photos.mkdirs()
+        val existingPhoto = File(photos, "existing-photo.jpg").apply { writeText("keep-existing-photo") }
+        restoreInProgress.writeText("in-progress")
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertEquals("previous-database", database.readText())
+        assertEquals("keep-existing-photo", existingPhoto.readText())
+        assertFalse(photoRollback.exists())
+        assertFalse(restoreInProgress.exists())
+    }
+
+    @Test
     fun durableCommitMarkerCompletesRestoreAndKeepsNewDatabase() {
         val restoreCommitted = File(databaseDirectory, "gestiopro-local.db.restore.committed")
         database.writeText("restored-database")
