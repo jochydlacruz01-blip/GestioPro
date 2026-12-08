@@ -64,7 +64,7 @@ data class BusinessProfile(
                 .also { require(it.length <= 32_768) { "Los datos del negocio superan el tamaño permitido para el respaldo." } }
         }
 
-        internal fun restoreFromBackup(context: Context, serialized: String) {
+        private fun parseBackup(serialized: String): BusinessProfile {
             require(serialized.length <= 32_768) { "Los datos del negocio del respaldo son demasiado grandes." }
             val json = JSONObject(serialized)
             val profile = BusinessProfile(
@@ -79,7 +79,16 @@ data class BusinessProfile(
             )
             listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
                 .forEach { require(it.length <= 2_048) { "Un dato del negocio supera el tamaño permitido." } }
-            profile.save(context)
+            return profile
+        }
+
+        /** Validates an optional portable profile without mutating the current business settings. */
+        internal fun validateBackup(serialized: String) {
+            parseBackup(serialized)
+        }
+
+        internal fun restoreFromBackup(context: Context, serialized: String) {
+            parseBackup(serialized).save(context)
         }
 
         fun load(context: Context): BusinessProfile {
