@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# Only the newest commit on a branch should consume emulator runners.
+concurrency:
+  group: gestiopro-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android-build:
     runs-on: ubuntu-latest
