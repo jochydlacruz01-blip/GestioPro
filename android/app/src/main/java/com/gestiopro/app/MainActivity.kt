@@ -235,6 +235,8 @@ private fun GestionProApp(
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
+    var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
+    var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -677,6 +679,32 @@ private fun GestionProApp(
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
         }
     }
+
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, section) {
+        if (section == Section.REPORTS) {
+            val start = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
+            val end = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
+            if (start == null || end == null || end.isBefore(start) || end.isAfter(LocalDate.now())) {
+                inventoryReportRows = emptyList()
+                receivablesAgingRows = emptyList()
+            } else {
+                try {
+                    val dao = database.gestionProDao()
+                    val loaded = withContext(Dispatchers.IO) {
+                        dao.inventoryMovementsReport(
+                            start.toString() + "T00:00:00",
+                            end.plusDays(1).toString() + "T00:00:00"
+                        ) to dao.receivablesAging(LocalDate.now().toString())
+                    }
+                    inventoryReportRows = loaded.first
+                    receivablesAgingRows = loaded.second
+                } catch (error: Exception) {
+                    failure = error.message ?: "No se pudieron cargar los auxiliares de inventario y cuentas por cobrar."
+                }
+            }
+        }
+    }
+
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
@@ -1925,6 +1953,82 @@ private fun GestionProApp(
                                 OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar respaldo") }
                             }
                         }
+                        item {
+                            Text("Auxiliar de movimientos de inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Entradas y salidas registradas en el historial real de inventario, dentro del rango seleccionado.", color = Muted, fontSize = 12.sp)
+                        }
+                        item {
+                            val incoming = inventoryReportRows.filter { it.direction == "IN" }.sumOf { it.quantityMilliUnits }
+                            val outgoing = inventoryReportRows.filter { it.direction == "OUT" }.sumOf { it.quantityMilliUnits }
+                            PanelCard(
+                                "Resumen de inventario",
+                                "Entradas: " + quantity(incoming) + "\nSalidas: " + quantity(outgoing) +
+                                    "\nAjustes de costo sin cambio de unidades: " +
+                                    inventoryReportRows.count { it.direction == "NONE" }
+                            )
+                        }
+                        if (inventoryReportRows.isEmpty()) item {
+                            PanelCard("Sin movimientos en el período", "No se encontraron entradas ni salidas de inventario entre $reportStartDate y $reportEndDate.")
+                        }
+                        items(inventoryReportRows, key = { it.movementId }) { movement ->
+                            val movementLabel = when (movement.movementType) {
+                                "OPENING_BALANCE" -> "Existencia inicial"
+                                "PURCHASE" -> "Compra"
+                                "SALE" -> "Venta"
+                                "SALE_CANCEL" -> "Anulación de venta"
+                                "PURCHASE_CANCEL" -> "Anulación de compra"
+                                "PRODUCTION_OUTPUT" -> "Producción propia"
+                                "PRODUCTION_CONSUMPTION" -> "Consumo de producción"
+                                "ADJUSTMENT" -> "Ajuste manual"
+                                "SALE_RETURN" -> "Devolución de cliente"
+                                "PURCHASE_RETURN" -> "Devolución a proveedor"
+                                else -> movement.movementType.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+                            }
+                            PanelCard(
+                                movement.productName + " · " + movementLabel,
+                                "\${movement.createdAt.replace('T', ' ')}\n\${movement.direction}: \${quantity(movement.quantityMilliUnits)} unidades" +
+                                    "\nExistencia: \${quantity(movement.balanceBeforeMilliUnits)} → \${quantity(movement.balanceAfterMilliUnits)}" +
+                                    "\n\${movement.reference}"
+                            )
+                        }
+                        item {
+                            Text("Auxiliar de cuentas por cobrar (CxC)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Facturas con saldo pendiente, abonos aplicados y días de mora contados desde su vencimiento.", color = Muted, fontSize = 12.sp)
+                        }
+                        item {
+                            val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
+                            val overdue = receivablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            PanelCard(
+                                "Resumen de cuentas por cobrar",
+                                "Saldo pendiente total: \${money(outstanding)}\nSaldo vencido: \${money(overdue)}\nFacturas pendientes: \${receivablesAgingRows.size}\nFecha de cálculo de mora: \${LocalDate.now()}"
+                            )
+                        }
+                        if (receivablesAgingRows.isEmpty()) item {
+                            PanelCard("Cartera al día", "No hay facturas con saldo pendiente.")
+                        }
+                        receivablesAgingRows.groupBy { it.customerName }.forEach { (customerName, customerRows) ->
+                            item {
+                                PanelCard(
+                                    customerName,
+                                    "Saldo pendiente: \${money(customerRows.sumOf { it.balanceCents })} · Facturas: \${customerRows.size}"
+                                )
+                            }
+                            items(customerRows, key = { it.saleId }) { row ->
+                                val agingStatus = when {
+                                    row.dueDate == null -> "Sin fecha de vencimiento"
+                                    row.overdueDays > 0 -> "EN MORA: \${row.overdueDays} días"
+                                    row.dueDate!!.take(10) == LocalDate.now().toString() -> "Vence hoy"
+                                    else -> "Al día"
+                                }
+                                PanelCard(
+                                    "Factura \${row.saleId.take(10)} · $agingStatus",
+                                    "Venta: \${row.saleDate.take(10)}\nVencimiento: \${row.dueDate?.take(10) ?: "No definido"}" +
+                                        "\nTotal: \${money(row.totalCents)} · Abonado: \${money(row.paidCents)}" +
+                                        "\nSaldo pendiente: \${money(row.balanceCents)}"
+                                )
+                            }
+                        }
+
                         item { Text("Historial de cierres", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
                         items(closingHistory, key = { it.id }) { closing ->
