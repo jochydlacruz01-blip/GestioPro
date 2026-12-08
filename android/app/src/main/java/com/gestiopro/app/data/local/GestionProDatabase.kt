@@ -33,7 +33,7 @@ import java.io.File
         ProductionBatchEntity::class,
         ProductionConsumptionEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = false
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -374,6 +374,15 @@ abstract class GestionProDatabase : RoomDatabase() {
                     createdAt TEXT NOT NULL
                 )""")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_opening_balances_businessDate_createdAt ON bank_opening_balances(businessDate, createdAt)")
+            }
+        }
+
+        private val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE customer_opening_balance_payments ADD COLUMN reversalOfPaymentId TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_customer_opening_balance_payments_reversalOfPaymentId ON customer_opening_balance_payments(reversalOfPaymentId)")
+                db.execSQL("ALTER TABLE supplier_opening_balance_payments ADD COLUMN reversalOfPaymentId TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_supplier_opening_balance_payments_reversalOfPaymentId ON supplier_opening_balance_payments(reversalOfPaymentId)")
             }
         }
 
