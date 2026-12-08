@@ -62,9 +62,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Run Android lint
+        if: always()
         working-directory: android
         run: gradle :app:lintDebug
       - name: Assemble debug APK
+        if: always()
         working-directory: android
         run: gradle :app:assembleDebug
       - name: Upload debug APK for internal testing
