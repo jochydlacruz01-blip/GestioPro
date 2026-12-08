@@ -488,12 +488,8 @@ private fun GestionProApp(
                                     "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
                                     "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
                                     "Gastos operativos" to money(snapshot.expensesCents),
-                                    "Reembolsos a clientes" to money(snapshot.refundsCents),
-                                    "Cobros en efectivo" to money(snapshot.cashCollectionsCents),
-                                    "Reembolsos a clientes en efectivo" to money(snapshot.cashRefundsCents),
-                                    "Pagos a proveedores en efectivo" to money(snapshot.cashSupplierPaymentsCents),
-                                    "Gastos en efectivo" to money(snapshot.cashExpensesCents),
-                                    "Reembolsos de proveedores en efectivo" to money(snapshot.cashSupplierRefundsCents),
+                                    "Reembolsos a clientes" to money(snapshot.refundsCents)
+                                ) + periodCashBreakdown(snapshot).map { (label, cents) -> label to money(cents) } + listOf(
                                     "Flujo neto de caja" to money(calculateNetCashFlowCents(
                                         snapshot.cashCollectionsCents, snapshot.cashRefundsCents,
                                         snapshot.cashSupplierPaymentsCents, snapshot.cashExpensesCents,
