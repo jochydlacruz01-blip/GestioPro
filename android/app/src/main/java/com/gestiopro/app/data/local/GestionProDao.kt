@@ -212,6 +212,26 @@ abstract class GestionProDao {
     }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankOpeningBalance(balance: BankOpeningBalanceEntity)
+
+    @Query("SELECT * FROM bank_opening_balances WHERE businessDate = :businessDate ORDER BY createdAt DESC")
+    abstract suspend fun bankOpeningBalancesForDate(businessDate: String): List<BankOpeningBalanceEntity>
+
+    @Query("SELECT * FROM bank_opening_balances ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun bankOpeningBalancesPage(limit: Int, offset: Int): List<BankOpeningBalanceEntity>
+
+    @Transaction
+    open suspend fun recordBankOpeningBalance(balance: BankOpeningBalanceEntity) {
+        val date = runCatching { java.time.LocalDate.parse(balance.businessDate) }.getOrNull()
+            ?: throw IllegalArgumentException("La fecha del saldo inicial bancario no es válida.")
+        require(!date.isAfter(java.time.LocalDate.now())) { "No se puede registrar un saldo bancario inicial futuro." }
+        require(balance.amountCents >= 0L) { "El saldo inicial bancario no puede ser negativo." }
+        require(balance.createdAt.isNotBlank()) { "La fecha de registro es obligatoria." }
+        requireOpenPeriod(balance.businessDate + "T00:00:00")
+        insertBankOpeningBalance(balance.copy(note = balance.note.trim()))
+    }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertExpense(expense: ExpenseEntity)
 
     @Query("UPDATE customers SET name = :name, document = :document, phone = :phone, address = :address WHERE id = :customerId")
