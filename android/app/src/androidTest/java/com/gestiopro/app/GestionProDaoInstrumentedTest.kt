@@ -164,11 +164,21 @@ class GestionProDaoInstrumentedTest {
             amountCents = 5_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
             note = "", createdAt = timestamp
         ))
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "bank-sale-refund", saleId = "bank-sale", amountCents = 2_000L,
+            settlement = "refund", reason = "Reembolso de prueba", createdAt = timestamp,
+            paymentMethod = "Transferencia"
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "bank-supplier-refund", purchaseId = "bank-purchase", amountCents = 4_000L,
+            settlement = "refund", reason = "Reembolso de proveedor", createdAt = timestamp,
+            paymentMethod = "Transferencia"
+        ))
 
         val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
         assertTrue(bank.openingConfigured)
         assertEquals(100_000L, bank.openingBalanceCents)
-        assertEquals(110_000L, bank.availableCents)
+        assertEquals(109_000L, bank.availableCents)
 
         val cash = dao.periodReport(LocalDate.now().minusDays(1).toString(), LocalDate.now().plusDays(1).toString())
         assertEquals(0L, cash.cashCollectionsCents)
