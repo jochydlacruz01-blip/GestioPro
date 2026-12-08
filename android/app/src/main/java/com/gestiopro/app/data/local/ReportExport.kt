@@ -11,6 +11,15 @@ fun hasMoreReportPages(pageSize: Int, requestedPageSize: Int): Boolean {
     return pageSize == requestedPageSize
 }
 
+/** Shared cash-only breakdown used by PDF and CSV summaries. */
+fun periodCashBreakdown(report: PeriodReport): List<Pair<String, Long>> = listOf(
+    "Cobros en efectivo" to report.cashCollectionsCents,
+    "Reembolsos a clientes en efectivo" to report.cashRefundsCents,
+    "Pagos a proveedores en efectivo" to report.cashSupplierPaymentsCents,
+    "Gastos en efectivo" to report.cashExpensesCents,
+    "Reembolsos de proveedores en efectivo" to report.cashSupplierRefundsCents
+)
+
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
 fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
@@ -27,11 +36,9 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
         appendLine("Reembolsos recibidos de proveedores," + csvTextCell(month) + "," + amount(report.supplierRefundsCents))
         appendLine("Gastos operativos," + csvTextCell(month) + "," + amount(report.expensesCents))
         appendLine("Reembolsos a clientes," + csvTextCell(month) + "," + amount(report.refundsCents))
-        appendLine("Cobros en efectivo," + csvTextCell(month) + "," + amount(report.cashCollectionsCents))
-        appendLine("Reembolsos a clientes en efectivo," + csvTextCell(month) + "," + amount(report.cashRefundsCents))
-        appendLine("Pagos a proveedores en efectivo," + csvTextCell(month) + "," + amount(report.cashSupplierPaymentsCents))
-        appendLine("Gastos en efectivo," + csvTextCell(month) + "," + amount(report.cashExpensesCents))
-        appendLine("Reembolsos de proveedores en efectivo," + csvTextCell(month) + "," + amount(report.cashSupplierRefundsCents))
+        periodCashBreakdown(report).forEach { (label, cents) ->
+            appendLine(csvTextCell(label) + "," + csvTextCell(month) + "," + amount(cents))
+        }
         appendLine("Flujo neto de caja," + csvTextCell(month) + "," + amount(cashNet))
         appendLine("Saldo inicial de caja," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashOpeningBalanceCents) else csvCell("NO CONFIGURADO"))
         appendLine("Efectivo disponible," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashAvailableCents) else csvCell("NO CONFIGURADO"))
