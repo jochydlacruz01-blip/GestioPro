@@ -958,12 +958,16 @@ private fun GestionProApp(
                                 customer.phone.lowercase(Locale.ROOT).contains(normalizedCustomerFilter)
                         }
                         item {
-                            CustomerEditor { name, doc, phone, address ->
+                            CustomerEditor { name, doc, phone, address, openingBalance, openingBalanceDate ->
                                 try {
                                     withContext(Dispatchers.IO) {
+                                        val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
+                                        val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                                         database.gestionProDao().insertCustomer(CustomerEntity(
-                                            UUID.randomUUID().toString(), name.trim(), doc.trim().ifBlank { null },
-                                            phone.trim(), address.trim(), LocalDateTime.now().toString()
+                                            id = UUID.randomUUID().toString(), name = name.trim(),
+                                            document = doc.trim().ifBlank { null }, phone = phone.trim(),
+                                            address = address.trim(), createdAt = LocalDateTime.now().toString(),
+                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate
                                         ))
                                     }
                                     message = "Cliente guardado."
@@ -1224,9 +1228,16 @@ private fun GestionProApp(
                                 supplier.phone.lowercase(Locale.ROOT).contains(normalizedSupplierFilter)
                         }
                         item {
-                            SupplierEditor { name, document, phone, address ->
+                            SupplierEditor { name, document, phone, address, openingBalance, openingBalanceDate ->
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().insertSupplier(SupplierEntity(UUID.randomUUID().toString(), name.trim(), document.trim().ifBlank { null }, phone.trim(), address.trim(), LocalDateTime.now().toString()))
+                                    val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
+                                    val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
+                                    database.gestionProDao().insertSupplier(SupplierEntity(
+                                        id = UUID.randomUUID().toString(), name = name.trim(),
+                                        document = document.trim().ifBlank { null }, phone = phone.trim(),
+                                        address = address.trim(), createdAt = LocalDateTime.now().toString(),
+                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                    ))
                                 }
                                 message = "Proveedor guardado."
                                 refresh++
@@ -1941,13 +1952,17 @@ private fun GestionProApp(
             CustomerEditDialog(
                 customer = customerToEdit,
                 onDismiss = { editingCustomer = null },
-                onSave = { name, document, phone, address ->
+                onSave = { name, document, phone, address, openingBalance, openingBalanceDate ->
                     transferScope.launch {
                         try {
+                            val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
+                            val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                database.gestionProDao().updateCustomerDetails(
-                                    customerToEdit.id, name, document.ifBlank { null }, phone, address
-                                )
+                                val dao = database.gestionProDao()
+                                dao.updateCustomerDetails(customerToEdit.id, name, document.ifBlank { null }, phone, address)
+                                check(dao.updateCustomerOpeningBalance(customerToEdit.id, openingCents, openingDate) == 1) {
+                                    "No se encontró el cliente para actualizar su saldo inicial."
+                                }
                             }
                             editingCustomer = null
                             message = "Cliente actualizado."
@@ -1966,13 +1981,17 @@ private fun GestionProApp(
             SupplierEditDialog(
                 supplier = supplierToEdit,
                 onDismiss = { editingSupplier = null },
-                onSave = { name, document, phone, address ->
+                onSave = { name, document, phone, address, openingBalance, openingBalanceDate ->
                     transferScope.launch {
                         try {
+                            val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
+                            val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                database.gestionProDao().updateSupplierDetails(
-                                    supplierToEdit.id, name, document.ifBlank { null }, phone, address
-                                )
+                                val dao = database.gestionProDao()
+                                dao.updateSupplierDetails(supplierToEdit.id, name, document.ifBlank { null }, phone, address)
+                                check(dao.updateSupplierOpeningBalance(supplierToEdit.id, openingCents, openingDate) == 1) {
+                                    "No se encontró el proveedor para actualizar su saldo inicial."
+                                }
                             }
                             editingSupplier = null
                             message = "Proveedor actualizado."
@@ -3117,11 +3136,13 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
 }
 
 @Composable
-private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
     var name by remember(customer.id) { mutableStateOf(customer.name) }
     var document by remember(customer.id) { mutableStateOf(customer.document.orEmpty()) }
     var phone by remember(customer.id) { mutableStateOf(customer.phone) }
     var address by remember(customer.id) { mutableStateOf(customer.address) }
+    var openingBalance by remember(customer.id) { mutableStateOf(BigDecimal(customer.openingBalanceCents).movePointLeft(2).toPlainString()) }
+    var openingBalanceDate by remember(customer.id) { mutableStateOf(customer.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar cliente") },
@@ -3131,19 +3152,24 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
                 OutlinedTextField(document, { document = it }, label = { Text("Documento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(openingBalance, { openingBalance = it }, label = { Text("Saldo inicial pendiente (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(openingBalanceDate, { openingBalanceDate = it }, label = { Text("Fecha del saldo inicial (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar NEXORA. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank()) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }
 
 @Composable
-private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
     var name by remember(supplier.id) { mutableStateOf(supplier.name) }
     var document by remember(supplier.id) { mutableStateOf(supplier.document.orEmpty()) }
     var phone by remember(supplier.id) { mutableStateOf(supplier.phone) }
     var address by remember(supplier.id) { mutableStateOf(supplier.address) }
+    var openingBalance by remember(supplier.id) { mutableStateOf(BigDecimal(supplier.openingBalanceCents).movePointLeft(2).toPlainString()) }
+    var openingBalanceDate by remember(supplier.id) { mutableStateOf(supplier.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar proveedor") },
@@ -3153,19 +3179,24 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
                 OutlinedTextField(document, { document = it }, label = { Text("RNC / documento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(openingBalance, { openingBalance = it }, label = { Text("Saldo inicial pendiente (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(openingBalanceDate, { openingBalanceDate = it }, label = { Text("Fecha del saldo inicial (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar NEXORA. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank()) { Text("Guardar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
     )
 }
 
 @Composable
-private fun CustomerEditor(save: suspend (String, String, String, String) -> Unit) {
+private fun CustomerEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var doc by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
+    var openingBalance by remember { mutableStateOf("") }
+    var openingBalanceDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -3174,13 +3205,16 @@ private fun CustomerEditor(save: suspend (String, String, String, String) -> Uni
         Field("Documento (opcional)", doc, { doc = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
+        Field("Saldo inicial pendiente (RD$ · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
+        Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
+        Text("Solo registra la deuda que ya existía antes de usar NEXORA. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
             scope.launch {
                 try {
-                    save(name, doc, phone, address)
-                    name = ""; doc = ""; phone = ""; address = ""
+                    save(name, doc, phone, address, openingBalance, openingBalanceDate)
+                    name = ""; doc = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
                 } catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
                 finally { busy = false }
             }
@@ -3306,11 +3340,13 @@ private fun ProductEditor(
 }
 
 @Composable
-private fun SupplierEditor(save: suspend (String, String, String, String) -> Unit) {
+private fun SupplierEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var document by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
+    var openingBalance by remember { mutableStateOf("") }
+    var openingBalanceDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -3319,13 +3355,16 @@ private fun SupplierEditor(save: suspend (String, String, String, String) -> Uni
         Field("RNC / documento", document, { document = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
+        Field("Saldo inicial pendiente (RD$ · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
+        Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
+        Text("Solo registra la deuda que ya existía antes de usar NEXORA. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
             scope.launch {
                 try {
-                    save(name, document, phone, address)
-                    name = ""; document = ""; phone = ""; address = ""
+                    save(name, document, phone, address, openingBalance, openingBalanceDate)
+                    name = ""; document = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
                 } catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
                 finally { busy = false }
             }
@@ -4030,6 +4069,16 @@ private fun PanelCard(title: String, detail: String) {
             }
         }
     }
+}
+
+private fun validateOpeningBalanceDate(amountCents: Long, dateText: String): String? {
+    require(amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+    if (amountCents == 0L) return null
+    val date = runCatching { LocalDate.parse(dateText.trim()) }.getOrElse {
+        throw IllegalArgumentException("La fecha del saldo inicial debe tener el formato AAAA-MM-DD.")
+    }
+    require(!date.isAfter(LocalDate.now())) { "La fecha del saldo inicial no puede ser futura." }
+    return date.toString()
 }
 
 private fun cents(value: String): Long {
