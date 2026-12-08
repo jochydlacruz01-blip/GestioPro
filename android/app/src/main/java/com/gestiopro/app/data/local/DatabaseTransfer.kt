@@ -224,6 +224,10 @@ object DatabaseTransfer {
             validate(incoming)
             val encryptedDatabase = DatabaseEncryption.encryptImportedDatabase(context, incoming)
 
+            // The rollback copy must contain every committed transaction. Room uses WAL;
+            // checkpoint it before closing and moving the live database, otherwise a crash
+            // after the rename could strand committed rows in a sidecar that recovery deletes.
+            checkpointCurrentDatabaseBeforeReplacement(context)
             GestionProDatabase.closeInstance()
             wal.delete()
             shm.delete()
@@ -324,6 +328,26 @@ object DatabaseTransfer {
             stagedPhotos.deleteRecursively()
             restoreCommitTemp.delete()
             passphrase.fill(0.toChar())
+        }
+    }
+
+    /**
+     * Consolidates committed WAL frames before the live database is moved to rollback.
+     * This makes the main database file a complete recovery point even if the process
+     * dies between the rename and sidecar cleanup.
+     */
+    internal fun checkpointCurrentDatabaseBeforeReplacement(context: Context) {
+        val database = GestionProDatabase.getInstance(context)
+        database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+            check(cursor.moveToFirst()) {
+                "No se pudo preparar la base de datos actual antes de restaurar."
+            }
+            val busy = cursor.getInt(0)
+            val logFrames = cursor.getInt(1)
+            val checkpointedFrames = cursor.getInt(2)
+            check(busy == 0 && (logFrames < 0 || checkpointedFrames >= logFrames)) {
+                "No se pudieron guardar todas las transacciones actuales antes de restaurar; no se reemplazaron los datos."
+            }
         }
     }
 
