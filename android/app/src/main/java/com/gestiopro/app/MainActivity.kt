@@ -502,7 +502,8 @@ private fun GestionProApp(
                                     document.finishPage(page)
                                     offset = Math.addExact(offset, pageRows.size)
                                     pageNumber++
-                                    if (pageRows.size < 13) break
+                                    // The PDF query requests six rows per page; stop only on a short page.
+                                    if (pageRows.size < 6) break
                                 }
                                 context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
                                     ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
