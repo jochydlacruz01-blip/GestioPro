@@ -169,6 +169,10 @@ class GestionProDaoInstrumentedTest {
             settlement = "refund", reason = "Reembolso de prueba", createdAt = timestamp,
             paymentMethod = "Transferencia"
         ))
+        dao.voidExpense("bank-expense", "Anulación de prueba", timestamp)
+        assertTrue(runCatching {
+            dao.voidExpense("bank-expense", "Segunda anulación", timestamp)
+        }.isFailure)
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "bank-supplier-refund", purchaseId = "bank-purchase", amountCents = 4_000L,
             settlement = "refund", reason = "Reembolso de proveedor", createdAt = timestamp,
@@ -178,15 +182,15 @@ class GestionProDaoInstrumentedTest {
         val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
         assertTrue(bank.openingConfigured)
         assertEquals(100_000L, bank.openingBalanceCents)
-        assertEquals(112_000L, bank.availableCents)
+        assertEquals(117_000L, bank.availableCents)
         val bankRows = dao.bankMovementsBetween(
             LocalDate.now().toString() + "T00:00:00",
             LocalDate.now().plusDays(1).toString() + "T00:00:00",
             50
         )
-        assertEquals(5, bankRows.size)
-        assertEquals(12_000L, bankRows.sumOf { it.impactCents })
-        assertEquals(112_000L, bankRows.first().balanceAfterCents)
+        assertEquals(6, bankRows.size)
+        assertEquals(17_000L, bankRows.sumOf { it.impactCents })
+        assertEquals(117_000L, bankRows.first().balanceAfterCents)
 
         val cash = dao.periodReport(LocalDate.now().minusDays(1).toString(), LocalDate.now().plusDays(1).toString())
         assertEquals(0L, cash.cashCollectionsCents)
