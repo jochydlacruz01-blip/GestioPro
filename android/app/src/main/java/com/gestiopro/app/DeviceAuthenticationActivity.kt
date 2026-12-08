@@ -41,6 +41,10 @@ class DeviceAuthenticationActivity : FragmentActivity() {
             .setDeviceCredentialAllowed(true)
             .build()
 
-        prompt.authenticate(promptInfo)
+        // BiometricPrompt survives configuration changes through its Fragment.
+        // Starting authenticate() again on recreation can show a second prompt.
+        if (savedInstanceState == null) {
+            prompt.authenticate(promptInfo)
+        }
     }
 }

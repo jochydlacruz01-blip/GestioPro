@@ -84,6 +84,7 @@ private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHA
 
 class MainActivity : ComponentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
+    private var authenticationInProgress: Boolean = false
     private var deviceSecureState: androidx.compose.runtime.MutableState<Boolean>? = null
     // Android's system document/photo picker temporarily backgrounds this Activity.
     // Keep the authenticated Compose tree alive until the external Activity Result callback returns.
@@ -92,11 +93,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
+        val retainedUnlocked = lastCustomNonConfigurationInstance as? Boolean ?: false
         val keyguard = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         setContent {
-            val unlocked = remember { mutableStateOf(false) }
+            // Retain authentication only across configuration changes. A process restart starts locked.
+            val unlocked = remember { mutableStateOf(retainedUnlocked) }
             val deviceSecure = remember { mutableStateOf(keyguard.isDeviceSecure) }
             val deviceAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+                authenticationInProgress = false
                 unlocked.value = result.resultCode == Activity.RESULT_OK
             }
             var database by remember { mutableStateOf<GestionProDatabase?>(null) }
@@ -130,7 +134,12 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
             } else if (!unlocked.value) {
-                AppLockedScreen(onUnlock = { deviceAuthLauncher.launch(Intent(this@MainActivity, DeviceAuthenticationActivity::class.java)) })
+                AppLockedScreen(onUnlock = {
+                    if (!authenticationInProgress) {
+                        authenticationInProgress = true
+                        deviceAuthLauncher.launch(Intent(this@MainActivity, DeviceAuthenticationActivity::class.java))
+                    }
+                })
             } else if (database != null) {
                 GestionProApp(
                     database = database!!,
@@ -166,6 +175,8 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onRetainCustomNonConfigurationInstance(): Any = unlockedState?.value ?: false
 
     override fun onResume() {
         super.onResume()
@@ -211,6 +222,7 @@ private fun GestionProApp(
     onRestoreReloadRequired: (String, Boolean, Boolean) -> Unit
 ) {
     var section by rememberSaveable { mutableStateOf(Section.HOME) }
+    var previousFeedbackSection by remember { mutableStateOf(section) }
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
     var showMoreMenu by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -262,6 +274,25 @@ private fun GestionProApp(
     var failure by remember { mutableStateOf(if (initialNoticeIsError) initialNotice else null) }
     LaunchedEffect(initialNotice) {
         if (initialNotice != null) onInitialNoticeConsumed()
+    }
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(4_000)
+            message = null
+        }
+    }
+    LaunchedEffect(failure) {
+        if (failure != null) {
+            delay(5_000)
+            failure = null
+        }
+    }
+    LaunchedEffect(section) {
+        if (previousFeedbackSection != section) {
+            message = null
+            failure = null
+            previousFeedbackSection = section
+        }
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
