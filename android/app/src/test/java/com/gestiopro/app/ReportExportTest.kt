@@ -176,7 +176,7 @@ class ReportExportTest {
     @Test
     fun pdfTextWrappingPreservesExplicitLineBreaksAndEmptyText() {
         assertTrue(wrapPdfReportText("Primera\\n\\nTercera", 20f) { it.length.toFloat() } == listOf("Primera", "", "Tercera"))
-        assertTrue(wrapPdfReportText("", 20f).isEmpty())
+        assertTrue(wrapPdfReportText("", 20f) { it.length.toFloat() }.isEmpty())
     }
 
 }
