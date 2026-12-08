@@ -2794,7 +2794,7 @@ private fun AccountStatementPanel(
             "Estado de cuenta · " + title,
             "Cargos: " + money(totalDebits) + "\nAbonos y créditos: " + money(totalCredits) +
                 "\nSaldo acumulado: " + money(finalBalance) +
-                "\nEl historial comienza en el primer movimiento registrado; no se inventa un saldo inicial."
+                "\nLos saldos iniciales y sus abonos se muestran por separado de las facturas."
         )
         when {
             loading -> PanelCard("Cargando historial", "Consultando los movimientos de la cuenta…")
