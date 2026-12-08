@@ -123,6 +123,68 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "opening-customer", name = "Cliente con saldo inicial", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 6_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "opening-supplier", name = "Proveedor con saldo inicial", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
+        ))
+
+        assertTrue(dao.registerCustomerOpeningBalancePayment(
+            "opening-customer", 2_000L, timestamp, "Abono a deuda anterior",
+            externalReference = "opening-customer-payment-1", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierOpeningBalancePayment(
+            "opening-supplier", 1_500L, timestamp, "Pago de deuda anterior",
+            externalReference = "opening-supplier-payment-1", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+
+        assertFalse(dao.registerCustomerOpeningBalancePayment(
+            "opening-customer", 4_001L, timestamp, "Intento de sobrepago"
+        ) is PaymentValidation.Accepted)
+        assertFalse(dao.registerSupplierOpeningBalancePayment(
+            "opening-supplier", 3_501L, timestamp, "Intento de sobrepago"
+        ) is PaymentValidation.Accepted)
+        assertTrue(runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer", 500L, timestamp, "Duplicado",
+                externalReference = "opening-customer-payment-1"
+            )
+        }.isFailure)
+
+        val customerRows = dao.customerAccountStatement("opening-customer")
+        assertEquals(2, customerRows.size)
+        assertEquals(6_000L, customerRows.single { it.operationType == "Saldo inicial" }.debitCents)
+        assertEquals(2_000L, customerRows.single { it.operationType == "Abono saldo inicial" }.creditCents)
+        assertEquals(4_000L, customerRows.sumOf { it.debitCents - it.creditCents })
+
+        val supplierRows = dao.supplierAccountStatement("opening-supplier")
+        assertEquals(2, supplierRows.size)
+        assertEquals(5_000L, supplierRows.single { it.operationType == "Saldo inicial" }.debitCents)
+        assertEquals(1_500L, supplierRows.single { it.operationType == "Abono saldo inicial" }.creditCents)
+        assertEquals(3_500L, supplierRows.sumOf { it.debitCents - it.creditCents })
+
+        assertTrue(runCatching {
+            dao.updateCustomerWithOpeningBalance(
+                "opening-customer", "Cliente con saldo inicial", null, "", "", 7_000L,
+                LocalDate.now().minusDays(2).toString()
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.updateSupplierWithOpeningBalance(
+                "opening-supplier", "Proveedor con saldo inicial", null, "", "", 6_000L,
+                LocalDate.now().minusDays(2).toString()
+            )
+        }.isFailure)
+    }
+
+    @Test
     fun legacyCardEntriesAreNotMisreportedAsBankTransfers() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("legacy-card-sale", 10_000L))
