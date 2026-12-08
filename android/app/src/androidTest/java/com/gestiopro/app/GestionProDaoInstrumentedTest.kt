@@ -233,6 +233,59 @@ class GestionProDaoInstrumentedTest {
                 LocalDate.now().minusDays(2).toString()
             )
         }.isFailure)
+
+        assertTrue(dao.reverseCustomerOpeningBalancePayment(
+            dao.customerOpeningBalancePaymentHistory("opening-customer").single().id,
+            timestamp, "Abono aplicado por error"
+        ))
+        val supplierPayments = dao.supplierOpeningBalancePaymentHistory("opening-supplier")
+            .filter { it.reversalOfPaymentId == null }
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(
+            supplierPayments.single { it.paymentMethod == "Efectivo" }.id,
+            timestamp, "Pago duplicado en efectivo"
+        ))
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(
+            supplierPayments.single { it.paymentMethod == "Transferencia" }.id,
+            timestamp, "Transferencia duplicada"
+        ))
+        assertTrue(runCatching {
+            dao.reverseCustomerOpeningBalancePayment(
+                dao.customerOpeningBalancePaymentHistory("opening-customer")
+                    .single { it.reversalOfPaymentId == null }.id,
+                timestamp, "Segundo intento de reversión"
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.reverseCustomerOpeningBalancePayment(
+                dao.customerOpeningBalancePaymentHistory("opening-customer")
+                    .single { it.reversalOfPaymentId != null }.id,
+                timestamp, "Intento de revertir la reversión"
+            )
+        }.isFailure)
+
+        assertEquals(6_000L, dao.customerOpeningBalancePaymentsTotal("opening-customer"))
+        assertEquals(5_000L, dao.supplierOpeningBalancePaymentsTotal("opening-supplier"))
+        assertEquals(6_000L, dao.openCustomerOpeningBalances().single().balanceCents)
+        assertEquals(5_000L, dao.openSupplierOpeningBalances().single().balanceCents)
+        val reversedCustomerRows = dao.customerAccountStatement("opening-customer")
+        assertEquals("Reversión de abono saldo inicial", reversedCustomerRows.last().operationType)
+        assertEquals(6_000L, reversedCustomerRows.sumOf { it.debitCents - it.creditCents })
+        val reversedSupplierRows = dao.supplierAccountStatement("opening-supplier")
+        assertEquals(5_000L, reversedSupplierRows.sumOf { it.debitCents - it.creditCents })
+
+        val reversedReport = dao.periodReport(start, end)
+        assertEquals(0L, reversedReport.collectionsCents)
+        assertEquals(0L, reversedReport.supplierPaymentsCents)
+        assertEquals(0L, reversedReport.cashSupplierPaymentsCents)
+        assertEquals(0L, reversedReport.nonCashSupplierPaymentsCents)
+        assertEquals(10_000L, reversedReport.cashAvailableCents)
+        assertEquals(6_000L, reversedReport.receivablesCents)
+        assertEquals(5_000L, reversedReport.payablesCents)
+        assertEquals(0L, dao.bankBalanceAt(end).availableCents)
+        assertEquals(0L, dao.bankMovementsBetween(start, end, 50).sumOf { it.impactCents })
+        val reversedPeriodRows = dao.periodTransactionsPage(start, end, 50, 0)
+        assertTrue(reversedPeriodRows.any { it.operationType == "Reversión de abono saldo inicial cliente" && it.amountCents == -2_000L })
+        assertTrue(reversedPeriodRows.any { it.operationType == "Reversión de pago de saldo inicial proveedor" && it.cashImpactCents == 1_500L })
     }
 
     @Test
