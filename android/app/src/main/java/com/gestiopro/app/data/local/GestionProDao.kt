@@ -787,6 +787,28 @@ abstract class GestionProDao {
 
             UNION ALL
 
+            SELECT pb.createdAt, 'Producción propia', pb.id, 'Producción interna',
+                   COALESCE(output.name, 'Producto terminado') || ' × ' ||
+                   printf('%.3f', pb.quantityMilliUnits / 1000.0) || ' · ' ||
+                   CASE WHEN pb.mode = 'recipe' THEN 'Por receta' ELSE 'Producción rápida' END ||
+                   ' · Costo unitario RD$ ' || printf('%.2f', pb.unitCostCents / 100.0) ||
+                   ' · Insumos: ' || COALESCE((
+                       SELECT GROUP_CONCAT(
+                           COALESCE(ingredient.name, 'Ingrediente archivado') || ' × ' ||
+                           printf('%.3f', pc.quantityMilliUnits / 1000.0) || ' · costo RD$ ' ||
+                           printf('%.2f', pc.totalCostCents / 100.0), ' / '
+                       )
+                       FROM production_consumptions pc
+                       LEFT JOIN products ingredient ON ingredient.id = pc.productId
+                       WHERE pc.batchId = pb.id
+                   ), 'No desglosados en producción rápida'),
+                   pb.totalCostCents, 0, 0, 'registrado'
+            FROM production_batches pb
+            LEFT JOIN products output ON output.id = pb.productId
+            WHERE pb.createdAt >= :startInclusive AND pb.createdAt < :endExclusive
+
+            UNION ALL
+
             SELECT cancel.createdAt, 'Anulación de venta', s.id,
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),

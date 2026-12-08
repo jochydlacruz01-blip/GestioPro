@@ -2996,6 +2996,44 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productionBatchAppearsInPeriodReportWithoutAffectingCashOrBalances() = runBlocking {
+        val timestamp = now()
+        val iceCream = product(0L).copy(
+            id = "production-report-icecream", sku = "ICE-REPORT", name = "Helado para reporte",
+            costCents = 0L, updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(iceCream)
+        val batch = ProductionBatchEntity(
+            id = "production-report-batch",
+            operationId = "production-report-operation",
+            productId = iceCream.id,
+            quantityMilliUnits = 5_000L,
+            totalCostCents = 1_000L,
+            unitCostCents = 0L,
+            mode = "quick",
+            notes = "Lote para reporte",
+            createdAt = timestamp
+        )
+        dao.registerProductionBatch(batch, emptyList())
+
+        val date = timestamp.substring(0, 10)
+        val rows = dao.periodTransactionsPage(
+            "${date}T00:00:00",
+            "${date}T23:59:59.999",
+            100,
+            0
+        )
+        val row = rows.single { it.referenceId == batch.id }
+        assertEquals("Producción propia", row.operationType)
+        assertEquals(1_000L, row.amountCents)
+        assertEquals(0L, row.cashImpactCents)
+        assertEquals(0L, row.balanceImpactCents)
+        assertTrue(row.details.contains("Helado para reporte"))
+        assertTrue(row.details.contains("Producción rápida"))
+        assertTrue(row.details.contains("No desglosados en producción rápida"))
+    }
+
+    @Test
     fun quickProductionAddsFinishedStockAndUsesWeightedAverageCost() = runBlocking {
         val timestamp = now()
         val iceCream = product(5_000L).copy(
