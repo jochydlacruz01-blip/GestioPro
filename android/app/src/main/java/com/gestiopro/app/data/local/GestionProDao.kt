@@ -885,18 +885,24 @@ abstract class GestionProDao {
             AND ret.createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND ret.createdAt < :endExclusive
         ), balances AS (
-          SELECT movements.*,
+          SELECT currentMovement.*,
                  COALESCE((SELECT amountCents FROM opening), 0)
-                 + SUM(impactCents) OVER (
-                     ORDER BY occurredAt, operationType, referenceId
-                     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                   ) AS balanceAfterCents
-          FROM movements
+                 + COALESCE((
+                     SELECT SUM(previousMovement.impactCents)
+                     FROM movements previousMovement
+                     WHERE previousMovement.occurredAt < currentMovement.occurredAt
+                        OR (previousMovement.occurredAt = currentMovement.occurredAt
+                            AND previousMovement.operationType < currentMovement.operationType)
+                        OR (previousMovement.occurredAt = currentMovement.occurredAt
+                            AND previousMovement.operationType = currentMovement.operationType
+                            AND previousMovement.referenceId <= currentMovement.referenceId)
+                   ), 0) AS balanceAfterCents
+          FROM movements currentMovement
         )
         SELECT occurredAt, operationType, referenceId, counterparty, details,
                amountCents, impactCents, balanceAfterCents
         FROM balances
-        WHERE occurredAt >= :startInclusive
+        WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
         ORDER BY occurredAt DESC, operationType DESC, referenceId DESC
         LIMIT :limit
     """)
