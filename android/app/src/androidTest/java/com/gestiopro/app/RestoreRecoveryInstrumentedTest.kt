@@ -478,11 +478,12 @@ class RestoreRecoveryInstrumentedTest {
             BusinessProfile(businessName = "Perfil al crear respaldo").save(context)
 
             val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
-            snapshot = File(workspace, "legacy-database-only-" + java.util.UUID.randomUUID() + ".db")
-            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshot!!)
+            val snapshotFile = File(workspace, "legacy-database-only-" + java.util.UUID.randomUUID() + ".db")
+            snapshot = snapshotFile
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
 
             val encryptedBackup = java.io.ByteArrayOutputStream()
-            snapshot!!.inputStream().buffered().use { input ->
+            snapshotFile.inputStream().buffered().use { input ->
                 com.gestiopro.app.data.local.BackupEncryption.encrypt(
                     input,
                     encryptedBackup,
