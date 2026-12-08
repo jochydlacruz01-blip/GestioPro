@@ -148,6 +148,10 @@ class GestionProDaoInstrumentedTest {
             "opening-supplier", 1_500L, timestamp, "Pago de deuda anterior",
             externalReference = "opening-supplier-payment-1", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierOpeningBalancePayment(
+            "opening-supplier", 500L, timestamp, "Pago bancario de deuda anterior",
+            externalReference = "opening-supplier-payment-2", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
 
         assertFalse(dao.registerCustomerOpeningBalancePayment(
             "opening-customer", 4_001L, timestamp, "Intento de sobrepago"
@@ -169,12 +173,12 @@ class GestionProDaoInstrumentedTest {
         assertEquals(4_000L, customerRows.sumOf { it.debitCents - it.creditCents })
 
         val supplierRows = dao.supplierAccountStatement("opening-supplier")
-        assertEquals(2, supplierRows.size)
+        assertEquals(3, supplierRows.size)
         assertEquals(5_000L, supplierRows.single { it.operationType == "Saldo inicial" }.debitCents)
-        assertEquals(1_500L, supplierRows.single { it.operationType == "Abono saldo inicial" }.creditCents)
-        assertEquals(3_500L, supplierRows.sumOf { it.debitCents - it.creditCents })
+        assertEquals(2_000L, supplierRows.filter { it.operationType == "Abono saldo inicial" }.sumOf { it.creditCents })
+        assertEquals(3_000L, supplierRows.sumOf { it.debitCents - it.creditCents })
         assertEquals(4_000L, dao.openCustomerOpeningBalances().single().balanceCents)
-        assertEquals(3_500L, dao.openSupplierOpeningBalances().single().balanceCents)
+        assertEquals(3_000L, dao.openSupplierOpeningBalances().single().balanceCents)
 
         assertTrue(runCatching {
             dao.registerCustomerOpeningBalancePayment(
@@ -195,23 +199,25 @@ class GestionProDaoInstrumentedTest {
         val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
         val report = dao.periodReport(start, end)
         assertEquals(2_000L, report.collectionsCents)
-        assertEquals(1_500L, report.supplierPaymentsCents)
+        assertEquals(2_000L, report.supplierPaymentsCents)
         assertEquals(2_000L, report.nonCashCollectionsCents)
         assertEquals(1_500L, report.cashSupplierPaymentsCents)
+        assertEquals(500L, report.nonCashSupplierPaymentsCents)
         assertEquals(8_500L, report.cashAvailableCents)
         assertEquals(4_000L, report.receivablesCents)
-        assertEquals(3_500L, report.payablesCents)
+        assertEquals(3_000L, report.payablesCents)
         val dashboard = dao.dashboardSummary(LocalDate.now().toString())
         assertEquals(4_000L, dashboard.receivablesCents)
-        assertEquals(3_500L, dashboard.payablesCents)
-        assertEquals(2_000L, dao.bankBalanceAt(end).availableCents)
+        assertEquals(3_000L, dashboard.payablesCents)
+        assertEquals(1_500L, dao.bankBalanceAt(end).availableCents)
         val bankRows = dao.bankMovementsBetween(start, end, 50)
-        assertEquals(1, bankRows.size)
-        assertEquals(2_000L, bankRows.single().impactCents)
+        assertEquals(2, bankRows.size)
+        assertEquals(1_500L, bankRows.sumOf { it.impactCents })
 
         val periodRows = dao.periodTransactionsPage(start, end, 50, 0)
         assertTrue(periodRows.any { it.operationType == "Abono saldo inicial cliente" && it.cashImpactCents == 0L })
         assertTrue(periodRows.any { it.operationType == "Abono saldo inicial proveedor" && it.cashImpactCents == -1_500L })
+        assertTrue(periodRows.any { it.operationType == "Abono saldo inicial proveedor" && it.cashImpactCents == 0L })
         assertTrue(dao.recentBusinessActivities(50).any { it.operationType == "Abono saldo inicial cliente" })
         assertTrue(dao.recentBusinessActivities(50).any { it.operationType == "Abono saldo inicial proveedor" })
 
