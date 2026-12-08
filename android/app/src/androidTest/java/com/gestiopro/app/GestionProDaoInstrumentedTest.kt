@@ -88,6 +88,52 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun recentBusinessActivitiesIncludesSalesCollectionsSupplierPaymentsExpensesAndStockAdjustments() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "activity-customer", name = "Cliente actividad", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "activity-supplier", name = "Proveedor actividad", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("activity-sale", 10_000L).copy(
+            customerId = "activity-customer", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            "activity-sale", 2_000L, timestamp, "Abono de cliente", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        dao.insertPurchase(PurchaseEntity(
+            id = "activity-purchase", supplierId = "activity-supplier",
+            subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            "activity-purchase", 1_500L, timestamp, "Abono a proveedor", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        dao.insertExpense(ExpenseEntity(
+            id = "activity-expense", category = "Transporte", description = "Entrega",
+            amountCents = 500L, occurredAt = timestamp, paymentMethod = "Efectivo",
+            note = "", createdAt = timestamp
+        ))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(updatedAt = timestamp))
+        dao.adjustStock("product-1", -500L, "Merma", timestamp)
+
+        val activities = dao.recentBusinessActivities(10)
+        val types = activities.map { it.operationType }.toSet()
+        assertTrue(types.contains("Venta"))
+        assertTrue(types.contains("Compra"))
+        assertTrue(types.contains("Cobro / abono"))
+        assertTrue(types.contains("Pago a proveedor"))
+        assertTrue(types.contains("Gasto"))
+        assertTrue(types.contains("Ajuste de inventario"))
+        assertEquals(10, dao.recentBusinessActivities(10).size.coerceAtMost(10))
+        assertEquals(-1_500L, activities.single { it.operationType == "Pago a proveedor" }.cashImpactCents)
+        assertEquals(2_000L, activities.single { it.operationType == "Cobro / abono" }.cashImpactCents)
+    }
+
+    @Test
     fun cashSupplierAdvanceAppearsAsCashOutflowAndSupplierPaymentMovement() = runBlocking {
         val timestamp = now()
         val today = LocalDate.now()
