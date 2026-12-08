@@ -173,6 +173,16 @@ class GestionProDaoInstrumentedTest {
         assertEquals(5_000L, supplierRows.single { it.operationType == "Saldo inicial" }.debitCents)
         assertEquals(1_500L, supplierRows.single { it.operationType == "Abono saldo inicial" }.creditCents)
         assertEquals(3_500L, supplierRows.sumOf { it.debitCents - it.creditCents })
+        assertEquals(4_000L, dao.openCustomerOpeningBalances().single().balanceCents)
+        assertEquals(3_500L, dao.openSupplierOpeningBalances().single().balanceCents)
+
+        assertTrue(runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer", 500L,
+                LocalDate.now().minusDays(3).toString() + "T10:00:00",
+                "Fecha anterior a la deuda"
+            )
+        }.isFailure)
 
         val agingRow = dao.receivablesAging(LocalDate.now().toString())
             .single { it.sourceType == "Saldo inicial" && it.customerId == "opening-customer" }
