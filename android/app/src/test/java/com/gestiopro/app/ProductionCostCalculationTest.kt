@@ -9,8 +9,8 @@ class ProductionCostCalculationTest {
         // Each line alone rounds to zero cents; together they round to one cent.
         val total = calculateProductionIngredientCost(
             listOf(
-                Triple("sugar", 50L, 1L),
-                Triple("sugar", 50L, 1L)
+                Triple("sugar", 50L, 5L),
+                Triple("sugar", 50L, 5L)
             )
         )
 
@@ -21,9 +21,9 @@ class ProductionCostCalculationTest {
     fun differentIngredientsAreRoundedSeparatelyLikeTheDatabase() {
         val total = calculateProductionIngredientCost(
             listOf(
-                Triple("sugar", 50L, 1L),
-                Triple("milk", 50L, 1L),
-                Triple("sugar", 50L, 1L)
+                Triple("sugar", 50L, 5L),
+                Triple("milk", 50L, 10L),
+                Triple("sugar", 50L, 5L)
             )
         )
 
