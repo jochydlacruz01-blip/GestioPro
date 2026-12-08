@@ -386,6 +386,38 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cashSaleInitialTransferIsVisibleInBankWithoutOpeningBalance() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+
+        dao.createSaleWithInitialPayment(
+            sale("initial-transfer-sale", 10_000L).copy(createdAt = timestamp),
+            listOf(saleLine("initial-transfer-sale")),
+            initialPaymentCents = 10_000L,
+            paidAt = timestamp,
+            paymentMethod = "Transferencia"
+        )
+
+        val savedPayment = dao.paymentHistoryForSale("initial-transfer-sale").single()
+        assertEquals("Transferencia", savedPayment.paymentMethod)
+        assertEquals(10_000L, savedPayment.amountCents)
+
+        val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
+        assertFalse("El test debe representar un banco sin apertura configurada.", bank.openingConfigured)
+        assertEquals(10_000L, bank.availableCents)
+
+        val movements = dao.bankMovementsBetween(
+            LocalDate.now().toString() + "T00:00:00",
+            LocalDate.now().plusDays(1).toString() + "T00:00:00",
+            50
+        )
+        assertEquals(1, movements.size)
+        assertEquals("Cobro / abono", movements.single().operationType)
+        assertEquals(10_000L, movements.single().impactCents)
+        assertTrue(movements.single().details.contains("Transferencia"))
+    }
+
+    @Test
     fun recentBusinessActivitiesIncludesSalesCollectionsSupplierPaymentsExpensesAndStockAdjustments() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
