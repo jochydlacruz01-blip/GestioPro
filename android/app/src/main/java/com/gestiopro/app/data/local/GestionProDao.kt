@@ -228,6 +228,8 @@ abstract class GestionProDao {
         }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
+        val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
+        require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
         val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
         val validation = applyPayment(
             total = Cents(customer.openingBalanceCents),
@@ -255,6 +257,8 @@ abstract class GestionProDao {
         }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
+        val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
+        require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
         val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
         val validation = applyPayment(
             total = Cents(supplier.openingBalanceCents),
