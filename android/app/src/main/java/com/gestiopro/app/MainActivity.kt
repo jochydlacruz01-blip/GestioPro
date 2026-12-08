@@ -71,12 +71,12 @@ import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 
-private val Navy = Color(0xFF062F32)
-private val Panel = Color(0xFF0B4143)
-private val Blue = Color(0xFF19B6AE)
-private val Gold = Color(0xFFE3B84B)
-private val Muted = Color(0xFFB8D2D0)
-private val Green = Color(0xFF35C98A)
+private val Navy = Color(0xFF031F20)
+private val Panel = Color(0xFF073638)
+private val Blue = Color(0xFF18C7B5)
+private val Gold = Color(0xFFF2C94C)
+private val Muted = Color(0xFFB9D8D5)
+private val Green = Color(0xFF24D98B)
 private val Red = Color(0xFFFF7777)
 private const val HISTORY_PAGE_SIZE = 25
 
@@ -984,13 +984,13 @@ private fun GestionProApp(
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF062B2B), Color(0xFF0B4B45), Color(0xFF123B3B))))
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF031B1B), Color(0xFF06413D), Color(0xFF082B2B))))
                                         .padding(18.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Box(
-                                        Modifier.size(58.dp).background(Color(0xFF0D6660), RoundedCornerShape(18.dp)),
+                                        Modifier.size(58.dp).background(Color(0xFF087F78), RoundedCornerShape(18.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("∞", color = Gold, fontSize = 44.sp, fontWeight = FontWeight.Bold)
