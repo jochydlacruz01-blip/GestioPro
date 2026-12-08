@@ -553,6 +553,69 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun malformedPortableProfileIsRejectedBeforeReplacingLiveDatabaseOrPhotos() = runBlocking {
+        var snapshot: File? = null
+        try {
+            val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            val dao = database.gestionProDao()
+            dao.insertCustomer(
+                com.gestiopro.app.data.local.CustomerEntity(
+                    id = "profile-validation-original",
+                    name = "Datos que deben conservarse",
+                    createdAt = java.time.LocalDateTime.now().toString()
+                )
+            )
+            val originalPhotoDirectory = File(context.filesDir, "product_images").apply { mkdirs() }
+            val originalPhoto = File(originalPhotoDirectory, "existing-photo.jpg").apply {
+                writeText("photo-must-survive")
+            }
+            BusinessProfile(businessName = "Perfil que debe conservarse").save(context)
+
+            val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
+            val snapshotFile = File(workspace, "invalid-profile-" + java.util.UUID.randomUUID() + ".db")
+            snapshot = snapshotFile
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
+
+            val payload = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(payload).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("database/gestiopro-local.db"))
+                snapshotFile.inputStream().buffered().use { it.copyTo(zip) }
+                zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("business_profile/profile.json"))
+                zip.write("{malformed-json".toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            val encryptedBackup = java.io.ByteArrayOutputStream()
+            com.gestiopro.app.data.local.BackupEncryption.encrypt(
+                java.io.ByteArrayInputStream(payload.toByteArray()),
+                encryptedBackup,
+                "Ab3xY9".toCharArray()
+            )
+
+            val failure = runCatching {
+                com.gestiopro.app.data.local.DatabaseTransfer.restore(
+                    context,
+                    java.io.ByteArrayInputStream(encryptedBackup.toByteArray()),
+                    "Ab3xY9".toCharArray()
+                )
+            }.exceptionOrNull()
+            assertTrue("Un perfil JSON inválido debe impedir la restauración.", failure != null)
+            assertEquals("Perfil que debe conservarse", BusinessProfile.load(context).businessName)
+            assertEquals("photo-must-survive", originalPhoto.readText())
+
+            val reopened = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            assertEquals(
+                listOf("profile-validation-original"),
+                reopened.gestionProDao().allCustomers().map { it.id }
+            )
+            assertFalse(File(databaseDirectory, "gestiopro-local.db.restore.in_progress").exists())
+        } finally {
+            snapshot?.delete()
+            com.gestiopro.app.data.local.GestionProDatabase.closeInstance()
+        }
+    }
+
+    @Test
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
