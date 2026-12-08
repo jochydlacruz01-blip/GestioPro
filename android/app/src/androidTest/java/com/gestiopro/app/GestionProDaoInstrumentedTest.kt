@@ -197,6 +197,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun openingBalancesAreIncludedInDashboardAndPeriodReceivablePayableTotals() = runBlocking {
+        val openingDate = LocalDate.now().minusDays(5)
+        val timestamp = openingDate.toString() + "T10:00:00"
+        dao.insertCustomer(CustomerEntity(
+            id = "totals-opening-customer", name = "Cliente con saldo inicial", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 12_500L, openingBalanceAt = openingDate.toString()
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "totals-opening-supplier", name = "Proveedor con saldo inicial", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 8_750L, openingBalanceAt = openingDate.toString()
+        ))
+        dao.insertSale(sale("totals-opening-sale", 10_000L).copy(
+            customerId = "totals-opening-customer", createdAt = timestamp
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "totals-opening-purchase", supplierId = "totals-opening-supplier",
+            subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            "totals-opening-sale", 3_000L, now(), "Abono de prueba", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment(
+            "totals-opening-purchase", 2_000L, now(), "Pago de prueba", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+
+        val end = LocalDate.now().plusDays(1).toString()
+        val report = dao.periodReport(openingDate.toString(), end)
+        assertEquals(19_500L, report.receivablesCents)
+        assertEquals(14_750L, report.payablesCents)
+
+        val dashboard = dao.dashboardSummary(LocalDate.now().toString())
+        assertEquals(19_500L, dashboard.receivablesCents)
+        assertEquals(14_750L, dashboard.payablesCents)
+
+        val beforeOpening = dao.periodReport(
+            openingDate.minusDays(5).toString(), openingDate.toString()
+        )
+        assertEquals(0L, beforeOpening.receivablesCents)
+        assertEquals(0L, beforeOpening.payablesCents)
+    }
+
+    @Test
     fun openingBalancesCannotBeAddedOrChangedInsideClosedPeriods() = runBlocking {
         val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val closedMonth = closedMonthDate.toString().take(7)
