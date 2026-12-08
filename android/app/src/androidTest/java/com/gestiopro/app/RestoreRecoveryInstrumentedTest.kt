@@ -378,62 +378,62 @@ class RestoreRecoveryInstrumentedTest {
     @Test
     fun fullBackupVerificationAndRestoreRoundTripsDatabaseProfileAndPhotos() = runBlocking {
         try {
-        val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-        database.gestionProDao().insertCustomer(
-            com.gestiopro.app.data.local.CustomerEntity(
-                id = "backup-original",
-                name = "Cliente guardado",
-                createdAt = java.time.LocalDateTime.now().toString()
-            )
-        )
-
-        val photoDirectory = File(context.filesDir, "product_images").apply { mkdirs() }
-        val photoName = java.util.UUID.randomUUID().toString() + ".jpg"
-        val photo = File(photoDirectory, photoName).apply { writeText("photo-original") }
-        BusinessProfile(
-            businessName = "Negocio original",
-            ownerName = "Propietario original"
-        ).save(context)
-
-        val encryptedBackup = java.io.ByteArrayOutputStream()
-        com.gestiopro.app.data.local.DatabaseTransfer.export(
-            context,
-            encryptedBackup,
-            "Ab3xY9".toCharArray()
-        )
-        val backupBytes = encryptedBackup.toByteArray()
-        assertTrue("La exportación completa debe producir un archivo cifrado no vacío.", backupBytes.isNotEmpty())
-
-        com.gestiopro.app.data.local.DatabaseTransfer.verifyBackup(
-            context,
-            java.io.ByteArrayInputStream(backupBytes),
-            "Ab3xY9".toCharArray()
-        )
-
-        // Add data after the snapshot, then prove restore returns to the exact snapshot.
-        com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-            .gestionProDao().insertCustomer(
+            val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            database.gestionProDao().insertCustomer(
                 com.gestiopro.app.data.local.CustomerEntity(
-                    id = "backup-after",
-                    name = "Cliente posterior",
+                    id = "backup-original",
+                    name = "Cliente guardado",
                     createdAt = java.time.LocalDateTime.now().toString()
                 )
             )
-        BusinessProfile(businessName = "Perfil cambiado").save(context)
-        photo.writeText("photo-changed")
 
-        com.gestiopro.app.data.local.DatabaseTransfer.restore(
-            context,
-            java.io.ByteArrayInputStream(backupBytes),
-            "Ab3xY9".toCharArray()
-        )
+            val photoDirectory = File(context.filesDir, "product_images").apply { mkdirs() }
+            val photoName = java.util.UUID.randomUUID().toString() + ".jpg"
+            val photo = File(photoDirectory, photoName).apply { writeText("photo-original") }
+            BusinessProfile(
+                businessName = "Negocio original",
+                ownerName = "Propietario original"
+            ).save(context)
 
-        val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-        val restoredCustomers = restored.gestionProDao().allCustomers()
-        assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
-        assertEquals("Negocio original", BusinessProfile.load(context).businessName)
-        assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
-        assertEquals("photo-original", File(photoDirectory, photoName).readText())
+            val encryptedBackup = java.io.ByteArrayOutputStream()
+            com.gestiopro.app.data.local.DatabaseTransfer.export(
+                context,
+                encryptedBackup,
+                "Ab3xY9".toCharArray()
+            )
+            val backupBytes = encryptedBackup.toByteArray()
+            assertTrue("La exportación completa debe producir un archivo cifrado no vacío.", backupBytes.isNotEmpty())
+
+            com.gestiopro.app.data.local.DatabaseTransfer.verifyBackup(
+                context,
+                java.io.ByteArrayInputStream(backupBytes),
+                "Ab3xY9".toCharArray()
+            )
+
+            // Add data after the snapshot, then prove restore returns to the exact snapshot.
+            com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+                .gestionProDao().insertCustomer(
+                    com.gestiopro.app.data.local.CustomerEntity(
+                        id = "backup-after",
+                        name = "Cliente posterior",
+                        createdAt = java.time.LocalDateTime.now().toString()
+                    )
+                )
+            BusinessProfile(businessName = "Perfil cambiado").save(context)
+            photo.writeText("photo-changed")
+
+            com.gestiopro.app.data.local.DatabaseTransfer.restore(
+                context,
+                java.io.ByteArrayInputStream(backupBytes),
+                "Ab3xY9".toCharArray()
+            )
+
+            val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            val restoredCustomers = restored.gestionProDao().allCustomers()
+            assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
+            assertEquals("Negocio original", BusinessProfile.load(context).businessName)
+            assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
+            assertEquals("photo-original", File(photoDirectory, photoName).readText())
         } finally {
             // GestionProDatabase is a process-wide singleton; never leak an isolated
             // test context or an open handle into the next instrumented test.
