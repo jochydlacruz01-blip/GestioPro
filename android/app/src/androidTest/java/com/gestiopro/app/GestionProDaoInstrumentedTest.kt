@@ -88,6 +88,41 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun bankBalanceSeparatesTransferMovementsFromCash() = runBlocking {
+        val timestamp = now()
+        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
+            id = "bank-opening-test", businessDate = LocalDate.now().minusDays(1).toString(),
+            amountCents = 100_000L, note = "Saldo inicial de prueba", createdAt = timestamp
+        ))
+        dao.insertSale(sale("bank-sale", 30_000L).copy(createdAt = timestamp))
+        assertTrue(dao.registerPayment(
+            "bank-sale", 25_000L, timestamp, "Cobro por transferencia", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        dao.insertPurchase(PurchaseEntity(
+            id = "bank-purchase", supplierId = null,
+            subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
+            paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        dao.insertExpense(ExpenseEntity(
+            id = "bank-expense", category = "Servicios", description = "Internet",
+            amountCents = 5_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
+            note = "", createdAt = timestamp
+        ))
+
+        val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
+        assertTrue(bank.openingConfigured)
+        assertEquals(100_000L, bank.openingBalanceCents)
+        assertEquals(110_000L, bank.availableCents)
+
+        val cash = dao.periodReport(LocalDate.now().minusDays(1).toString(), LocalDate.now().plusDays(1).toString())
+        assertEquals(0L, cash.cashCollectionsCents)
+        assertEquals(0L, cash.cashSupplierPaymentsCents)
+    }
+
+    @Test
     fun recentBusinessActivitiesIncludesSalesCollectionsSupplierPaymentsExpensesAndStockAdjustments() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
