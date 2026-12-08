@@ -563,7 +563,7 @@ abstract class GestionProDao {
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
-        require(expense.paymentMethod in setOf("Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin clasificar")) {
+        require(expense.paymentMethod in setOf("Efectivo", "Transferencia")) {
             "Selecciona un método de pago válido para el gasto."
         }
         require(expense.occurredAt.isNotBlank() && expense.createdAt.isNotBlank())
@@ -1690,7 +1690,7 @@ abstract class GestionProDao {
         requireOpenPeriod(purchaseReturn.createdAt)
         require(purchaseReturn.amountCents > 0L && lines.isNotEmpty())
         require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
-        require(purchaseReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin clasificar"))
+        require(if (purchaseReturn.settlement == "credit") purchaseReturn.paymentMethod == "Sin clasificar" else purchaseReturn.paymentMethod in setOf("Efectivo", "Transferencia"))
         require(purchaseReturn.settlement != "credit" || purchaseReturn.paymentMethod == "Sin clasificar")
         require(purchaseReturn.reason.isNotBlank())
         val purchase = findPurchase(purchaseReturn.purchaseId)
@@ -1855,6 +1855,7 @@ abstract class GestionProDao {
         paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
         requireOpenPeriod(paidAt)
+        require(paymentMethod in setOf("Efectivo", "Transferencia")) { "El método de pago debe ser Efectivo o Transferencia." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -1890,6 +1891,7 @@ abstract class GestionProDao {
         paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
         requireOpenPeriod(paidAt)
+        require(paymentMethod in setOf("Efectivo", "Transferencia")) { "El método de cobro debe ser Efectivo o Transferencia." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -1956,7 +1958,7 @@ abstract class GestionProDao {
         requireOpenPeriod(saleReturn.createdAt)
         require(saleReturn.amountCents > 0 && lines.isNotEmpty())
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
-        require(saleReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Tarjeta", "Otro", "Sin clasificar"))
+        require(if (saleReturn.settlement == "credit") saleReturn.paymentMethod == "Sin clasificar" else saleReturn.paymentMethod in setOf("Efectivo", "Transferencia"))
         require(saleReturn.settlement != "credit" || saleReturn.paymentMethod == "Sin clasificar")
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
