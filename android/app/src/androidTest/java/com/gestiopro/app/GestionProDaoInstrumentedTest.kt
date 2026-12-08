@@ -51,6 +51,41 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun financialEntriesRejectCardAndOtherPaymentMethods() = runBlocking {
+        val timestamp = now()
+        dao.insertSale(sale("method-sale", 10_000L))
+        dao.insertPurchase(PurchaseEntity(
+            id = "method-purchase", supplierId = null,
+            subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+        ))
+
+        assertTrue(runCatching {
+            dao.registerPayment("method-sale", 1_000L, timestamp, "Prueba", paymentMethod = "Tarjeta")
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.registerPayment("method-sale", 1_000L, timestamp, "Prueba", paymentMethod = "Otro")
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.registerSupplierPayment("method-purchase", 1_000L, timestamp, "Prueba", paymentMethod = "Tarjeta")
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.registerSupplierPayment("method-purchase", 1_000L, timestamp, "Prueba", paymentMethod = "Otro")
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.recordExpense(ExpenseEntity(
+                id = "method-expense", category = "Prueba", description = "Método no permitido",
+                amountCents = 1_000L, occurredAt = timestamp, paymentMethod = "Tarjeta",
+                note = "", createdAt = timestamp
+            ))
+        }.isFailure)
+
+        assertTrue(dao.paymentsForSale("method-sale").isEmpty())
+        assertTrue(dao.supplierPaymentsForPurchase("method-purchase").isEmpty())
+        assertTrue(dao.expensesBetween(timestamp.substringBefore('T'), LocalDate.now().plusDays(1).toString()).isEmpty())
+    }
+
+    @Test
     fun customerAndSupplierAccountStatementsShowChronologicalDebitsAndCredits() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
