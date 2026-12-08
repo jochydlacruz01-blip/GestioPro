@@ -3853,10 +3853,12 @@ private fun OpeningBalancePaymentEditor(
     var paymentMethod by rememberSaveable(title) { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(customerAccount, refreshKey) {
+        loading = true
         try {
             accounts = withContext(Dispatchers.IO) {
                 if (customerAccount) dao.openCustomerOpeningBalances()
@@ -3866,6 +3868,8 @@ private fun OpeningBalancePaymentEditor(
             error = null
         } catch (failure: Exception) {
             error = failure.message ?: "No se pudieron cargar los saldos iniciales pendientes."
+        } finally {
+            loading = false
         }
     }
 
@@ -3911,7 +3915,9 @@ private fun OpeningBalancePaymentEditor(
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
-        if (accounts.isEmpty()) {
+        if (loading) {
+            Text("Consultando saldos iniciales pendientes…", color = Muted, fontSize = 12.sp)
+        } else if (accounts.isEmpty() && error == null) {
             Text("No hay saldos iniciales pendientes en esta cuenta.", color = Muted, fontSize = 12.sp)
         }
         Button(
