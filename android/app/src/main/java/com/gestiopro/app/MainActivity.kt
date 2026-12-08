@@ -1986,9 +1986,9 @@ private fun GestionProApp(
                             }
                             PanelCard(
                                 movement.productName + " · " + movementLabel,
-                                "\${movement.createdAt.replace('T', ' ')}\n\${movement.direction}: \${quantity(movement.quantityMilliUnits)} unidades" +
-                                    "\nExistencia: \${quantity(movement.balanceBeforeMilliUnits)} → \${quantity(movement.balanceAfterMilliUnits)}" +
-                                    "\n\${movement.reference}"
+                                "${movement.createdAt.replace('T', ' ')}\n${movement.direction}: ${quantity(movement.quantityMilliUnits)} unidades" +
+                                    "\nExistencia: ${quantity(movement.balanceBeforeMilliUnits)} → ${quantity(movement.balanceAfterMilliUnits)}" +
+                                    "\n${movement.reference}"
                             )
                         }
                         item {
@@ -2000,7 +2000,7 @@ private fun GestionProApp(
                             val overdue = receivablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
                             PanelCard(
                                 "Resumen de cuentas por cobrar",
-                                "Saldo pendiente total: \${money(outstanding)}\nSaldo vencido: \${money(overdue)}\nFacturas pendientes: \${receivablesAgingRows.size}\nFecha de cálculo de mora: \${LocalDate.now()}"
+                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nFacturas pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora: ${LocalDate.now()}"
                             )
                         }
                         if (receivablesAgingRows.isEmpty()) item {
@@ -2010,21 +2010,21 @@ private fun GestionProApp(
                             item {
                                 PanelCard(
                                     customerName,
-                                    "Saldo pendiente: \${money(customerRows.sumOf { it.balanceCents })} · Facturas: \${customerRows.size}"
+                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents })} · Facturas: ${customerRows.size}"
                                 )
                             }
                             items(customerRows, key = { it.saleId }) { row ->
                                 val agingStatus = when {
                                     row.dueDate == null -> "Sin fecha de vencimiento"
-                                    row.overdueDays > 0 -> "EN MORA: \${row.overdueDays} días"
+                                    row.overdueDays > 0 -> "EN MORA: ${row.overdueDays} días"
                                     row.dueDate!!.take(10) == LocalDate.now().toString() -> "Vence hoy"
                                     else -> "Al día"
                                 }
                                 PanelCard(
-                                    "Factura \${row.saleId.take(10)} · $agingStatus",
-                                    "Venta: \${row.saleDate.take(10)}\nVencimiento: \${row.dueDate?.take(10) ?: "No definido"}" +
-                                        "\nTotal: \${money(row.totalCents)} · Abonado: \${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: \${money(row.balanceCents)}"
+                                    "Factura ${row.saleId.take(10)} · $agingStatus",
+                                    "Venta: ${row.saleDate.take(10)}\nVencimiento: ${row.dueDate?.take(10) ?: "No definido"}" +
+                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
                                 )
                             }
                         }
