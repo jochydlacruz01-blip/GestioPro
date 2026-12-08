@@ -690,9 +690,9 @@ private fun GestionProApp(
                     }
                     receivablesAgingRows = rows
                     message = if (rows.isEmpty()) {
-                        "El auxiliar de CxC se generó; no hay facturas pendientes de cobro."
+                        "El auxiliar de CxC se generó; no hay registros pendientes de cobro."
                     } else {
-                        "Auxiliar de cuentas por cobrar exportado correctamente (" + rows.size + " facturas)."
+                        "Auxiliar de cuentas por cobrar exportado correctamente (" + rows.size + " registros)."
                     }
                     failure = null
                 } catch (error: Exception) {
@@ -2202,21 +2202,25 @@ private fun GestionProApp(
                             item {
                                 PanelCard(
                                     customerName,
-                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents })} · Facturas: ${customerRows.size}"
+                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents })} · Registros: ${customerRows.size}"
                                 )
                             }
                             items(customerRows, key = { it.saleId }) { row ->
+                                val isOpeningDebt = row.sourceType == "Saldo inicial"
                                 val agingStatus = when {
+                                    isOpeningDebt && row.overdueDays > 0 -> "ANTIGÜEDAD: ${row.overdueDays} días"
+                                    isOpeningDebt -> "Saldo inicial reciente"
                                     row.dueDate == null -> "Sin fecha de vencimiento"
                                     row.overdueDays > 0 -> "EN MORA: ${row.overdueDays} días"
-                                    row.dueDate!!.take(10) == LocalDate.now().toString() -> "Vence hoy"
+                                    row.dueDate.take(10) == LocalDate.now().toString() -> "Vence hoy"
                                     else -> "Al día"
                                 }
                                 PanelCard(
-                                    "Factura ${row.saleId.take(10)} · $agingStatus",
-                                    "Venta: ${row.saleDate.take(10)}\nVencimiento: ${row.dueDate?.take(10) ?: "No definido"}" +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                    "${row.sourceType} ${row.saleId.take(10)} · $agingStatus",
+                                    (if (isOpeningDebt) "Fecha del saldo inicial: " else "Venta: ") + row.saleDate.take(10) +
+                                        (if (isOpeningDebt) "" else "\\nVencimiento: ${row.dueDate ?: "No definido"}") +
+                                        "\\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
+                                        "\\nSaldo pendiente: ${money(row.balanceCents)}"
                                 )
                             }
                         }
