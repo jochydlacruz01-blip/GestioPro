@@ -188,11 +188,17 @@ abstract class GestionProDao {
     @Query("UPDATE customers SET name = :name, document = :document, phone = :phone, address = :address WHERE id = :customerId")
     abstract suspend fun updateCustomerDetails(customerId: String, name: String, document: String?, phone: String, address: String): Int
 
+    @Query("UPDATE customers SET openingBalanceCents = :amountCents, openingBalanceAt = :businessDate WHERE id = :customerId")
+    abstract suspend fun updateCustomerOpeningBalance(customerId: String, amountCents: Long, businessDate: String?): Int
+
     @Query("UPDATE customers SET active = :active WHERE id = :customerId")
     abstract suspend fun setCustomerActive(customerId: String, active: Boolean): Int
 
     @Query("UPDATE suppliers SET name = :name, document = :document, phone = :phone, address = :address WHERE id = :supplierId")
     abstract suspend fun updateSupplierDetails(supplierId: String, name: String, document: String?, phone: String, address: String): Int
+
+    @Query("UPDATE suppliers SET openingBalanceCents = :amountCents, openingBalanceAt = :businessDate WHERE id = :supplierId")
+    abstract suspend fun updateSupplierOpeningBalance(supplierId: String, amountCents: Long, businessDate: String?): Int
 
     @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
     abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int

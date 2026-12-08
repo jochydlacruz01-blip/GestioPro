@@ -434,8 +434,8 @@ object DatabaseTransfer {
             val requiredColumns = mapOf(
                 "sale_lines" to setOf("costSnapshotKnown", "unitCostCents"),
                 "period_closings" to setOf("profitReliable", "grossProfitCents", "expensesTotalCents", "netCashFlowCents", "refundsTotalCents"),
-                "customers" to setOf("active"),
-                "suppliers" to setOf("active"),
+                "customers" to setOf("active", "openingBalanceCents", "openingBalanceAt"),
+                "suppliers" to setOf("active", "openingBalanceCents", "openingBalanceAt"),
                 "expenses" to setOf("voidedAt", "voidReason"),
                 "sales_returns" to setOf("paymentMethod"),
                 "purchase_returns" to setOf("paymentMethod"),
