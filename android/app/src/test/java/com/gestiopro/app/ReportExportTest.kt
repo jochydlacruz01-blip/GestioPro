@@ -5,6 +5,7 @@ import com.gestiopro.app.data.local.PeriodProfit
 import com.gestiopro.app.data.local.ReportTransactionRow
 import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
+import com.gestiopro.app.data.local.hasMoreReportPages
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
