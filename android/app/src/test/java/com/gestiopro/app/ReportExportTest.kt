@@ -56,6 +56,22 @@ class ReportExportTest {
     }
 
     @Test
+    fun monthlyCsvNeutralizesFormulaLikePeriodAndCashOpeningDate() {
+        val report = PeriodReport(
+            salesCents = 0L, collectionsCents = 0L, purchasesCents = 0L,
+            supplierPaymentsCents = 0L, expensesCents = 0L, refundsCents = 0L,
+            receivablesCents = 0L, payablesCents = 0L,
+            cashOpeningBusinessDate = " =HYPERLINK(1)",
+            cashOpeningConfigured = true
+        )
+        val csv = monthlyReportCsv("=SUM(1,1)", report, PeriodProfit(0L, true))
+
+        assertTrue(csv.contains("Ventas netas,\"'=SUM(1,1)\",0.00"))
+        assertTrue(csv.contains("Saldo inicial de caja,\"' =HYPERLINK(1)\",0.00"))
+        assertTrue(csv.contains("Efectivo disponible,\"' =HYPERLINK(1)\",0.00"))
+    }
+
+    @Test
     fun csvIncludesSupplierRefundsInCashFlow() {
         val report = PeriodReport(
             salesCents = 0L,
