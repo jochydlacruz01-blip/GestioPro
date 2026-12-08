@@ -560,7 +560,7 @@ private fun GestionProApp(
                                         paint.textSize = 9f
                                         ensureDetailSpace(30f)
                                         detailCanvas.drawText(
-                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(12)}",
+                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(6)}",
                                             40f, rowY, paint
                                         )
                                         rowY += 14f
@@ -2534,7 +2534,7 @@ private fun GestionProApp(
                         Text("Crea una contraseña alfanumérica de 6 a 12 caracteres. Puedes combinar letras y números, sin espacios ni símbolos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Guarda la contraseña en un lugar seguro: no se puede recuperar si la pierdes.")
                         OutlinedTextField(
                             value = backupPassword,
-                            onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(12) },
+                            onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("Contraseña del respaldo") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
@@ -2542,19 +2542,19 @@ private fun GestionProApp(
                         )
                         OutlinedTextField(
                             value = backupPasswordConfirm,
-                            onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(12) },
+                            onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("Confirmar contraseña") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                         )
-                        if (backupPassword.isNotEmpty() && backupPassword.length < 6) Text("La contraseña debe tener al menos 6 caracteres.", color = Red, fontSize = 12.sp)
+                        if (backupPassword.isNotEmpty() && backupPassword.length != 6) Text("El PIN debe tener exactamente 6 caracteres.", color = Red, fontSize = 12.sp)
                         if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
                     }
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = backupPassword.length in 6..12 && backupPasswordConfirm.length in 6..12 && backupPassword == backupPasswordConfirm,
+                        enabled = backupPassword.length == 6 && backupPasswordConfirm.length == 6 && backupPassword == backupPasswordConfirm,
                         onClick = {
                             pendingTransferPassword = backupPassword
                             backupPassword = ""
@@ -2574,7 +2574,7 @@ private fun GestionProApp(
                 title = { Text("Restaurar copia cifrada") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Busca el archivo .gpb y escribe la contraseña con la que fue creado. Los respaldos nuevos usan de 6 a 12 caracteres alfanuméricos; los respaldos anteriores siguen aceptando su contraseña original. Los datos actuales solo se reemplazarán después de verificar el archivo.")
+                        Text("Busca el archivo .gpb y escribe la contraseña con la que fue creado. Los respaldos nuevos usan un PIN de exactamente 6 caracteres alfanuméricos; los respaldos anteriores siguen aceptando su contraseña original. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
