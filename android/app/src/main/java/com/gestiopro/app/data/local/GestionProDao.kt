@@ -54,6 +54,16 @@ data class BankBalanceSnapshot(
     val openingConfigured: Boolean,
     val availableCents: Long
 )
+data class BankMovementRow(
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val counterparty: String,
+    val details: String,
+    val amountCents: Long,
+    val impactCents: Long,
+    val balanceAfterCents: Long
+)
 data class AccountStatementRow(
     val occurredAt: String,
     val operationType: String,
@@ -806,6 +816,95 @@ abstract class GestionProDao {
           COALESCE((SELECT amountCents FROM opening), 0) + COALESCE((SELECT SUM(delta) FROM movements), 0) AS availableCents
     """)
     abstract suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot
+
+    /** Transfer-only bank ledger with a chronological running balance. */
+    @Query("""
+        WITH opening AS (
+          SELECT amountCents, businessDate FROM bank_opening_balances
+          WHERE businessDate < :endExclusive
+          ORDER BY businessDate DESC, createdAt DESC LIMIT 1
+        ), movements AS (
+          SELECT pay.paidAt AS occurredAt, 'Cobro / abono' AS operationType, pay.id AS referenceId,
+                 COALESCE(c.name, 'Cliente ocasional') AS counterparty,
+                 COALESCE(pay.note, '') || ' · Transferencia' AS details,
+                 pay.amountCents AS amountCents, pay.amountCents AS impactCents
+          FROM payments pay
+          INNER JOIN sales s ON s.id = pay.saleId
+          LEFT JOIN customers c ON c.id = s.customerId
+          WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND pay.paidAt < :endExclusive
+
+          UNION ALL
+          SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
+                 COALESCE(pay.note, '') || ' · Transferencia',
+                 pay.amountCents, -pay.amountCents
+          FROM supplier_payments pay
+          INNER JOIN purchases p ON p.id = pay.purchaseId
+          LEFT JOIN suppliers sp ON sp.id = p.supplierId
+          WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND pay.paidAt < :endExclusive
+
+          UNION ALL
+          SELECT e.occurredAt, 'Gasto', e.id, e.category,
+                 e.description || ' · Transferencia', e.amountCents, -e.amountCents
+          FROM expenses e
+          WHERE LOWER(TRIM(e.paymentMethod)) IN ('transferencia', 'transfer')
+            AND e.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND e.occurredAt < :endExclusive
+
+          UNION ALL
+          SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category,
+                 e.description || ' · Reversión de transferencia', e.amountCents, e.amountCents
+          FROM expenses e
+          WHERE e.voidedAt IS NOT NULL
+            AND LOWER(TRIM(e.paymentMethod)) IN ('transferencia', 'transfer')
+            AND e.voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND e.voidedAt < :endExclusive
+
+          UNION ALL
+          SELECT ret.createdAt, 'Devolución de venta', ret.id, COALESCE(c.name, 'Cliente ocasional'),
+                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, -ret.amountCents
+          FROM sales_returns ret
+          INNER JOIN sales s ON s.id = ret.saleId
+          LEFT JOIN customers c ON c.id = s.customerId
+          WHERE ret.settlement = 'refund'
+            AND LOWER(TRIM(ret.paymentMethod)) IN ('transferencia', 'transfer')
+            AND ret.createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND ret.createdAt < :endExclusive
+
+          UNION ALL
+          SELECT ret.createdAt, 'Reembolso de proveedor', ret.id, COALESCE(sp.name, 'Sin proveedor'),
+                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, ret.amountCents
+          FROM purchase_returns ret
+          INNER JOIN purchases p ON p.id = ret.purchaseId
+          LEFT JOIN suppliers sp ON sp.id = p.supplierId
+          WHERE ret.settlement = 'refund'
+            AND LOWER(TRIM(ret.paymentMethod)) IN ('transferencia', 'transfer')
+            AND ret.createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND ret.createdAt < :endExclusive
+        ), balances AS (
+          SELECT movements.*,
+                 COALESCE((SELECT amountCents FROM opening), 0)
+                 + SUM(impactCents) OVER (
+                     ORDER BY occurredAt, operationType, referenceId
+                     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                   ) AS balanceAfterCents
+          FROM movements
+        )
+        SELECT occurredAt, operationType, referenceId, counterparty, details,
+               amountCents, impactCents, balanceAfterCents
+        FROM balances
+        WHERE occurredAt >= :startInclusive
+        ORDER BY occurredAt DESC, operationType DESC, referenceId DESC
+        LIMIT :limit
+    """)
+    abstract suspend fun bankMovementsBetween(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int = 50
+    ): List<BankMovementRow>
     @Query("""
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
