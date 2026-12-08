@@ -498,6 +498,7 @@ private fun GestionProApp(
                                         rowY += 14f
                                     }
                                     document.finishPage(detailPage)
+                                    pageNumber++
                                     offset = Math.addExact(offset, pageRows.size)
                                     if (!hasMoreReportPages(pageRows.size, 6)) break
                                 }

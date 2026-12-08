@@ -88,6 +88,7 @@ fun wrapPdfReportText(
     maxWidth: Float,
     measureText: (String) -> Float
 ): List<String> {
+    if (value.isEmpty()) return emptyList()
     require(maxWidth > 0f) { "El ancho disponible debe ser mayor que cero." }
     val result = mutableListOf<String>()
     value.split('\n').forEach { paragraph ->
