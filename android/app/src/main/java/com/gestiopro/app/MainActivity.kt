@@ -1038,7 +1038,7 @@ private fun GestionProApp(
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric(
                                         "Efectivo en caja",
-                                        report?.let { if (it.cashOpeningConfigured) money(it.cashAvailableCents) else "Configurar" } ?: "—",
+                                        report?.let { money(it.cashAvailableCents) } ?: "—",
                                         Modifier.weight(1f), Color(0xFF39D9F2)
                                     )
                                     Metric(
