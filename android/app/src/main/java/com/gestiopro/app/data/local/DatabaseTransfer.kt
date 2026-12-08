@@ -153,6 +153,9 @@ object DatabaseTransfer {
             }
             extractPayload(payloadFile, databaseFile, photosDirectory, profileFile)
             validate(databaseFile)
+            if (profileFile.isFile) {
+                BusinessProfile.validateBackup(profileFile.readText(Charsets.UTF_8))
+            }
             check(databaseFile.length() > 0L) {
                 "El respaldo guardado no contiene una base de datos."
             }
@@ -222,6 +225,11 @@ object DatabaseTransfer {
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
             validate(incoming)
+            if (stagedProfile.isFile) {
+                // Validate portable profile metadata before touching the live database,
+                // photos or current business preferences.
+                BusinessProfile.validateBackup(stagedProfile.readText(Charsets.UTF_8))
+            }
             val encryptedDatabase = DatabaseEncryption.encryptImportedDatabase(context, incoming)
 
             // The rollback copy must contain every committed transaction. Room uses WAL;
