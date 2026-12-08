@@ -956,6 +956,126 @@ abstract class GestionProDao {
         offset: Int
     ): List<ReportTransactionRow>
 
+    /** Latest business events across sales, purchases, collections, payments, returns,
+     * expenses, cancellations, production and manual inventory adjustments. */
+    @Query("""
+        SELECT * FROM (
+            SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
+                   COALESCE(c.name, 'Cliente ocasional') AS counterparty, 'Venta registrada' AS details,
+                   s.totalCents AS amountCents, 0 AS cashImpactCents, 0 AS balanceImpactCents,
+                   s.status AS status
+            FROM sales s LEFT JOIN customers c ON c.id = s.customerId
+            WHERE s.status != 'cancelled'
+
+            UNION ALL
+
+            SELECT p.createdAt, 'Compra', p.id, COALESCE(sp.name, 'Sin proveedor'),
+                   'Compra registrada', p.totalCents, 0, 0, p.status
+            FROM purchases p LEFT JOIN suppliers sp ON sp.id = p.supplierId
+            WHERE p.status != 'cancelled'
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Cobro / abono', pay.id, COALESCE(c.name, 'Cliente ocasional'),
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM payments pay
+            INNER JOIN sales s ON s.id = pay.saleId
+            LEFT JOIN customers c ON c.id = s.customerId
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM supplier_payments pay
+            INNER JOIN purchases p ON p.id = pay.purchaseId
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+
+            UNION ALL
+
+            SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod,
+                   e.amountCents,
+                   CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN -e.amountCents ELSE 0 END,
+                   0, CASE WHEN e.voidedAt IS NULL THEN 'registrado' ELSE 'anulado' END
+            FROM expenses e
+
+            UNION ALL
+
+            SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category, e.voidReason,
+                   -e.amountCents,
+                   CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END,
+                   0, 'anulado'
+            FROM expenses e WHERE e.voidedAt IS NOT NULL
+
+            UNION ALL
+
+            SELECT sr.createdAt, 'Devolución de venta', sr.id, COALESCE(c.name, 'Cliente ocasional'),
+                   sr.reason || ' · ' || sr.paymentMethod, sr.amountCents,
+                   CASE WHEN sr.settlement = 'refund' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
+                   CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END, sr.settlement
+            FROM sales_returns sr
+            INNER JOIN sales s ON s.id = sr.saleId
+            LEFT JOIN customers c ON c.id = s.customerId
+
+            UNION ALL
+
+            SELECT pr.createdAt, 'Devolución a proveedor', pr.id, COALESCE(sp.name, 'Sin proveedor'),
+                   pr.reason || ' · ' || pr.paymentMethod, pr.amountCents,
+                   CASE WHEN pr.settlement = 'refund' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
+                   CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END, pr.settlement
+            FROM purchase_returns pr
+            INNER JOIN purchases p ON p.id = pr.purchaseId
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+
+            UNION ALL
+
+            SELECT pb.createdAt, 'Producción propia', pb.id, 'Producción interna',
+                   COALESCE(output.name, 'Producto terminado') || ' × ' || printf('%.3f', pb.quantityMilliUnits / 1000.0),
+                   pb.totalCostCents, 0, 0, 'registrado'
+            FROM production_batches pb LEFT JOIN products output ON output.id = pb.productId
+
+            UNION ALL
+
+            SELECT cancel.cancelledAt, 'Anulación de venta', s.id, COALESCE(c.name, 'Cliente ocasional'),
+                   'Factura anulada', -(s.subtotalCents - s.discountCents), 0, 0, 'anulado'
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS cancelledAt
+                FROM stock_movements WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId
+            ) cancel
+            INNER JOIN sales s ON s.id = cancel.sourceId
+            LEFT JOIN customers c ON c.id = s.customerId
+
+            UNION ALL
+
+            SELECT cancel.cancelledAt, 'Anulación de compra', p.id, COALESCE(sp.name, 'Sin proveedor'),
+                   'Compra anulada', -(p.subtotalCents - p.discountCents), 0, 0, 'anulado'
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS cancelledAt
+                FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId
+            ) cancel
+            INNER JOIN purchases p ON p.id = cancel.sourceId
+            LEFT JOIN suppliers sp ON sp.id = p.supplierId
+
+            UNION ALL
+
+            SELECT sm.createdAt,
+                   CASE WHEN sm.movementType = 'COST_ADJUSTMENT' THEN 'Ajuste de costo' ELSE 'Ajuste de inventario' END,
+                   sm.id, COALESCE(pr.name, 'Producto archivado'),
+                   sm.reference || ' · ' || sm.direction || ' ' || printf('%.3f', sm.quantityMilliUnits / 1000.0),
+                   0, 0, 0, 'registrado'
+            FROM stock_movements sm
+            LEFT JOIN products pr ON pr.id = sm.productId
+            WHERE sm.movementType IN ('ADJUSTMENT', 'COST_ADJUSTMENT')
+        )
+        ORDER BY occurredAt DESC, operationType, referenceId
+        LIMIT :limit
+    """)
+    abstract suspend fun recentBusinessActivities(limit: Int): List<ReportTransactionRow>
+
+
     /**
      * Complete chronological customer account ledger. Sales increase the balance;
      * receipts, credit returns and recorded sale cancellations reduce it.
