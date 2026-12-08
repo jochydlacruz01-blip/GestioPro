@@ -265,6 +265,20 @@ class GestionProDaoInstrumentedTest {
 
         assertEquals(6_000L, dao.customerOpeningBalancePaymentsTotal("opening-customer"))
         assertEquals(5_000L, dao.supplierOpeningBalancePaymentsTotal("opening-supplier"))
+        assertEquals(2, dao.customerOpeningBalancePaymentCount("opening-customer"))
+        assertEquals(4, dao.supplierOpeningBalancePaymentCount("opening-supplier"))
+        assertTrue(runCatching {
+            dao.updateCustomerWithOpeningBalance(
+                "opening-customer", "Cliente con saldo inicial", null, "", "", 7_000L,
+                LocalDate.now().minusDays(2).toString()
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.updateSupplierWithOpeningBalance(
+                "opening-supplier", "Proveedor con saldo inicial", null, "", "", 6_000L,
+                LocalDate.now().minusDays(2).toString()
+            )
+        }.isFailure)
         assertEquals(6_000L, dao.openCustomerOpeningBalances().single().balanceCents)
         assertEquals(5_000L, dao.openSupplierOpeningBalances().single().balanceCents)
         val reversedCustomerRows = dao.customerAccountStatement("opening-customer")
