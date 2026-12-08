@@ -560,7 +560,7 @@ private fun GestionProApp(
                                         paint.textSize = 9f
                                         ensureDetailSpace(30f)
                                         detailCanvas.drawText(
-                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(6)}",
+                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(12)}",
                                             40f, rowY, paint
                                         )
                                         rowY += 14f
@@ -2531,11 +2531,11 @@ private fun GestionProApp(
                 title = { Text("Proteger copia de seguridad") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Crea una contraseña alfanumérica de 6 a 12 caracteres. Puedes combinar letras y números, sin espacios ni símbolos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Guarda la contraseña en un lugar seguro: no se puede recuperar si la pierdes.")
+                        Text("Crea un PIN alfanumérico de exactamente 6 caracteres. Puedes combinar letras y números, sin espacios ni símbolos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Guarda el PIN en un lugar seguro: no se puede recuperar si lo pierdes.")
                         OutlinedTextField(
                             value = backupPassword,
                             onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
-                            label = { Text("Contraseña del respaldo") },
+                            label = { Text("PIN del respaldo (6 caracteres)") },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
