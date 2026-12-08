@@ -170,6 +170,13 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1_500L, supplierRows.single { it.operationType == "Abono saldo inicial" }.creditCents)
         assertEquals(3_500L, supplierRows.sumOf { it.debitCents - it.creditCents })
 
+        val agingRow = dao.receivablesAging(LocalDate.now().toString())
+            .single { it.sourceType == "Saldo inicial" && it.customerId == "opening-customer" }
+        assertEquals(6_000L, agingRow.totalCents)
+        assertEquals(2_000L, agingRow.paidCents)
+        assertEquals(4_000L, agingRow.balanceCents)
+        assertEquals(2, agingRow.overdueDays)
+
         val start = LocalDate.now().minusDays(1).toString() + "T00:00:00"
         val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
         val report = dao.periodReport(start, end)
