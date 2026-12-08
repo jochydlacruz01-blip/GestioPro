@@ -482,6 +482,32 @@ class RestoreRecoveryInstrumentedTest {
             snapshot = snapshotFile
             com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
 
+            // Recreate the supported schema-24 shape so this exercises the real 24 -> 25
+            // Room migration path, not only the backup validator's version range.
+            val legacySchema = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshotFile.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                legacySchema.execSQL(
+                    "DROP INDEX IF EXISTS index_customer_opening_balance_payments_reversalOfPaymentId"
+                )
+                legacySchema.execSQL(
+                    "ALTER TABLE customer_opening_balance_payments DROP COLUMN reversalOfPaymentId"
+                )
+                legacySchema.execSQL(
+                    "DROP INDEX IF EXISTS index_supplier_opening_balance_payments_reversalOfPaymentId"
+                )
+                legacySchema.execSQL(
+                    "ALTER TABLE supplier_opening_balance_payments DROP COLUMN reversalOfPaymentId"
+                )
+                legacySchema.execSQL("PRAGMA user_version = 24")
+            } finally {
+                legacySchema.close()
+            }
+            com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshotFile)
+
             val encryptedBackup = java.io.ByteArrayOutputStream()
             snapshotFile.inputStream().buffered().use { input ->
                 com.gestiopro.app.data.local.BackupEncryption.encrypt(
