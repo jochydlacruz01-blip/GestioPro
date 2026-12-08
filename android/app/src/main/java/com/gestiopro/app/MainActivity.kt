@@ -489,6 +489,11 @@ private fun GestionProApp(
                                     "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
                                     "Gastos operativos" to money(snapshot.expensesCents),
                                     "Reembolsos a clientes" to money(snapshot.refundsCents),
+                                    "Cobros en efectivo" to money(snapshot.cashCollectionsCents),
+                                    "Reembolsos a clientes en efectivo" to money(snapshot.cashRefundsCents),
+                                    "Pagos a proveedores en efectivo" to money(snapshot.cashSupplierPaymentsCents),
+                                    "Gastos en efectivo" to money(snapshot.cashExpensesCents),
+                                    "Reembolsos de proveedores en efectivo" to money(snapshot.cashSupplierRefundsCents),
                                     "Flujo neto de caja" to money(calculateNetCashFlowCents(
                                         snapshot.cashCollectionsCents, snapshot.cashRefundsCents,
                                         snapshot.cashSupplierPaymentsCents, snapshot.cashExpensesCents,
@@ -497,7 +502,7 @@ private fun GestionProApp(
                                     "Saldo inicial de caja" to if (snapshot.cashOpeningConfigured) money(snapshot.cashOpeningBalanceCents) else "No configurado",
                                     "Efectivo disponible" to if (snapshot.cashOpeningConfigured) money(snapshot.cashAvailableCents) else "No configurado",
                                     "Utilidad bruta estimada" to if (profitSnapshot.profitReliable) money(profitSnapshot.grossProfitCents) else "No disponible",
-                                    "Resultado tras gastos registrados" to if (profitSnapshot.profitReliable) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
+                                    "Resultado después de gastos registrados" to if (profitSnapshot.profitReliable) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
                                     "Saldo actual por cobrar" to money(snapshot.receivablesCents),
                                     "Saldo actual por pagar" to money(snapshot.payablesCents)
                                 )
