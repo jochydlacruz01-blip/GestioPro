@@ -1030,6 +1030,18 @@ private fun GestionProApp(
                                     Metric("Total por pagar", summary?.let { money(it.payablesCents) } ?: "—", Modifier.weight(1f), Gold)
                                     Spacer(Modifier.weight(1f))
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Metric(
+                                        "Efectivo en caja",
+                                        summary?.let { if (it.cashOpeningConfigured) money(it.cashAvailableCents) else "Configurar" } ?: "—",
+                                        Modifier.weight(1f), Color(0xFF20C7C2)
+                                    )
+                                    Metric(
+                                        "Banco disponible",
+                                        bankBalanceSnapshot?.let { if (it.openingConfigured) money(it.availableCents) else "Configurar" } ?: "—",
+                                        Modifier.weight(1f), Color(0xFF7CCCF0)
+                                    )
+                                }
                             }
                         }
                         item {
