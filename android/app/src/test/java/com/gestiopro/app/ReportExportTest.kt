@@ -6,6 +6,7 @@ import com.gestiopro.app.data.local.ReportTransactionRow
 import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
 import com.gestiopro.app.data.local.hasMoreReportPages
+import com.gestiopro.app.data.local.wrapPdfReportText
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -162,4 +163,20 @@ class ReportExportTest {
         assertTrue(csv.contains("\"'@pending\""))
         assertTrue(csv.contains("\"-25.00\",\"-25.00\",\"0.00\""))
     }
+    @Test
+    fun pdfTextWrappingKeepsEveryWordAndSplitsLongUnbrokenReferences() {
+        val source = "Cliente extraordinariamente largo referencia-123456789"
+        val lines = wrapPdfReportText(source, 10f) { it.length.toFloat() }
+
+        assertTrue(lines.all { it.length <= 10 })
+        assertTrue(lines.joinToString("").replace(" ", "").contains("Cliente"))
+        assertTrue(lines.joinToString("").replace(" ", "").contains("referencia-123456789"))
+    }
+
+    @Test
+    fun pdfTextWrappingPreservesExplicitLineBreaksAndEmptyText() {
+        assertTrue(wrapPdfReportText("Primera\\n\\nTercera", 20f) { it.length.toFloat() } == listOf("Primera", "", "Tercera"))
+        assertTrue(wrapPdfReportText("", 20f).isEmpty())
+    }
+
 }

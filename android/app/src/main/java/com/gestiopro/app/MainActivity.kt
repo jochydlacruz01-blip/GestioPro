@@ -450,55 +450,55 @@ private fun GestionProApp(
                                 while (true) {
                                     val pageRows = database.gestionProDao().periodTransactionsPage(startDate, endDate, 6, offset)
                                     if (pageRows.isEmpty()) break
-                                    val page = document.startPage(
+                                    var detailPage = document.startPage(
                                         PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
                                     )
-                                    val canvas = page.canvas
-                                    paint.textSize = 13f
-                                    canvas.drawText("PrimordiaSyn - Detalle de operaciones", 40f, 55f, paint)
-                                    paint.textSize = 9f
-                                    canvas.drawText("Período: $reportStartDate al $reportEndDate · Página $pageNumber", 40f, 75f, paint)
-                                    fun drawWrappedText(value: String, startY: Float): Float {
-                                        var line = ""
-                                        var currentY = startY
-                                        value.split(Regex("\\s+")).forEach { word ->
-                                            val candidate = if (line.isEmpty()) word else "$line $word"
-                                            if (line.isNotEmpty() && paint.measureText(candidate) > 515f) {
-                                                canvas.drawText(line, 40f, currentY, paint)
-                                                currentY += 12f
-                                                line = word
-                                            } else {
-                                                line = candidate
-                                            }
-                                        }
-                                        if (line.isNotEmpty()) {
-                                            canvas.drawText(line, 40f, currentY, paint)
-                                            currentY += 12f
-                                        }
-                                        return currentY
-                                    }
+                                    var detailCanvas = detailPage.canvas
                                     var rowY = 112f
+                                    fun drawDetailHeader() {
+                                        paint.textSize = 13f
+                                        detailCanvas.drawText("PrimordiaSyn - Detalle de operaciones", 40f, 55f, paint)
+                                        paint.textSize = 9f
+                                        detailCanvas.drawText("Período: $reportStartDate al $reportEndDate · Página $pageNumber", 40f, 75f, paint)
+                                    }
+                                    drawDetailHeader()
+                                    fun startNextDetailPage() {
+                                        document.finishPage(detailPage)
+                                        pageNumber++
+                                        detailPage = document.startPage(
+                                            PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
+                                        )
+                                        detailCanvas = detailPage.canvas
+                                        rowY = 112f
+                                        drawDetailHeader()
+                                    }
+                                    fun ensureDetailSpace(height: Float) {
+                                        if (rowY + height > 790f) startNextDetailPage()
+                                    }
+                                    fun drawWrappedText(value: String) {
+                                        wrapPdfReportText(value, 515f) { paint.measureText(it) }.forEach { line ->
+                                            ensureDetailSpace(12f)
+                                            detailCanvas.drawText(line, 40f, rowY, paint)
+                                            rowY += 12f
+                                        }
+                                    }
                                     pageRows.forEach { operation ->
                                         paint.textSize = 9f
-                                        canvas.drawText(
+                                        ensureDetailSpace(30f)
+                                        detailCanvas.drawText(
                                             "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(12)}",
                                             40f, rowY, paint
                                         )
                                         rowY += 14f
-                                        rowY = drawWrappedText(
-                                            "${operation.counterparty} · ${operation.details}",
-                                            rowY
-                                        )
+                                        drawWrappedText("${operation.counterparty} · ${operation.details}")
                                         rowY += 3f
-                                        rowY = drawWrappedText(
-                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}",
-                                            rowY
+                                        drawWrappedText(
+                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}"
                                         )
                                         rowY += 14f
                                     }
-                                    document.finishPage(page)
+                                    document.finishPage(detailPage)
                                     offset = Math.addExact(offset, pageRows.size)
-                                    pageNumber++
                                     if (!hasMoreReportPages(pageRows.size, 6)) break
                                 }
                                 context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }

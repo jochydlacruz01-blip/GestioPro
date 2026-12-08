@@ -80,3 +80,42 @@ private fun csvTextCell(value: String): String {
 }
 
 private fun csvCell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+
+
+/** Wraps PDF text to a measured width, including unbroken identifiers and long words. */
+fun wrapPdfReportText(
+    value: String,
+    maxWidth: Float,
+    measureText: (String) -> Float
+): List<String> {
+    require(maxWidth > 0f) { "El ancho disponible debe ser mayor que cero." }
+    val result = mutableListOf<String>()
+    value.split('\n').forEach { paragraph ->
+        var line = ""
+        paragraph.split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach { word ->
+            val candidate = if (line.isEmpty()) word else "$line $word"
+            if (measureText(candidate) <= maxWidth) {
+                line = candidate
+            } else {
+                if (line.isNotEmpty()) {
+                    result += line
+                    line = ""
+                }
+                var fragment = ""
+                word.forEach { character ->
+                    val next = fragment + character
+                    if (fragment.isNotEmpty() && measureText(next) > maxWidth) {
+                        result += fragment
+                        fragment = character.toString()
+                    } else {
+                        fragment = next
+                    }
+                }
+                line = fragment
+            }
+        }
+        if (line.isNotEmpty()) result += line
+        if (paragraph.isEmpty()) result += ""
+    }
+    return result
+}
