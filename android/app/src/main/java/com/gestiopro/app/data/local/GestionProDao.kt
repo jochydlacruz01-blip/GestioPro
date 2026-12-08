@@ -48,6 +48,12 @@ data class PeriodReport(
     val cashAvailableCents: Long = 0L
 )
 
+data class BankBalanceSnapshot(
+    val openingBalanceCents: Long,
+    val openingBusinessDate: String?,
+    val openingConfigured: Boolean,
+    val availableCents: Long
+)
 data class AccountStatementRow(
     val occurredAt: String,
     val operationType: String,
@@ -766,6 +772,40 @@ abstract class GestionProDao {
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
+    @Query("""
+        WITH opening AS (
+          SELECT amountCents, businessDate FROM bank_opening_balances
+          WHERE businessDate < :endExclusive
+          ORDER BY businessDate DESC, createdAt DESC LIMIT 1
+        ), movements AS (
+          SELECT amountCents AS delta FROM payments
+            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT -amountCents FROM supplier_payments
+            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT -amountCents FROM expenses
+            WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT amountCents FROM expenses
+            WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT -amountCents FROM sales_returns
+            WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND createdAt < :endExclusive AND settlement = 'refund'
+              AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT amountCents FROM purchase_returns
+            WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND createdAt < :endExclusive AND settlement = 'refund'
+              AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+        )
+        SELECT
+          COALESCE((SELECT amountCents FROM opening), 0) AS openingBalanceCents,
+          (SELECT businessDate FROM opening) AS openingBusinessDate,
+          CASE WHEN EXISTS (SELECT 1 FROM opening) THEN 1 ELSE 0 END AS openingConfigured,
+          COALESCE((SELECT amountCents FROM opening), 0) + COALESCE((SELECT SUM(delta) FROM movements), 0) AS availableCents
+    """)
+    abstract suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot
     @Query("""
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
