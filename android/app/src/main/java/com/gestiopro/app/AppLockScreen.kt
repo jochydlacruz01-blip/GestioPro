@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.sp
 internal fun AppLockedScreen(onUnlock: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize()
-            .background(Color(0xFF062F32))
+            .background(Color(0xFF071B2B))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -35,7 +35,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Text(
             "Tu información está protegida. Desbloquea con la huella, rostro o credencial segura configurada en este dispositivo.",
-            color = Color(0xFFB8D2D0),
+            color = Color(0xFFB7DCE8),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge
         )
@@ -43,9 +43,9 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         Button(
             onClick = onUnlock,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF19B6AE))
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF39D9F2))
         ) {
-            Text("Desbloquear", color = Color(0xFF062F32), fontWeight = FontWeight.Bold)
+            Text("Desbloquear", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -54,7 +54,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
 internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize()
-            .background(Color(0xFF062F32))
+            .background(Color(0xFF071B2B))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -63,7 +63,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Text(
             "Para utilizar PrimordiaSyn debes configurar primero un bloqueo de pantalla seguro (PIN, patrón o contraseña) en Android. Después podrás desbloquear con la biometría si está configurada.",
-            color = Color(0xFFB8D2D0),
+            color = Color(0xFFB7DCE8),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge
         )
@@ -73,7 +73,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE3B84B))
         ) {
-            Text("Configurar seguridad", color = Color(0xFF062F32), fontWeight = FontWeight.Bold)
+            Text("Configurar seguridad", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
         }
     }
 }
