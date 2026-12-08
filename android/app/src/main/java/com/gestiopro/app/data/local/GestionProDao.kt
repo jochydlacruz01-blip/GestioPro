@@ -351,7 +351,7 @@ abstract class GestionProDao {
         val previous = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
         if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
             require(customerOpeningBalancePaymentsTotal(customerId) == 0L) {
-                "El saldo inicial ya tiene abonos registrados; no se puede reemplazar ni borrar. Registra un ajuste auditado."
+                "El saldo inicial ya tiene abonos registrados; no se puede modificar ni borrar para conservar el historial contable."
             }
             if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt)
             businessDate?.let { date ->
