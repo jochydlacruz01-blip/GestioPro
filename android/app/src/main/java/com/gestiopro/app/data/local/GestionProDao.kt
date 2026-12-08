@@ -111,7 +111,8 @@ data class ReceivableAgingRow(
     val totalCents: Long,
     val paidCents: Long,
     val balanceCents: Long,
-    val overdueDays: Int
+    val overdueDays: Int,
+    val sourceType: String = "Factura"
 )
 
 data class DashboardSummary(
@@ -1548,20 +1549,46 @@ abstract class GestionProDao {
      * not the sale date; invoices without a due date remain explicitly unaged.
      */
     @Query("""
-        SELECT s.id AS saleId, s.customerId AS customerId,
-               COALESCE(c.name, 'Venta directa') AS customerName,
-               s.createdAt AS saleDate, s.dueAt AS dueDate,
-               s.totalCents AS totalCents, s.paidCents AS paidCents,
-               s.balanceCents AS balanceCents,
-               CASE WHEN s.dueAt IS NOT NULL AND substr(s.dueAt, 1, 10) < :today
-                    THEN CAST(julianday(:today) - julianday(substr(s.dueAt, 1, 10)) AS INTEGER)
-                    ELSE 0 END AS overdueDays
-        FROM sales s
-        LEFT JOIN customers c ON c.id = s.customerId
-        WHERE s.balanceCents > 0 AND s.status != 'cancelled'
-        ORDER BY CASE WHEN s.dueAt IS NULL THEN 2
-                      WHEN substr(s.dueAt, 1, 10) >= :today THEN 1 ELSE 0 END,
-                 s.dueAt ASC, c.name COLLATE NOCASE, s.createdAt ASC
+        SELECT * FROM (
+            SELECT s.id AS saleId, s.customerId AS customerId,
+                   COALESCE(c.name, 'Venta directa') AS customerName,
+                   s.createdAt AS saleDate, s.dueAt AS dueDate,
+                   s.totalCents AS totalCents, s.paidCents AS paidCents,
+                   s.balanceCents AS balanceCents,
+                   CASE WHEN s.dueAt IS NOT NULL AND substr(s.dueAt, 1, 10) < :today
+                        THEN CAST(julianday(:today) - julianday(substr(s.dueAt, 1, 10)) AS INTEGER)
+                        ELSE 0 END AS overdueDays,
+                   'Factura' AS sourceType
+            FROM sales s
+            LEFT JOIN customers c ON c.id = s.customerId
+            WHERE s.balanceCents > 0 AND s.status != 'cancelled'
+
+            UNION ALL
+
+            SELECT 'OPENING-' || c.id AS saleId, c.id AS customerId, c.name AS customerName,
+                   COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) AS saleDate,
+                   COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) AS dueDate,
+                   c.openingBalanceCents AS totalCents,
+                   COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
+                       WHERE pay.customerId = c.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS paidCents,
+                   c.openingBalanceCents - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
+                       WHERE pay.customerId = c.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS balanceCents,
+                   CASE WHEN COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) < :today
+                        THEN CAST(julianday(:today) - julianday(COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10))) AS INTEGER)
+                        ELSE 0 END AS overdueDays,
+                   'Saldo inicial' AS sourceType
+            FROM customers c
+            WHERE c.openingBalanceCents > COALESCE((SELECT SUM(pay.amountCents)
+                FROM customer_opening_balance_payments pay
+                WHERE pay.customerId = c.id
+                  AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+        )
+        ORDER BY CASE WHEN sourceType = 'Saldo inicial' THEN 0
+                      WHEN dueDate IS NULL THEN 2
+                      WHEN substr(dueDate, 1, 10) >= :today THEN 1 ELSE 0 END,
+                 dueDate ASC, customerName COLLATE NOCASE, saleDate ASC
     """)
     abstract suspend fun receivablesAging(today: String): List<ReceivableAgingRow>
 
