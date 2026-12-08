@@ -442,6 +442,73 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun restoringLegacyDatabaseOnlyBackupPreservesCurrentPhotosAndBusinessProfile() = runBlocking {
+        var snapshot: File? = null
+        try {
+            val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            val dao = database.gestionProDao()
+            dao.insertCustomer(
+                com.gestiopro.app.data.local.CustomerEntity(
+                    id = "legacy-original",
+                    name = "Cliente del respaldo antiguo",
+                    createdAt = java.time.LocalDateTime.now().toString()
+                )
+            )
+
+            val photoDirectory = File(context.filesDir, "product_images").apply { mkdirs() }
+            val photoName = java.util.UUID.randomUUID().toString() + ".jpg"
+            val photo = File(photoDirectory, photoName).apply { writeText("photo-at-snapshot") }
+            BusinessProfile(businessName = "Perfil al crear respaldo").save(context)
+
+            val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
+            snapshot = File(workspace, "legacy-database-only-" + java.util.UUID.randomUUID() + ".db")
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshot!!)
+
+            val encryptedBackup = java.io.ByteArrayOutputStream()
+            snapshot!!.inputStream().buffered().use { input ->
+                com.gestiopro.app.data.local.BackupEncryption.encrypt(
+                    input,
+                    encryptedBackup,
+                    "Ab3xY9".toCharArray()
+                )
+            }
+            val backupBytes = encryptedBackup.toByteArray()
+            com.gestiopro.app.data.local.DatabaseTransfer.verifyBackup(
+                context,
+                java.io.ByteArrayInputStream(backupBytes),
+                "Ab3xY9".toCharArray()
+            )
+
+            dao.insertCustomer(
+                com.gestiopro.app.data.local.CustomerEntity(
+                    id = "legacy-after",
+                    name = "Cliente posterior",
+                    createdAt = java.time.LocalDateTime.now().toString()
+                )
+            )
+            photo.writeText("current-photo-to-preserve")
+            BusinessProfile(businessName = "Perfil actual que debe conservarse").save(context)
+
+            com.gestiopro.app.data.local.DatabaseTransfer.restore(
+                context,
+                java.io.ByteArrayInputStream(backupBytes),
+                "Ab3xY9".toCharArray()
+            )
+
+            val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            assertEquals(
+                listOf("legacy-original"),
+                restored.gestionProDao().allCustomers().map { it.id }
+            )
+            assertEquals("current-photo-to-preserve", File(photoDirectory, photoName).readText())
+            assertEquals("Perfil actual que debe conservarse", BusinessProfile.load(context).businessName)
+        } finally {
+            snapshot?.delete()
+            com.gestiopro.app.data.local.GestionProDatabase.closeInstance()
+        }
+    }
+
+    @Test
     fun plaintextDatabaseEncryptionPreservesRoomMetadataAndRows() {
         val source = File(context.cacheDir, "legacy-${java.util.UUID.randomUUID()}.db")
         val encrypted = File(context.cacheDir, "encrypted-${java.util.UUID.randomUUID()}.db")
