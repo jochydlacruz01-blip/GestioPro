@@ -69,6 +69,35 @@ data class ReportTransactionRow(
     val status: String
 )
 
+data class InventoryMovementReportRow(
+    val movementId: String,
+    val productId: String,
+    val productName: String,
+    val sku: String,
+    val movementType: String,
+    val direction: String,
+    val quantityMilliUnits: Long,
+    val balanceBeforeMilliUnits: Long,
+    val balanceAfterMilliUnits: Long,
+    val reference: String,
+    val sourceId: String?,
+    val createdAt: String,
+    val costBeforeCents: Long?,
+    val costAfterCents: Long?
+)
+
+data class ReceivableAgingRow(
+    val saleId: String,
+    val customerId: String?,
+    val customerName: String,
+    val saleDate: String,
+    val dueDate: String?,
+    val totalCents: Long,
+    val paidCents: Long,
+    val balanceCents: Long,
+    val overdueDays: Int
+)
+
 data class DashboardSummary(
     val salesTodayCents: Long,
     val receivablesCents: Long,
@@ -1049,6 +1078,28 @@ abstract class GestionProDao {
     @Query("SELECT * FROM sales WHERE balanceCents > 0 AND status != 'cancelled' AND dueAt IS NOT NULL AND dueAt < :today ORDER BY dueAt ASC")
     abstract suspend fun overdueReceivables(today: String): List<SaleEntity>
 
+    /**
+     * Invoice-level accounts-receivable aging. Days overdue are counted from dueAt,
+     * not the sale date; invoices without a due date remain explicitly unaged.
+     */
+    @Query("""
+        SELECT s.id AS saleId, s.customerId AS customerId,
+               COALESCE(c.name, 'Venta directa') AS customerName,
+               s.createdAt AS saleDate, s.dueAt AS dueDate,
+               s.totalCents AS totalCents, s.paidCents AS paidCents,
+               s.balanceCents AS balanceCents,
+               CASE WHEN s.dueAt IS NOT NULL AND substr(s.dueAt, 1, 10) < :today
+                    THEN CAST(julianday(:today) - julianday(substr(s.dueAt, 1, 10)) AS INTEGER)
+                    ELSE 0 END AS overdueDays
+        FROM sales s
+        LEFT JOIN customers c ON c.id = s.customerId
+        WHERE s.balanceCents > 0 AND s.status != 'cancelled'
+        ORDER BY CASE WHEN s.dueAt IS NULL THEN 2
+                      WHEN substr(s.dueAt, 1, 10) >= :today THEN 1 ELSE 0 END,
+                 s.dueAt ASC, c.name COLLATE NOCASE, s.createdAt ASC
+    """)
+    abstract suspend fun receivablesAging(today: String): List<ReceivableAgingRow>
+
     @Query("SELECT * FROM purchases WHERE balanceCents > 0 AND status != 'cancelled' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt ASC, createdAt DESC")
     abstract suspend fun openPayables(): List<PurchaseEntity>
 
@@ -1854,6 +1905,26 @@ abstract class GestionProDao {
 
     @Query("SELECT COUNT(*) FROM stock_movements")
     abstract suspend fun stockMovementCount(): Int
+
+    @Query("""
+        SELECT sm.id AS movementId, sm.productId AS productId, p.name AS productName,
+               p.sku AS sku, sm.movementType AS movementType, sm.direction AS direction,
+               sm.quantityMilliUnits AS quantityMilliUnits,
+               sm.balanceBeforeMilliUnits AS balanceBeforeMilliUnits,
+               sm.balanceAfterMilliUnits AS balanceAfterMilliUnits,
+               sm.reference AS reference, sm.sourceId AS sourceId, sm.createdAt AS createdAt,
+               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents
+        FROM stock_movements sm
+        INNER JOIN products p ON p.id = sm.productId
+        WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+          AND (:productId IS NULL OR sm.productId = :productId)
+        ORDER BY sm.createdAt ASC, sm.rowid ASC
+    """)
+    abstract suspend fun inventoryMovementsReport(
+        startInclusive: String,
+        endExclusive: String,
+        productId: String? = null
+    ): List<InventoryMovementReportRow>
 
     /** Manual stock correction with an auditable ledger row in the same transaction. */
     @Transaction
