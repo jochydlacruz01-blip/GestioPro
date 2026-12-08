@@ -188,6 +188,17 @@ internal fun normalizeWhatsAppPhone(recipientPhone: String): String {
 }
 
 fun openWhatsAppMessage(context: Context, recipientPhone: String, message: String) {
+    require(message.isNotBlank()) { "El recibo no contiene información para compartir." }
+    if (recipientPhone.isBlank()) {
+        // Occasional customers have no saved phone: let the user choose WhatsApp
+        // and select the recipient manually instead of blocking receipt sharing.
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Compartir recibo"))
+        return
+    }
     val digits = normalizeWhatsAppPhone(recipientPhone)
     val encodedMessage = URLEncoder.encode(message, Charsets.UTF_8.name())
     val uri = Uri.parse("https://wa.me/$digits?text=$encodedMessage")
