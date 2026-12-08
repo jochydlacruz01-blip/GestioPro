@@ -463,12 +463,15 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE period_closings (id TEXT PRIMARY KEY, profitReliable INTEGER NOT NULL, grossProfitCents INTEGER NOT NULL, expensesTotalCents INTEGER NOT NULL, netCashFlowCents INTEGER NOT NULL, refundsTotalCents INTEGER NOT NULL)",
                 "CREATE TABLE expenses (id TEXT PRIMARY KEY, voidedAt TEXT, voidReason TEXT)",
                 "CREATE TABLE cash_opening_balances (id TEXT PRIMARY KEY, businessDate TEXT NOT NULL, amountCents INTEGER NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL)",
+                "CREATE TABLE bank_opening_balances (id TEXT PRIMARY KEY, businessDate TEXT NOT NULL, amountCents INTEGER NOT NULL, note TEXT NOT NULL, createdAt TEXT NOT NULL)",
+                "CREATE TABLE customer_opening_balance_payments (id TEXT PRIMARY KEY, customerId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
+                "CREATE TABLE supplier_opening_balance_payments (id TEXT PRIMARY KEY, supplierId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE production_batches (id TEXT PRIMARY KEY, additionalCostCents INTEGER NOT NULL)",
                 "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)"
             )
             tables.forEach(sqlite::execSQL)
             sqlite.execSQL("PRAGMA application_id = 1196707655")
-            sqlite.execSQL("PRAGMA user_version = 21")
+            sqlite.execSQL("PRAGMA user_version = 25")
         } finally {
             sqlite.close()
         }
@@ -481,7 +484,7 @@ class RestoreRecoveryInstrumentedTest {
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
             )
             try {
-                outdated.execSQL("PRAGMA user_version = 19")
+                outdated.execSQL("PRAGMA user_version = 24")
             } finally {
                 outdated.close()
             }
@@ -503,7 +506,7 @@ class RestoreRecoveryInstrumentedTest {
         val sqlite = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(snapshot, null)
         try {
             sqlite.execSQL("CREATE TABLE production_batches (id TEXT PRIMARY KEY)")
-            sqlite.execSQL("PRAGMA user_version = 21")
+            sqlite.execSQL("PRAGMA user_version = 25")
         } finally {
             sqlite.close()
         }
