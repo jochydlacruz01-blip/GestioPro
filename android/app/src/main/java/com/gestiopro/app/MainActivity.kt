@@ -3852,6 +3852,59 @@ private fun CashOpeningBalanceEditor(
 }
 
 @Composable
+private fun BankOpeningBalanceEditor(
+    history: List<BankOpeningBalanceEntity>,
+    save: suspend (String, String, String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var businessDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Registrar saldo inicial de banco", color = Color.White, fontWeight = FontWeight.Bold)
+        Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
+        Field(
+            "Saldo bancario al abrir (RD$)",
+            amount,
+            { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+            KeyboardType.Decimal
+        )
+        Field("Nota (opcional)", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        Button(
+            enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(businessDate, amount, note)
+                        amount = ""
+                        note = ""
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el saldo inicial."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco") }
+        if (history.isNotEmpty()) {
+            Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
+            history.take(5).forEach { entry ->
+                PanelCard(
+                    "${entry.businessDate} · ${money(entry.amountCents)}",
+                    (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExpenseEditor(save: suspend (String, String, String, String, String) -> Unit) {
     var category by rememberSaveable { mutableStateOf("Operativo") }
     var description by rememberSaveable { mutableStateOf("") }
