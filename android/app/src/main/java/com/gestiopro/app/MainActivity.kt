@@ -256,6 +256,8 @@ private fun GestionProApp(
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
+    var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
@@ -780,9 +782,14 @@ private fun GestionProApp(
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         try {
-            cashOpeningHistory = withContext(Dispatchers.IO) {
-                database.gestionProDao().cashOpeningBalancesPage(10, 0)
+            val dao = database.gestionProDao()
+            val loadedOpeningHistory = withContext(Dispatchers.IO) {
+                dao.cashOpeningBalancesPage(10, 0) to dao.bankOpeningBalancesPage(10, 0)
             }
+            cashOpeningHistory = loadedOpeningHistory.first
+            bankOpeningHistory = loadedOpeningHistory.second
+            val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
+            bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
         }
@@ -1934,6 +1941,27 @@ private fun GestionProApp(
                                     )
                                 }
                                 message = "Saldo inicial de caja registrado; el historial conserva las aperturas anteriores."
+                                refresh++
+                            }
+                        }
+                        item {
+                            PanelCard(
+                                "Banco disponible al ${reportEndDate}",
+                                bankBalanceSnapshot?.let { snapshot ->
+                                    if (snapshot.openingConfigured)
+                                        "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
+                                    else "No hay saldo inicial bancario registrado antes de la fecha final. Registra una apertura para calcular el saldo."
+                                } ?: "No disponible"
+                            )
+                        }
+                        item {
+                            BankOpeningBalanceEditor(bankOpeningHistory) { businessDate, amount, note ->
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().recordBankOpeningBalance(
+                                        BankOpeningBalanceEntity(UUID.randomUUID().toString(), businessDate, cents(amount), note, LocalDateTime.now().toString())
+                                    )
+                                }
+                                message = "Saldo inicial bancario registrado; el historial conserva las aperturas anteriores."
                                 refresh++
                             }
                         }
