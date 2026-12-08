@@ -1958,11 +1958,10 @@ private fun GestionProApp(
                             val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                             val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                val dao = database.gestionProDao()
-                                dao.updateCustomerDetails(customerToEdit.id, name, document.ifBlank { null }, phone, address)
-                                check(dao.updateCustomerOpeningBalance(customerToEdit.id, openingCents, openingDate) == 1) {
-                                    "No se encontró el cliente para actualizar su saldo inicial."
-                                }
+                                database.gestionProDao().updateCustomerWithOpeningBalance(
+                                    customerToEdit.id, name, document.ifBlank { null }, phone, address,
+                                    openingCents, openingDate
+                                )
                             }
                             editingCustomer = null
                             message = "Cliente actualizado."
@@ -1987,11 +1986,10 @@ private fun GestionProApp(
                             val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                             val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                val dao = database.gestionProDao()
-                                dao.updateSupplierDetails(supplierToEdit.id, name, document.ifBlank { null }, phone, address)
-                                check(dao.updateSupplierOpeningBalance(supplierToEdit.id, openingCents, openingDate) == 1) {
-                                    "No se encontró el proveedor para actualizar su saldo inicial."
-                                }
+                                database.gestionProDao().updateSupplierWithOpeningBalance(
+                                    supplierToEdit.id, name, document.ifBlank { null }, phone, address,
+                                    openingCents, openingDate
+                                )
                             }
                             editingSupplier = null
                             message = "Proveedor actualizado."

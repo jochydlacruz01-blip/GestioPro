@@ -191,6 +191,19 @@ abstract class GestionProDao {
     @Query("UPDATE customers SET openingBalanceCents = :amountCents, openingBalanceAt = :businessDate WHERE id = :customerId")
     abstract suspend fun updateCustomerOpeningBalance(customerId: String, amountCents: Long, businessDate: String?): Int
 
+    @Transaction
+    open suspend fun updateCustomerWithOpeningBalance(
+        customerId: String, name: String, document: String?, phone: String, address: String,
+        amountCents: Long, businessDate: String?
+    ) {
+        require(amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        val changed = updateCustomerDetails(customerId, name.trim(), document, phone.trim(), address.trim())
+        check(changed == 1) { "No se encontró el cliente para actualizar." }
+        check(updateCustomerOpeningBalance(customerId, amountCents, businessDate) == 1) {
+            "No se pudo actualizar el saldo inicial del cliente."
+        }
+    }
+
     @Query("UPDATE customers SET active = :active WHERE id = :customerId")
     abstract suspend fun setCustomerActive(customerId: String, active: Boolean): Int
 
@@ -199,6 +212,19 @@ abstract class GestionProDao {
 
     @Query("UPDATE suppliers SET openingBalanceCents = :amountCents, openingBalanceAt = :businessDate WHERE id = :supplierId")
     abstract suspend fun updateSupplierOpeningBalance(supplierId: String, amountCents: Long, businessDate: String?): Int
+
+    @Transaction
+    open suspend fun updateSupplierWithOpeningBalance(
+        supplierId: String, name: String, document: String?, phone: String, address: String,
+        amountCents: Long, businessDate: String?
+    ) {
+        require(amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        val changed = updateSupplierDetails(supplierId, name.trim(), document, phone.trim(), address.trim())
+        check(changed == 1) { "No se encontró el proveedor para actualizar." }
+        check(updateSupplierOpeningBalance(supplierId, amountCents, businessDate) == 1) {
+            "No se pudo actualizar el saldo inicial del proveedor."
+        }
+    }
 
     @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
     abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int

@@ -88,6 +88,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun openingBalancesCanBeUpdatedAndClearedWithoutRemovingAccountHistory() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "opening-customer", name = "Cliente inicial", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "opening-supplier", name = "Proveedor inicial", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.updateCustomerWithOpeningBalance(
+            "opening-customer", "Cliente actualizado", null, "", "", 12_500L, "2026-01-15"
+        )
+        dao.updateSupplierWithOpeningBalance(
+            "opening-supplier", "Proveedor actualizado", null, "", "", 8_750L, "2026-01-16"
+        )
+        val customerOpening = dao.customerAccountStatement("opening-customer").single()
+        val supplierOpening = dao.supplierAccountStatement("opening-supplier").single()
+        assertEquals("Saldo inicial", customerOpening.operationType)
+        assertEquals(12_500L, customerOpening.debitCents)
+        assertEquals("Saldo inicial", supplierOpening.operationType)
+        assertEquals(8_750L, supplierOpening.debitCents)
+        dao.updateCustomerWithOpeningBalance(
+            "opening-customer", "Cliente actualizado", null, "", "", 0L, null
+        )
+        dao.updateSupplierWithOpeningBalance(
+            "opening-supplier", "Proveedor actualizado", null, "", "", 0L, null
+        )
+        assertTrue(dao.customerAccountStatement("opening-customer").isEmpty())
+        assertTrue(dao.supplierAccountStatement("opening-supplier").isEmpty())
+    }
+
+    @Test
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
