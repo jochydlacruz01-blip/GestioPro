@@ -1210,11 +1210,31 @@ abstract class GestionProDao {
 
             UNION ALL
 
+            SELECT pay.paidAt, 'Abono saldo inicial cliente', pay.id, c.name,
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM customer_opening_balance_payments pay
+            INNER JOIN customers c ON c.id = pay.customerId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+
+            UNION ALL
+
             SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END, 0, 'registrado'
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Abono saldo inicial proveedor', pay.id, sp.name,
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers sp ON sp.id = pay.supplierId
             WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
 
             UNION ALL
@@ -1273,6 +1293,15 @@ abstract class GestionProDao {
 
             UNION ALL
 
+            SELECT pay.paidAt, 'Abono saldo inicial cliente', pay.id, COALESCE(c.name, 'Cliente archivado'),
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM customer_opening_balance_payments pay
+            INNER JOIN customers c ON c.id = pay.customerId
+
+            UNION ALL
+
             SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
@@ -1280,6 +1309,15 @@ abstract class GestionProDao {
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Abono saldo inicial proveedor', pay.id, COALESCE(sp.name, 'Proveedor archivado'),
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers sp ON sp.id = pay.supplierId
 
             UNION ALL
 
@@ -1670,10 +1708,12 @@ abstract class GestionProDao {
             ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled')
-             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers) AS receivablesCents,
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers)
+             - (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments) AS receivablesCents,
              (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases
               WHERE status != 'cancelled')
-             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers) AS payablesCents,
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers)
+             - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments) AS payablesCents,
             (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
             (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
     """)
