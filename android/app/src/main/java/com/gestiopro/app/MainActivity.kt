@@ -258,6 +258,7 @@ private fun GestionProApp(
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
+    var reportAuxiliariesLoading by remember { mutableStateOf(false) }
     var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
     var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
     var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
@@ -790,7 +791,9 @@ private fun GestionProApp(
             if (start == null || end == null || end.isBefore(start) || end.isAfter(LocalDate.now())) {
                 inventoryReportRows = emptyList()
                 receivablesAgingRows = emptyList()
+                reportAuxiliariesLoading = false
             } else {
+                reportAuxiliariesLoading = true
                 try {
                     val dao = database.gestionProDao()
                     val loaded = withContext(Dispatchers.IO) {
@@ -801,8 +804,11 @@ private fun GestionProApp(
                     }
                     inventoryReportRows = loaded.first
                     receivablesAgingRows = loaded.second
+                    failure = null
                 } catch (error: Exception) {
                     failure = error.message ?: "No se pudieron cargar los auxiliares de inventario y cuentas por cobrar."
+                } finally {
+                    reportAuxiliariesLoading = false
                 }
             }
         }
@@ -2064,6 +2070,12 @@ private fun GestionProApp(
                         item {
                             Text("Auxiliar de movimientos de inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             Text("Entradas y salidas registradas en el historial real de inventario, dentro del rango seleccionado.", color = Muted, fontSize = 12.sp)
+                            if (reportAuxiliariesLoading) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Blue, strokeWidth = 2.dp)
+                                    Text("Cargando movimientos de inventario y cartera…", color = Muted, fontSize = 12.sp)
+                                }
+                            }
                         }
                         item {
                             val incoming = inventoryReportRows.filter { it.direction == "IN" }.sumOf { it.quantityMilliUnits }
@@ -2075,7 +2087,7 @@ private fun GestionProApp(
                                     inventoryReportRows.count { it.direction == "NONE" }
                             )
                         }
-                        if (inventoryReportRows.isEmpty()) item {
+                        if (!reportAuxiliariesLoading && inventoryReportRows.isEmpty()) item {
                             PanelCard("Sin movimientos en el período", "No se encontraron entradas ni salidas de inventario entre $reportStartDate y $reportEndDate.")
                         }
                         items(inventoryReportRows, key = { it.movementId }) { movement ->
@@ -2111,7 +2123,7 @@ private fun GestionProApp(
                                 "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nFacturas pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora: ${LocalDate.now()}"
                             )
                         }
-                        if (receivablesAgingRows.isEmpty()) item {
+                        if (!reportAuxiliariesLoading && receivablesAgingRows.isEmpty()) item {
                             PanelCard("Cartera al día", "No hay facturas con saldo pendiente.")
                         }
                         receivablesAgingRows.groupBy { it.customerId ?: "direct:${it.saleId}" }.values.forEach { customerRows ->
@@ -2162,7 +2174,7 @@ private fun GestionProApp(
                                         try { inventoryCsvLauncher.launch("PrimordiaSyn-inventario-" + reportStartDate + "-al-" + reportEndDate + ".csv") }
                                         catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector del inventario." }
                                     },
-                                    enabled = !transferBusy && validReportRange,
+                                    enabled = !transferBusy && !reportAuxiliariesLoading && validReportRange,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Exportar entradas y salidas de inventario (CSV)") }
                                 OutlinedButton(
@@ -2171,7 +2183,7 @@ private fun GestionProApp(
                                         try { receivablesCsvLauncher.launch("PrimordiaSyn-auxiliar-CxC-" + LocalDate.now() + ".csv") }
                                         catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxC." }
                                     },
-                                    enabled = !transferBusy,
+                                    enabled = !transferBusy && !reportAuxiliariesLoading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Exportar auxiliar de CxC (CSV)") }
                             }
