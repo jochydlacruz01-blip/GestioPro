@@ -377,6 +377,7 @@ class RestoreRecoveryInstrumentedTest {
 
     @Test
     fun fullBackupVerificationAndRestoreRoundTripsDatabaseProfileAndPhotos() = runBlocking {
+        try {
         val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
         database.gestionProDao().insertCustomer(
             com.gestiopro.app.data.local.CustomerEntity(
@@ -433,6 +434,11 @@ class RestoreRecoveryInstrumentedTest {
         assertEquals("Negocio original", BusinessProfile.load(context).businessName)
         assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
         assertEquals("photo-original", File(photoDirectory, photoName).readText())
+        } finally {
+            // GestionProDatabase is a process-wide singleton; never leak an isolated
+            // test context or an open handle into the next instrumented test.
+            com.gestiopro.app.data.local.GestionProDatabase.closeInstance()
+        }
     }
 
     @Test
