@@ -88,6 +88,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cashSupplierAdvanceAppearsAsCashOutflowAndSupplierPaymentMovement() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        dao.insertSupplier(SupplierEntity(
+            id = "cash-flow-supplier", name = "Proveedor efectivo", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "cash-flow-purchase", supplierId = "cash-flow-supplier",
+            subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+        ))
+
+        assertTrue(dao.registerSupplierPayment(
+            "cash-flow-purchase", 2_500L, timestamp, "Abono en efectivo",
+            paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+
+        val report = dao.periodReport(today.toString(), today.plusDays(1).toString())
+        assertEquals(2_500L, report.supplierPaymentsCents)
+        assertEquals(2_500L, report.cashSupplierPaymentsCents)
+        assertEquals(0L, report.nonCashSupplierPaymentsCents)
+
+        val cashMovements = dao.periodTransactionsPage(
+            today.toString(), today.plusDays(1).toString(), 100, 0
+        ).filter { it.cashImpactCents != 0L }
+        val supplierPayment = cashMovements.single { it.operationType == "Pago a proveedor" }
+        assertEquals("Proveedor efectivo", supplierPayment.counterparty)
+        assertEquals(-2_500L, supplierPayment.cashImpactCents)
+        assertTrue(supplierPayment.details.contains("Efectivo"))
+    }
+
+    @Test
     fun inventoryMovementReportAndReceivablesAgingUseAuditedBalancesAndDueDates() = runBlocking {
         val today = LocalDate.now()
         val todayTimestamp = today.toString() + "T10:00:00"
