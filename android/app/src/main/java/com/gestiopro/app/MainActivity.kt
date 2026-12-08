@@ -1476,7 +1476,8 @@ private fun GestionProApp(
                                                     append("\n\nGracias por su compra.")
                                                 }
                                                 val phone = saleCustomer?.phone.orEmpty()
-                                                require(phone.isNotBlank()) { "Este cliente no tiene teléfono. Agrégalo en Clientes para enviarle la factura." }
+                                                // For occasional sales, an empty phone opens Android's
+                                                // share sheet so WhatsApp can be selected manually.
                                                 openWhatsAppMessage(context, phone, invoice)
                                                 failure = null
                                             } catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
