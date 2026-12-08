@@ -225,6 +225,80 @@ abstract class GestionProDao {
     @Query("SELECT * FROM supplier_opening_balance_payments WHERE supplierId = :supplierId ORDER BY paidAt DESC, id DESC")
     abstract suspend fun supplierOpeningBalancePaymentHistory(supplierId: String): List<SupplierOpeningBalancePaymentEntity>
 
+    @Query("SELECT * FROM customer_opening_balance_payments WHERE id = :paymentId LIMIT 1")
+    abstract suspend fun customerOpeningBalancePaymentById(paymentId: String): CustomerOpeningBalancePaymentEntity?
+
+    @Query("SELECT * FROM supplier_opening_balance_payments WHERE id = :paymentId LIMIT 1")
+    abstract suspend fun supplierOpeningBalancePaymentById(paymentId: String): SupplierOpeningBalancePaymentEntity?
+
+    @Query("SELECT COUNT(*) FROM customer_opening_balance_payments WHERE reversalOfPaymentId = :paymentId")
+    abstract suspend fun customerOpeningBalancePaymentReversalCount(paymentId: String): Int
+
+    @Query("SELECT COUNT(*) FROM supplier_opening_balance_payments WHERE reversalOfPaymentId = :paymentId")
+    abstract suspend fun supplierOpeningBalancePaymentReversalCount(paymentId: String): Int
+
+    /** Appends one negative compensating entry; the original receipt is never edited or deleted. */
+    @Transaction
+    open suspend fun reverseCustomerOpeningBalancePayment(
+        paymentId: String, reversedAt: String, reason: String
+    ): Boolean {
+        requireOpenPeriod(reversedAt)
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val original = customerOpeningBalancePaymentById(paymentId)
+            ?: throw IllegalArgumentException("No se encontró el abono original.")
+        require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
+            "Solo se puede revertir un abono original, no una reversión."
+        }
+        require(reversedAt >= original.paidAt) { "La reversión no puede tener fecha anterior al abono original." }
+        require(customerOpeningBalancePaymentReversalCount(paymentId) == 0) {
+            "Este abono ya fue revertido."
+        }
+        val currentPaid = customerOpeningBalancePaymentsTotal(original.customerId)
+        require(currentPaid >= original.amountCents) { "El saldo aplicado no permite revertir este abono." }
+        insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
+            id = UUID.randomUUID().toString(),
+            customerId = original.customerId,
+            amountCents = -original.amountCents,
+            paidAt = reversedAt,
+            note = "REVERSIÓN de abono ${original.id}: ${reason.trim()}",
+            externalReference = "REVERSAL:${original.id}",
+            paymentMethod = original.paymentMethod,
+            reversalOfPaymentId = original.id
+        ))
+        return true
+    }
+
+    /** Appends one positive cash/bank correction by recording a negative supplier payment. */
+    @Transaction
+    open suspend fun reverseSupplierOpeningBalancePayment(
+        paymentId: String, reversedAt: String, reason: String
+    ): Boolean {
+        requireOpenPeriod(reversedAt)
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val original = supplierOpeningBalancePaymentById(paymentId)
+            ?: throw IllegalArgumentException("No se encontró el pago original.")
+        require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
+            "Solo se puede revertir un pago original, no una reversión."
+        }
+        require(reversedAt >= original.paidAt) { "La reversión no puede tener fecha anterior al pago original." }
+        require(supplierOpeningBalancePaymentReversalCount(paymentId) == 0) {
+            "Este pago ya fue revertido."
+        }
+        val currentPaid = supplierOpeningBalancePaymentsTotal(original.supplierId)
+        require(currentPaid >= original.amountCents) { "El saldo aplicado no permite revertir este pago." }
+        insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
+            id = UUID.randomUUID().toString(),
+            supplierId = original.supplierId,
+            amountCents = -original.amountCents,
+            paidAt = reversedAt,
+            note = "REVERSIÓN de pago ${original.id}: ${reason.trim()}",
+            externalReference = "REVERSAL:${original.id}",
+            paymentMethod = original.paymentMethod,
+            reversalOfPaymentId = original.id
+        ))
+        return true
+    }
+
     /** Settles only the customer's recorded opening debt; it never changes a sale invoice. */
     @Transaction
     open suspend fun registerCustomerOpeningBalancePayment(
