@@ -282,9 +282,12 @@ class GestionProDaoInstrumentedTest {
         assertEquals(6_000L, dao.openCustomerOpeningBalances().single().balanceCents)
         assertEquals(5_000L, dao.openSupplierOpeningBalances().single().balanceCents)
         val reversedCustomerRows = dao.customerAccountStatement("opening-customer")
-        assertEquals("Reversión de abono saldo inicial", reversedCustomerRows.last().operationType)
+        val customerReversalRow = reversedCustomerRows.single { it.operationType == "Reversión de abono saldo inicial" }
+        assertEquals(2_000L, customerReversalRow.debitCents)
+        assertEquals(0L, customerReversalRow.creditCents)
         assertEquals(6_000L, reversedCustomerRows.sumOf { it.debitCents - it.creditCents })
         val reversedSupplierRows = dao.supplierAccountStatement("opening-supplier")
+        assertEquals(2_000L, reversedSupplierRows.filter { it.operationType == "Reversión de abono saldo inicial" }.sumOf { it.debitCents })
         assertEquals(5_000L, reversedSupplierRows.sumOf { it.debitCents - it.creditCents })
 
         val reversedReport = dao.periodReport(start, end)
