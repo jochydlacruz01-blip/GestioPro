@@ -2278,7 +2278,7 @@ private fun GestionProApp(
                                     else -> "Al día"
                                 }
                                 PanelCard(
-                                    "${row.sourceType} ${row.saleId.take(10)} · $agingStatus",
+                                    (if (isOpeningDebt) "Saldo inicial" else "Factura ${row.saleId.take(10)}") + " · $agingStatus",
                                     (if (isOpeningDebt) "Fecha del saldo inicial: " else "Venta: ") + row.saleDate.take(10) +
                                         (if (isOpeningDebt) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
                                         "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
