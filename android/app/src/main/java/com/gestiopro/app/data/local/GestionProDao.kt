@@ -733,7 +733,8 @@ abstract class GestionProDao {
                   WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
                 INNER JOIN sales s ON s.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS collectionsCents,
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS collectionsCents,
           ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
                 AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
@@ -746,7 +747,8 @@ abstract class GestionProDao {
                   WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
                 INNER JOIN purchases p ON p.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive) AS supplierPaymentsCents,
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS supplierPaymentsCents,
           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
               WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive)
             - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
@@ -772,6 +774,8 @@ abstract class GestionProDao {
               + COALESCE((SELECT SUM(c.openingBalanceCents) FROM customers c
                   WHERE c.openingBalanceCents > 0
                     AND COALESCE(c.openingBalanceAt || 'T00:00:00', c.createdAt) < :endExclusive), 0)
+              - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
+                  WHERE pay.paidAt < :endExclusive), 0)
               AS receivablesCents,
           (SELECT COALESCE(SUM(
               (p.subtotalCents - p.discountCents)
@@ -793,14 +797,20 @@ abstract class GestionProDao {
               + COALESCE((SELECT SUM(s.openingBalanceCents) FROM suppliers s
                   WHERE s.openingBalanceCents > 0
                     AND COALESCE(s.openingBalanceAt || 'T00:00:00', s.createdAt) < :endExclusive), 0)
+              - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
+                  WHERE pay.paidAt < :endExclusive), 0)
               AS payablesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashCollectionsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashCollectionsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedCollectionsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierPaymentsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashSupplierPaymentsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierPaymentsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashExpensesCents,
@@ -825,6 +835,11 @@ abstract class GestionProDao {
             COALESCE((SELECT amountCents FROM cash_opening_balances
               WHERE businessDate < :endExclusive
               ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0)
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                '0001-01-01T00:00:00')
+                AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM payments
               WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
@@ -835,6 +850,11 @@ abstract class GestionProDao {
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
+                '0001-01-01T00:00:00')
+                AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments
               WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
@@ -869,7 +889,13 @@ abstract class GestionProDao {
           SELECT amountCents AS delta FROM payments
             WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT amountCents FROM customer_opening_balance_payments
+            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT -amountCents FROM supplier_payments
+            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT -amountCents FROM supplier_opening_balance_payments
             WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT -amountCents FROM expenses
@@ -914,12 +940,30 @@ abstract class GestionProDao {
             AND pay.paidAt < :endExclusive
 
           UNION ALL
+          SELECT pay.paidAt, 'Abono saldo inicial cliente', pay.id, COALESCE(c.name, 'Cliente archivado'),
+                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, pay.amountCents
+          FROM customer_opening_balance_payments pay
+          INNER JOIN customers c ON c.id = pay.customerId
+          WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND pay.paidAt < :endExclusive
+
+          UNION ALL
           SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
                  COALESCE(pay.note, '') || ' · Transferencia',
                  pay.amountCents, -pay.amountCents
           FROM supplier_payments pay
           INNER JOIN purchases p ON p.id = pay.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
+          WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND pay.paidAt < :endExclusive
+
+          UNION ALL
+          SELECT pay.paidAt, 'Abono saldo inicial proveedor', pay.id, COALESCE(sp.name, 'Proveedor archivado'),
+                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, -pay.amountCents
+          FROM supplier_opening_balance_payments pay
+          INNER JOIN suppliers sp ON sp.id = pay.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
