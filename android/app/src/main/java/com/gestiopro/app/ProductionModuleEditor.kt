@@ -65,13 +65,13 @@ fun ProductionModuleEditor(
     val ingredients = remember { mutableStateListOf<ProductionIngredientDraft>() }
 
     val output = products.firstOrNull { it.id == outputProductId }
-    val ingredientCost = ingredients.sumOf { line ->
-        val product = products.firstOrNull { it.id == line.productId }
-        if (product == null) 0L else BigDecimal.valueOf(product.costCents)
-            .multiply(BigDecimal.valueOf(line.quantityMilliUnits))
-            .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
-            .longValueExact()
-    }
+    val ingredientCost = calculateProductionIngredientCost(
+        ingredients.mapNotNull { line ->
+            products.firstOrNull { it.id == line.productId }?.let { product ->
+                Triple(product.id, product.costCents, line.quantityMilliUnits)
+            }
+        }
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -287,4 +287,26 @@ private fun parseProductionMoney(value: String): Long {
     val parsed = BigDecimal(normalized)
     require(parsed > BigDecimal.ZERO) { "El costo debe ser mayor que cero." }
     return parsed.movePointRight(2).longValueExact()
+}
+
+
+/**
+ * Mirrors the DAO's recipe costing: combine every ingredient's quantities first,
+ * then round that product's total cost once. This prevents cent differences
+ * when the same ingredient is added in multiple lines.
+ */
+internal fun calculateProductionIngredientCost(lines: List<Triple<String, Long, Long>>): Long {
+    var total = 0L
+    lines.groupBy { it.first }.forEach { (productId, productLines) ->
+        val unitCosts = productLines.map { it.second }.distinct()
+        require(unitCosts.size == 1) { "El costo del ingrediente cambió durante el cálculo: $productId." }
+        val quantity = productLines.fold(0L) { sum, line -> Math.addExact(sum, line.third) }
+        require(quantity > 0L) { "La cantidad del ingrediente debe ser mayor que cero." }
+        val productCost = BigDecimal.valueOf(unitCosts.single())
+            .multiply(BigDecimal.valueOf(quantity))
+            .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
+            .longValueExact()
+        total = Math.addExact(total, productCost)
+    }
+    return total
 }
