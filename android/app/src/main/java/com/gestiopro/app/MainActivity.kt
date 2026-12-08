@@ -112,7 +112,8 @@ class MainActivity : ComponentActivity() {
                 authenticationInProgress = false
                 unlocked.value = result.resultCode == Activity.RESULT_OK
             }
-            var database by remember { mutableStateOf(retainedState?.database) }
+            val databaseHolder = remember { mutableStateOf(retainedState?.database) }
+            var database by databaseHolder
             var databaseLoadError by remember { mutableStateOf<String?>(null) }
             var databaseRetry by remember { mutableIntStateOf(0) }
             var pendingRestoreNotice by remember { mutableStateOf<String?>(null) }
@@ -120,7 +121,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.SideEffect {
                 unlockedState = unlocked
                 deviceSecureState = deviceSecure
-                databaseState = database
+                databaseState = databaseHolder
             }
             LaunchedEffect(unlocked.value, deviceSecure.value, databaseRetry, database == null) {
                 if (unlocked.value && deviceSecure.value) {
