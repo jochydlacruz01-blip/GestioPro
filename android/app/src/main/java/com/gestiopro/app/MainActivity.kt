@@ -1261,7 +1261,7 @@ private fun GestionProApp(
                                     }) { Text(if (c.active) "Archivar" else "Reactivar") }
                                 }
                                 if (expandedCustomerStatementId == c.id) {
-                                    AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh)
+                                    AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
                                 }
                             }
                         }
@@ -1479,7 +1479,7 @@ private fun GestionProApp(
                                     }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
                                 }
                                 if (expandedSupplierStatementId == supplier.id) {
-                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh)
+                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
                                 }
                             }
                         }
@@ -2766,20 +2766,35 @@ private fun AccountStatementPanel(
     dao: GestionProDao,
     refreshKey: Int,
     customerId: String? = null,
-    supplierId: String? = null
+    supplierId: String? = null,
+    onChanged: () -> Unit
 ) {
     var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
+    var reversedPaymentIds by remember(title, customerId, supplierId) { mutableStateOf(emptySet<String>()) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
+    var pendingReversal by remember { mutableStateOf<AccountStatementRow?>(null) }
+    var reversalReason by rememberSaveable(title, customerId, supplierId) { mutableStateOf("") }
+    var reversalError by remember { mutableStateOf<String?>(null) }
+    var reversing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(customerId, supplierId, refreshKey) {
         loading = true
         loadError = null
         try {
-            rows = withContext(Dispatchers.IO) {
-                if (customerId != null) dao.customerAccountStatement(customerId)
-                else if (supplierId != null) dao.supplierAccountStatement(supplierId)
-                else emptyList()
+            val result = withContext(Dispatchers.IO) {
+                if (customerId != null) {
+                    dao.customerAccountStatement(customerId) to
+                        dao.customerOpeningBalancePaymentHistory(customerId)
+                            .mapNotNull { it.reversalOfPaymentId }.toSet()
+                } else if (supplierId != null) {
+                    dao.supplierAccountStatement(supplierId) to
+                        dao.supplierOpeningBalancePaymentHistory(supplierId)
+                            .mapNotNull { it.reversalOfPaymentId }.toSet()
+                } else emptyList<AccountStatementRow>() to emptySet()
             }
+            rows = result.first
+            reversedPaymentIds = result.second
         } catch (error: Exception) {
             loadError = error.message ?: "No se pudo cargar el estado de cuenta."
         } finally {
@@ -2807,12 +2822,21 @@ private fun AccountStatementPanel(
                     row to runningBalance
                 }
                 withBalances.takeLast(50).asReversed().forEach { (row, balance) ->
-                    PanelCard(
-                        row.operationType + " · " + row.occurredAt.replace('T', ' '),
-                        (row.description.ifBlank { row.referenceId }) +
-                            "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
-                            "\nSaldo: " + money(balance)
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        PanelCard(
+                            row.operationType + " · " + row.occurredAt.replace('T', ' '),
+                            (row.description.ifBlank { row.referenceId }) +
+                                "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
+                                "\nSaldo: " + money(balance)
+                        )
+                        if (row.operationType == "Abono saldo inicial" && !reversedPaymentIds.contains(row.referenceId)) {
+                            TextButton(onClick = {
+                                pendingReversal = row
+                                reversalReason = ""
+                                reversalError = null
+                            }) { Text("Revertir abono / pago") }
+                        }
+                    }
                 }
                 if (rows.size > 50) {
                     Text("Se muestran los 50 movimientos más recientes de " + rows.size +
@@ -2820,6 +2844,60 @@ private fun AccountStatementPanel(
                 }
             }
         }
+    }
+    pendingReversal?.let { row ->
+        AlertDialog(
+            onDismissRequest = { if (!reversing) pendingReversal = null },
+            title = { Text("Confirmar reversión") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Se registrará un movimiento compensatorio de ${money(row.creditCents)}. El original permanecerá en el historial y se restaurará el saldo pendiente.")
+                    Text("El movimiento también corregirá la caja o el banco según el método del pago original.", color = Muted)
+                    OutlinedTextField(
+                        value = reversalReason,
+                        onValueChange = { reversalReason = it },
+                        label = { Text("Motivo obligatorio") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !reversing
+                    )
+                    reversalError?.let { Text(it, color = Red, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = reversalReason.isNotBlank() && !reversing,
+                    onClick = {
+                        reversing = true
+                        reversalError = null
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    if (customerId != null) {
+                                        dao.reverseCustomerOpeningBalancePayment(
+                                            row.referenceId, LocalDateTime.now().toString(), reversalReason
+                                        )
+                                    } else if (supplierId != null) {
+                                        dao.reverseSupplierOpeningBalancePayment(
+                                            row.referenceId, LocalDateTime.now().toString(), reversalReason
+                                        )
+                                    } else error("No se identificó la cuenta que se va a corregir.")
+                                }
+                                pendingReversal = null
+                                reversalReason = ""
+                                onChanged()
+                            } catch (failure: Exception) {
+                                reversalError = failure.message ?: "No se pudo registrar la reversión."
+                            } finally {
+                                reversing = false
+                            }
+                        }
+                    }
+                ) { Text(if (reversing) "Revirtiendo…" else "Confirmar reversión") }
+            },
+            dismissButton = {
+                TextButton(enabled = !reversing, onClick = { pendingReversal = null }) { Text("Cancelar") }
+            }
+        )
     }
 }
 
