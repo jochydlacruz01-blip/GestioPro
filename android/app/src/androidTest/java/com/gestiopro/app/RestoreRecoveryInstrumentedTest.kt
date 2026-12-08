@@ -477,19 +477,31 @@ class RestoreRecoveryInstrumentedTest {
         }
 
         try {
+            // Schema 24 backups remain valid and are upgraded by the restore migration path.
             com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
-            val outdated = android.database.sqlite.SQLiteDatabase.openDatabase(
+            val versioned = android.database.sqlite.SQLiteDatabase.openDatabase(
                 snapshot.absolutePath,
                 null,
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
             )
             try {
-                outdated.execSQL("PRAGMA user_version = 24")
+                versioned.execSQL("PRAGMA user_version = 24")
             } finally {
-                outdated.close()
+                versioned.close()
+            }
+            com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
+            val tooOld = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                tooOld.execSQL("PRAGMA user_version = 23")
+            } finally {
+                tooOld.close()
             }
             assertTrue(
-                "La validación final debe rechazar una base que no haya sido migrada al esquema actual.",
+                "La validación debe rechazar esquemas anteriores al mínimo compatible.",
                 runCatching { com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot) }.isFailure
             )
         } finally {
