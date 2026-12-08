@@ -164,6 +164,33 @@ class ReportExportTest {
         assertTrue(csv.contains("\"-25.00\",\"-25.00\",\"0.00\""))
     }
     @Test
+    fun transactionCsvNeutralizesFormulasInEveryUntrustedTextColumn() {
+        val csv = reportTransactionsCsv(
+            listOf(
+                ReportTransactionRow(
+                    occurredAt = "=2026-12-05",
+                    operationType = "+HYPERLINK(1)",
+                    referenceId = "@reference",
+                    counterparty = "-1+1",
+                    details = "  \\t=SUM(1,1)\\nDetalle, con \\"comillas\\"",
+                    amountCents = 1_250L,
+                    cashImpactCents = -250L,
+                    balanceImpactCents = 0L,
+                    status = " =pending"
+                )
+            )
+        )
+
+        assertTrue(csv.contains("\\"'=2026-12-05\\""))
+        assertTrue(csv.contains("\\"'+HYPERLINK(1)\\""))
+        assertTrue(csv.contains("\\"'@reference\\""))
+        assertTrue(csv.contains("\\"'-1+1\\""))
+        assertTrue(csv.contains("\\"'  \\t=SUM(1,1)\\nDetalle, con \\"\\"comillas\\"\\"\\""))
+        assertTrue(csv.contains("\\"' =pending\\""))
+        assertTrue(csv.contains("\\"12.50\\",\\"-2.50\\",\\"0.00\\""))
+    }
+
+    @Test
     fun pdfTextWrappingKeepsEveryWordAndSplitsLongUnbrokenReferences() {
         val source = "Cliente extraordinariamente largo referencia-123456789"
         val lines = wrapPdfReportText(source, 10f) { it.length.toFloat() }
