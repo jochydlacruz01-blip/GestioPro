@@ -1043,7 +1043,7 @@ private fun GestionProApp(
                                     )
                                     Metric(
                                         "Banco disponible",
-                                        bankBalanceSnapshot?.let { if (it.openingConfigured) money(it.availableCents) else "Configurar" } ?: "—",
+                                        bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—",
                                         Modifier.weight(1f), Color(0xFF83CFFF)
                                     )
                                 }
@@ -2029,7 +2029,7 @@ private fun GestionProApp(
                                 bankBalanceSnapshot?.let { snapshot ->
                                     if (snapshot.openingConfigured)
                                         "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
-                                    else "No hay saldo inicial bancario registrado antes de la fecha final. Registra una apertura para calcular el saldo."
+                                    else "No hay saldo inicial bancario registrado. Se muestra el movimiento neto de transferencias desde RD$0; registra una apertura si necesitas incluir un saldo previo."
                                 } ?: "No disponible"
                             )
                         }
