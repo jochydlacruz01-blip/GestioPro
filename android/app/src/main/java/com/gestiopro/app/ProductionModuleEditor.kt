@@ -123,7 +123,7 @@ fun ProductionModuleEditor(
                 } else {
                     Spacer(Modifier.height(2.dp))
                     Text("Ingredientes consumidos", fontWeight = FontWeight.SemiBold)
-                    Text("Selecciona cada ingrediente que ya esté registrado en Inventario. Nexora usará su costo promedio y descontará sus existencias.")
+                    Text("Selecciona cada ingrediente que ya esté registrado en Inventario. PrimordiaSyn usará su costo promedio y descontará sus existencias.")
                     TextButton(onClick = { ingredientMenu = true }, enabled = products.any { it.active && it.id != outputProductId }) {
                         Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente")
                     }

@@ -265,9 +265,6 @@ private fun GestionProApp(
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
-    LaunchedEffect(businessProfile.productionModuleEnabled) {
-        if (!businessProfile.productionModuleEnabled && section == Section.PRODUCTION) section = Section.HOME
-    }
     LaunchedEffect(refresh, section, businessProfile.productionModuleEnabled) {
         if (businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
             try {
@@ -781,7 +778,7 @@ private fun GestionProApp(
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList())
+                            ) + listOf("Producción propia" to Section.PRODUCTION)
                             moreEntries.forEach { (label, destination) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
@@ -3767,7 +3764,7 @@ private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: 
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
-    ) + if (showProduction) listOf(Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION)) else emptyList()
+    ) + listOf(Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION))
     Column(
         Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF05292C)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
