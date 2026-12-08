@@ -654,7 +654,11 @@ abstract class GestionProDao {
                 SELECT 1 FROM stock_movements sm
                 WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
                   AND sm.createdAt < :endExclusive
-              )) AS receivablesCents,
+              ))
+              + COALESCE((SELECT SUM(c.openingBalanceCents) FROM customers c
+                  WHERE c.openingBalanceCents > 0
+                    AND COALESCE(c.openingBalanceAt || 'T00:00:00', c.createdAt) < :endExclusive), 0)
+              AS receivablesCents,
           (SELECT COALESCE(SUM(
               (p.subtotalCents - p.discountCents)
               - COALESCE((SELECT SUM(sp.amountCents) FROM supplier_payments sp
@@ -671,7 +675,11 @@ abstract class GestionProDao {
                 SELECT 1 FROM stock_movements sm
                 WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
                   AND sm.createdAt < :endExclusive
-              )) AS payablesCents,
+              ))
+              + COALESCE((SELECT SUM(s.openingBalanceCents) FROM suppliers s
+                  WHERE s.openingBalanceCents > 0
+                    AND COALESCE(s.openingBalanceAt || 'T00:00:00', s.createdAt) < :endExclusive), 0)
+              AS payablesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashCollectionsCents,
@@ -1246,9 +1254,11 @@ abstract class GestionProDao {
                 WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate)
             ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
-             WHERE status != 'cancelled') AS receivablesCents,
+             WHERE status != 'cancelled')
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers) AS receivablesCents,
              (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases
-              WHERE status != 'cancelled') AS payablesCents,
+              WHERE status != 'cancelled')
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers) AS payablesCents,
             (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
             (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
     """)
