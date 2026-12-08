@@ -84,11 +84,13 @@ private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHA
 
 internal data class MainActivityRetainedState(
     val unlocked: Boolean,
-    val authenticationInProgress: Boolean
+    val authenticationInProgress: Boolean,
+    val database: GestionProDatabase? = null
 )
 
 class MainActivity : ComponentActivity() {
     private var unlockedState: androidx.compose.runtime.MutableState<Boolean>? = null
+    private var databaseState: androidx.compose.runtime.MutableState<GestionProDatabase?>? = null
     private var authenticationInProgress: Boolean = false
     private var deviceSecureState: androidx.compose.runtime.MutableState<Boolean>? = null
     // Android's system document/photo picker temporarily backgrounds this Activity.
@@ -110,7 +112,7 @@ class MainActivity : ComponentActivity() {
                 authenticationInProgress = false
                 unlocked.value = result.resultCode == Activity.RESULT_OK
             }
-            var database by remember { mutableStateOf<GestionProDatabase?>(null) }
+            var database by remember { mutableStateOf(retainedState?.database) }
             var databaseLoadError by remember { mutableStateOf<String?>(null) }
             var databaseRetry by remember { mutableIntStateOf(0) }
             var pendingRestoreNotice by remember { mutableStateOf<String?>(null) }
@@ -118,18 +120,21 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.SideEffect {
                 unlockedState = unlocked
                 deviceSecureState = deviceSecure
+                databaseState = database
             }
-            LaunchedEffect(unlocked.value, deviceSecure.value, databaseRetry) {
+            LaunchedEffect(unlocked.value, deviceSecure.value, databaseRetry, database == null) {
                 if (unlocked.value && deviceSecure.value) {
-                    databaseLoadError = null
-                    try {
-                        database = withContext(Dispatchers.IO) {
-                            ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
-                            GestionProDatabase.getInstance(applicationContext)
+                    if (database == null) {
+                        databaseLoadError = null
+                        try {
+                            database = withContext(Dispatchers.IO) {
+                                ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
+                                GestionProDatabase.getInstance(applicationContext)
+                            }
+                        } catch (failure: Exception) {
+                            database = null
+                            databaseLoadError = failure.message ?: "No se pudo preparar el almacenamiento cifrado."
                         }
-                    } catch (failure: Exception) {
-                        database = null
-                        databaseLoadError = failure.message ?: "No se pudo preparar el almacenamiento cifrado."
                     }
                 } else {
                     database = null
@@ -185,7 +190,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onRetainCustomNonConfigurationInstance(): Any = MainActivityRetainedState(
         unlocked = unlockedState?.value ?: false,
-        authenticationInProgress = authenticationInProgress
+        authenticationInProgress = authenticationInProgress,
+        database = databaseState?.value
     )
 
     override fun onResume() {
