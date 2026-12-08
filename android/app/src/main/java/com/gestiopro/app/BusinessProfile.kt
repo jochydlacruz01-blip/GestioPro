@@ -187,9 +187,12 @@ internal fun normalizeWhatsAppPhone(recipientPhone: String): String {
     return digits
 }
 
+internal fun shouldUseWhatsAppShareSheet(recipientPhone: String): Boolean =
+    recipientPhone.isBlank()
+
 fun openWhatsAppMessage(context: Context, recipientPhone: String, message: String) {
     require(message.isNotBlank()) { "El recibo no contiene información para compartir." }
-    if (recipientPhone.isBlank()) {
+    if (shouldUseWhatsAppShareSheet(recipientPhone)) {
         // Occasional customers have no saved phone: let the user choose WhatsApp
         // and select the recipient manually instead of blocking receipt sharing.
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
