@@ -1027,7 +1027,7 @@ abstract class GestionProDao {
             AND pay.paidAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, 'Abono saldo inicial cliente', pay.id, COALESCE(c.name, 'Cliente archivado'),
+          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
                  COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, pay.amountCents
           FROM customer_opening_balance_payments pay
           INNER JOIN customers c ON c.id = pay.customerId
@@ -1047,7 +1047,7 @@ abstract class GestionProDao {
             AND pay.paidAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, 'Abono saldo inicial proveedor', pay.id, COALESCE(sp.name, 'Proveedor archivado'),
+          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, COALESCE(sp.name, 'Proveedor archivado'),
                  COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, -pay.amountCents
           FROM supplier_opening_balance_payments pay
           INNER JOIN suppliers sp ON sp.id = pay.supplierId
@@ -1297,7 +1297,7 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT pay.paidAt, 'Abono saldo inicial cliente', pay.id, c.name,
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, c.name,
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
                    0, 'registrado'
@@ -1316,7 +1316,7 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT pay.paidAt, 'Abono saldo inicial proveedor', pay.id, sp.name,
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, sp.name,
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
                    0, 'registrado'
@@ -1380,7 +1380,7 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT pay.paidAt, 'Abono saldo inicial cliente', pay.id, COALESCE(c.name, 'Cliente archivado'),
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
                    0, 'registrado'
@@ -1399,7 +1399,7 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT pay.paidAt, 'Abono saldo inicial proveedor', pay.id, COALESCE(sp.name, 'Proveedor archivado'),
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, COALESCE(sp.name, 'Proveedor archivado'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
                    0, 'registrado'
@@ -1502,7 +1502,7 @@ abstract class GestionProDao {
             FROM customers c
             WHERE c.id = :customerId AND c.openingBalanceCents > 0
             UNION ALL
-            SELECT pay.paidAt, 'Abono saldo inicial', pay.id, pay.note, 0, pay.amountCents
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END, pay.id, pay.note, 0, pay.amountCents
             FROM customer_opening_balance_payments pay
             WHERE pay.customerId = :customerId
             UNION ALL
@@ -1554,7 +1554,7 @@ abstract class GestionProDao {
             FROM suppliers s
             WHERE s.id = :supplierId AND s.openingBalanceCents > 0
             UNION ALL
-            SELECT pay.paidAt, 'Abono saldo inicial', pay.id, pay.note, 0, pay.amountCents
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END, pay.id, pay.note, 0, pay.amountCents
             FROM supplier_opening_balance_payments pay
             WHERE pay.supplierId = :supplierId
             UNION ALL
