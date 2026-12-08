@@ -138,6 +138,11 @@ class GestionProDaoInstrumentedTest {
         assertEquals(0L, report.nonCashCollectionsCents)
         assertEquals(2_000L, report.unclassifiedCollectionsCents)
         assertEquals(0L, dao.bankBalanceAt(LocalDate.now().plusDays(1).toString()).availableCents)
+        assertTrue(dao.bankMovementsBetween(
+            LocalDate.now().toString() + "T00:00:00",
+            LocalDate.now().plusDays(1).toString() + "T00:00:00",
+            50
+        ).isEmpty())
     }
 
     @Test
