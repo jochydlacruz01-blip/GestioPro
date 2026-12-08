@@ -2658,7 +2658,7 @@ private fun SaleReturnEditor(
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
     save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
-    var saleId by remember { mutableStateOf("") }
+    var saleId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<SaleReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<SaleReturnEntity>()) }
     var selectedLineId by remember { mutableStateOf("") }
@@ -2880,7 +2880,7 @@ private fun PurchaseReturnEditor(
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
     save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
-    var purchaseId by remember { mutableStateOf("") }
+    var purchaseId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<PurchaseReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
     var selectedLineId by remember { mutableStateOf("") }
@@ -3111,18 +3111,18 @@ internal fun appendDraftTransactionLine(
 @Composable
 private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var partyId by remember { mutableStateOf("") }
+    var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
-    var productId by remember { mutableStateOf("") }
+    var productId by rememberSaveable { mutableStateOf("") }
     var productExpanded by remember { mutableStateOf(false) }
-    var qtyText by remember { mutableStateOf("1") }
-    var priceText by remember { mutableStateOf("") }
-    var discount by remember { mutableStateOf("0") }
-    var initialPayment by remember { mutableStateOf("0") }
-    var initialPaymentMethod by remember { mutableStateOf("Efectivo") }
-    var creditMode by remember { mutableStateOf(false) }
+    var qtyText by rememberSaveable { mutableStateOf("1") }
+    var priceText by rememberSaveable { mutableStateOf("") }
+    var discount by rememberSaveable { mutableStateOf("0") }
+    var initialPayment by rememberSaveable { mutableStateOf("0") }
+    var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
+    var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
-    var due by remember { mutableStateOf("") }
+    var due by rememberSaveable { mutableStateOf("") }
     var cart by remember { mutableStateOf(emptyList<DraftTransactionLine>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -3283,7 +3283,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     var selectedId by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var increase by remember { mutableStateOf(true) }
-    var amount by remember { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -3410,12 +3410,12 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
 
 @Composable
 private fun CustomerEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var doc by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var openingBalance by remember { mutableStateOf("") }
-    var openingBalanceDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var doc by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var openingBalance by rememberSaveable { mutableStateOf("") }
+    var openingBalanceDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -3448,16 +3448,16 @@ private fun ProductEditor(
     onExternalPickerFinished: () -> Unit,
     save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
-    var sku by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var cost by remember { mutableStateOf("0.00") }
-    var price by remember { mutableStateOf("0.00") }
-    var stock by remember { mutableStateOf("0") }
-    var leadTimeDays by remember { mutableStateOf("7") }
-    var safetyStockDays by remember { mutableStateOf("7") }
+    var sku by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var cost by rememberSaveable { mutableStateOf("0.00") }
+    var price by rememberSaveable { mutableStateOf("0.00") }
+    var stock by rememberSaveable { mutableStateOf("0") }
+    var leadTimeDays by rememberSaveable { mutableStateOf("7") }
+    var safetyStockDays by rememberSaveable { mutableStateOf("7") }
     var formError by remember { mutableStateOf<String?>(null) }
-    var selectedSupplierId by remember { mutableStateOf<String?>(null) }
+    var selectedSupplierId by rememberSaveable { mutableStateOf<String?>(null) }
     var supplierMenuExpanded by remember { mutableStateOf(false) }
     var imageUri by remember { mutableStateOf<Uri?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -3560,12 +3560,12 @@ private fun ProductEditor(
 
 @Composable
 private fun SupplierEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     var document by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var openingBalance by remember { mutableStateOf("") }
-    var openingBalanceDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var address by rememberSaveable { mutableStateOf("") }
+    var openingBalance by rememberSaveable { mutableStateOf("") }
+    var openingBalanceDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -3592,12 +3592,12 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
 }
 @Composable
 private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, save: suspend (String, String, String, String, String) -> Unit) {
-    var purchaseId by remember { mutableStateOf("") }
+    var purchaseId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
-    var amount by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var paymentMethod by remember { mutableStateOf("Efectivo") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -3646,12 +3646,12 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
 }
 @Composable
 private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, save: suspend (String, String, String, String, String) -> Unit) {
-    var saleId by remember { mutableStateOf("") }
+    var saleId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
-    var amount by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var paymentMethod by remember { mutableStateOf("Efectivo") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -3753,12 +3753,12 @@ private fun CashOpeningBalanceEditor(
 
 @Composable
 private fun ExpenseEditor(save: suspend (String, String, String, String, String) -> Unit) {
-    var category by remember { mutableStateOf("Operativo") }
-    var description by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("Efectivo") }
+    var category by rememberSaveable { mutableStateOf("Operativo") }
+    var description by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
