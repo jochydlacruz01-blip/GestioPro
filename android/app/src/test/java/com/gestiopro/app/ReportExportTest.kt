@@ -48,8 +48,7 @@ class ReportExportTest {
                 saleDate = "2026-12-01", dueDate = null,
                 totalCents = 5000L, paidCents = 0L, balanceCents = 5000L,
                 overdueDays = 0
-            )
-,
+            ),
             ReceivableAgingRow(
                 saleId = "OPENING-c1", customerId = "c1", customerName = "Cliente A",
                 saleDate = "2026-11-01", dueDate = "2026-11-01",
