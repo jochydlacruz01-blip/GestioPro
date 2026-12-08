@@ -136,6 +136,10 @@ class GestionProDaoInstrumentedTest {
             openingBalanceCents = 5_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
         ))
 
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "opening-cash-test", businessDate = LocalDate.now().minusDays(1).toString(),
+            amountCents = 10_000L, note = "Apertura de prueba", createdAt = timestamp
+        ))
         assertTrue(dao.registerCustomerOpeningBalancePayment(
             "opening-customer", 2_000L, timestamp, "Abono a deuda anterior",
             externalReference = "opening-customer-payment-1", paymentMethod = "Transferencia"
@@ -184,6 +188,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1_500L, report.supplierPaymentsCents)
         assertEquals(2_000L, report.nonCashCollectionsCents)
         assertEquals(1_500L, report.cashSupplierPaymentsCents)
+        assertEquals(8_500L, report.cashAvailableCents)
         assertEquals(4_000L, report.receivablesCents)
         assertEquals(3_500L, report.payablesCents)
         assertEquals(2_000L, dao.bankBalanceAt(end).availableCents)
