@@ -199,6 +199,78 @@ abstract class GestionProDao {
     abstract suspend fun insertSupplierPayment(payment: SupplierPaymentEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertCustomerOpeningBalancePayment(payment: CustomerOpeningBalancePaymentEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSupplierOpeningBalancePayment(payment: SupplierOpeningBalancePaymentEntity)
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE customerId = :customerId")
+    abstract suspend fun customerOpeningBalancePaymentsTotal(customerId: String): Long
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE supplierId = :supplierId")
+    abstract suspend fun supplierOpeningBalancePaymentsTotal(supplierId: String): Long
+
+    @Query("SELECT * FROM customer_opening_balance_payments WHERE customerId = :customerId ORDER BY paidAt DESC, id DESC")
+    abstract suspend fun customerOpeningBalancePaymentHistory(customerId: String): List<CustomerOpeningBalancePaymentEntity>
+
+    @Query("SELECT * FROM supplier_opening_balance_payments WHERE supplierId = :supplierId ORDER BY paidAt DESC, id DESC")
+    abstract suspend fun supplierOpeningBalancePaymentHistory(supplierId: String): List<SupplierOpeningBalancePaymentEntity>
+
+    /** Settles only the customer's recorded opening debt; it never changes a sale invoice. */
+    @Transaction
+    open suspend fun registerCustomerOpeningBalancePayment(
+        customerId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String? = null, paymentMethod: String = "Efectivo"
+    ): PaymentValidation {
+        requireOpenPeriod(paidAt)
+        require(paymentMethod in setOf("Efectivo", "Transferencia")) {
+            "El método de cobro debe ser Efectivo o Transferencia."
+        }
+        if (amountCents <= 0L) return PaymentValidation.InvalidAmount
+        val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
+        val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
+        val validation = applyPayment(
+            total = Cents(customer.openingBalanceCents),
+            alreadyPaid = Cents(alreadyPaid),
+            amount = Cents(amountCents)
+        )
+        if (validation !is PaymentValidation.Accepted) return validation
+        insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
+            id = UUID.randomUUID().toString(), customerId = customerId,
+            amountCents = amountCents, paidAt = paidAt, note = note.trim(),
+            externalReference = externalReference, paymentMethod = paymentMethod
+        ))
+        return validation
+    }
+
+    /** Settles only the supplier's recorded opening debt; it never changes a purchase invoice. */
+    @Transaction
+    open suspend fun registerSupplierOpeningBalancePayment(
+        supplierId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String? = null, paymentMethod: String = "Efectivo"
+    ): PaymentValidation {
+        requireOpenPeriod(paidAt)
+        require(paymentMethod in setOf("Efectivo", "Transferencia")) {
+            "El método de pago debe ser Efectivo o Transferencia."
+        }
+        if (amountCents <= 0L) return PaymentValidation.InvalidAmount
+        val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
+        val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
+        val validation = applyPayment(
+            total = Cents(supplier.openingBalanceCents),
+            alreadyPaid = Cents(alreadyPaid),
+            amount = Cents(amountCents)
+        )
+        if (validation !is PaymentValidation.Accepted) return validation
+        insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
+            id = UUID.randomUUID().toString(), supplierId = supplierId,
+            amountCents = amountCents, paidAt = paidAt, note = note.trim(),
+            externalReference = externalReference, paymentMethod = paymentMethod
+        ))
+        return validation
+    }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPurchaseReturn(purchaseReturn: PurchaseReturnEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -265,6 +337,9 @@ abstract class GestionProDao {
         require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del cliente." }
         val previous = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
         if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
+            require(customerOpeningBalancePaymentsTotal(customerId) == 0L) {
+                "El saldo inicial ya tiene abonos registrados; no se puede reemplazar ni borrar. Registra un ajuste auditado."
+            }
             if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt)
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
@@ -297,6 +372,9 @@ abstract class GestionProDao {
         require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del proveedor." }
         val previous = findSupplier(supplierId) ?: throw IllegalArgumentException("El proveedor no existe.")
         if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
+            require(supplierOpeningBalancePaymentsTotal(supplierId) == 0L) {
+                "El saldo inicial ya tiene abonos registrados; no se puede reemplazar ni borrar. Registra un ajuste auditado."
+            }
             previous.openingBalanceAt?.let { requireOpenPeriod(it) }
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
@@ -1255,6 +1333,10 @@ abstract class GestionProDao {
             FROM customers c
             WHERE c.id = :customerId AND c.openingBalanceCents > 0
             UNION ALL
+            SELECT pay.paidAt, 'Abono saldo inicial', pay.id, pay.note, 0, pay.amountCents
+            FROM customer_opening_balance_payments pay
+            WHERE pay.customerId = :customerId
+            UNION ALL
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    'Factura de venta' AS description,
                    (s.subtotalCents - s.discountCents) AS debitCents, 0 AS creditCents
@@ -1302,6 +1384,10 @@ abstract class GestionProDao {
                    s.openingBalanceCents AS debitCents, 0 AS creditCents
             FROM suppliers s
             WHERE s.id = :supplierId AND s.openingBalanceCents > 0
+            UNION ALL
+            SELECT pay.paidAt, 'Abono saldo inicial', pay.id, pay.note, 0, pay.amountCents
+            FROM supplier_opening_balance_payments pay
+            WHERE pay.supplierId = :supplierId
             UNION ALL
             SELECT p.createdAt AS occurredAt, 'Compra' AS operationType, p.id AS referenceId,
                    'Factura de compra' AS description,
