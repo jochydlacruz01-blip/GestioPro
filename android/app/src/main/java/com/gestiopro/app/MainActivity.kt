@@ -2195,7 +2195,7 @@ private fun GestionProApp(
                             )
                         }
                         if (!reportAuxiliariesLoading && receivablesAgingRows.isEmpty()) item {
-                            PanelCard("Cartera al día", "No hay facturas con saldo pendiente.")
+                            PanelCard("Cartera al día", "No hay registros con saldo pendiente.")
                         }
                         receivablesAgingRows.groupBy { it.customerId ?: "direct:${it.saleId}" }.values.forEach { customerRows ->
                             val customerName = customerRows.first().customerName
@@ -2218,9 +2218,9 @@ private fun GestionProApp(
                                 PanelCard(
                                     "${row.sourceType} ${row.saleId.take(10)} · $agingStatus",
                                     (if (isOpeningDebt) "Fecha del saldo inicial: " else "Venta: ") + row.saleDate.take(10) +
-                                        (if (isOpeningDebt) "" else "\\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        (if (isOpeningDebt) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
+                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
                                 )
                             }
                         }
