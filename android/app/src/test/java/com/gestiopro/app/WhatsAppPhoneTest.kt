@@ -19,6 +19,13 @@ class WhatsAppPhoneTest {
     }
 
     @Test
+    fun occasionalSaleWithoutPhoneUsesShareSheet() {
+        assertEquals(true, shouldUseWhatsAppShareSheet(""))
+        assertEquals(true, shouldUseWhatsAppShareSheet("   "))
+        assertEquals(false, shouldUseWhatsAppShareSheet("8095551234"))
+    }
+
+    @Test
     fun rejectsNumbersOutsideWhatsappLengthRange() {
         assertThrows(IllegalArgumentException::class.java) { normalizeWhatsAppPhone("12345") }
         assertThrows(IllegalArgumentException::class.java) { normalizeWhatsAppPhone("1234567890123456") }
