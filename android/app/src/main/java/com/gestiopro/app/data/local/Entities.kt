@@ -347,6 +347,15 @@ data class CashOpeningBalanceEntity(
     val createdAt: String
 )
 
+@Entity(tableName = "bank_opening_balances", indices = [Index(value = ["businessDate", "createdAt"])])
+data class BankOpeningBalanceEntity(
+    @PrimaryKey val id: String,
+    val businessDate: String,
+    val amountCents: Long,
+    val note: String,
+    val createdAt: String
+)
+
 @Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
 data class ExpenseEntity(
     @PrimaryKey val id: String,
