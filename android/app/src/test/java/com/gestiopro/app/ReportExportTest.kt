@@ -9,6 +9,7 @@ import com.gestiopro.app.data.local.inventoryMovementsCsv
 import com.gestiopro.app.data.local.receivablesAgingCsv
 import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
+import com.gestiopro.app.data.local.periodCashBreakdown
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.wrapPdfReportText
 import org.junit.Assert.assertTrue
@@ -59,6 +60,28 @@ class ReportExportTest {
         assertTrue(hasMoreReportPages(6, 6))
         assertTrue(!hasMoreReportPages(5, 6))
         assertTrue(!hasMoreReportPages(0, 6))
+    }
+
+    @Test
+    fun pdfAndCsvShareTheSameCashBreakdownLabelsAndAmounts() {
+        val report = PeriodReport(
+            salesCents = 0L, collectionsCents = 0L, purchasesCents = 0L,
+            supplierPaymentsCents = 0L, expensesCents = 0L, refundsCents = 0L,
+            receivablesCents = 0L, payablesCents = 0L,
+            cashCollectionsCents = 12_000L,
+            cashRefundsCents = 1_000L,
+            cashSupplierPaymentsCents = 2_000L,
+            cashExpensesCents = 3_000L,
+            cashSupplierRefundsCents = 4_000L
+        )
+        val breakdown = periodCashBreakdown(report)
+        val csv = monthlyReportCsv("2026-12", report, PeriodProfit(0L, true))
+
+        assertTrue(breakdown.size == 5)
+        breakdown.forEach { (label, cents) ->
+            val amount = (cents / 100).toString() + "." + (cents % 100).toString().padStart(2, '0')
+            assertTrue(csv.contains(label + ",\"2026-12\"," + amount))
+        }
     }
 
     @Test
