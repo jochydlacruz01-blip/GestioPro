@@ -73,20 +73,22 @@ fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
 fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String): String {
     fun amount(cents: Long) = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
-        appendLine("Fecha de cálculo,Cliente,Referencia de venta,Fecha de venta,Vencimiento,Total (DOP),Abonado (DOP),Saldo pendiente (DOP),Días de mora,Estado")
+        appendLine("Fecha de cálculo,Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total (DOP),Abonado (DOP),Saldo pendiente (DOP),Días de mora o antigüedad,Estado")
         rows.forEach { row ->
             val status = when {
+                row.sourceType == "Saldo inicial" && row.overdueDays > 0 -> "Antigüedad"
+                row.sourceType == "Saldo inicial" -> "Saldo inicial reciente"
                 row.dueDate == null -> "Sin fecha de vencimiento"
                 row.overdueDays > 0 -> "En mora"
                 row.dueDate.take(10) == calculatedAt -> "Vence hoy"
                 else -> "Al día"
             }
             appendLine(listOf(
-                calculatedAt, row.customerName, row.saleId, row.saleDate,
+                calculatedAt, row.customerName, row.sourceType, row.saleId, row.saleDate,
                 row.dueDate ?: "", amount(row.totalCents), amount(row.paidCents),
                 amount(row.balanceCents), row.overdueDays.toString(), status
             ).mapIndexed { index, value ->
-                if (index in 0..4 || index == 9) csvTextCell(value) else csvCell(value)
+                if (index in 0..5 || index == 10) csvTextCell(value) else csvCell(value)
             }.joinToString(","))
         }
     }
