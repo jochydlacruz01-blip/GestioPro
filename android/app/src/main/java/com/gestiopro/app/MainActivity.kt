@@ -2881,7 +2881,7 @@ private fun SaleReturnEditor(
                     Text("Método del reembolso: $refundPaymentMethod")
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                    listOf("Efectivo", "Transferencia").forEach { method ->
                         DropdownMenuItem(text = { Text(method) }, onClick = {
                             refundPaymentMethod = method
                             refundMethodExpanded = false
@@ -3099,7 +3099,7 @@ private fun PurchaseReturnEditor(
                     Text("Método del reembolso recibido: $refundPaymentMethod")
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                    listOf("Efectivo", "Transferencia").forEach { method ->
                         DropdownMenuItem(text = { Text(method) }, onClick = {
                             refundPaymentMethod = method
                             refundMethodExpanded = false
@@ -3270,7 +3270,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             Box {
                 OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método de pago: $initialPaymentMethod") }
                 DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                    listOf("Efectivo", "Transferencia").forEach { method ->
                         DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
                     }
                 }
@@ -3306,7 +3306,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     Box {
                         OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del abono: $initialPaymentMethod") }
                         DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                            listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                            listOf("Efectivo", "Transferencia").forEach { method ->
                                 DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
                             }
                         }
@@ -3318,7 +3318,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 Box {
                     OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método de pago: $initialPaymentMethod") }
                     DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                        listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                        listOf("Efectivo", "Transferencia").forEach { method ->
                             DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
                         }
                     }
@@ -3698,7 +3698,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
-                listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                listOf("Efectivo", "Transferencia").forEach { method ->
                     DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
                 }
             }
@@ -3752,7 +3752,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
-                listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { method ->
+                listOf("Efectivo", "Transferencia").forEach { method ->
                     DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
                 }
             }
@@ -3843,7 +3843,7 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String)
                 Text("Método de pago: $method")
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
-                listOf("Efectivo", "Transferencia", "Tarjeta", "Otro").forEach { option ->
+                listOf("Efectivo", "Transferencia").forEach { option ->
                     DropdownMenuItem(text = { Text(option) }, onClick = {
                         method = option
                         methodExpanded = false
