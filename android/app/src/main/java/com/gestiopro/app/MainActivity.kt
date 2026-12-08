@@ -1977,7 +1977,7 @@ private fun GestionProApp(
                                 "SALE" -> "Venta"
                                 "SALE_CANCEL" -> "Anulación de venta"
                                 "PURCHASE_CANCEL" -> "Anulación de compra"
-                                "PRODUCTION_OUTPUT" -> "Producción propia"
+                                "PRODUCTION" -> "Producción propia"
                                 "PRODUCTION_CONSUMPTION" -> "Consumo de producción"
                                 "ADJUSTMENT" -> "Ajuste manual"
                                 "SALE_RETURN" -> "Devolución de cliente"
@@ -2006,7 +2006,8 @@ private fun GestionProApp(
                         if (receivablesAgingRows.isEmpty()) item {
                             PanelCard("Cartera al día", "No hay facturas con saldo pendiente.")
                         }
-                        receivablesAgingRows.groupBy { it.customerName }.forEach { (customerName, customerRows) ->
+                        receivablesAgingRows.groupBy { it.customerId ?: "direct:${it.saleId}" }.values.forEach { customerRows ->
+                            val customerName = customerRows.first().customerName
                             item {
                                 PanelCard(
                                     customerName,
