@@ -329,6 +329,86 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun reversingOpeningBalancePaymentsReconcilesCashBankAndAccountLedgers() = runBlocking {
+        val timestamp = now()
+        val openingDate = LocalDate.now().minusDays(1).toString()
+        val endExclusive = LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        dao.insertCustomer(CustomerEntity(
+            id = "reversal-customer", name = "Cliente reversión", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 10_000L, openingBalanceAt = openingDate
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "reversal-supplier", name = "Proveedor reversión", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 10_000L, openingBalanceAt = openingDate
+        ))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "reversal-cash-opening", businessDate = openingDate,
+            amountCents = 50_000L, note = "Apertura de prueba", createdAt = timestamp
+        ))
+        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
+            id = "reversal-bank-opening", businessDate = openingDate,
+            amountCents = 100_000L, note = "Apertura de prueba", createdAt = timestamp
+        ))
+
+        assertTrue(dao.registerCustomerOpeningBalancePayment(
+            "reversal-customer", 3_000L, timestamp, "Cobro transferencia",
+            externalReference = "reversal-customer-bank", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerCustomerOpeningBalancePayment(
+            "reversal-customer", 1_000L, timestamp, "Cobro efectivo",
+            externalReference = "reversal-customer-cash", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierOpeningBalancePayment(
+            "reversal-supplier", 2_000L, timestamp, "Pago transferencia",
+            externalReference = "reversal-supplier-bank", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierOpeningBalancePayment(
+            "reversal-supplier", 500L, timestamp, "Pago efectivo",
+            externalReference = "reversal-supplier-cash", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+
+        val customerPayments = dao.customerOpeningBalancePaymentHistory("reversal-customer")
+        val supplierPayments = dao.supplierOpeningBalancePaymentHistory("reversal-supplier")
+        assertTrue(dao.reverseCustomerOpeningBalancePayment(
+            customerPayments.single { it.externalReference == "reversal-customer-bank" }.id,
+            LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Cobro duplicado"
+        ))
+        assertTrue(dao.reverseCustomerOpeningBalancePayment(
+            customerPayments.single { it.externalReference == "reversal-customer-cash" }.id,
+            LocalDateTime.parse(timestamp).plusSeconds(2).toString(), "Cobro incorrecto"
+        ))
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(
+            supplierPayments.single { it.externalReference == "reversal-supplier-bank" }.id,
+            LocalDateTime.parse(timestamp).plusSeconds(3).toString(), "Pago duplicado"
+        ))
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(
+            supplierPayments.single { it.externalReference == "reversal-supplier-cash" }.id,
+            LocalDateTime.parse(timestamp).plusSeconds(4).toString(), "Pago incorrecto"
+        ))
+
+        val cashReport = dao.periodReport(openingDate, endExclusive)
+        val bank = dao.bankBalanceAt(endExclusive)
+        val bankRows = dao.bankMovementsBetween(openingDate + "T00:00:00", endExclusive, 50)
+        val cashRows = dao.periodTransactionsPage(openingDate, endExclusive, 100, 0)
+            .filter { it.cashImpactCents != 0L }
+
+        assertEquals(0L, cashReport.cashCollectionsCents)
+        assertEquals(0L, cashReport.cashSupplierPaymentsCents)
+        assertEquals(50_000L, cashReport.cashAvailableCents)
+        assertEquals(100_000L, bank.availableCents)
+        assertEquals(4, bankRows.size)
+        assertEquals(0L, bankRows.sumOf { it.impactCents })
+        assertEquals(100_000L, bankRows.first().balanceAfterCents)
+        assertEquals(0L, cashRows.sumOf { it.cashImpactCents })
+        assertEquals(10_000L, dao.customerAccountStatement("reversal-customer")
+            .sumOf { it.debitCents - it.creditCents })
+        assertEquals(10_000L, dao.supplierAccountStatement("reversal-supplier")
+            .sumOf { it.debitCents - it.creditCents })
+    }
+
+    @Test
     fun bankBalanceSeparatesTransferMovementsFromCash() = runBlocking {
         val timestamp = now()
         dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
