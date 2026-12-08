@@ -36,7 +36,7 @@ class DeviceAuthenticationActivity : FragmentActivity() {
         )
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Desbloquear NEXORA")
+            .setTitle("Desbloquear PrimordiaSyn")
             .setSubtitle("Confirma tu identidad con el bloqueo seguro del dispositivo.")
             .setDeviceCredentialAllowed(true)
             .build()

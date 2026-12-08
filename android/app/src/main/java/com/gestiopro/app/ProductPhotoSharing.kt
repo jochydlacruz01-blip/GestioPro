@@ -253,7 +253,7 @@ object ProductPhotoSharing {
             type = "image/*"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, productName.trim())
-            clipData = ClipData.newUri(context.contentResolver, "Producto NEXORA", uri)
+            clipData = ClipData.newUri(context.contentResolver, "Producto PrimordiaSyn", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 

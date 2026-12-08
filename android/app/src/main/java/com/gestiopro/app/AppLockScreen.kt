@@ -31,7 +31,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Text("∞", color = Color(0xFFE3B84B), fontSize = 72.sp, fontWeight = FontWeight.Light)
-        Text("GESTIÓNPRO", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text("PrimordiaSyn", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(14.dp))
         Text(
             "Tu información está protegida. Desbloquea con la huella, rostro o credencial segura configurada en este dispositivo.",
@@ -62,7 +62,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         Text("Protege tu dispositivo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Text(
-            "Para utilizar GestiónPro debes configurar primero un bloqueo de pantalla seguro (PIN, patrón o contraseña) en Android. Después podrás desbloquear con la biometría si está configurada.",
+            "Para utilizar PrimordiaSyn debes configurar primero un bloqueo de pantalla seguro (PIN, patrón o contraseña) en Android. Después podrás desbloquear con la biometría si está configurada.",
             color = Color(0xFFB8D2D0),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge
