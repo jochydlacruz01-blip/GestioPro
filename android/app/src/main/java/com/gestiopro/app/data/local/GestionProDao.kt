@@ -852,6 +852,13 @@ abstract class GestionProDao {
      */
     @Query("""
         SELECT * FROM (
+            SELECT COALESCE(c.openingBalanceAt, c.createdAt) AS occurredAt,
+                   'Saldo inicial' AS operationType, c.id AS referenceId,
+                   'Saldo pendiente al iniciar el registro' AS description,
+                   c.openingBalanceCents AS debitCents, 0 AS creditCents
+            FROM customers c
+            WHERE c.id = :customerId AND c.openingBalanceCents > 0
+            UNION ALL
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    'Factura de venta' AS description,
                    (s.subtotalCents - s.discountCents) AS debitCents, 0 AS creditCents
@@ -893,6 +900,13 @@ abstract class GestionProDao {
      */
     @Query("""
         SELECT * FROM (
+            SELECT COALESCE(s.openingBalanceAt, s.createdAt) AS occurredAt,
+                   'Saldo inicial' AS operationType, s.id AS referenceId,
+                   'Saldo pendiente al iniciar el registro' AS description,
+                   s.openingBalanceCents AS debitCents, 0 AS creditCents
+            FROM suppliers s
+            WHERE s.id = :supplierId AND s.openingBalanceCents > 0
+            UNION ALL
             SELECT p.createdAt AS occurredAt, 'Compra' AS operationType, p.id AS referenceId,
                    'Factura de compra' AS description,
                    (p.subtotalCents - p.discountCents) AS debitCents, 0 AS creditCents

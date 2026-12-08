@@ -14,7 +14,9 @@ data class CustomerEntity(
     val phone: String = "",
     val address: String = "",
     val createdAt: String,
-    @ColumnInfo(defaultValue = "1") val active: Boolean = true
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val openingBalanceCents: Long = 0L,
+    val openingBalanceAt: String? = null
 )
 
 @Entity(tableName = "products", indices = [Index(value = ["sku"], unique = true)])
@@ -115,7 +117,9 @@ data class SupplierEntity(
     val phone: String,
     val address: String,
     val createdAt: String,
-    @ColumnInfo(defaultValue = "1") val active: Boolean = true
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val openingBalanceCents: Long = 0L,
+    val openingBalanceAt: String? = null
 )
 
 @Entity(
