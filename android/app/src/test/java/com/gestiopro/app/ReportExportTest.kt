@@ -80,7 +80,7 @@ class ReportExportTest {
         assertTrue(breakdown.size == 5)
         breakdown.forEach { (label, cents) ->
             val amount = (cents / 100).toString() + "." + (cents % 100).toString().padStart(2, '0')
-            assertTrue(csv.contains(label + ",\"2026-12\"," + amount))
+            assertTrue(csv.contains("\"" + label + "\",\"2026-12\"," + amount))
         }
     }
 
