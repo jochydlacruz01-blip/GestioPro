@@ -63,24 +63,17 @@ class BackupEncryptionTest {
     }
 
     @Test
-    fun newBackupsRequireSixToTwelveAlphanumericCharacters() {
-        assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "12345".toCharArray())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "Ab3xY9Cd4Ef80".toCharArray())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "Ab3#Xy".toCharArray())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), "ábc123".toCharArray())
+    fun newBackupsRequireExactlySixAlphanumericCharacters() {
+        listOf("12345", "1234567", "Ab3xY9Cd4Ef8", "Ab3#Y9", "ábc123").forEach { password ->
+            assertThrows(IllegalArgumentException::class.java) {
+                BackupEncryption.encrypt(ByteArrayInputStream(byteArrayOf(1)), ByteArrayOutputStream(), password.toCharArray())
+            }
         }
     }
 
     @Test
-    fun newBackupsAcceptSixAndTwelveAlphanumericCharacters() {
-        listOf("Ab3xY9", "Ab3xY9Cd4Ef8").forEach { password ->
+    fun newBackupsAcceptExactlySixAlphanumericCharacters() {
+        listOf("Ab3xY9", "123456").forEach { password ->
             val encrypted = ByteArrayOutputStream()
             BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, password.toCharArray())
             val restored = ByteArrayOutputStream()
