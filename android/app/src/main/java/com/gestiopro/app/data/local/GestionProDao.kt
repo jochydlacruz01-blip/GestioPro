@@ -219,6 +219,12 @@ abstract class GestionProDao {
     @Query("SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE supplierId = :supplierId")
     abstract suspend fun supplierOpeningBalancePaymentsTotal(supplierId: String): Long
 
+    @Query("SELECT COUNT(*) FROM customer_opening_balance_payments WHERE customerId = :customerId")
+    abstract suspend fun customerOpeningBalancePaymentCount(customerId: String): Int
+
+    @Query("SELECT COUNT(*) FROM supplier_opening_balance_payments WHERE supplierId = :supplierId")
+    abstract suspend fun supplierOpeningBalancePaymentCount(supplierId: String): Int
+
     @Query("SELECT * FROM customer_opening_balance_payments WHERE customerId = :customerId ORDER BY paidAt DESC, id DESC")
     abstract suspend fun customerOpeningBalancePaymentHistory(customerId: String): List<CustomerOpeningBalancePaymentEntity>
 
@@ -424,7 +430,7 @@ abstract class GestionProDao {
         require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del cliente." }
         val previous = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
         if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
-            require(customerOpeningBalancePaymentsTotal(customerId) == 0L) {
+            require(customerOpeningBalancePaymentCount(customerId) == 0) {
                 "El saldo inicial ya tiene abonos registrados; no se puede modificar ni borrar para conservar el historial contable."
             }
             if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt)
@@ -459,7 +465,7 @@ abstract class GestionProDao {
         require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del proveedor." }
         val previous = findSupplier(supplierId) ?: throw IllegalArgumentException("El proveedor no existe.")
         if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
-            require(supplierOpeningBalancePaymentsTotal(supplierId) == 0L) {
+            require(supplierOpeningBalancePaymentCount(supplierId) == 0) {
                 "El saldo inicial ya tiene abonos registrados; no se puede reemplazar ni borrar. Registra un ajuste auditado."
             }
             previous.openingBalanceAt?.let { requireOpenPeriod(it) }
