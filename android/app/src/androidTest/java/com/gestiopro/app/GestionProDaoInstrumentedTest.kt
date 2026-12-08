@@ -88,6 +88,49 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun inventoryMovementReportAndReceivablesAgingUseAuditedBalancesAndDueDates() = runBlocking {
+        val today = LocalDate.now()
+        val todayTimestamp = today.toString() + "T10:00:00"
+        dao.createProductWithOpeningStock(product(stock = 1_500L).copy(updatedAt = todayTimestamp))
+        dao.adjustStock("product-1", -500L, "Salida de prueba", todayTimestamp)
+
+        val movements = dao.inventoryMovementsReport(
+            today.toString() + "T00:00:00",
+            today.plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(2, movements.size)
+        assertEquals(1_500L, movements.single { it.movementType == "OPENING_BALANCE" }.quantityMilliUnits)
+        assertEquals("IN", movements.single { it.movementType == "OPENING_BALANCE" }.direction)
+        val outflow = movements.single { it.movementType == "ADJUSTMENT" }
+        assertEquals(500L, outflow.quantityMilliUnits)
+        assertEquals("OUT", outflow.direction)
+        assertEquals(1_500L, outflow.balanceBeforeMilliUnits)
+        assertEquals(1_000L, outflow.balanceAfterMilliUnits)
+
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-customer", name = "Cliente con mora", document = null,
+            phone = "", address = "", createdAt = todayTimestamp
+        ))
+        dao.insertSale(sale("aging-overdue", 10_000L).copy(
+            customerId = "aging-customer",
+            createdAt = today.minusDays(20).toString() + "T09:00:00",
+            dueAt = today.minusDays(9).toString()
+        ))
+        dao.insertSale(sale("aging-current", 4_000L).copy(
+            customerId = "aging-customer", dueAt = today.plusDays(2).toString()
+        ))
+        dao.insertSale(sale("aging-no-due-date", 3_000L).copy(customerId = "aging-customer"))
+        val aging = dao.receivablesAging(today.toString())
+        val overdue = aging.single { it.saleId == "aging-overdue" }
+        assertEquals("Cliente con mora", overdue.customerName)
+        assertEquals(9, overdue.overdueDays)
+        assertEquals(10_000L, overdue.balanceCents)
+        assertEquals(0, aging.single { it.saleId == "aging-current" }.overdueDays)
+        assertEquals(0, aging.single { it.saleId == "aging-no-due-date" }.overdueDays)
+        assertEquals(null, aging.single { it.saleId == "aging-no-due-date" }.dueDate)
+    }
+
+    @Test
     fun openingBalancesCanBeUpdatedAndClearedWithoutRemovingAccountHistory() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
