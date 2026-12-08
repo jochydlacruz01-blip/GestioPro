@@ -71,12 +71,12 @@ import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 
-private val Navy = Color(0xFF031F20)
-private val Panel = Color(0xFF073638)
-private val Blue = Color(0xFF18C7B5)
+private val Navy = Color(0xFF071B2B)
+private val Panel = Color(0xFF102D43)
+private val Blue = Color(0xFF27D8E8)
 private val Gold = Color(0xFFF2C94C)
-private val Muted = Color(0xFFB9D8D5)
-private val Green = Color(0xFF24D98B)
+private val Muted = Color(0xFFB8D4E2)
+private val Green = Color(0xFF43D9B2)
 private val Red = Color(0xFFFF7777)
 private const val HISTORY_PAGE_SIZE = 25
 
@@ -996,13 +996,13 @@ private fun GestionProApp(
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF031B1B), Color(0xFF06413D), Color(0xFF082B2B))))
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071B2B), Color(0xFF0D5268), Color(0xFF0A263C))))
                                         .padding(18.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     Box(
-                                        Modifier.size(58.dp).background(Color(0xFF087F78), RoundedCornerShape(18.dp)),
+                                        Modifier.size(58.dp).background(Color(0xFF087E9A), RoundedCornerShape(18.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("∞", color = Gold, fontSize = 44.sp, fontWeight = FontWeight.Bold)
@@ -1024,12 +1024,12 @@ private fun GestionProApp(
                             Spacer(Modifier.height(8.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Ventas netas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF20C7C2))
+                                    Metric("Ventas netas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF39D9F2))
                                     Metric("Compras del mes", money(monthlyPurchaseHistory.firstOrNull { it.month == LocalDate.now().toString().take(7) }?.totalCents ?: 0L), Modifier.weight(1f), Gold)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Ganancia bruta del período", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Modifier.weight(1f), Green)
-                                    Metric("Total por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF7CCCF0))
+                                    Metric("Total por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF83CFFF))
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Total por pagar", summary?.let { money(it.payablesCents) } ?: "—", Modifier.weight(1f), Gold)
@@ -1039,12 +1039,12 @@ private fun GestionProApp(
                                     Metric(
                                         "Efectivo en caja",
                                         report?.let { if (it.cashOpeningConfigured) money(it.cashAvailableCents) else "Configurar" } ?: "—",
-                                        Modifier.weight(1f), Color(0xFF20C7C2)
+                                        Modifier.weight(1f), Color(0xFF39D9F2)
                                     )
                                     Metric(
                                         "Banco disponible",
                                         bankBalanceSnapshot?.let { if (it.openingConfigured) money(it.availableCents) else "Configurar" } ?: "—",
-                                        Modifier.weight(1f), Color(0xFF7CCCF0)
+                                        Modifier.weight(1f), Color(0xFF83CFFF)
                                     )
                                 }
                             }
@@ -1061,7 +1061,7 @@ private fun GestionProApp(
                                     }
                                     val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Metric("Activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF55D6B0), compact = true)
+                                        Metric("Activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF50DDBD), compact = true)
                                         Metric("Bajo stock", lowStock.size.toString(), Modifier.weight(1f), Gold, compact = true)
                                         Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red, compact = true)
                                     }
@@ -1086,7 +1086,7 @@ private fun GestionProApp(
                                     val purchaseValues = months.map { purchasesByMonth[it]?.totalCents ?: 0L }
                                     NexoraFinancialChart(months, salesValues, purchaseValues)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("● Ventas", color = Color(0xFF20C7C2), fontSize = 11.sp)
+                                        Text("● Ventas", color = Color(0xFF39D9F2), fontSize = 11.sp)
                                         Text("● Compras", color = Gold, fontSize = 11.sp)
                                     }
                                     Text("Importes mensuales netos obtenidos de operaciones y devoluciones registradas.", color = Muted, fontSize = 10.sp)
@@ -4239,7 +4239,7 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
             Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF153B43), Panel, Navy.copy(alpha = 0.45f))
+                        listOf(Color(0xFF164A63), Panel, Navy.copy(alpha = 0.45f))
                     )
                 )
                 .padding(16.dp),
@@ -4298,14 +4298,14 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     // Acentos de una misma familia visual: turquesa, aqua y oro suave.
     val accent = when (label) {
         "Por cobrar", "Por pagar" -> Gold
-        "Clientes" -> Color(0xFF75DCE5)
+        "Clientes" -> Color(0xFF8DEBFA)
         "Productos" -> Color(0xFF65D9B0)
-        "Proveedores" -> Color(0xFF4BC9C0)
-        "Ventas" -> Color(0xFF35D6C8)
-        "Compras" -> Color(0xFF56C8E8)
+        "Proveedores" -> Color(0xFF37D2D8)
+        "Ventas" -> Color(0xFF35D9E8)
+        "Compras" -> Color(0xFF63C9F2)
         "Devoluciones" -> Color(0xFF9AD8D0)
         "Gastos" -> Color(0xFFE3C36B)
-        "Reportes" -> Color(0xFF70C9D8)
+        "Reportes" -> Color(0xFF67D8ED)
         else -> Blue
     }
     Surface(
@@ -4395,7 +4395,7 @@ private fun NexoraFinancialChart(months: List<String>, sales: List<Long>, purcha
             drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
             values.forEachIndexed { index, value -> drawCircle(color, radius = 3.5.dp.toPx(), center = point(index, value)) }
         }
-        drawSeries(sales, Color(0xFF20C7C2))
+        drawSeries(sales, Color(0xFF39D9F2))
         drawSeries(purchases, Gold)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -4422,7 +4422,7 @@ private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: 
         Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
     ) + listOf(Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION))
     Column(
-        Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF05292C)).padding(12.dp),
+        Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF08283D)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4467,7 +4467,7 @@ private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContin
     Box(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF05292C), Color(0xFF0B4143), Color(0xFF14504C))
+                listOf(Color(0xFF08283D), Color(0xFF0D5268), Color(0xFF164A63))
             )
         ).padding(28.dp),
         contentAlignment = Alignment.Center
@@ -4543,7 +4543,7 @@ private fun Header(ownerName: String, businessName: String) {
             Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF123F42), Panel, Navy.copy(alpha = 0.45f))
+                        listOf(Color(0xFF16465B), Panel, Navy.copy(alpha = 0.45f))
                     )
                 )
                 .padding(horizontal = 14.dp, vertical = 13.dp),
@@ -4683,10 +4683,10 @@ private fun Metric(
 @Composable
 private fun PanelCard(title: String, detail: String) {
     val accent = when {
-        title.contains("venta", true) || title.contains("cobro", true) -> Color(0xFF35D6C8)
-        title.contains("compra", true) || title.contains("proveedor", true) -> Color(0xFF56C8E8)
+        title.contains("venta", true) || title.contains("cobro", true) -> Color(0xFF35D9E8)
+        title.contains("compra", true) || title.contains("proveedor", true) -> Color(0xFF63C9F2)
         title.contains("inventario", true) || title.contains("producto", true) -> Color(0xFF65D9B0)
-        title.contains("cliente", true) || title.contains("cobrar", true) -> Color(0xFF75DCE5)
+        title.contains("cliente", true) || title.contains("cobrar", true) -> Color(0xFF8DEBFA)
         title.contains("gasto", true) || title.contains("pagar", true) -> Color(0xFFE3C36B)
         title.contains("reporte", true) || title.contains("resultado", true) -> Color(0xFF9C83FF)
         else -> Blue
