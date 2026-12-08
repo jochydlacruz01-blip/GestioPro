@@ -198,7 +198,7 @@ data class SupplierPaymentEntity(
         childColumns = ["customerId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("customerId"), Index("paidAt"), Index(value = ["externalReference"], unique = true)]
+    indices = [Index("customerId"), Index("paidAt"), Index(value = ["externalReference"], unique = true), Index(value = ["reversalOfPaymentId"], unique = true)]
 )
 data class CustomerOpeningBalancePaymentEntity(
     @PrimaryKey val id: String,
@@ -207,7 +207,8 @@ data class CustomerOpeningBalancePaymentEntity(
     val paidAt: String,
     val note: String,
     val externalReference: String? = null,
-    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar",
+    val reversalOfPaymentId: String? = null
 )
 
 @Entity(
@@ -218,7 +219,7 @@ data class CustomerOpeningBalancePaymentEntity(
         childColumns = ["supplierId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("supplierId"), Index("paidAt"), Index(value = ["externalReference"], unique = true)]
+    indices = [Index("supplierId"), Index("paidAt"), Index(value = ["externalReference"], unique = true), Index(value = ["reversalOfPaymentId"], unique = true)]
 )
 data class SupplierOpeningBalancePaymentEntity(
     @PrimaryKey val id: String,
@@ -227,7 +228,8 @@ data class SupplierOpeningBalancePaymentEntity(
     val paidAt: String,
     val note: String,
     val externalReference: String? = null,
-    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar",
+    val reversalOfPaymentId: String? = null
 )
 
 @Entity(
