@@ -802,15 +802,12 @@ private fun GestionProApp(
                 val rows = mutableListOf<ReportTransactionRow>()
                 val start = startDate.toString()
                 val end = endDate.plusDays(1).toString()
-                // Keep the visible cash ledger aligned with cashAvailableCents:
-                // movements before the latest opening balance must not be mixed
-                // into the reconciliation of the physical cash balance.
-                val openingDate = dao.periodReport(start, end).cashOpeningBusinessDate
-                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                val cashStart = (openingDate ?: startDate).toString()
+                // Show every real cash movement inside the selected report range.
+                // The opening balance is used only for the available-cash calculation;
+                // it must not hide payments made earlier in the selected range.
                 var offset = 0
                 while (true) {
-                    val page = dao.periodTransactionsPage(cashStart, end, 500, offset)
+                    val page = dao.periodTransactionsPage(start, end, 500, offset)
                     rows.addAll(page.filter { it.cashImpactCents != 0L })
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
@@ -1907,7 +1904,7 @@ private fun GestionProApp(
                             )
                         }
                         item {
-                            Text("Se muestran los últimos 50 movimientos reales desde la última apertura de caja hasta el final del rango. Si la apertura es anterior al inicio del informe, también se incluyen esos movimientos para poder conciliar el efectivo disponible. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
+                            Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar flujo de efectivo") }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth()) { Text("Abrir reportes completos") }
                         }
