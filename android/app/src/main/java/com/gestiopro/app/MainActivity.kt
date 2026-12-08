@@ -1774,6 +1774,37 @@ private fun GestionProApp(
                     }
                     Section.RECEIVABLES -> {
                         item {
+                            OpeningBalancePaymentEditor(
+                                title = "Abonar saldo inicial de cliente",
+                                dao = database.gestionProDao(),
+                                customerAccount = true,
+                                refreshKey = refresh
+                            ) { accountId, amount, note, method, operationKey ->
+                                val dao = database.gestionProDao()
+                                val result = withContext(Dispatchers.IO) {
+                                    try {
+                                        dao.registerCustomerOpeningBalancePayment(
+                                            accountId, cents(amount), LocalDateTime.now().toString(), note,
+                                            externalReference = operationKey, paymentMethod = method
+                                        )
+                                    } catch (failure: Exception) {
+                                        val alreadyApplied = dao.customerOpeningBalancePaymentHistory(accountId).any {
+                                            it.externalReference == operationKey
+                                        }
+                                        if (alreadyApplied) null else throw failure
+                                    }
+                                }
+                                if (result == null) {
+                                    message = "Este abono al saldo inicial ya estaba registrado; el duplicado fue rechazado."
+                                } else when (result) {
+                                    is com.gestiopro.app.domain.PaymentValidation.Accepted ->
+                                        message = "Abono al saldo inicial registrado. Deuda restante: " + money(result.result.remaining.value)
+                                    else -> error("No se pudo registrar el abono: importe inválido o superior a la deuda inicial.")
+                                }
+                                refresh++
+                            }
+                        }
+                        item {
                             PaymentEditor(receivables, customers) { saleId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
@@ -1877,6 +1908,37 @@ private fun GestionProApp(
                         }
                     }
                     Section.PAYABLES -> {
+                        item {
+                            OpeningBalancePaymentEditor(
+                                title = "Pagar saldo inicial de proveedor",
+                                dao = database.gestionProDao(),
+                                customerAccount = false,
+                                refreshKey = refresh
+                            ) { accountId, amount, note, method, operationKey ->
+                                val dao = database.gestionProDao()
+                                val result = withContext(Dispatchers.IO) {
+                                    try {
+                                        dao.registerSupplierOpeningBalancePayment(
+                                            accountId, cents(amount), LocalDateTime.now().toString(), note,
+                                            externalReference = operationKey, paymentMethod = method
+                                        )
+                                    } catch (failure: Exception) {
+                                        val alreadyApplied = dao.supplierOpeningBalancePaymentHistory(accountId).any {
+                                            it.externalReference == operationKey
+                                        }
+                                        if (alreadyApplied) null else throw failure
+                                    }
+                                }
+                                if (result == null) {
+                                    message = "Este pago al saldo inicial ya estaba registrado; el duplicado fue rechazado."
+                                } else when (result) {
+                                    is com.gestiopro.app.domain.PaymentValidation.Accepted ->
+                                        message = "Pago del saldo inicial registrado. Deuda restante: " + money(result.result.remaining.value)
+                                    else -> error("No se pudo registrar el pago: importe inválido o superior a la deuda inicial.")
+                                }
+                                refresh++
+                            }
+                        }
                         item {
                             SupplierPaymentEditor(payables, suppliers) { purchaseId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
@@ -3774,6 +3836,104 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar pago") }
     }
 }
+@Composable
+private fun OpeningBalancePaymentEditor(
+    title: String,
+    dao: GestionProDao,
+    customerAccount: Boolean,
+    refreshKey: Int,
+    save: suspend (String, String, String, String, String) -> Unit
+) {
+    var accounts by remember(title, refreshKey) { mutableStateOf(emptyList<OpeningBalanceAccountRow>()) }
+    var accountId by rememberSaveable(title) { mutableStateOf("") }
+    var operationKey by rememberSaveable(title) { mutableStateOf(UUID.randomUUID().toString()) }
+    var expanded by remember { mutableStateOf(false) }
+    var amount by rememberSaveable(title) { mutableStateOf("") }
+    var note by rememberSaveable(title) { mutableStateOf("") }
+    var paymentMethod by rememberSaveable(title) { mutableStateOf("Efectivo") }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(dao, customerAccount, refreshKey) {
+        accounts = withContext(Dispatchers.IO) {
+            if (customerAccount) dao.openCustomerOpeningBalances()
+            else dao.openSupplierOpeningBalances()
+        }
+        if (accounts.none { it.id == accountId }) accountId = ""
+    }
+
+    val selected = accounts.firstOrNull { it.id == accountId }
+    EditorCard(title) {
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = accounts.isNotEmpty() && !busy
+            ) {
+                Text(selected?.let {
+                    "${it.name} · Deuda inicial ${money(it.openingBalanceCents)} · Pendiente ${money(it.balanceCents)}"
+                } ?: if (customerAccount) "Seleccionar cliente con saldo inicial pendiente"
+                    else "Seleccionar proveedor con saldo inicial pendiente")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                accounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Text("${account.name} · Pendiente ${money(account.balanceCents)}") },
+                        onClick = { accountId = account.id; expanded = false }
+                    )
+                }
+            }
+        }
+        if (selected != null) {
+            Text(
+                "Saldo original: ${money(selected.openingBalanceCents)} · Abonado: ${money(selected.paidCents)} · Restante: ${money(selected.balanceCents)}",
+                color = Muted,
+                fontSize = 12.sp
+            )
+        }
+        Field("Importe del ${if (customerAccount) "abono" else "pago"} (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Método: $paymentMethod")
+            }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("Efectivo", "Transferencia").forEach { method ->
+                    DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
+                }
+            }
+        }
+        Field("Nota", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (accounts.isEmpty()) {
+            Text("No hay saldos iniciales pendientes en esta cuenta.", color = Muted, fontSize = 12.sp)
+        }
+        Button(
+            enabled = selected != null && amount.isNotBlank() && !busy,
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(accountId, amount, note, paymentMethod, operationKey)
+                        accountId = ""
+                        amount = ""
+                        note = ""
+                        paymentMethod = "Efectivo"
+                        operationKey = UUID.randomUUID().toString()
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el movimiento."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Registrando…" else if (customerAccount) "Registrar abono a deuda inicial" else "Registrar pago de deuda inicial") }
+    }
+}
+
 @Composable
 private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, save: suspend (String, String, String, String, String) -> Unit) {
     var saleId by rememberSaveable { mutableStateOf("") }
