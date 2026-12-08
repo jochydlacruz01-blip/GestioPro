@@ -80,6 +80,10 @@ private val Green = Color(0xFF35C98A)
 private val Red = Color(0xFFFF7777)
 private const val HISTORY_PAGE_SIZE = 25
 
+internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: String): Boolean =
+    !welcomeAlreadySeen && businessName.isBlank()
+
+
 private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE }
 
 internal data class MainActivityRetainedState(
@@ -324,7 +328,20 @@ private fun GestionProApp(
             }
         }
     }
-    var showWelcomeIntro by rememberSaveable { mutableStateOf(true) }
+    val welcomePreferences = remember(context) {
+        context.getSharedPreferences("primordiasyn_ui", android.content.Context.MODE_PRIVATE)
+    }
+    var showWelcomeIntro by rememberSaveable {
+        mutableStateOf(
+            shouldShowWelcomeIntro(
+                welcomeAlreadySeen = welcomePreferences.getBoolean(
+                    "welcome_intro_seen",
+                    businessProfile.businessName.isNotBlank()
+                ),
+                businessName = businessProfile.businessName
+            )
+        )
+    }
     var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
     var productPhotoRevision by remember { mutableIntStateOf(0) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -836,7 +853,14 @@ private fun GestionProApp(
     }
 
     if (showWelcomeIntro) {
-        NexoraWelcomeIntro(ownerName = businessProfile.ownerName, businessName = businessProfile.businessName, onContinue = { showWelcomeIntro = false })
+        NexoraWelcomeIntro(
+            ownerName = businessProfile.ownerName,
+            businessName = businessProfile.businessName,
+            onContinue = {
+                welcomePreferences.edit().putBoolean("welcome_intro_seen", true).apply()
+                showWelcomeIntro = false
+            }
+        )
         return
     }
 
