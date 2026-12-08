@@ -3857,11 +3857,16 @@ private fun OpeningBalancePaymentEditor(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(customerAccount, refreshKey) {
-        accounts = withContext(Dispatchers.IO) {
-            if (customerAccount) dao.openCustomerOpeningBalances()
-            else dao.openSupplierOpeningBalances()
+        try {
+            accounts = withContext(Dispatchers.IO) {
+                if (customerAccount) dao.openCustomerOpeningBalances()
+                else dao.openSupplierOpeningBalances()
+            }
+            if (accounts.none { it.id == accountId }) accountId = ""
+            error = null
+        } catch (failure: Exception) {
+            error = failure.message ?: "No se pudieron cargar los saldos iniciales pendientes."
         }
-        if (accounts.none { it.id == accountId }) accountId = ""
     }
 
     val selected = accounts.firstOrNull { it.id == accountId }
