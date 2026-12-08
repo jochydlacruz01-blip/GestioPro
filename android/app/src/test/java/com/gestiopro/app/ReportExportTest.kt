@@ -49,10 +49,19 @@ class ReportExportTest {
                 totalCents = 5000L, paidCents = 0L, balanceCents = 5000L,
                 overdueDays = 0
             )
+,
+            ReceivableAgingRow(
+                saleId = "OPENING-c1", customerId = "c1", customerName = "Cliente A",
+                saleDate = "2026-11-01", dueDate = "2026-11-01",
+                totalCents = 8000L, paidCents = 3000L, balanceCents = 5000L,
+                overdueDays = 37, sourceType = "Saldo inicial"
+            )
         ), "2026-12-08")
         assertTrue(csv.contains("\"Cliente A\""))
         assertTrue(csv.contains("\"75.00\",\"8\",\"En mora\""))
         assertTrue(csv.contains("\"50.00\",\"0\",\"Sin fecha de vencimiento\""))
+        assertTrue(csv.contains("\"Saldo inicial\""))
+        assertTrue(csv.contains("\"50.00\",\"37\",\"Antigüedad\""))
     }
 
     @Test
