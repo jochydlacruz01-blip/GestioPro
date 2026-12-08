@@ -2246,14 +2246,14 @@ private fun GestionProApp(
                         }
                         item {
                             Text("Auxiliar de cuentas por cobrar (CxC)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("Facturas con saldo pendiente, abonos aplicados y días de mora contados desde su vencimiento.", color = Muted, fontSize = 12.sp)
+                            Text("Facturas con vencimiento y saldos iniciales con antigüedad; se muestran los abonos y los días transcurridos.", color = Muted, fontSize = 12.sp)
                         }
                         item {
                             val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
                             val overdue = receivablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
                             PanelCard(
                                 "Resumen de cuentas por cobrar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nFacturas pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora: ${LocalDate.now()}"
+                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido o con antigüedad: ${money(overdue)}\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && receivablesAgingRows.isEmpty()) item {
