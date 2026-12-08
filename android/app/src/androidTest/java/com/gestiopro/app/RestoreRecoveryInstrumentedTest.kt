@@ -446,12 +446,12 @@ class RestoreRecoveryInstrumentedTest {
         val sqlite = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(snapshot, null)
         try {
             val tables = listOf(
-                "CREATE TABLE customers (id TEXT PRIMARY KEY, active INTEGER NOT NULL)",
+                "CREATE TABLE customers (id TEXT PRIMARY KEY, active INTEGER NOT NULL, openingBalanceCents INTEGER NOT NULL, openingBalanceAt TEXT)",
                 "CREATE TABLE products (id TEXT PRIMARY KEY, active INTEGER NOT NULL, leadTimeDays INTEGER NOT NULL, safetyStockDays INTEGER NOT NULL, description TEXT NOT NULL, supplierId TEXT)",
                 "CREATE TABLE sales (id TEXT PRIMARY KEY)",
                 "CREATE TABLE sale_lines (id TEXT PRIMARY KEY, costSnapshotKnown INTEGER NOT NULL, unitCostCents INTEGER NOT NULL)",
                 "CREATE TABLE payments (id TEXT PRIMARY KEY)",
-                "CREATE TABLE suppliers (id TEXT PRIMARY KEY, active INTEGER NOT NULL)",
+                "CREATE TABLE suppliers (id TEXT PRIMARY KEY, active INTEGER NOT NULL, openingBalanceCents INTEGER NOT NULL, openingBalanceAt TEXT)",
                 "CREATE TABLE purchases (id TEXT PRIMARY KEY)",
                 "CREATE TABLE purchase_lines (id TEXT PRIMARY KEY)",
                 "CREATE TABLE supplier_payments (id TEXT PRIMARY KEY)",
