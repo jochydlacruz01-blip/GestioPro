@@ -3830,7 +3830,17 @@ private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContin
             ) {
                 Text("∞", color = Gold, fontSize = 86.sp, fontWeight = FontWeight.Light, lineHeight = 86.sp)
             }
-            Text("PrimordiaSyn", color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val brandFontSize = (maxWidth.value / 9f).coerceIn(27f, 40f).sp
+                Text(
+                    "PrimordiaSyn",
+                    color = Color.White,
+                    fontSize = brandFontSize,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.5.sp,
+                    maxLines = 1
+                )
+            }
             Box(Modifier.width(86.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
             Text(
                 "Inteligencia para administrar.\nControl para crecer.",
