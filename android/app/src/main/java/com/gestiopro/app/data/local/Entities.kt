@@ -191,6 +191,46 @@ data class SupplierPaymentEntity(
 )
 
 @Entity(
+    tableName = "customer_opening_balance_payments",
+    foreignKeys = [ForeignKey(
+        entity = CustomerEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["customerId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("customerId"), Index("paidAt"), Index(value = ["externalReference"], unique = true)]
+)
+data class CustomerOpeningBalancePaymentEntity(
+    @PrimaryKey val id: String,
+    val customerId: String,
+    val amountCents: Long,
+    val paidAt: String,
+    val note: String,
+    val externalReference: String? = null,
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+)
+
+@Entity(
+    tableName = "supplier_opening_balance_payments",
+    foreignKeys = [ForeignKey(
+        entity = SupplierEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["supplierId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("supplierId"), Index("paidAt"), Index(value = ["externalReference"], unique = true)]
+)
+data class SupplierOpeningBalancePaymentEntity(
+    @PrimaryKey val id: String,
+    val supplierId: String,
+    val amountCents: Long,
+    val paidAt: String,
+    val note: String,
+    val externalReference: String? = null,
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+)
+
+@Entity(
     tableName = "stock_movements",
     foreignKeys = [ForeignKey(
         entity = ProductEntity::class,
