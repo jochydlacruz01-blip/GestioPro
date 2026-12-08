@@ -3856,7 +3856,7 @@ private fun OpeningBalancePaymentEditor(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(dao, customerAccount, refreshKey) {
+    LaunchedEffect(customerAccount, refreshKey) {
         accounts = withContext(Dispatchers.IO) {
             if (customerAccount) dao.openCustomerOpeningBalances()
             else dao.openSupplierOpeningBalances()
