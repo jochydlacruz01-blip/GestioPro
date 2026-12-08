@@ -207,6 +207,28 @@ class ReportExportTest {
     }
 
     @Test
+    fun transactionCsvNeutralizesFormulasAfterUnicodeWhitespaceAndBom() {
+        val csv = reportTransactionsCsv(
+            listOf(
+                ReportTransactionRow(
+                    occurredAt = "2026-12-05",
+                    operationType = "Gasto",
+                    referenceId = "ref-1",
+                    counterparty = "\u00A0=1+1",
+                    details = "\uFEFF=HYPERLINK(1)",
+                    amountCents = 100L,
+                    cashImpactCents = 0L,
+                    balanceImpactCents = 0L,
+                    status = "registrado"
+                )
+            )
+        )
+
+        assertTrue(csv.contains("\"'\u00A0=1+1\""))
+        assertTrue(csv.contains("\"'\uFEFF=HYPERLINK(1)\""))
+    }
+
+    @Test
     fun pdfTextWrappingKeepsEveryWordAndSplitsLongUnbrokenReferences() {
         val source = "Cliente extraordinariamente largo referencia-123456789"
         val lines = wrapPdfReportText(source, 10f) { it.length.toFloat() }

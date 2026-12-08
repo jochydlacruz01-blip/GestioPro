@@ -74,7 +74,7 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
 
 /** Prevents spreadsheet formula execution from untrusted text while preserving numeric CSV cells. */
 private fun csvTextCell(value: String): String {
-    val firstMeaningful = value.firstOrNull { it !in charArrayOf(' ', '\t', '\r', '\n') }
+    val firstMeaningful = value.firstOrNull { it != '\uFEFF' && !it.isWhitespace() }
     val safeValue = if (firstMeaningful in setOf('=', '+', '-', '@')) "'$value" else value
     return csvCell(safeValue)
 }
