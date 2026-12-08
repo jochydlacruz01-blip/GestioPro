@@ -4,6 +4,13 @@ import java.math.BigDecimal
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
 
+/** Returns whether a paged export must request another page. */
+fun hasMoreReportPages(pageSize: Int, requestedPageSize: Int): Boolean {
+    require(requestedPageSize > 0) { "El tamaño de página debe ser mayor que cero." }
+    require(pageSize >= 0) { "El tamaño de página recibido no puede ser negativo." }
+    return pageSize == requestedPageSize
+}
+
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
 fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()

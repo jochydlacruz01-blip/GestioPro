@@ -10,6 +10,13 @@ import org.junit.Test
 
 class ReportExportTest {
     @Test
+    fun reportPaginationContinuesOnlyWhenTheRequestedPageIsFull() {
+        assertTrue(hasMoreReportPages(6, 6))
+        assertTrue(!hasMoreReportPages(5, 6))
+        assertTrue(!hasMoreReportPages(0, 6))
+    }
+
+    @Test
     fun csvContainsAllMonthlyTotalsAndCurrentBalances() {
         val report = PeriodReport(
             salesCents = 125050,
