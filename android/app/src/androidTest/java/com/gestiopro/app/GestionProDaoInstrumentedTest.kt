@@ -178,7 +178,15 @@ class GestionProDaoInstrumentedTest {
         val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
         assertTrue(bank.openingConfigured)
         assertEquals(100_000L, bank.openingBalanceCents)
-        assertEquals(109_000L, bank.availableCents)
+        assertEquals(112_000L, bank.availableCents)
+        val bankRows = dao.bankMovementsBetween(
+            LocalDate.now().toString() + "T00:00:00",
+            LocalDate.now().plusDays(1).toString() + "T00:00:00",
+            50
+        )
+        assertEquals(5, bankRows.size)
+        assertEquals(12_000L, bankRows.sumOf { it.impactCents })
+        assertEquals(112_000L, bankRows.first().balanceAfterCents)
 
         val cash = dao.periodReport(LocalDate.now().minusDays(1).toString(), LocalDate.now().plusDays(1).toString())
         assertEquals(0L, cash.cashCollectionsCents)
