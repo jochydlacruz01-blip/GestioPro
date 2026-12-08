@@ -73,6 +73,14 @@ data class AccountStatementRow(
     val creditCents: Long
 )
 
+data class OpeningBalanceAccountRow(
+    val id: String,
+    val name: String,
+    val openingBalanceCents: Long,
+    val paidCents: Long,
+    val balanceCents: Long
+)
+
 data class ReportTransactionRow(
     val occurredAt: String,
     val operationType: String,
@@ -1509,6 +1517,30 @@ abstract class GestionProDao {
         ORDER BY occurredAt, operationType, referenceId
     """)
     abstract suspend fun supplierAccountStatement(supplierId: String): List<AccountStatementRow>
+
+    @Query("""
+        SELECT c.id AS id, c.name AS name, c.openingBalanceCents AS openingBalanceCents,
+               COALESCE(SUM(pay.amountCents), 0) AS paidCents,
+               c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) AS balanceCents
+        FROM customers c
+        LEFT JOIN customer_opening_balance_payments pay ON pay.customerId = c.id
+        GROUP BY c.id
+        HAVING c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) > 0
+        ORDER BY c.name COLLATE NOCASE
+    """)
+    abstract suspend fun openCustomerOpeningBalances(): List<OpeningBalanceAccountRow>
+
+    @Query("""
+        SELECT s.id AS id, s.name AS name, s.openingBalanceCents AS openingBalanceCents,
+               COALESCE(SUM(pay.amountCents), 0) AS paidCents,
+               s.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) AS balanceCents
+        FROM suppliers s
+        LEFT JOIN supplier_opening_balance_payments pay ON pay.supplierId = s.id
+        GROUP BY s.id
+        HAVING s.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) > 0
+        ORDER BY s.name COLLATE NOCASE
+    """)
+    abstract suspend fun openSupplierOpeningBalances(): List<OpeningBalanceAccountRow>
 
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
     abstract suspend fun findCustomer(customerId: String): CustomerEntity?
