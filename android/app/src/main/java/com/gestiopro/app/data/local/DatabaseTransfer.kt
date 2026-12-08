@@ -217,7 +217,7 @@ object DatabaseTransfer {
             stagedProfile.delete()
             incoming.delete()
             encryptedIncoming.delete()
-            extractPayload(payload, incoming, stagedPhotos, stagedProfile)
+            val includesPortableAssets = extractPayload(payload, incoming, stagedPhotos, stagedProfile)
             GestionProDatabase.migrateBackupFile(context, incoming.name)
             File(parent, incoming.name + "-wal").delete()
             File(parent, incoming.name + "-shm").delete()
@@ -235,23 +235,33 @@ object DatabaseTransfer {
                 check(databaseFile.renameTo(rollback)) { "No se pudo proteger la base de datos actual." }
                 oldDatabaseMoved = true
             }
-            if (photoDirectory.exists()) {
-                check(photoDirectory.renameTo(photoRollback)) { "No se pudieron proteger las fotografías actuales." }
-            } else {
-                // An empty rollback directory records that no photos existed before this restore.
-                check(photoRollback.mkdirs() || photoRollback.isDirectory) {
-                    "No se pudo registrar el estado anterior de las fotografías."
+            if (includesPortableAssets) {
+                if (photoDirectory.exists()) {
+                    check(photoDirectory.renameTo(photoRollback)) { "No se pudieron proteger las fotografías actuales." }
+                } else {
+                    // An empty rollback directory records that no photos existed before this restore.
+                    check(photoRollback.mkdirs() || photoRollback.isDirectory) {
+                        "No se pudo registrar el estado anterior de las fotografías."
+                    }
                 }
+                oldPhotosMoved = true
             }
-            oldPhotosMoved = true
             check(encryptedDatabase.renameTo(databaseFile)) {
                 "No se pudo instalar la copia restaurada cifrada."
             }
             newDatabaseInstalled = true
-            check(stagedPhotos.renameTo(photoDirectory)) {
-                "No se pudieron instalar las fotografías restauradas."
+            if (includesPortableAssets) {
+                check(stagedPhotos.renameTo(photoDirectory)) {
+                    "No se pudieron instalar las fotografías restauradas."
+                }
+                newPhotosInstalled = true
+            } else {
+                // Legacy database-only backups contain no photo/profile snapshot.
+                // Preserve the current photo directory instead of replacing it with an empty one.
+                check(stagedPhotos.deleteRecursively() || !stagedPhotos.exists()) {
+                    "No se pudo limpiar el directorio temporal de fotografías."
+                }
             }
-            newPhotosInstalled = true
             if (stagedProfile.isFile) {
                 BusinessProfile.restoreFromBackup(context, stagedProfile.readText(Charsets.UTF_8))
             }
@@ -351,7 +361,7 @@ object DatabaseTransfer {
         }
     }
 
-    private fun extractPayload(payload: File, databaseOutput: File, photosOutput: File, profileOutput: File) {
+    private fun extractPayload(payload: File, databaseOutput: File, photosOutput: File, profileOutput: File): Boolean {
         val buffered = BufferedInputStream(payload.inputStream())
         buffered.mark(4)
         val prefix = ByteArray(4)
@@ -363,10 +373,11 @@ object DatabaseTransfer {
             buffered.use { input ->
                 databaseOutput.outputStream().buffered().use { input.copyToBounded(it, MAX_DATABASE_BYTES) }
             }
-            return
+            return false
         }
 
         var databaseFound = false
+        var hasPortableAssets = false
         var photoCount = 0
         var totalPhotoBytes = 0L
         val seenEntries = mutableSetOf<String>()
@@ -382,9 +393,11 @@ object DatabaseTransfer {
                         databaseFound = true
                     }
                     entry.name == PROFILE_ENTRY -> {
+                        hasPortableAssets = true
                         zip.copyToBounded(profileOutput.outputStream().buffered(), MAX_PROFILE_BYTES)
                     }
                     entry.name.startsWith("product_images/") -> {
+                        hasPortableAssets = true
                         val filename = entry.name.removePrefix("product_images/")
                         require(filename.matches(Regex("[0-9a-fA-F-]{36}\\.(jpg|png|webp|gif)"))) {
                             "El respaldo contiene una fotografía con nombre no válido."
@@ -406,6 +419,7 @@ object DatabaseTransfer {
         check(databaseFound && databaseOutput.isFile && databaseOutput.length() > 0L) {
             "El respaldo no contiene una base de datos válida."
         }
+        return hasPortableAssets
     }
 
     private fun InputStream.copyToBounded(output: OutputStream, maxBytes: Long): Long {
