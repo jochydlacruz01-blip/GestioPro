@@ -259,6 +259,7 @@ private fun GestionProApp(
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
+    var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var reportAuxiliariesLoading by remember { mutableStateOf(false) }
@@ -831,17 +832,16 @@ private fun GestionProApp(
         val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
         if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
             cashTransactions = emptyList()
+            bankTransactions = emptyList()
             return@LaunchedEffect
         }
         try {
-            cashTransactions = withContext(Dispatchers.IO) {
+            val loadedLedgers = withContext(Dispatchers.IO) {
                 val dao = database.gestionProDao()
                 val rows = mutableListOf<ReportTransactionRow>()
                 val start = startDate.toString()
                 val end = endDate.plusDays(1).toString()
-                // Show every real cash movement inside the selected report range.
-                // The opening balance is used only for the available-cash calculation;
-                // it must not hide payments made earlier in the selected range.
+                // Keep all cash events in the selected range, independently of opening-balance date.
                 var offset = 0
                 while (true) {
                     val page = dao.periodTransactionsPage(start, end, 500, offset)
@@ -849,11 +849,16 @@ private fun GestionProApp(
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
                 }
-                rows
+                rows to dao.bankMovementsBetween(
+                    start + "T00:00:00", end + "T00:00:00", 50
+                )
             }
+            cashTransactions = loadedLedgers.first
+            bankTransactions = loadedLedgers.second
         } catch (error: Exception) {
-            failure = error.message ?: "No se pudieron cargar los movimientos de efectivo."
+            failure = error.message ?: "No se pudieron cargar los movimientos de efectivo y banco."
             cashTransactions = emptyList()
+            bankTransactions = emptyList()
         }
     }
 
@@ -1976,6 +1981,15 @@ private fun GestionProApp(
                                 message = "Saldo inicial bancario registrado; el historial conserva las aperturas anteriores."
                                 refresh++
                             }
+                        }
+                        item { Text("Movimientos bancarios · Transferencias", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                        if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
+                        else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
+                        items(bankTransactions, key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                            PanelCard(
+                                row.operationType + " · " + row.counterparty,
+                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
+                            )
                         }
                         item { Text("Movimientos reales de efectivo", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                         if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
