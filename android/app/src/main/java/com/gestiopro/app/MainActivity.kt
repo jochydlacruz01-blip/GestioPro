@@ -595,6 +595,54 @@ private fun GestionProApp(
         }
     }
 
+    val inventoryCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        onExternalPickerFinished()
+        if (uri != null) {
+            val rows = inventoryReportRows.toList()
+            val start = reportStartDate
+            val end = reportEndDate
+            transferScope.launch {
+                transferBusy = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(inventoryMovementsCsv(rows))
+                        } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
+                    }
+                    message = "Auxiliar de inventario exportado correctamente."
+                    failure = null
+                } catch (error: Exception) {
+                    failure = "No se pudo exportar inventario: " + (error.message ?: "error de escritura")
+                } finally {
+                    transferBusy = false
+                }
+            }
+        }
+    }
+    val receivablesCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        onExternalPickerFinished()
+        if (uri != null) {
+            val rows = receivablesAgingRows.toList()
+            val calculatedAt = LocalDate.now().toString()
+            transferScope.launch {
+                transferBusy = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(receivablesAgingCsv(rows, calculatedAt))
+                        } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
+                    }
+                    message = "Auxiliar de cuentas por cobrar exportado correctamente."
+                    failure = null
+                } catch (error: Exception) {
+                    failure = "No se pudo exportar CxC: " + (error.message ?: "error de escritura")
+                } finally {
+                    transferBusy = false
+                }
+            }
+        }
+    }
+
     LaunchedEffect(refresh, stockMovementPage) {
         try {
             val pageResult = withContext(Dispatchers.IO) {
@@ -2044,6 +2092,28 @@ private fun GestionProApp(
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
+                            }
+                        }
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onExternalPickerStarted()
+                                        try { inventoryCsvLauncher.launch("PrimordiaSyn-inventario-" + reportStartDate + "-al-" + reportEndDate + ".csv") }
+                                        catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector del inventario." }
+                                    },
+                                    enabled = !transferBusy && validReportRange,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Exportar entradas y salidas de inventario (CSV)") }
+                                OutlinedButton(
+                                    onClick = {
+                                        onExternalPickerStarted()
+                                        try { receivablesCsvLauncher.launch("PrimordiaSyn-auxiliar-CxC-" + LocalDate.now() + ".csv") }
+                                        catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxC." }
+                                    },
+                                    enabled = !transferBusy,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Exportar auxiliar de CxC (CSV)") }
                             }
                         }
                     }
