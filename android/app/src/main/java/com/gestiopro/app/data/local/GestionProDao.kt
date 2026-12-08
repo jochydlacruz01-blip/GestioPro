@@ -200,7 +200,7 @@ abstract class GestionProDao {
         require(amountCents == 0L || businessDate != null) { "Indica la fecha del saldo inicial del cliente." }
         val previous = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
         if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
-            previous.openingBalanceAt?.let { requireOpenPeriod(it) }
+            if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt)
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
                 require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
