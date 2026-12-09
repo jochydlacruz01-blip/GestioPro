@@ -3706,13 +3706,13 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
 }
 @Composable
 private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String) -> Unit) {
-    var sku by remember(product.id) { mutableStateOf(product.sku) }
-    var name by remember(product.id) { mutableStateOf(product.name) }
-    var description by remember(product.id) { mutableStateOf(product.description) }
-    var cost by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
-    var price by remember(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
-    var leadTimeDays by remember(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
-    var safetyStockDays by remember(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
+    var sku by rememberSaveable(product.id) { mutableStateOf(product.sku) }
+    var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
+    var description by rememberSaveable(product.id) { mutableStateOf(product.description) }
+    var cost by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
+    var price by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
+    var leadTimeDays by rememberSaveable(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
+    var safetyStockDays by rememberSaveable(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar producto") },
@@ -3738,11 +3738,11 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
 @Composable
 private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
     var name by remember(customer.id) { mutableStateOf(customer.name) }
-    var document by remember(customer.id) { mutableStateOf(customer.document.orEmpty()) }
-    var phone by remember(customer.id) { mutableStateOf(customer.phone) }
-    var address by remember(customer.id) { mutableStateOf(customer.address) }
-    var openingBalance by remember(customer.id) { mutableStateOf(BigDecimal(customer.openingBalanceCents).movePointLeft(2).toPlainString()) }
-    var openingBalanceDate by remember(customer.id) { mutableStateOf(customer.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
+    var document by rememberSaveable(customer.id) { mutableStateOf(customer.document.orEmpty()) }
+    var phone by rememberSaveable(customer.id) { mutableStateOf(customer.phone) }
+    var address by rememberSaveable(customer.id) { mutableStateOf(customer.address) }
+    var openingBalance by rememberSaveable(customer.id) { mutableStateOf(BigDecimal(customer.openingBalanceCents).movePointLeft(2).toPlainString()) }
+    var openingBalanceDate by rememberSaveable(customer.id) { mutableStateOf(customer.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar cliente") },
@@ -3764,12 +3764,12 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
 
 @Composable
 private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
-    var name by remember(supplier.id) { mutableStateOf(supplier.name) }
-    var document by remember(supplier.id) { mutableStateOf(supplier.document.orEmpty()) }
-    var phone by remember(supplier.id) { mutableStateOf(supplier.phone) }
-    var address by remember(supplier.id) { mutableStateOf(supplier.address) }
-    var openingBalance by remember(supplier.id) { mutableStateOf(BigDecimal(supplier.openingBalanceCents).movePointLeft(2).toPlainString()) }
-    var openingBalanceDate by remember(supplier.id) { mutableStateOf(supplier.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
+    var name by rememberSaveable(supplier.id) { mutableStateOf(supplier.name) }
+    var document by rememberSaveable(supplier.id) { mutableStateOf(supplier.document.orEmpty()) }
+    var phone by rememberSaveable(supplier.id) { mutableStateOf(supplier.phone) }
+    var address by rememberSaveable(supplier.id) { mutableStateOf(supplier.address) }
+    var openingBalance by rememberSaveable(supplier.id) { mutableStateOf(BigDecimal(supplier.openingBalanceCents).movePointLeft(2).toPlainString()) }
+    var openingBalanceDate by rememberSaveable(supplier.id) { mutableStateOf(supplier.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Editar proveedor") },
