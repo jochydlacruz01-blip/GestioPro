@@ -549,6 +549,7 @@ class RestoreRecoveryInstrumentedTest {
             assertEquals("Perfil actual que debe conservarse", BusinessProfile.load(context).businessName)
         } finally {
             snapshot?.delete()
+            snapshot?.let { File(it.parentFile, it.name + "-wal").delete(); File(it.parentFile, it.name + "-shm").delete() }
             com.gestiopro.app.data.local.GestionProDatabase.closeInstance()
         }
     }
@@ -558,8 +559,10 @@ class RestoreRecoveryInstrumentedTest {
         var snapshot: File? = null
         try {
             com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-            val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
-            val snapshotFile = File(workspace, "legacy-v25-" + java.util.UUID.randomUUID() + ".db")
+            // Room resolves databaseBuilder names under context.databasePath;
+            // place the fixture there so migrateBackupFile opens this exact file.
+            val snapshotFile = context.getDatabasePath("legacy-v25-" + java.util.UUID.randomUUID() + ".db")
+            snapshotFile.parentFile?.mkdirs()
             snapshot = snapshotFile
             com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
             val legacy = android.database.sqlite.SQLiteDatabase.openDatabase(
