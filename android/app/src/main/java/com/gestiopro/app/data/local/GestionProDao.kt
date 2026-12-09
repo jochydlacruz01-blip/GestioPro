@@ -1906,7 +1906,6 @@ abstract class GestionProDao {
 
         val quantities = aggregateQuantities(saleLinesWithCostSnapshot.map { it.productId to it.quantityMilliUnits })
         val movements = mutableListOf<StockMovementEntity>()
-        stage = "UPDATE_INVENTORY_AND_PRODUCT_COST"
         quantities.forEach { (productId, quantity) ->
             val product = findProduct(productId)
                 ?: throw IllegalArgumentException("Producto inexistente: $productId")
