@@ -554,6 +554,52 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun restoringLegacyPlainSqliteBackupWithoutPasswordPreservesItsRows() = runBlocking {
+        var snapshot: File? = null
+        try {
+            val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            val dao = database.gestionProDao()
+            dao.insertCustomer(
+                com.gestiopro.app.data.local.CustomerEntity(
+                    id = "legacy-raw-original",
+                    name = "Cliente del respaldo SQLite antiguo",
+                    createdAt = java.time.LocalDateTime.now().toString()
+                )
+            )
+            val snapshotFile = File(
+                com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context),
+                "legacy-raw-" + java.util.UUID.randomUUID() + ".db"
+            )
+            snapshot = snapshotFile
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
+            val backupBytes = snapshotFile.readBytes()
+
+            dao.insertCustomer(
+                com.gestiopro.app.data.local.CustomerEntity(
+                    id = "legacy-raw-after",
+                    name = "Registro que no debe permanecer",
+                    createdAt = java.time.LocalDateTime.now().toString()
+                )
+            )
+
+            com.gestiopro.app.data.local.DatabaseTransfer.restore(
+                context,
+                java.io.ByteArrayInputStream(backupBytes),
+                charArrayOf()
+            )
+
+            val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            assertEquals(
+                listOf("legacy-raw-original"),
+                restored.gestionProDao().allCustomers().map { it.id }
+            )
+        } finally {
+            snapshot?.delete()
+            com.gestiopro.app.data.local.GestionProDatabase.closeInstance()
+        }
+    }
+
+    @Test
     fun malformedPortableProfileIsRejectedBeforeReplacingLiveDatabaseOrPhotos() = runBlocking {
         var snapshot: File? = null
         try {
