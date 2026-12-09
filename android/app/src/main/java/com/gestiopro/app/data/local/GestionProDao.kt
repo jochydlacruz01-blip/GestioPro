@@ -14,6 +14,15 @@ import com.gestiopro.app.domain.calculateProportionalAmountCents
 import java.math.BigInteger
 import java.util.UUID
 
+/** Identifies the phase that failed while atomically saving a purchase. */
+class PurchaseSaveException(
+    val stage: String,
+    cause: Throwable
+) : IllegalStateException(
+    "Falló el guardado de la compra durante $stage: ${cause.message ?: cause::class.java.name}",
+    cause
+)
+
 data class MonthlyAmount(val month: String, val totalCents: Long)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
@@ -2259,13 +2268,32 @@ abstract class GestionProDao {
         paidAt: String,
         paymentMethod: String = "Efectivo"
     ) {
-        require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
-            "El pago inicial no puede superar el total de la compra."
-        }
-        createPurchaseWithLines(purchase, lines)
-        if (initialPaymentCents > 0L) {
-            val result = registerSupplierPayment(purchase.id, initialPaymentCents, paidAt, "Pago inicial", paymentMethod = paymentMethod)
-            check(result is PaymentValidation.Accepted) { "No se pudo registrar el pago inicial al proveedor." }
+        var stage = "VALIDATE_INPUT"
+        try {
+            require(purchase.totalCents > 0L) { "El total de la compra debe ser mayor que cero." }
+            require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
+                "El abono inicial debe estar entre cero y el total de la compra."
+            }
+            stage = "CREATE_PURCHASE_AND_UPDATE_INVENTORY"
+            // This nested @Transaction runs inside this method's Room transaction.
+            // It validates lines, updates stock/cost, and inserts purchase + movement rows.
+            createPurchaseWithLines(purchase, lines)
+            if (initialPaymentCents > 0L) {
+                stage = "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE"
+                val result = registerSupplierPayment(
+                    purchase.id, initialPaymentCents, paidAt, "Pago inicial",
+                    paymentMethod = paymentMethod
+                )
+                check(result is PaymentValidation.Accepted) {
+                    "No se pudo registrar el pago inicial al proveedor."
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: PurchaseSaveException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw PurchaseSaveException(stage, failure)
         }
     }
 
