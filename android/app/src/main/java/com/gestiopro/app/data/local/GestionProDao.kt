@@ -1119,12 +1119,13 @@ abstract class GestionProDao {
         FROM balances
         WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
         ORDER BY occurredAt DESC, operationType DESC, referenceId DESC
-        LIMIT :limit
+        LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun bankMovementsBetween(
         startInclusive: String,
         endExclusive: String,
-        limit: Int = 50
+        limit: Int = 50,
+        offset: Int = 0
     ): List<BankMovementRow>
     @Query("""
         SELECT * FROM (
