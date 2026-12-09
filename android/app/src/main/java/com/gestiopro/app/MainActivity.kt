@@ -503,7 +503,7 @@ private fun GestionProApp(
                                     "Reembolsos de proveedores" to money(freshReport.supplierRefundsCents),
                                     "Gastos operativos" to money(freshReport.expensesCents),
                                     "Reembolsos a clientes" to money(freshReport.refundsCents)
-                                ) + periodCashBreakdown(snapshot).map { (label, cents) -> label to money(cents) } + listOf(
+                                ) + periodCashBreakdown(freshReport).map { (label, cents) -> label to money(cents) } + listOf(
                                     "Flujo neto de caja" to money(calculateNetCashFlowCents(
                                         freshReport.cashCollectionsCents, freshReport.cashRefundsCents,
                                         freshReport.cashSupplierPaymentsCents, freshReport.cashExpensesCents,
@@ -615,10 +615,14 @@ private fun GestionProApp(
                     transferBusy = true
                     try {
                         withContext(Dispatchers.IO) {
-                            val start = LocalDate.parse(reportStartDate).toString()
-                            val end = LocalDate.parse(reportEndDate).plusDays(1).toString()
+                            val start = LocalDate.parse(selectedStartDate).toString()
+                            val end = LocalDate.parse(selectedEndDate).plusDays(1).toString()
+                            val dao = database.gestionProDao()
+                            // Re-read summary and detail for one identical date range.
+                            val freshReport = dao.periodReport(start, end)
+                            val freshProfit = dao.periodProfit(start, end)
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", snapshot, profitSnapshot))
+                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit))
                                 var offset = 0
                                 var headerWritten = false
                                 while (true) {
