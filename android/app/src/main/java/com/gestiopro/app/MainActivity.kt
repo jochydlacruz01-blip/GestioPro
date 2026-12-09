@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
@@ -3393,7 +3394,30 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
-    var cart by remember { mutableStateOf(emptyList<DraftTransactionLine>()) }
+    // Persist the transaction draft as primitive identifiers/amounts. Product entities
+    // are resolved against the current catalog after Activity recreation.
+    var cart by rememberSaveable(
+        stateSaver = listSaver(
+            save = { lines ->
+                lines.flatMap { line ->
+                    listOf(
+                        line.product.id,
+                        line.quantityMilliUnits.toString(),
+                        line.unitPriceCents.toString()
+                    )
+                }
+            },
+            restore = { saved ->
+                saved.chunked(3).mapNotNull { fields ->
+                    if (fields.size != 3) return@mapNotNull null
+                    val product = products.firstOrNull { it.id == fields[0] } ?: return@mapNotNull null
+                    val quantity = fields[1].toLongOrNull() ?: return@mapNotNull null
+                    val price = fields[2].toLongOrNull() ?: return@mapNotNull null
+                    DraftTransactionLine(product, quantity, price)
+                }
+            }
+        )
+    ) { mutableStateOf(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
