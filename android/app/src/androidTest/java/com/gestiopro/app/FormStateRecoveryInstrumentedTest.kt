@@ -89,7 +89,7 @@ class FormStateRecoveryInstrumentedTest {
     }
 }
 
-internal data class RecoveryFormValues(
+data class RecoveryFormValues(
     val customerId: String = "customer-initial",
     val customerName: String = "Cliente inicial",
     val customerDocument: String = "",
