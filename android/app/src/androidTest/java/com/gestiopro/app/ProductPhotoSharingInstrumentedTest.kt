@@ -129,6 +129,29 @@ class ProductPhotoSharingInstrumentedTest {
         assertEquals(1, ProductPhotoSharing.photoFilesForBackup(context).size)
     }
 
+    @Test
+    fun deletingCameraCaptureRemovesOnlyTheValidatedPrivateCaptureFile() {
+        val directory = File(context.filesDir, "product_images").apply { mkdirs() }
+        val captureName = "capture-${UUID.randomUUID()}.jpg"
+        val capture = File(directory, captureName).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val unrelated = File(directory, "keep-this.jpg").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+
+        ProductPhotoSharing.deleteTemporaryCapture(context, Uri.fromFile(capture))
+
+        assertFalse("La captura temporal debe eliminarse al confirmar su descarte.", capture.exists())
+        assertTrue("No se deben eliminar archivos que no sean capturas temporales.", unrelated.exists())
+    }
+
+    @Test
+    fun deletingCameraCaptureIgnoresPathsOutsideTheCaptureNamingContract() {
+        val directory = File(context.filesDir, "product_images").apply { mkdirs() }
+        val unrelated = File(directory, "important-image.jpg").apply { writeBytes(byteArrayOf(7, 8, 9)) }
+
+        ProductPhotoSharing.deleteTemporaryCapture(context, Uri.fromFile(unrelated))
+
+        assertTrue("Una URI ajena al patrón de captura no debe borrarse.", unrelated.exists())
+    }
+
     private fun createPng(name: String, config: Bitmap.Config): File {
         val bitmap = Bitmap.createBitmap(2, 2, config)
         return File(sourceDirectory, name).also { file ->
