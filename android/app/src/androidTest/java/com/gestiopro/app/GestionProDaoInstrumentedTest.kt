@@ -525,7 +525,7 @@ class GestionProDaoInstrumentedTest {
         val start = LocalDate.now().toString() + "T00:00:00"
         val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
         repeat(65) { index ->
-            val occurredAt = LocalDateTime.now().plusSeconds(index.toLong()).toString()
+            val occurredAt = LocalDate.now().atTime(12, 0).plusSeconds(index.toLong()).toString()
             dao.insertExpense(ExpenseEntity(
                 id = "bank-page-expense-$index",
                 category = "Prueba",
