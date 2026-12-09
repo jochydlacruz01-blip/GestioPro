@@ -78,7 +78,7 @@ internal object BackupEncryption {
             val prefix = ByteArray(MAGIC.size)
             val prefixCount = buffered.read(prefix)
             buffered.reset()
-            val sqliteMagic = "SQLite format 3\\u0000".toByteArray(Charsets.US_ASCII)
+            val sqliteMagic = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
             if (prefixCount == sqliteMagic.size && prefix.contentEquals(sqliteMagic)) {
                 var total = 0L
                 while (true) {
