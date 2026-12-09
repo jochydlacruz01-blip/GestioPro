@@ -2,5 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools">
     <application
         android:label="PrimordiaSyn"
-        tools:replace="android:label" />
+        tools:replace="android:label">
+        <activity
+            android:name="com.gestiopro.app.FormRecoveryTestActivity"
+            android:exported="false" />
+    </application>
 </manifest>
