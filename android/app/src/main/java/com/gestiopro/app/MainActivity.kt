@@ -3397,8 +3397,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     // Persist the transaction draft as primitive identifiers/amounts. Product entities
     // are resolved against the current catalog after Activity recreation.
     var cart by rememberSaveable(
-        stateSaver = listSaver(
-            save = { lines ->
+        stateSaver = listSaver<List<DraftTransactionLine>, String>(
+            save = { lines: List<DraftTransactionLine> ->
                 lines.flatMap { line ->
                     listOf(
                         line.product.id,
@@ -3407,7 +3407,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     )
                 }
             },
-            restore = { saved ->
+            restore = { saved: List<String> ->
                 saved.chunked(3).mapNotNull { fields ->
                     if (fields.size != 3) return@mapNotNull null
                     val product = products.firstOrNull { it.id == fields[0] } ?: return@mapNotNull null
