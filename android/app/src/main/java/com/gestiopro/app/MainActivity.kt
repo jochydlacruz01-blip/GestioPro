@@ -467,12 +467,19 @@ private fun GestionProApp(
             if (snapshot == null || profitSnapshot == null) {
                 failure = "No hay datos completos del reporte para exportar."
             } else {
+                val selectedStartDate = reportStartDate
+                val selectedEndDate = reportEndDate
                 transferScope.launch {
                     transferBusy = true
                     try {
                         withContext(Dispatchers.IO) {
-                            val startDate = LocalDate.parse(reportStartDate).toString()
-                            val endDate = LocalDate.parse(reportEndDate).plusDays(1).toString()
+                            val startDate = LocalDate.parse(selectedStartDate).toString()
+                            val endDate = LocalDate.parse(selectedEndDate).plusDays(1).toString()
+                            val dao = database.gestionProDao()
+                            // Re-read both totals for the exact date range being exported.
+                            // UI state may still contain the previous range while its reload is running.
+                            val freshReport = dao.periodReport(startDate, endDate)
+                            val freshProfit = dao.periodProfit(startDate, endDate)
                             val document = PdfDocument()
                             try {
                                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -486,28 +493,28 @@ private fun GestionProApp(
                                 summaryPage.canvas.drawText("PrimordiaSyn - Reporte del período", 40f, y, paint)
                                 paint.textSize = 11f
                                 y += 30f
-                                summaryPage.canvas.drawText("Período: $reportStartDate al $reportEndDate", 40f, y, paint)
+                                summaryPage.canvas.drawText("Período: $selectedStartDate al $selectedEndDate", 40f, y, paint)
                                 y += 34f
                                 val rows = listOf(
-                                    "Ventas netas" to money(snapshot.salesCents),
-                                    "Cobros recibidos" to money(snapshot.collectionsCents),
-                                    "Compras netas (después de devoluciones)" to money(snapshot.purchasesCents),
-                                    "Pagos a proveedores" to money(snapshot.supplierPaymentsCents),
-                                    "Reembolsos de proveedores" to money(snapshot.supplierRefundsCents),
-                                    "Gastos operativos" to money(snapshot.expensesCents),
-                                    "Reembolsos a clientes" to money(snapshot.refundsCents)
+                                    "Ventas netas" to money(freshReport.salesCents),
+                                    "Cobros recibidos" to money(freshReport.collectionsCents),
+                                    "Compras netas (después de devoluciones)" to money(freshReport.purchasesCents),
+                                    "Pagos a proveedores" to money(freshReport.supplierPaymentsCents),
+                                    "Reembolsos de proveedores" to money(freshReport.supplierRefundsCents),
+                                    "Gastos operativos" to money(freshReport.expensesCents),
+                                    "Reembolsos a clientes" to money(freshReport.refundsCents)
                                 ) + periodCashBreakdown(snapshot).map { (label, cents) -> label to money(cents) } + listOf(
                                     "Flujo neto de caja" to money(calculateNetCashFlowCents(
-                                        snapshot.cashCollectionsCents, snapshot.cashRefundsCents,
-                                        snapshot.cashSupplierPaymentsCents, snapshot.cashExpensesCents,
-                                        snapshot.cashSupplierRefundsCents
+                                        freshReport.cashCollectionsCents, freshReport.cashRefundsCents,
+                                        freshReport.cashSupplierPaymentsCents, freshReport.cashExpensesCents,
+                                        freshReport.cashSupplierRefundsCents
                                     )),
-                                    "Saldo inicial de caja" to if (snapshot.cashOpeningConfigured) money(snapshot.cashOpeningBalanceCents) else "No configurado",
-                                    "Efectivo disponible" to if (snapshot.cashOpeningConfigured) money(snapshot.cashAvailableCents) else "No configurado",
-                                    "Utilidad bruta estimada" to if (profitSnapshot.profitReliable) money(profitSnapshot.grossProfitCents) else "No disponible",
-                                    "Resultado después de gastos registrados" to if (profitSnapshot.profitReliable) money(calculateOperatingResultCents(profitSnapshot.grossProfitCents, snapshot.expensesCents)) else "No disponible",
-                                    "Saldo actual por cobrar" to money(snapshot.receivablesCents),
-                                    "Saldo actual por pagar" to money(snapshot.payablesCents)
+                                    "Saldo inicial de caja" to if (freshReport.cashOpeningConfigured) money(freshReport.cashOpeningBalanceCents) else "No configurado",
+                                    "Efectivo disponible" to if (freshReport.cashOpeningConfigured) money(freshReport.cashAvailableCents) else "No configurado",
+                                    "Utilidad bruta estimada" to if (freshProfit.profitReliable) money(freshProfit.grossProfitCents) else "No disponible",
+                                    "Resultado después de gastos registrados" to if (freshProfit.profitReliable) money(calculateOperatingResultCents(freshProfit.grossProfitCents, freshReport.expensesCents)) else "No disponible",
+                                    "Saldo actual por cobrar" to money(freshReport.receivablesCents),
+                                    "Saldo actual por pagar" to money(freshReport.payablesCents)
                                 )
                                 rows.forEach { (label, value) ->
                                     summaryPage.canvas.drawText(label, 40f, y, paint)
@@ -523,7 +530,7 @@ private fun GestionProApp(
                                 var offset = 0
                                 var pageNumber = 2
                                 while (true) {
-                                    val pageRows = database.gestionProDao().periodTransactionsPage(startDate, endDate, 6, offset)
+                                    val pageRows = dao.periodTransactionsPage(startDate, endDate, 6, offset)
                                     if (pageRows.isEmpty()) break
                                     var detailPage = document.startPage(
                                         PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
@@ -534,7 +541,7 @@ private fun GestionProApp(
                                         paint.textSize = 13f
                                         detailCanvas.drawText("PrimordiaSyn - Detalle de operaciones", 40f, 55f, paint)
                                         paint.textSize = 9f
-                                        detailCanvas.drawText("Período: $reportStartDate al $reportEndDate · Página $pageNumber", 40f, 75f, paint)
+                                        detailCanvas.drawText("Período: $selectedStartDate al $selectedEndDate · Página $pageNumber", 40f, 75f, paint)
                                     }
                                     drawDetailHeader()
                                     fun startNextDetailPage() {
@@ -602,6 +609,8 @@ private fun GestionProApp(
             if (snapshot == null || profitSnapshot == null) {
                 failure = "No hay datos completos del reporte para exportar."
             } else {
+                val selectedStartDate = reportStartDate
+                val selectedEndDate = reportEndDate
                 transferScope.launch {
                     transferBusy = true
                     try {
@@ -609,11 +618,11 @@ private fun GestionProApp(
                             val start = LocalDate.parse(reportStartDate).toString()
                             val end = LocalDate.parse(reportEndDate).plusDays(1).toString()
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                writer.write(monthlyReportCsv("$reportStartDate al $reportEndDate", snapshot, profitSnapshot))
+                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", snapshot, profitSnapshot))
                                 var offset = 0
                                 var headerWritten = false
                                 while (true) {
-                                    val page = database.gestionProDao().periodTransactionsPage(start, end, 500, offset)
+                                    val page = dao.periodTransactionsPage(start, end, 500, offset)
                                     if (page.isEmpty()) {
                                         if (!headerWritten) writer.write(reportTransactionsCsv(emptyList()))
                                         break
