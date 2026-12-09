@@ -1079,6 +1079,8 @@ class GestionProDaoInstrumentedTest {
             sale("ledger-reconcile-sale", 10_000L).copy(createdAt = saleAt),
             listOf(saleLine("ledger-reconcile-sale"))
         )
+        val historicalSaleUnitCost = dao.saleLinesForSale("ledger-reconcile-sale").single().unitCostCents
+        val returnedHistoricalCost = (500L * historicalSaleUnitCost + 500L) / 1_000L
         dao.createSaleReturn(
             SaleReturnEntity(
                 "ledger-reconcile-sale-return", "ledger-reconcile-sale", 5_000L,
@@ -1086,7 +1088,7 @@ class GestionProDaoInstrumentedTest {
             ),
             listOf(SaleReturnLineEntity(
                 "ledger-reconcile-sale-return-line", "ledger-reconcile-sale-return",
-                "line-ledger-reconcile-sale", "product-1", 500L, 5_000L, 2_500L, "restock"
+                "line-ledger-reconcile-sale", "product-1", 500L, 5_000L, returnedHistoricalCost, "restock"
             ))
         )
         dao.createPurchaseReturn(
@@ -1972,7 +1974,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun consecutivePartialReturnsAllocateRoundedCentsWithoutExceedingOriginalNetTotal() = runBlocking {
-        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCents = 1L))
         val sale = SaleEntity("sale-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
         val saleLine = SaleLineEntity(
             "sale-rounding-line", sale.id, "product-1", "Producto de prueba",
