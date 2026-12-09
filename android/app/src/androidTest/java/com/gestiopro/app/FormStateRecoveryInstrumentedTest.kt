@@ -1,14 +1,6 @@
 package com.gestiopro.app
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -30,8 +22,9 @@ class FormStateRecoveryInstrumentedTest {
                 customerAddress = "Calle 1",
                 customerBalance = "125.50",
                 customerBalanceDate = "2026-12-01"
-            )
-        ) { it.copy(customerId = "customer-42") }
+            ),
+            initialIds = mapOf("customerId" to "customer-42")
+        )
     }
 
     @Test
@@ -45,8 +38,9 @@ class FormStateRecoveryInstrumentedTest {
                 supplierAddress = "Calle 2",
                 supplierBalance = "240.00",
                 supplierBalanceDate = "2026-11-30"
-            )
-        ) { it.copy(supplierId = "supplier-24") }
+            ),
+            initialIds = mapOf("supplierId" to "supplier-24")
+        )
     }
 
     @Test
@@ -61,19 +55,24 @@ class FormStateRecoveryInstrumentedTest {
                 productPrice = "29.99",
                 productLeadTime = "5",
                 productSafetyStock = "8"
-            )
-        ) { it.copy(productId = "product-18") }
+            ),
+            initialIds = mapOf("productId" to "product-18")
+        )
     }
 
     private fun assertFormSurvivesRecreation(
         expected: RecoveryFormValues,
-        identify: (RecoveryFormValues) -> RecoveryFormValues
+        initialIds: Map<String, String>
     ) {
-        val scenario = ActivityScenario.launch(FormRecoveryTestActivity::class.java)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, FormRecoveryTestActivity::class.java).apply {
+            initialIds.forEach { (key, value) -> putExtra(key, value) }
+        }
+        val scenario = ActivityScenario.launch<FormRecoveryTestActivity>(intent)
         try {
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             scenario.onActivity { activity ->
-                activity.updateForm?.invoke(identify(expected))
+                activity.updateForm?.invoke(expected)
             }
             scenario.recreate()
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
