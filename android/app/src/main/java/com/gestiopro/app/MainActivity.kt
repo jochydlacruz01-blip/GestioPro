@@ -2574,7 +2574,7 @@ private fun GestionProApp(
                 title = { Text("Restaurar copia cifrada") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Busca el archivo .gpb y escribe la contraseña con la que fue creado. Los respaldos nuevos usan un PIN de exactamente 6 caracteres alfanuméricos; los respaldos anteriores siguen aceptando su contraseña original. Los datos actuales solo se reemplazarán después de verificar el archivo.")
+                        Text("Selecciona el respaldo. Si es un respaldo antiguo de archivo SQLite, deja la contraseña vacía. Si fue creado con cifrado, escribe su contraseña original; los respaldos nuevos usan un PIN de 6 caracteres. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
@@ -2587,7 +2587,7 @@ private fun GestionProApp(
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = restorePassword.length in 6..64,
+                        enabled = restorePassword.isEmpty() || restorePassword.length in 6..64,
                         onClick = {
                             pendingTransferPassword = restorePassword
                             restorePassword = ""
