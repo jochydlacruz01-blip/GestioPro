@@ -784,6 +784,51 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun unclassifiedOpeningBalancePaymentsStayOutOfCashAndBankTotals() = runBlocking {
+        val timestamp = now()
+        val debtDate = LocalDate.now().minusDays(1).toString()
+        dao.insertCustomer(CustomerEntity(
+            id = "unclassified-opening-customer", name = "Cliente sin clasificar",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 2_000L, openingBalanceAt = debtDate
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "unclassified-opening-supplier", name = "Proveedor sin clasificar",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 2_000L, openingBalanceAt = debtDate
+        ))
+        dao.insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
+            id = "unclassified-opening-customer-payment",
+            customerId = "unclassified-opening-customer",
+            amountCents = 500L, paidAt = timestamp, note = "Registro histórico sin método"
+        ))
+        dao.insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
+            id = "unclassified-opening-supplier-payment",
+            supplierId = "unclassified-opening-supplier",
+            amountCents = 500L, paidAt = timestamp, note = "Registro histórico sin método"
+        ))
+
+        val start = LocalDate.now().toString()
+        val end = LocalDate.now().plusDays(1).toString()
+        val report = dao.periodReport(start, end)
+
+        assertEquals(500L, report.collectionsCents)
+        assertEquals(500L, report.unclassifiedCollectionsCents)
+        assertEquals(0L, report.cashCollectionsCents)
+        assertEquals(0L, report.nonCashCollectionsCents)
+        assertEquals(500L, report.supplierPaymentsCents)
+        assertEquals(500L, report.unclassifiedSupplierPaymentsCents)
+        assertEquals(0L, report.cashSupplierPaymentsCents)
+        assertEquals(0L, report.nonCashSupplierPaymentsCents)
+        assertEquals(0L, report.cashAvailableCents)
+        assertEquals(0L, dao.bankBalanceAt(end).availableCents)
+        assertTrue(dao.bankMovementsBetween(start + "T00:00:00", end + "T00:00:00", 20).isEmpty())
+        val rows = dao.periodTransactionsPage(start, end, 20, 0)
+        assertTrue(rows.any { it.referenceId == "unclassified-opening-customer-payment" && it.cashImpactCents == 0L })
+        assertTrue(rows.any { it.referenceId == "unclassified-opening-supplier-payment" && it.cashImpactCents == 0L })
+    }
+
+    @Test
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
