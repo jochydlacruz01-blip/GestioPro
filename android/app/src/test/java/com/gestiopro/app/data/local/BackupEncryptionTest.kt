@@ -156,6 +156,22 @@ class BackupEncryptionTest {
     }
 
     @Test
+    fun legacySqliteSignatureIsDetectedWhenInputReturnsShortReads() {
+        val original = "SQLite format 3\\u0000".toByteArray(Charsets.US_ASCII) +
+            ByteArray(128) { (it % 101).toByte() }
+        val shortReadInput = object : java.io.ByteArrayInputStream(original) {
+            override fun read(target: ByteArray, offset: Int, length: Int): Int {
+                return super.read(target, offset, minOf(length, 3))
+            }
+        }
+        val restored = ByteArrayOutputStream()
+
+        BackupEncryption.decrypt(shortReadInput, restored, charArrayOf())
+
+        assertArrayEquals(original, restored.toByteArray())
+    }
+
+    @Test
     fun arbitraryUnencryptedFileCannotUseLegacyCompatibilityPath() {
         assertThrows(IllegalArgumentException::class.java) {
             BackupEncryption.decrypt(
