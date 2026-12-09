@@ -2058,6 +2058,7 @@ abstract class GestionProDao {
         val subtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
         require(subtotal == purchase.subtotalCents) { "El subtotal no coincide con el detalle de compra." }
 
+        stage = "UPDATE_INVENTORY_AND_PRODUCT_COST"
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         val lineAmounts = lines.map { it.id to it.lineTotalCents }
         val linesByProduct = lines.groupBy { it.productId }
