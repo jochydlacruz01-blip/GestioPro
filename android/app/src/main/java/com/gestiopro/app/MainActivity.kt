@@ -2078,7 +2078,7 @@ private fun GestionProApp(
                         item { Text("Movimientos bancarios · Transferencias", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
                         if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
                         else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                        items(bankTransactions, key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                        items(bankTransactions.take(50), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
@@ -2277,7 +2277,7 @@ private fun GestionProApp(
                         }
                         item {
                             Text("Auxiliar de cuentas por cobrar (CxC)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("Facturas con vencimiento y saldos iniciales con antigüedad; se muestran los abonos y los días transcurridos.", color = Muted, fontSize = 12.sp)
+                            Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 12.sp)
                         }
                         item {
                             val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
