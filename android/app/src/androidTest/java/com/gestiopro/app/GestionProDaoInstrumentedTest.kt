@@ -3600,6 +3600,116 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun partialPurchaseWithInitialPaymentIsAtomicAndRetryDoesNotDuplicateRows() = runBlocking {
+        val timestamp = now()
+        dao.insertSupplier(SupplierEntity(
+            id = "supplier-partial-1000",
+            name = "Proveedor compra parcial",
+            document = null,
+            phone = "",
+            address = "",
+            createdAt = timestamp
+        ))
+        dao.createProductWithOpeningStock(product(stock = 10_000L))
+
+        fun purchase(id: String, totalCents: Long = 100_000L) = PurchaseEntity(
+            id = id,
+            supplierId = "supplier-partial-1000",
+            subtotalCents = totalCents,
+            discountCents = 0L,
+            totalCents = totalCents,
+            paidCents = 0L,
+            balanceCents = totalCents,
+            status = "open",
+            createdAt = timestamp
+        )
+        fun line(id: String, totalCents: Long = 100_000L) = PurchaseLineEntity(
+            id = "line-$id",
+            purchaseId = id,
+            productId = "product-1",
+            description = "Producto de prueba",
+            quantityMilliUnits = 10_000L,
+            unitCostCents = totalCents,
+            lineTotalCents = totalCents
+        )
+
+        // Reject zero total, negative initial payment, and overpayment before persistence.
+        val zeroTotal = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase("purchase-zero-total", 0L), line("purchase-zero-total", 0L),
+                0L, timestamp
+            )
+        }
+        assertTrue(zeroTotal.isFailure)
+        assertTrue(dao.purchaseById("purchase-zero-total") == null)
+
+        val negativePayment = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase("purchase-negative-payment"), line("purchase-negative-payment"),
+                -1L, timestamp
+            )
+        }
+        assertTrue(negativePayment.isFailure)
+        assertTrue(dao.purchaseById("purchase-negative-payment") == null)
+
+        val overpayment = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase("purchase-overpayment"), line("purchase-overpayment"),
+                100_001L, timestamp
+            )
+        }
+        assertTrue(overpayment.isFailure)
+        assertTrue(dao.purchaseById("purchase-overpayment") == null)
+
+        // Force a failure after purchase/inventory writes, during payment validation.
+        // Room must roll back every write, allowing a clean retry with the same operation ID.
+        val failed = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase("purchase-partial-1000"), line("purchase-partial-1000"),
+                50_000L, timestamp, "Método inválido"
+            )
+        }
+        assertTrue(failed.exceptionOrNull() is PurchaseSaveException)
+        assertEquals(
+            "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE",
+            (failed.exceptionOrNull() as PurchaseSaveException).stage
+        )
+        assertTrue(dao.purchaseById("purchase-partial-1000") == null)
+        assertTrue(dao.supplierPaymentsForPurchase("purchase-partial-1000").isEmpty())
+        assertEquals(10_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.stockMovementsForProduct("product-1").none {
+            it.sourceId == "purchase-partial-1000"
+        })
+
+        // Valid retry: RD$1,000 purchase, RD$500 paid, RD$500 payable.
+        dao.createPurchaseWithInitialPayment(
+            purchase("purchase-partial-1000"),
+            listOf(line("purchase-partial-1000")),
+            50_000L,
+            timestamp,
+            "Efectivo"
+        )
+
+        val saved = dao.purchaseById("purchase-partial-1000")!!
+        assertEquals(100_000L, saved.totalCents)
+        assertEquals(50_000L, saved.paidCents)
+        assertEquals(50_000L, saved.balanceCents)
+        assertEquals("partial", saved.status)
+
+        val payments = dao.supplierPaymentsForPurchase("purchase-partial-1000")
+        assertEquals(1, payments.size)
+        assertEquals(50_000L, payments.single().amountCents)
+        assertEquals("Efectivo", payments.single().paymentMethod)
+
+        assertEquals(20_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        val movements = dao.stockMovementsForProduct("product-1").filter {
+            it.sourceId == "purchase-partial-1000" && it.movementType == "PURCHASE"
+        }
+        assertEquals(1, movements.size)
+        assertEquals(10_000L, movements.single().quantityMilliUnits)
+    }
+
+    @Test
     fun fullCreditSaleAndPurchaseCreateReceivableAndPayableWithoutFakePayments() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 2_000L))
