@@ -20,7 +20,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FormStateRecoveryInstrumentedTest {
     @Test
-    fun customerEditDialogAndAllFieldsSurviveActivityRecreation() {
+    fun customerSaveableStateSurvivesActivityRecreationInIsolatedHost() {
         assertFormSurvivesRecreation(
             RecoveryFormValues(
                 customerId = "customer-42",
@@ -35,7 +35,7 @@ class FormStateRecoveryInstrumentedTest {
     }
 
     @Test
-    fun supplierEditDialogAndAllFieldsSurviveActivityRecreation() {
+    fun supplierSaveableStateSurvivesActivityRecreationInIsolatedHost() {
         assertFormSurvivesRecreation(
             RecoveryFormValues(
                 supplierId = "supplier-24",
@@ -50,7 +50,7 @@ class FormStateRecoveryInstrumentedTest {
     }
 
     @Test
-    fun productEditDialogAndAllFieldsSurviveActivityRecreation() {
+    fun productSaveableStateSurvivesActivityRecreationInIsolatedHost() {
         assertFormSurvivesRecreation(
             RecoveryFormValues(
                 productId = "product-18",
