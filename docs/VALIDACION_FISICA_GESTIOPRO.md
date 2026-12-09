@@ -61,6 +61,19 @@ La migración debe conservar expresamente `user_version` y `application_id` de S
 - Confirmar que un cierre anterior no cambia después de operar en un mes posterior.
 - Guardar capturas y notas de cualquier diferencia; no marcar un caso como aprobado sin ejecutarlo.
 
+## Evidencia física comunicada por el usuario
+
+Estos resultados se registran como pruebas realizadas por el usuario; no se infiere el dispositivo cuando no fue especificado.
+
+| Prueba | Resultado comunicado | Alcance que queda pendiente |
+|---|---|---|
+| Restauración de respaldo antiguo real | Aprobada: el usuario confirmó que restauró los datos del respaldo antiguo | No asumir que cubre todos los formatos históricos ni la restauración en un segundo dispositivo |
+| Rotación de pantalla y conservación del estado | Correcta: el usuario indicó que la rotación funciona como esperaba | Mantener regresión automatizada y probar formularios/módulos restantes |
+| Xiaomi 15 Pro | Instalación y arranque inicial correctos según el usuario | Auditoría funcional completa en ese hardware y pruebas de escenarios extremos |
+| Mensajes de WhatsApp | Funcionamiento confirmado por el usuario | Mantener regresión; revisar por separado los distintos tipos de mensajes |
+
+No convertir estas confirmaciones en aprobación de casos de seguridad, integridad de base de datos o reportes que no se hayan probado expresamente.
+
 ## Estado
 
 Las pruebas unitarias, Android Lint, compilación Debug y suite instrumentada se ejecutan en CI. En la ejecución de referencia del 9 de diciembre de 2026 se completaron 118 pruebas instrumentadas en emulador Android 15, sin fallos ni omisiones. Esto valida la suite automatizada, pero no sustituye las comprobaciones físicas del dispositivo. Los casos SEC-01 a SEC-10 siguen pendientes de certificación física salvo aquellos que el usuario haya confirmado expresamente como realizados; registrar cada resultado y dispositivo antes de cambiar su estado. El APK Debug de CI es solo para pruebas internas; no es un APK de distribución firmado.
