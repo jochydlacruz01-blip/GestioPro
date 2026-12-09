@@ -74,11 +74,12 @@ internal object BackupEncryption {
             // the Room database as a plain SQLite file. Accept only its exact SQLite
             // signature as this legacy format; arbitrary files must never bypass auth.
             val buffered = if (input.markSupported()) input else input.buffered()
-            buffered.mark(MAGIC.size)
-            val prefix = ByteArray(MAGIC.size)
+            val sqliteMagic = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+            val prefixSize = maxOf(MAGIC.size, sqliteMagic.size)
+            buffered.mark(prefixSize)
+            val prefix = ByteArray(prefixSize)
             val prefixCount = buffered.read(prefix)
             buffered.reset()
-            val sqliteMagic = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
             if (prefixCount == sqliteMagic.size && prefix.contentEquals(sqliteMagic)) {
                 var total = 0L
                 while (true) {
