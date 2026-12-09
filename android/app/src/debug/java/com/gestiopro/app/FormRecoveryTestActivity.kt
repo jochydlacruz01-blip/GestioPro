@@ -44,6 +44,9 @@ class FormRecoveryTestActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             RecoveryFormHost(
+                initialCustomerId = intent.getStringExtra("customerId") ?: "customer-initial",
+                initialSupplierId = intent.getStringExtra("supplierId") ?: "supplier-initial",
+                initialProductId = intent.getStringExtra("productId") ?: "product-initial",
                 onSnapshot = { currentForm = it },
                 onUpdateAvailable = { updateForm = it }
             )
@@ -53,10 +56,13 @@ class FormRecoveryTestActivity : ComponentActivity() {
 
 @Composable
 private fun RecoveryFormHost(
+    initialCustomerId: String,
+    initialSupplierId: String,
+    initialProductId: String,
     onSnapshot: (RecoveryFormValues) -> Unit,
     onUpdateAvailable: (((RecoveryFormValues) -> Unit)) -> Unit
 ) {
-    var customerId by rememberSaveable { mutableStateOf("customer-initial") }
+    var customerId by rememberSaveable { mutableStateOf(initialCustomerId) }
     var customerName by rememberSaveable(customerId) { mutableStateOf("Cliente inicial") }
     var customerDocument by rememberSaveable(customerId) { mutableStateOf("") }
     var customerPhone by rememberSaveable(customerId) { mutableStateOf("") }
@@ -64,7 +70,7 @@ private fun RecoveryFormHost(
     var customerBalance by rememberSaveable(customerId) { mutableStateOf("0") }
     var customerBalanceDate by rememberSaveable(customerId) { mutableStateOf("2026-12-09") }
 
-    var supplierId by rememberSaveable { mutableStateOf("supplier-initial") }
+    var supplierId by rememberSaveable { mutableStateOf(initialSupplierId) }
     var supplierName by rememberSaveable(supplierId) { mutableStateOf("Proveedor inicial") }
     var supplierDocument by rememberSaveable(supplierId) { mutableStateOf("") }
     var supplierPhone by rememberSaveable(supplierId) { mutableStateOf("") }
@@ -72,7 +78,7 @@ private fun RecoveryFormHost(
     var supplierBalance by rememberSaveable(supplierId) { mutableStateOf("0") }
     var supplierBalanceDate by rememberSaveable(supplierId) { mutableStateOf("2026-12-09") }
 
-    var productId by rememberSaveable { mutableStateOf("product-initial") }
+    var productId by rememberSaveable { mutableStateOf(initialProductId) }
     var productSku by rememberSaveable(productId) { mutableStateOf("") }
     var productName by rememberSaveable(productId) { mutableStateOf("Producto inicial") }
     var productDescription by rememberSaveable(productId) { mutableStateOf("") }
