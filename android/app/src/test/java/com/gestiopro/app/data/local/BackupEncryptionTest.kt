@@ -142,7 +142,7 @@ class BackupEncryptionTest {
 
     @Test
     fun legacyPlainSqliteBackupCanBeRestoredWithoutPassword() {
-        val original = "SQLite format 3\\u0000".toByteArray(Charsets.US_ASCII) +
+        val original = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII) +
             ByteArray(256) { (it % 127).toByte() }
         val restored = ByteArrayOutputStream()
 
