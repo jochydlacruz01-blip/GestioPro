@@ -1,6 +1,6 @@
 # Validación física de GestiónPro
 
-Esta lista se ejecuta en un teléfono o tableta Android real. **No sustituirla por una prueba de emulador.** La compilación de CI solo compila las pruebas instrumentadas; no las ejecuta.
+Esta lista se ejecuta en un teléfono o tableta Android real. **No sustituirla por una prueba de emulador.** CI ejecuta pruebas unitarias y la suite instrumentada en un emulador Android 15; esas ejecuciones no sustituyen la certificación física.
 
 ## Preparación
 
@@ -16,11 +16,11 @@ Estos casos son obligatorios antes de aprobar la prioridad 1. Ejecutarlos con un
 
 | ID | Prueba | Resultado esperado |
 |---|---|---|
-| SEC-01 | Actualizar una instalación que ya contiene clientes, productos, ventas, compras, pagos, devoluciones y cierres | La base se migra a SQLCipher; todos los registros y relaciones permanecen; Room abre con esquema 15 |
+| SEC-01 | Actualizar una instalación que ya contiene clientes, productos, ventas, compras, pagos, devoluciones y cierres | La base se migra a SQLCipher; todos los registros y relaciones permanecen; Room abre con esquema 26 |
 | SEC-02 | Inspeccionar el archivo local de base de datos después de la migración | No comienza con la cabecera SQLite en texto plano; abrirlo sin clave falla; la aplicación lo abre con su clave local |
 | SEC-03 | Cerrar y volver a abrir la aplicación con bloqueo de pantalla configurado | Se solicita credencial del dispositivo o biometría antes de mostrar información del negocio |
 | SEC-04 | Cambiar entre primer plano y segundo plano y volver a la aplicación | Se vuelve a exigir autenticación; no se muestra contenido antes del desbloqueo |
-| SEC-05 | Exportar un respaldo y restaurarlo en el mismo dispositivo | La contraseña del respaldo se valida; datos, fotos, perfil, versión 15 y relaciones permanecen |
+| SEC-05 | Exportar un respaldo y restaurarlo en el mismo dispositivo | La contraseña del respaldo se valida; datos, fotos, perfil, versión 26 y relaciones permanecen |
 | SEC-06 | Restaurar un respaldo en un segundo dispositivo de prueba | La copia se cifra con la clave local del segundo dispositivo y abre sin depender del Keystore del primero |
 | SEC-07 | Interrumpir una restauración antes de instalar la base nueva y volver a abrir la aplicación | Se recuperan la base y fotografías anteriores; no se crea una base vacía |
 | SEC-08 | Interrumpir la restauración después de instalar la base nueva y volver a abrir la aplicación | Se completa la restauración confirmada y se recuperan fotos y perfil correspondientes |
@@ -33,7 +33,7 @@ La migración debe conservar expresamente `user_version` y `application_id` de S
 
 | ID | Prueba | Resultado esperado |
 |---|---|---|
-| DB-01 | Importar una copia de seguridad de esquema 8 o anterior | Room ejecuta las migraciones disponibles hasta esquema 15; integridad, tablas y claves foráneas válidas |
+| DB-01 | Importar una copia de seguridad de esquema 8 o anterior | Room ejecuta las migraciones disponibles hasta esquema 26; integridad, tablas y claves foráneas válidas |
 | INV-01 | Crear producto con existencia inicial | Existencia correcta y movimiento `OPENING_BALANCE` en el historial |
 | INV-02 | Ajustar inventario hacia arriba y hacia abajo | Existencia nunca negativa; cada ajuste deja movimiento con saldo anterior y posterior |
 | INV-03 | Archivar un producto | No aparece en nuevas ventas ni compras; historial y devoluciones siguen accesibles |
@@ -63,4 +63,4 @@ La migración debe conservar expresamente `user_version` y `application_id` de S
 
 ## Estado
 
-Las pruebas unitarias, Android Lint y la compilación de las pruebas instrumentadas se ejecutan en CI. La suite instrumentada compila, pero no se considera ejecutada hasta realizarla en hardware real. Los casos SEC-01 a SEC-10 siguen pendientes de certificación física. El APK Debug de CI es solo para pruebas internas; no es un APK de distribución firmado.
+Las pruebas unitarias, Android Lint, compilación Debug y suite instrumentada se ejecutan en CI. En la ejecución de referencia del 9 de diciembre de 2026 se completaron 118 pruebas instrumentadas en emulador Android 15, sin fallos ni omisiones. Esto valida la suite automatizada, pero no sustituye las comprobaciones físicas del dispositivo. Los casos SEC-01 a SEC-10 siguen pendientes de certificación física salvo aquellos que el usuario haya confirmado expresamente como realizados; registrar cada resultado y dispositivo antes de cambiar su estado. El APK Debug de CI es solo para pruebas internas; no es un APK de distribución firmado.
