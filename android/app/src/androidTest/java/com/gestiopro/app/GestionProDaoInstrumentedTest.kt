@@ -3671,7 +3671,7 @@ class GestionProDaoInstrumentedTest {
         }
         assertTrue(failed.exceptionOrNull() is PurchaseSaveException)
         assertEquals(
-            "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE",
+            "VALIDATE_SUPPLIER_PAYMENT",
             (failed.exceptionOrNull() as PurchaseSaveException).stage
         )
         assertTrue(dao.purchaseById("purchase-partial-1000") == null)
