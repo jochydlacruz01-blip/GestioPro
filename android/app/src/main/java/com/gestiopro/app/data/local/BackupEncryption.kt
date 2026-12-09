@@ -78,7 +78,13 @@ internal object BackupEncryption {
             val prefixSize = maxOf(MAGIC.size, sqliteMagic.size)
             buffered.mark(prefixSize)
             val prefix = ByteArray(prefixSize)
-            val prefixCount = buffered.read(prefix)
+            var prefixCount = 0
+            while (prefixCount < prefix.size) {
+                val count = buffered.read(prefix, prefixCount, prefix.size - prefixCount)
+                if (count < 0) break
+                if (count == 0) continue
+                prefixCount += count
+            }
             buffered.reset()
             if (prefixCount == sqliteMagic.size && prefix.contentEquals(sqliteMagic)) {
                 var total = 0L
