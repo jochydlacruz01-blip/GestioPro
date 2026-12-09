@@ -348,7 +348,7 @@ private fun GestionProApp(
             )
         )
     }
-    var pendingProductPhotoId by remember { mutableStateOf<String?>(null) }
+    var pendingProductPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
     var productPhotoRevision by remember { mutableIntStateOf(0) }
     val productPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onExternalPickerFinished()
@@ -3729,16 +3729,18 @@ private fun ProductEditor(
     var formError by remember { mutableStateOf<String?>(null) }
     var selectedSupplierId by rememberSaveable { mutableStateOf<String?>(null) }
     var supplierMenuExpanded by remember { mutableStateOf(false) }
-    var imageUri by remember { mutableStateOf<Uri?>(null) }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
-    var cameraFile by remember { mutableStateOf<File?>(null) }
+    // Uri is Parcelable, so rememberSaveable preserves the selected image and camera
+    // destination when Android recreates this editor while an external picker is open.
+    var imageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var cameraFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onExternalPickerFinished()
-        cameraFile?.delete()
-        cameraFile = null
+        cameraFileName?.let { File(File(context.filesDir, "product_images"), it).delete() }
+        cameraFileName = null
         cameraUri = null
         imageUri = uri
     }
@@ -3747,8 +3749,8 @@ private fun ProductEditor(
         if (success && cameraUri != null) {
             imageUri = cameraUri
         } else {
-            cameraFile?.delete()
-            cameraFile = null
+            cameraFileName?.let { File(File(context.filesDir, "product_images"), it).delete() }
+            cameraFileName = null
             cameraUri = null
         }
     }
@@ -3779,13 +3781,13 @@ private fun ProductEditor(
                 val directory = File(context.filesDir, "product_images")
                 check(directory.exists() || directory.mkdirs()) { "No se pudo preparar la cámara." }
                 if (imageUri == cameraUri) imageUri = null
-                cameraFile?.delete()
+                cameraFileName?.let { File(directory, it).delete() }
                 val file = File(directory, "capture-${UUID.randomUUID()}.jpg")
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                cameraFile = file
+                cameraFileName = file.name
                 cameraUri = uri
                 onExternalPickerStarted()
-                try { cameraLauncher.launch(uri) } catch (error: Exception) { onExternalPickerFinished(); cameraFile?.delete(); cameraFile = null; cameraUri = null; formError = error.message ?: "No se pudo abrir la cámara." }
+                try { cameraLauncher.launch(uri) } catch (error: Exception) { onExternalPickerFinished(); cameraFileName?.let { File(directory, it).delete() }; cameraFileName = null; cameraUri = null; formError = error.message ?: "No se pudo abrir la cámara." }
             }, modifier = Modifier.weight(1f)) {
                 Text("Tomar foto")
             }
