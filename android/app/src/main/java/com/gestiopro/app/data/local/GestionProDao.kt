@@ -569,9 +569,7 @@ abstract class GestionProDao {
             INNER JOIN sales s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
-                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
-              AND NOT EXISTS (SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
-                AND sm.movementType = 'SALE_CANCEL' AND sm.createdAt < :endExclusive)), 0)
+                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
