@@ -167,6 +167,9 @@ internal object DatabaseEncryption {
             check(isValidEncryptedDatabase(source, passphrase)) {
                 "La base cifrada no superó la validación antes de crear el respaldo."
             }
+            // Read the persistent journal mode before opening SQLCipher for export.
+            // Restore WAL afterwards if the export connection changes it.
+            val originalJournalMode = readEncryptedJournalMode(source, passphrase)
             val destinationDirectory = destination.absoluteFile.parentFile
                 ?: error("No se encontró el directorio temporal del respaldo.")
             check(destinationDirectory.isDirectory || destinationDirectory.mkdirs()) {
@@ -263,7 +266,17 @@ internal object DatabaseEncryption {
                     database.execSQL("DETACH DATABASE plaintext")
                 }
             } finally {
-                database.close()
+                try {
+                    if (originalJournalMode == "wal") {
+                        database.rawQuery("PRAGMA journal_mode=WAL", null).use { cursor ->
+                            check(cursor.moveToFirst() && cursor.getString(0).equals("wal", ignoreCase = true)) {
+                                "No se pudo restaurar el modo WAL original de la base después de exportar el respaldo."
+                            }
+                        }
+                    }
+                } finally {
+                    database.close()
+                }
             }
 
             check(destinationFile.isFile && destinationFile.length() > 0L) {
@@ -460,6 +473,25 @@ internal object DatabaseEncryption {
             }
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun readEncryptedJournalMode(file: File, passphrase: ByteArray): String {
+        val database = SQLiteDatabase.openDatabase(
+            file.absolutePath,
+            passphrase,
+            null,
+            SQLiteDatabase.OPEN_READONLY,
+            null,
+            null
+        )
+        return try {
+            database.rawQuery("PRAGMA journal_mode", null).use { cursor ->
+                check(cursor.moveToFirst()) { "No se pudo leer el modo de diario de la base cifrada." }
+                cursor.getString(0).lowercase()
+            }
+        } finally {
+            database.close()
         }
     }
 
