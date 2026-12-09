@@ -80,9 +80,25 @@ class GestionProDaoInstrumentedTest {
             ))
         }.isFailure)
 
-        assertTrue(dao.paymentsForSale("method-sale").isEmpty())
-        assertTrue(dao.supplierPaymentsForPurchase("method-purchase").isEmpty())
-        assertTrue(dao.expensesBetween(LocalDate.now().toString() + "T00:00:00", LocalDate.now().plusDays(1).toString() + "T00:00:00").isEmpty())
+        assertTrue(dao.registerPayment(
+            "method-sale", 1_000L, timestamp, "Cobro sin clasificar por defecto"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment(
+            "method-purchase", 1_000L, timestamp, "Pago sin clasificar por defecto"
+        ) is PaymentValidation.Accepted)
+
+        val start = LocalDate.now().toString()
+        val end = LocalDate.now().plusDays(1).toString()
+        val report = dao.periodReport(start, end)
+        assertEquals(1_000L, report.unclassifiedCollectionsCents)
+        assertEquals(1_000L, report.unclassifiedSupplierPaymentsCents)
+        assertEquals(0L, report.cashCollectionsCents)
+        assertEquals(0L, report.nonCashCollectionsCents)
+        assertEquals(0L, report.cashSupplierPaymentsCents)
+        assertEquals(0L, report.nonCashSupplierPaymentsCents)
+        assertEquals("Sin clasificar", dao.paymentsForSale("method-sale").single().paymentMethod)
+        assertEquals("Sin clasificar", dao.supplierPaymentsForPurchase("method-purchase").single().paymentMethod)
+        assertTrue(dao.expensesBetween(start + "T00:00:00", end + "T00:00:00").isEmpty())
     }
 
     @Test
@@ -777,7 +793,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
-        assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "card", paymentMethod = "Tarjeta") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
         dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp))
 
