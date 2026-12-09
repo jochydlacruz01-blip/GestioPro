@@ -76,9 +76,10 @@ object ProductPhotoSharing {
                 throw IllegalStateException("No se pudo guardar la fotografía del producto.")
             }
             if (hadPrevious) {
-                check(!previous.exists() || previous.delete()) {
-                    "La fotografía nueva se guardó, pero no se pudo limpiar la copia anterior."
-                }
+                // The new image is already installed. Cleanup is best-effort: if the
+                // rollback file cannot be removed now, startup recovery will remove it
+                // because the destination exists. Do not report a failed save here.
+                previous.delete()
             }
             directory.listFiles()?.filter {
                 it.name.startsWith("$productId.") && it != destination &&
