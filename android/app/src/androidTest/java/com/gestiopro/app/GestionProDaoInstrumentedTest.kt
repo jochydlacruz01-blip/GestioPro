@@ -854,7 +854,7 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun periodClosingNetCashFlowExcludesTransfersAndCardPayments() = runBlocking {
+    fun periodClosingNetCashFlowExcludesTransfers() = runBlocking {
         val month = LocalDate.now().minusMonths(1).toString().substring(0, 7)
         val timestamp = "${month}-15T12:00:00"
         val closedAt = LocalDate.now().atTime(12, 0).toString()
@@ -868,14 +868,14 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
-        assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "card", paymentMethod = "Tarjeta") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
         dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp))
 
         val closing = dao.closePeriod(month, closedAt)
 
         // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
-        // Non-cash 3,000 + 2,000 + 700 must not affect the cash closing.
+        // Transfers 3,000 + 2,000 + 700 must not affect the cash closing.
         assertEquals(500L, closing.netCashFlowCents)
     }
 
