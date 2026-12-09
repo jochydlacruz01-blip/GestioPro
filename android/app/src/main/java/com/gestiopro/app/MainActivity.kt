@@ -264,9 +264,9 @@ private fun GestionProApp(
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var reportAuxiliariesLoading by remember { mutableStateOf(false) }
-    var editingCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
-    var editingSupplier by remember { mutableStateOf<SupplierEntity?>(null) }
-    var editingProduct by remember { mutableStateOf<ProductEntity?>(null) }
+    var editingCustomerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingSupplierId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingProductId by rememberSaveable { mutableStateOf<String?>(null) }
     var productFilter by rememberSaveable { mutableStateOf("") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
@@ -1230,7 +1230,7 @@ private fun GestionProApp(
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { editingCustomer = c }) { Text("Editar") }
+                                    TextButton(onClick = { editingCustomerId = c.id }) { Text("Editar") }
                                     TextButton(onClick = {
                                         expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id
                                     }) { Text(if (expandedCustomerStatementId == c.id) "Ocultar estado" else "Estado de cuenta") }
@@ -1422,7 +1422,7 @@ private fun GestionProApp(
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { editingProduct = p }) { Text("Editar") }
+                                        TextButton(onClick = { editingProductId = p.id }) { Text("Editar") }
                                         TextButton(onClick = {
                                             pendingProductPhotoId = p.id
                                             onExternalPickerStarted()
@@ -1495,7 +1495,7 @@ private fun GestionProApp(
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address + if (supplier.active) "\nActivo" else "\nArchivado")
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { editingSupplier = supplier }) { Text("Editar") }
+                                    TextButton(onClick = { editingSupplierId = supplier.id }) { Text("Editar") }
                                      TextButton(onClick = {
                                          expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
                                      }) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta") }
@@ -2391,11 +2391,11 @@ private fun GestionProApp(
                 }
             }
         }
-        if (editingCustomer != null) {
-            val customerToEdit = editingCustomer!!
+        val customerToEdit = editingCustomerId?.let { id -> customers.firstOrNull { it.id == id } }
+        if (customerToEdit != null) {
             CustomerEditDialog(
                 customer = customerToEdit,
-                onDismiss = { editingCustomer = null },
+                onDismiss = { editingCustomerId = null },
                 onSave = { name, document, phone, address, openingBalance, openingBalanceDate ->
                     transferScope.launch {
                         try {
@@ -2419,11 +2419,11 @@ private fun GestionProApp(
                 }
             )
         }
-        if (editingSupplier != null) {
-            val supplierToEdit = editingSupplier!!
+        val supplierToEdit = editingSupplierId?.let { id -> suppliers.firstOrNull { it.id == id } }
+        if (supplierToEdit != null) {
             SupplierEditDialog(
                 supplier = supplierToEdit,
-                onDismiss = { editingSupplier = null },
+                onDismiss = { editingSupplierId = null },
                 onSave = { name, document, phone, address, openingBalance, openingBalanceDate ->
                     transferScope.launch {
                         try {
@@ -2529,11 +2529,11 @@ private fun GestionProApp(
                 dismissButton = { TextButton(onClick = { expenseToVoid = null }) { Text("Volver") } }
             )
         }
-        if (editingProduct != null) {
-            val productToEdit = editingProduct!!
+        val productToEdit = editingProductId?.let { id -> products.firstOrNull { it.id == id } }
+        if (productToEdit != null) {
             ProductEditDialog(
                 product = productToEdit,
-                onDismiss = { editingProduct = null },
+                onDismiss = { editingProductId = null },
                 onSave = { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
                     transferScope.launch {
                         try {
