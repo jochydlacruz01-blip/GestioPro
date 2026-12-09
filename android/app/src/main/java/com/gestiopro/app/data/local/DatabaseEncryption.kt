@@ -470,7 +470,7 @@ internal object DatabaseEncryption {
                 file.absolutePath,
                 passphrase,
                 null,
-                SQLiteDatabase.OPEN_READWRITE,
+                SQLiteDatabase.OPEN_READONLY,
                 null,
                 null
             )
