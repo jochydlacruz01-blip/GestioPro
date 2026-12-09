@@ -157,7 +157,7 @@ class BackupEncryptionTest {
 
     @Test
     fun legacySqliteSignatureIsDetectedWhenInputReturnsShortReads() {
-        val original = "SQLite format 3\\u0000".toByteArray(Charsets.US_ASCII) +
+        val original = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII) +
             ByteArray(128) { (it % 101).toByte() }
         val shortReadInput = object : java.io.ByteArrayInputStream(original) {
             override fun read(target: ByteArray, offset: Int, length: Int): Int {
