@@ -3737,7 +3737,7 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
 
 @Composable
 private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String) -> Unit) {
-    var name by remember(customer.id) { mutableStateOf(customer.name) }
+    var name by rememberSaveable(customer.id) { mutableStateOf(customer.name) }
     var document by rememberSaveable(customer.id) { mutableStateOf(customer.document.orEmpty()) }
     var phone by rememberSaveable(customer.id) { mutableStateOf(customer.phone) }
     var address by rememberSaveable(customer.id) { mutableStateOf(customer.address) }
