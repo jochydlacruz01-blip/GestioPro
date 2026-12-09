@@ -256,6 +256,36 @@ object ProductPhotoSharing {
         restoreInProgress.delete()
         restoreCommitted.delete()
 
+        // Recover an interrupted single-photo replacement. If the new destination
+        // exists, its write completed and the rollback copy is obsolete; otherwise
+        // restore the previous image. Abandoned .tmp files are never user-visible.
+        directory.listFiles()?.filter { it.isFile }?.forEach { file ->
+            val rollbackMatch = Regex("([0-9a-fA-F-]{36})\\.(jpg|png|webp|gif)\\.rollback")
+                .matchEntire(file.name)
+            if (rollbackMatch != null) {
+                val destination = File(
+                    directory,
+                    "${rollbackMatch.groupValues[1]}.${rollbackMatch.groupValues[2]}"
+                )
+                if (destination.exists()) {
+                    check(file.delete() || !file.exists()) {
+                        "No se pudo limpiar una fotografía anterior recuperada."
+                    }
+                } else {
+                    check(file.renameTo(destination)) {
+                        "No se pudo recuperar una fotografía interrumpida."
+                    }
+                }
+            } else if (file.name.matches(
+                    Regex("[0-9a-fA-F-]{36}\\.(jpg|png|webp|gif)\\.tmp")
+                )
+            ) {
+                check(file.delete() || !file.exists()) {
+                    "No se pudo limpiar una fotografía temporal interrumpida."
+                }
+            }
+        }
+
         val staleCaptureCutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
         directory.listFiles()?.filter {
             it.isFile && it.name.startsWith("capture-") && it.name.endsWith(".jpg") &&
