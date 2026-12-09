@@ -2930,16 +2930,40 @@ private fun SaleReturnEditor(
     save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
+    var initializedSaleId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<SaleReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<SaleReturnEntity>()) }
-    var selectedLineId by remember { mutableStateOf("") }
-    var qty by remember { mutableStateOf("1") }
-    var reason by remember { mutableStateOf("") }
-    var settlement by remember { mutableStateOf("credit") }
-    var refundPaymentMethod by remember { mutableStateOf("Efectivo") }
+    var selectedLineId by rememberSaveable { mutableStateOf("") }
+    var qty by rememberSaveable { mutableStateOf("1") }
+    var reason by rememberSaveable { mutableStateOf("") }
+    var settlement by rememberSaveable { mutableStateOf("credit") }
+    var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
-    var condition by remember { mutableStateOf("restock") }
-    var drafts by remember { mutableStateOf(emptyList<SaleReturnDraftLine>()) }
+    var condition by rememberSaveable { mutableStateOf("restock") }
+    var drafts by rememberSaveable(
+        stateSaver = listSaver<List<SaleReturnDraftLine>, String>(
+            save = { lines -> lines.flatMap { draft ->
+                listOf(
+                    draft.line.id, draft.line.saleId, draft.line.productId, draft.line.description,
+                    draft.line.quantityMilliUnits.toString(), draft.line.unitPriceCents.toString(),
+                    draft.line.lineTotalCents.toString(), draft.line.unitCostCents.toString(),
+                    draft.line.costSnapshotKnown.toString(), draft.quantityMilliUnits.toString(),
+                    draft.amountCents.toString(), draft.condition
+                )
+            } },
+            restore = { saved -> saved.chunked(12).mapNotNull { v ->
+                if (v.size != 12) return@mapNotNull null
+                val numbers = v.slice(4..7).map { it.toLongOrNull() ?: return@mapNotNull null }
+                val known = v[8].toBooleanStrictOrNull() ?: return@mapNotNull null
+                val draftQty = v[9].toLongOrNull() ?: return@mapNotNull null
+                val amount = v[10].toLongOrNull() ?: return@mapNotNull null
+                SaleReturnDraftLine(
+                    SaleLineEntity(v[0], v[1], v[2], v[3], numbers[0], numbers[1], numbers[2], numbers[3], known),
+                    draftQty, amount, v[11]
+                )
+            } }
+        )
+    ) { mutableStateOf(emptyList()) }
     var saleExpanded by remember { mutableStateOf(false) }
     var lineExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -2957,11 +2981,16 @@ private fun SaleReturnEditor(
             options = loadLines(saleId)
             history = loadReturns(saleId)
         }
-        selectedLineId = ""
-        drafts = emptyList()
-        qty = "1"
-        settlement = if ((sale?.balanceCents ?: 0L) > 0L) "credit" else "refund"
-        refundPaymentMethod = "Efectivo"
+        if (initializedSaleId != saleId) {
+            initializedSaleId = saleId
+            selectedLineId = ""
+            drafts = emptyList()
+            qty = "1"
+            reason = ""
+            condition = "restock"
+            settlement = if ((sale?.balanceCents ?: 0L) > 0L) "credit" else "refund"
+            refundPaymentMethod = "Efectivo"
+        }
     }
 
     EditorCard("Registrar devolución") {
@@ -3152,15 +3181,39 @@ private fun PurchaseReturnEditor(
     save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
+    var initializedPurchaseId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<PurchaseReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
-    var selectedLineId by remember { mutableStateOf("") }
-    var qty by remember { mutableStateOf("1") }
-    var reason by remember { mutableStateOf("") }
-    var settlement by remember { mutableStateOf("credit") }
-    var refundPaymentMethod by remember { mutableStateOf("Efectivo") }
+    var selectedLineId by rememberSaveable { mutableStateOf("") }
+    var qty by rememberSaveable { mutableStateOf("1") }
+    var reason by rememberSaveable { mutableStateOf("") }
+    var settlement by rememberSaveable { mutableStateOf("credit") }
+    var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
-    var drafts by remember { mutableStateOf(emptyList<PurchaseReturnDraftLine>()) }
+    var drafts by rememberSaveable(
+        stateSaver = listSaver<List<PurchaseReturnDraftLine>, String>(
+            save = { lines -> lines.flatMap { draft ->
+                listOf(
+                    draft.line.id, draft.line.purchaseId, draft.line.productId, draft.line.description,
+                    draft.line.quantityMilliUnits.toString(), draft.line.unitCostCents.toString(),
+                    draft.line.lineTotalCents.toString(), draft.quantityMilliUnits.toString(),
+                    draft.amountCents.toString()
+                )
+            } },
+            restore = { saved -> saved.chunked(9).mapNotNull { v ->
+                if (v.size != 9) return@mapNotNull null
+                val quantity = v[4].toLongOrNull() ?: return@mapNotNull null
+                val unitCost = v[5].toLongOrNull() ?: return@mapNotNull null
+                val total = v[6].toLongOrNull() ?: return@mapNotNull null
+                val draftQty = v[7].toLongOrNull() ?: return@mapNotNull null
+                val amount = v[8].toLongOrNull() ?: return@mapNotNull null
+                PurchaseReturnDraftLine(
+                    PurchaseLineEntity(v[0], v[1], v[2], v[3], quantity, unitCost, total),
+                    draftQty, amount
+                )
+            } }
+        )
+    ) { mutableStateOf(emptyList()) }
     var purchaseExpanded by remember { mutableStateOf(false) }
     var lineExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -3183,11 +3236,15 @@ private fun PurchaseReturnEditor(
             options = loadLines(purchaseId)
             history = loadReturns(purchaseId)
         }
-        selectedLineId = ""
-        drafts = emptyList()
-        qty = "1"
-        settlement = if ((purchase?.balanceCents ?: 0L) > 0L) "credit" else "refund"
-        refundPaymentMethod = "Efectivo"
+        if (initializedPurchaseId != purchaseId) {
+            initializedPurchaseId = purchaseId
+            selectedLineId = ""
+            drafts = emptyList()
+            qty = "1"
+            reason = ""
+            settlement = if ((purchase?.balanceCents ?: 0L) > 0L) "credit" else "refund"
+            refundPaymentMethod = "Efectivo"
+        }
     }
 
     EditorCard("Devolver mercancía al proveedor") {
@@ -3574,11 +3631,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
 }
 @Composable
 private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (String, Long, String) -> Unit) {
-    var selectedId by remember { mutableStateOf("") }
+    var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
-    var increase by remember { mutableStateOf(true) }
+    var increase by rememberSaveable { mutableStateOf(true) }
     var amount by rememberSaveable { mutableStateOf("") }
-    var reason by remember { mutableStateOf("") }
+    var reason by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
