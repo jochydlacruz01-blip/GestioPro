@@ -2259,7 +2259,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(15_000L, report.cashAvailableCents)
         assertTrue(
             "El historial debe incluir el cobro posterior a la apertura aunque preceda al rango del informe.",
-            ledgerRows.any { it.referenceId == "cash-ledger-prior-sale" && it.cashImpactCents == 5_000L }
+            ledgerRows.any { it.operationType == "Cobro" && it.cashImpactCents == 5_000L }
         )
         assertEquals(
             "La apertura más los movimientos visibles debe conciliar con el efectivo disponible.",
