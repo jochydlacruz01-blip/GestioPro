@@ -3417,7 +3417,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
             }
         )
-    ) { mutableStateOf(emptyList()) }
+    ) { mutableStateOf<List<DraftTransactionLine>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
