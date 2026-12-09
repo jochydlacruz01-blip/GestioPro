@@ -571,6 +571,17 @@ class RestoreRecoveryInstrumentedTest {
             try {
                 legacy.execSQL("DROP INDEX IF EXISTS index_products_supplierId")
                 legacy.execSQL("PRAGMA user_version = 25")
+                // Reproduce the exact legacy Room identity hash observed in the user's
+                // failing backup, not the current v26 hash inherited from the snapshot.
+                legacy.execSQL(
+                    "UPDATE room_master_table SET identity_hash = 'b20dcc49199a44512261a53bfc9170af' WHERE id = 42"
+                )
+                legacy.rawQuery(
+                    "SELECT identity_hash FROM room_master_table WHERE id = 42", null
+                ).use { cursor ->
+                    assertTrue("La fixture debe contener la identidad Room histórica.", cursor.moveToFirst())
+                    assertEquals("b20dcc49199a44512261a53bfc9170af", cursor.getString(0))
+                }
             } finally {
                 legacy.close()
             }
