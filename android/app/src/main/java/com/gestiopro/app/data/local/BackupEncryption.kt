@@ -70,13 +70,37 @@ internal object BackupEncryption {
     fun decrypt(input: InputStream, output: OutputStream, passphrase: CharArray) {
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            require(passphrase.size in MIN_LEGACY_PASSPHRASE_LENGTH..MAX_PASSPHRASE_LENGTH) {
-                "La contraseña del respaldo debe tener entre 6 y 64 caracteres."
+            // Before portable password encryption was introduced, GestioPro exported
+            // the Room database as a plain SQLite file. Accept only its exact SQLite
+            // signature as this legacy format; arbitrary files must never bypass auth.
+            val buffered = if (input.markSupported()) input else input.buffered()
+            buffered.mark(MAGIC.size)
+            val prefix = ByteArray(MAGIC.size)
+            val prefixCount = buffered.read(prefix)
+            buffered.reset()
+            val sqliteMagic = "SQLite format 3\\u0000".toByteArray(Charsets.US_ASCII)
+            if (prefixCount == sqliteMagic.size && prefix.contentEquals(sqliteMagic)) {
+                var total = 0L
+                while (true) {
+                    val count = buffered.read(buffer)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    total += count
+                    require(total <= 1_000_000_000L) {
+                        "El respaldo antiguo supera el tamaño máximo permitido."
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.flush()
+                return
             }
-            val header = DataInputStream(input)
+            require(passphrase.size in MIN_LEGACY_PASSPHRASE_LENGTH..MAX_PASSPHRASE_LENGTH) {
+                "Este respaldo requiere la contraseña con la que fue creado."
+            }
+            val header = DataInputStream(buffered)
             val magic = ByteArray(MAGIC.size)
             header.readFully(magic)
-            require(magic.contentEquals(MAGIC)) { "El archivo no es un respaldo cifrado de GestiónPro." }
+            require(magic.contentEquals(MAGIC)) { "El archivo no es un respaldo cifrado de GestiónPro ni una base SQLite antigua válida." }
             val version = header.readInt()
             require(version == FORMAT_VERSION) { "La versión del respaldo no es compatible." }
             val iterations = header.readInt()
