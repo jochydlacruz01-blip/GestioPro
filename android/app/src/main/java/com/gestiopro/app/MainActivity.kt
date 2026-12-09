@@ -2407,7 +2407,7 @@ private fun GestionProApp(
                                     openingCents, openingDate
                                 )
                             }
-                            editingCustomer = null
+                            editingCustomerId = null
                             message = "Cliente actualizado."
                             refresh++
                         } catch (error: Exception) {
@@ -2435,7 +2435,7 @@ private fun GestionProApp(
                                     openingCents, openingDate
                                 )
                             }
-                            editingSupplier = null
+                            editingSupplierId = null
                             message = "Proveedor actualizado."
                             refresh++
                         } catch (error: Exception) {
@@ -2544,7 +2544,7 @@ private fun GestionProApp(
                                     safetyStockDays.toInt(), LocalDateTime.now().toString()
                                 )
                             }
-                            editingProduct = null
+                            editingProductId = null
                             message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
                             refresh++
                         } catch (error: Exception) {
