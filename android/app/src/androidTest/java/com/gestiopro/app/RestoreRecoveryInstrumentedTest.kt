@@ -554,6 +554,48 @@ class RestoreRecoveryInstrumentedTest {
     }
 
     @Test
+    fun restoringVersion25BackupWithLegacyRoomIdentityReconcilesProductSupplierIndex() {
+        var snapshot: File? = null
+        try {
+            com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
+            val workspace = com.gestiopro.app.data.local.DatabaseTransfer.backupScratchDirectory(context)
+            val snapshotFile = File(workspace, "legacy-v25-" + java.util.UUID.randomUUID() + ".db")
+            snapshot = snapshotFile
+            com.gestiopro.app.data.local.DatabaseEncryption.exportPlaintextBackup(context, snapshotFile)
+            val legacy = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshotFile.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                legacy.execSQL("DROP INDEX IF EXISTS index_products_supplierId")
+                legacy.execSQL("PRAGMA user_version = 25")
+            } finally {
+                legacy.close()
+            }
+            com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshotFile)
+            com.gestiopro.app.data.local.GestionProDatabase.migrateBackupFile(context, snapshotFile.name)
+            val migrated = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshotFile.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            )
+            try {
+                migrated.rawQuery(
+                    "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_products_supplierId'", null
+                ).use { cursor ->
+                    assertTrue("La migración v25 -> v26 debe restaurar el índice esperado.", cursor.moveToFirst())
+                }
+                migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(26, cursor.getInt(0))
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            snapshot?.delete()
+            com.gestiopro.app.data.local.GestionProDatabase.closeInstance()
+        }
+    }
+
+    @Test
     fun restoringLegacyPlainSqliteBackupWithoutPasswordPreservesItsRows() = runBlocking {
         var snapshot: File? = null
         try {
