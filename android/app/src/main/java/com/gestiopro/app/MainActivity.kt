@@ -252,8 +252,8 @@ private fun GestionProApp(
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
-    var reportStartDate by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
-    var reportEndDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
+    var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
@@ -367,7 +367,7 @@ private fun GestionProApp(
         }
     }
     val previousMonth = LocalDate.now().minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM"))
-    var closingMonth by remember { mutableStateOf(previousMonth) }
+    var closingMonth by rememberSaveable { mutableStateOf(previousMonth) }
     val transferScope = rememberCoroutineScope()
     var transferBusy by remember { mutableStateOf(false) }
     var showBackupPasswordDialog by remember { mutableStateOf(false) }
