@@ -1302,6 +1302,40 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun unclassifiedSaleRefundIsExcludedFromCashFlow() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(
+            sale("sale-unclassified-refund", 5_000L),
+            listOf(saleLine("sale-unclassified-refund").copy(
+                unitPriceCents = 5_000L, lineTotalCents = 5_000L
+            ))
+        )
+        assertTrue(dao.registerPayment(
+            "sale-unclassified-refund", 5_000L, now(), "Cobro original", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                "sale-unclassified-refund-return", "sale-unclassified-refund",
+                2_500L, "refund", "Reembolso sin método especificado", now()
+            ),
+            listOf(SaleReturnLineEntity(
+                "sale-unclassified-refund-line", "sale-unclassified-refund-return",
+                "line-sale-unclassified-refund", "product-1", 500L, 2_500L, 1_250L, "damaged"
+            ))
+        )
+
+        val report = dao.periodReport(monthStart(), nextMonthStart())
+        assertEquals(2_500L, report.refundsCents)
+        assertEquals(0L, report.cashRefundsCents)
+        assertEquals(0L, report.nonCashRefundsCents)
+        assertEquals(2_500L, report.unclassifiedRefundsCents)
+        val row = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 50, 0)
+            .single { it.referenceId == "sale-unclassified-refund-return" }
+        assertEquals(0L, row.cashImpactCents)
+    }
+
+    @Test
     fun saleRefundCashImpactUsesActualRefundPaymentMethod() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-refund-methods", 10_000L), listOf(saleLine("sale-refund-methods")))
