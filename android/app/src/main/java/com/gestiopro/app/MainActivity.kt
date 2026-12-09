@@ -732,6 +732,13 @@ private fun GestionProApp(
     }
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+        // Never leave figures from the previous period visible while the new range loads.
+        report = null
+        profit = null
+        cashTransactions = emptyList()
+        bankTransactions = emptyList()
+        inventoryReportRows = emptyList()
+        receivablesAgingRows = emptyList()
         try {
             val selectedReportStart = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
             val selectedReportEnd = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
