@@ -2929,7 +2929,7 @@ class GestionProDaoInstrumentedTest {
                 "refund", "Reembolso parcial del proveedor", now(), "Efectivo"
             ),
             listOf(PurchaseReturnLineEntity(
-                "cross-period-supplier-refund-line", "cross-period-cash-purchase",
+                "cross-period-supplier-refund-line", "cross-period-supplier-refund",
                 "cross-period-cash-purchase-line", "product-1", 500L, 4_000L
             ))
         )
