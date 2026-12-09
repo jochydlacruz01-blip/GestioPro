@@ -96,6 +96,39 @@ class ProductPhotoSharingInstrumentedTest {
         assertFalse(File(previous.parentFile, "$productId.jpg.tmp").exists())
     }
 
+
+    @Test
+    fun interruptedPhotoReplacementRestoresPreviousImageAndRemovesTemporaryFile() {
+        val directory = File(context.filesDir, "product_images").apply { mkdirs() }
+        val previous = createPng("rollback-source.png", Bitmap.Config.ARGB_8888).readBytes()
+        val rollback = File(directory, "$productId.png.rollback").apply { writeBytes(previous) }
+        val temporary = File(directory, "$productId.png.tmp").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        val recovered = requireNotNull(ProductPhotoSharing.photoFileForThumbnail(context, productId))
+        assertTrue(recovered.isFile)
+        assertTrue(recovered.readBytes().contentEquals(previous))
+        assertFalse(rollback.exists())
+        assertFalse(temporary.exists())
+        assertEquals(1, ProductPhotoSharing.photoFilesForBackup(context).size)
+    }
+
+    @Test
+    fun interruptedPhotoReplacementKeepsInstalledImageAndDiscardsRollbackCopy() {
+        val directory = File(context.filesDir, "product_images").apply { mkdirs() }
+        val installed = createPng("installed.png", Bitmap.Config.ARGB_8888).readBytes()
+        val obsolete = createPng("obsolete.png", Bitmap.Config.RGB_565).readBytes()
+        val destination = File(directory, "$productId.png").apply { writeBytes(installed) }
+        val rollback = File(directory, "$productId.png.rollback").apply { writeBytes(obsolete) }
+
+        ProductPhotoSharing.recoverInterruptedRestore(context)
+
+        assertTrue(destination.readBytes().contentEquals(installed))
+        assertFalse(rollback.exists())
+        assertEquals(1, ProductPhotoSharing.photoFilesForBackup(context).size)
+    }
+
     private fun createPng(name: String, config: Bitmap.Config): File {
         val bitmap = Bitmap.createBitmap(2, 2, config)
         return File(sourceDirectory, name).also { file ->
@@ -119,6 +152,8 @@ private class IsolatedPhotoContext(base: Context) : ContextWrapper(base) {
     override fun getApplicationContext(): Context = this
     override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
     override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
+    override fun getNoBackupFilesDir(): File = File(root, "no_backup").apply { mkdirs() }
+    override fun getDatabasePath(name: String): File = File(File(root, "databases").apply { mkdirs() }, name)
 
     fun cleanup() {
         root.deleteRecursively()
