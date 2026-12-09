@@ -803,6 +803,8 @@ private fun GestionProApp(
     }
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+        // Do not display a bank balance calculated for the previous end date.
+        bankBalanceSnapshot = null
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
