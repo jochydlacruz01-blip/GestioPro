@@ -19,7 +19,7 @@ data class CustomerEntity(
     val openingBalanceAt: String? = null
 )
 
-@Entity(tableName = "products", indices = [Index(value = ["sku"], unique = true)])
+@Entity(tableName = "products", indices = [Index(value = ["sku"], unique = true), Index(value = ["supplierId"])])
 data class ProductEntity(
     @PrimaryKey val id: String,
     val sku: String,
