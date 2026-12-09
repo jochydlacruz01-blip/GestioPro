@@ -51,6 +51,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationFifteenToSixteenToleratesExistingCostSnapshotColumns() {
+        val db = database.openHelper.writableDatabase
+        // Simulate a device whose schema marker is still v15 even though one
+        // cost snapshot column was already written by an interrupted/older build.
+        db.execSQL("ALTER TABLE stock_movements DROP COLUMN costAfterCents")
+        val before = mutableSetOf<String>()
+        db.query("PRAGMA table_info(stock_movements)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) before += cursor.getString(nameIndex)
+        }
+        assertTrue(before.contains("costBeforeCents"))
+        assertTrue(!before.contains("costAfterCents"))
+
+        GestionProDatabase.MIGRATION_15_16.migrate(db)
+
+        val after = mutableSetOf<String>()
+        db.query("PRAGMA table_info(stock_movements)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) after += cursor.getString(nameIndex)
+        }
+        assertTrue(after.contains("costBeforeCents"))
+        assertTrue(after.contains("costAfterCents"))
+        assertEquals(1, after.count { it == "costBeforeCents" })
+        assertEquals(1, after.count { it == "costAfterCents" })
+    }
+
+    @Test
     fun financialEntriesRejectCardAndOtherPaymentMethods() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("method-sale", 10_000L))
