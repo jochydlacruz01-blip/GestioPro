@@ -279,8 +279,10 @@ class GestionProDaoInstrumentedTest {
             )
         }.isFailure)
 
-        assertEquals(6_000L, dao.customerOpeningBalancePaymentsTotal("opening-customer"))
-        assertEquals(5_000L, dao.supplierOpeningBalancePaymentsTotal("opening-supplier"))
+        // Original payments and their negative reversal entries must net to zero.
+        // The outstanding debt is asserted separately through openCustomer/ SupplierOpeningBalances.
+        assertEquals(0L, dao.customerOpeningBalancePaymentsTotal("opening-customer"))
+        assertEquals(0L, dao.supplierOpeningBalancePaymentsTotal("opening-supplier"))
         assertEquals(2, dao.customerOpeningBalancePaymentCount("opening-customer"))
         assertEquals(4, dao.supplierOpeningBalancePaymentCount("opening-supplier"))
         assertTrue(runCatching {
