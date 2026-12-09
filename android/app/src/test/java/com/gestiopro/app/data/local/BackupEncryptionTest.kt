@@ -93,6 +93,20 @@ class BackupEncryptionTest {
     }
 
     @Test
+    fun encryptedBackupCannotBeRestoredWithAnEmptyPassword() {
+        val encrypted = ByteArrayOutputStream()
+        BackupEncryption.encrypt(ByteArrayInputStream("respaldo protegido".toByteArray()), encrypted, "123456".toCharArray())
+
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupEncryption.decrypt(
+                ByteArrayInputStream(encrypted.toByteArray()),
+                ByteArrayOutputStream(),
+                charArrayOf()
+            )
+        }
+    }
+
+    @Test
     fun decryptionRejectsPasswordsLongerThanSixtyFourCharacters() {
         val encrypted = ByteArrayOutputStream()
         BackupEncryption.encrypt(ByteArrayInputStream("respaldo".toByteArray()), encrypted, "123456".toCharArray())
