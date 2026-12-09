@@ -1370,7 +1370,7 @@ class GestionProDaoInstrumentedTest {
             ),
             listOf(SaleReturnLineEntity(
                 "sale-unclassified-refund-line", "sale-unclassified-refund-return",
-                "line-sale-unclassified-refund", "product-1", 500L, 2_500L, 1_250L, "damaged"
+                "line-sale-unclassified-refund", "product-1", 500L, 2_500L, 2_500L, "damaged"
             ))
         )
 
@@ -1543,7 +1543,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(500L, returned.stockMilliUnits)
         assertEquals(4_000L, dao.findPurchase(purchaseId)!!.balanceCents)
         val movement = dao.stockMovementsForProduct("product-1").single {
-            it.sourceId == "purchase-return-archived-product"
+            it.movementType == "PURCHASE_RETURN" && it.sourceId == "purchase-return-archived-product"
         }
         assertEquals(500L, movement.quantityMilliUnits)
         assertEquals(500L, movement.balanceAfterMilliUnits)
@@ -3439,7 +3439,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun partialReturnCannotExceedTheProportionalValueOfReturnedUnits() = runBlocking {
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-proportional-return", 10_000L), listOf(saleLine("sale-proportional-return")))
 
         val attempt = runCatching {
@@ -3475,7 +3475,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun multiplePartialReturnsAreValidatedAgainstTheirCumulativeProportionalValue() = runBlocking {
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-cumulative-return", 10_000L), listOf(saleLine("sale-cumulative-return")))
 
         dao.createSaleReturn(
