@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import android.os.Bundle
+import android.util.Log
 import android.net.Uri
 import android.app.Activity
 import android.graphics.Paint
@@ -58,6 +59,7 @@ import com.gestiopro.app.domain.isBelowReorderPoint
 import com.gestiopro.app.domain.isOutOfStock
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -3660,7 +3662,24 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
-            } catch (e: Exception) { error = e.message ?: "No se pudo guardar la operación." } finally { busy = false } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val root = generateSequence(e as Throwable?) { it.cause }.last()
+                val stage = (e as? PurchaseSaveException)?.stage ?: "UI_OR_VALIDATION"
+                // Keep the full exception and stack trace in Logcat; never log supplier,
+                // product, amount, or other business data.
+                Log.e(
+                    "PrimordiaSynPurchase",
+                    "Purchase save failed; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
+                    e
+                )
+                error = if (e is PurchaseSaveException) {
+                    "No se pudo guardar la compra en la etapa ${e.stage}. ${root.message ?: root::class.java.simpleName}"
+                } else {
+                    e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
+                }
+            } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
     }
 }
