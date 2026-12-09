@@ -1906,6 +1906,7 @@ abstract class GestionProDao {
 
         val quantities = aggregateQuantities(saleLinesWithCostSnapshot.map { it.productId to it.quantityMilliUnits })
         val movements = mutableListOf<StockMovementEntity>()
+        stage = "UPDATE_INVENTORY_AND_PRODUCT_COST"
         quantities.forEach { (productId, quantity) ->
             val product = findProduct(productId)
                 ?: throw IllegalArgumentException("Producto inexistente: $productId")
@@ -2037,6 +2038,8 @@ abstract class GestionProDao {
     /** Records supplier purchase, detail, stock additions and ledger rows atomically. */
     @Transaction
     open suspend fun createPurchaseWithLines(purchase: PurchaseEntity, lines: List<PurchaseLineEntity>) {
+        var stage = "VALIDATE_PURCHASE"
+        try {
         requireOpenPeriod(purchase.createdAt)
         require(purchase.subtotalCents >= 0 && purchase.discountCents >= 0)
         require(purchase.discountCents <= purchase.subtotalCents)
@@ -2110,9 +2113,20 @@ abstract class GestionProDao {
                 costAfterCents = nextAverageCostCents
             )
         }
+        stage = "INSERT_PURCHASE_AND_LINES"
         insertPurchase(purchase)
         insertPurchaseLines(lines)
-        if (movements.isNotEmpty()) insertStockMovements(movements)
+        if (movements.isNotEmpty()) {
+            stage = "INSERT_STOCK_MOVEMENTS"
+            insertStockMovements(movements)
+        }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: PurchaseSaveException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw PurchaseSaveException(stage, failure)
+        }
     }
 
     /** Registers supplier returns, stock deductions, financial adjustments and ledger rows atomically. */
@@ -2307,6 +2321,8 @@ abstract class GestionProDao {
         externalReference: String? = null,
         paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
+        var stage = "VALIDATE_SUPPLIER_PAYMENT"
+        try {
         requireOpenPeriod(paidAt)
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de pago debe ser Efectivo, Transferencia o Sin clasificar." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
@@ -2319,6 +2335,7 @@ abstract class GestionProDao {
         )
         if (validation !is PaymentValidation.Accepted) return validation
         val result = validation.result
+        stage = "INSERT_SUPPLIER_PAYMENT"
         insertSupplierPayment(
             SupplierPaymentEntity(
                 id = UUID.randomUUID().toString(), purchaseId = purchaseId,
@@ -2327,11 +2344,19 @@ abstract class GestionProDao {
                 paymentMethod = paymentMethod
             )
         )
+        stage = "UPDATE_SUPPLIER_PAYABLE_BALANCE"
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
         check(updatePurchasePayment(
             purchaseId, result.newPaid.value, result.remaining.value, nextStatus
         ) == 1) { "La compra cambió durante el registro del pago." }
         return validation
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: PurchaseSaveException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw PurchaseSaveException(stage, failure)
+        }
     }
 
     @Transaction
