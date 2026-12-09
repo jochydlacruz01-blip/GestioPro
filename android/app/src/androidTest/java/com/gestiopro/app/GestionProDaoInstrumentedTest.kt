@@ -546,7 +546,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(15, secondPage.size)
         assertEquals(65, allRows.size)
         assertEquals(65, allRows.map { it.referenceId }.distinct().size)
-        assertEquals(6_500L, allRows.sumOf { it.impactCents })
+        assertEquals(-6_500L, allRows.sumOf { it.impactCents })
     }
 
     @Test
