@@ -1372,13 +1372,17 @@ private fun GestionProApp(
                                     withContext(Dispatchers.IO) {
                                         if (imageUri != null) {
                                             ProductPhotoSharing.saveProductPhoto(context, productId, imageUri)
-                                            ProductPhotoSharing.deleteTemporaryCapture(context, imageUri)
                                         }
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
                                             leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
                                         ))
+                                        // Keep a camera capture available until the product transaction
+                                        // succeeds; a failed save must remain retryable from this form.
+                                        if (imageUri != null) {
+                                            ProductPhotoSharing.deleteTemporaryCapture(context, imageUri)
+                                        }
                                     }
                                     message = "Producto guardado con su descripción" + if (imageUri != null) " e imagen de referencia." else "."
                                     refresh++
