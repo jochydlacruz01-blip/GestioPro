@@ -872,9 +872,17 @@ private fun GestionProApp(
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
                 }
-                rows to dao.bankMovementsBetween(
-                    start + "T00:00:00", end + "T00:00:00", 50
-                )
+                val bankRows = mutableListOf<BankMovementRow>()
+                var bankOffset = 0
+                while (true) {
+                    val page = dao.bankMovementsBetween(
+                        start + "T00:00:00", end + "T00:00:00", 500, bankOffset
+                    )
+                    bankRows.addAll(page)
+                    bankOffset = Math.addExact(bankOffset, page.size)
+                    if (page.size < 500) break
+                }
+                rows to bankRows
             }
             cashTransactions = loadedLedgers.first
             bankTransactions = loadedLedgers.second
