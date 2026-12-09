@@ -2522,6 +2522,9 @@ class GestionProDaoInstrumentedTest {
             legacy.execSQL("DROP TABLE period_closings_current")
             legacy.execSQL("CREATE UNIQUE INDEX index_period_closings_month ON period_closings(month)")
 
+            // Disable FK enforcement while rebuilding legacy tables; it is restored
+            // by Room when the v8 fixture is reopened for the migration.
+            legacy.execSQL("PRAGMA foreign_keys = OFF")
             legacy.execSQL("ALTER TABLE expenses RENAME TO expenses_current")
             legacy.execSQL("""
                 CREATE TABLE expenses (
@@ -2557,7 +2560,6 @@ class GestionProDaoInstrumentedTest {
             // Rewind every table/column introduced after schema v8. The test must
             // exercise a genuine v8 -> current migration, not a v25 database with
             // only three tables partially downgraded.
-            legacy.execSQL("PRAGMA foreign_keys = OFF")
             legacy.execSQL("DROP TABLE IF EXISTS purchase_return_lines")
             legacy.execSQL("DROP TABLE IF EXISTS purchase_returns")
             legacy.execSQL("DROP TABLE IF EXISTS customer_opening_balance_payments")
