@@ -1388,8 +1388,9 @@ private fun GestionProApp(
                                     refresh++
                                 } catch (e: Exception) {
                                     withContext(Dispatchers.IO) {
+                                        // Roll back the product-owned copy, but retain a camera
+                                        // capture so the user can retry saving this same form.
                                         ProductPhotoSharing.deleteProductPhoto(context, productId)
-                                        if (imageUri != null) ProductPhotoSharing.deleteTemporaryCapture(context, imageUri)
                                     }
                                     failure = if (e.message.orEmpty().contains("UNIQUE", true)) "El SKU ya está registrado." else e.message ?: "No se pudo guardar. Revisa importes y existencia."
                                     throw e
@@ -3854,20 +3855,30 @@ private fun ProductEditor(
     val scope = rememberCoroutineScope()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onExternalPickerFinished()
-        cameraFileName?.let { File(File(context.filesDir, "product_images"), it).delete() }
-        cameraFileName = null
-        cameraUri = null
-        imageUri = uri
-    }
-    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        onExternalPickerFinished()
-        if (success && cameraUri != null) {
-            imageUri = cameraUri
-        } else {
+        // A cancelled gallery picker must not discard the current selection or
+        // an in-progress camera capture.
+        if (uri != null) {
+            imageUri?.let { ProductPhotoSharing.deleteTemporaryCapture(context, it) }
             cameraFileName?.let { File(File(context.filesDir, "product_images"), it).delete() }
             cameraFileName = null
             cameraUri = null
+            imageUri = uri
         }
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        onExternalPickerFinished()
+        val completedUri = cameraUri
+        if (success && completedUri != null) {
+            if (imageUri != completedUri) {
+                imageUri?.let { ProductPhotoSharing.deleteTemporaryCapture(context, it) }
+            }
+            imageUri = completedUri
+        } else {
+            // Keep the previously selected image if the camera was cancelled.
+            cameraFileName?.let { File(File(context.filesDir, "product_images"), it).delete() }
+        }
+        cameraFileName = null
+        cameraUri = null
     }
     EditorCard("Registrar producto") {
         Field("Código SKU *", sku, { sku = it })
@@ -3895,14 +3906,21 @@ private fun ProductEditor(
             OutlinedButton(onClick = {
                 val directory = File(context.filesDir, "product_images")
                 check(directory.exists() || directory.mkdirs()) { "No se pudo preparar la cámara." }
-                if (imageUri == cameraUri) imageUri = null
-                cameraFileName?.let { File(directory, it).delete() }
+                // Keep the previous image until a new camera capture succeeds.
                 val file = File(directory, "capture-${UUID.randomUUID()}.jpg")
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 cameraFileName = file.name
                 cameraUri = uri
                 onExternalPickerStarted()
-                try { cameraLauncher.launch(uri) } catch (error: Exception) { onExternalPickerFinished(); cameraFileName?.let { File(directory, it).delete() }; cameraFileName = null; cameraUri = null; formError = error.message ?: "No se pudo abrir la cámara." }
+                try {
+                    cameraLauncher.launch(uri)
+                } catch (error: Exception) {
+                    onExternalPickerFinished()
+                    cameraFileName?.let { File(directory, it).delete() }
+                    cameraFileName = null
+                    cameraUri = null
+                    formError = error.message ?: "No se pudo abrir la cámara."
+                }
             }, modifier = Modifier.weight(1f)) {
                 Text("Tomar foto")
             }
