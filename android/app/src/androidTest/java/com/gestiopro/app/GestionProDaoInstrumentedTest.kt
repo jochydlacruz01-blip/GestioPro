@@ -2538,8 +2538,127 @@ class GestionProDaoInstrumentedTest {
             legacy.execSQL("DROP TABLE products")
             legacy.execSQL("ALTER TABLE products_v8 RENAME TO products")
             legacy.execSQL("CREATE UNIQUE INDEX index_products_sku ON products(sku)")
+            // Rewind every table/column introduced after schema v8. The test must
+            // exercise a genuine v8 -> current migration, not a v25 database with
+            // only three tables partially downgraded.
+            legacy.execSQL("PRAGMA foreign_keys = OFF")
             legacy.execSQL("DROP TABLE IF EXISTS purchase_return_lines")
             legacy.execSQL("DROP TABLE IF EXISTS purchase_returns")
+            legacy.execSQL("DROP TABLE IF EXISTS customer_opening_balance_payments")
+            legacy.execSQL("DROP TABLE IF EXISTS supplier_opening_balance_payments")
+            legacy.execSQL("DROP TABLE IF EXISTS bank_opening_balances")
+            legacy.execSQL("DROP TABLE IF EXISTS cash_opening_balances")
+            legacy.execSQL("DROP TABLE IF EXISTS production_consumptions")
+            legacy.execSQL("DROP TABLE IF EXISTS production_batches")
+
+            legacy.execSQL("""
+                CREATE TABLE customers_v8 (
+                    id TEXT NOT NULL, name TEXT NOT NULL, document TEXT, phone TEXT NOT NULL,
+                    address TEXT NOT NULL, createdAt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                    PRIMARY KEY(id)
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO customers_v8(id, name, document, phone, address, createdAt, active)
+                SELECT id, name, document, phone, address, createdAt, active FROM customers
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE customers")
+            legacy.execSQL("ALTER TABLE customers_v8 RENAME TO customers")
+            legacy.execSQL("CREATE UNIQUE INDEX index_customers_document ON customers(document)")
+
+            legacy.execSQL("""
+                CREATE TABLE suppliers_v8 (
+                    id TEXT NOT NULL, name TEXT NOT NULL, document TEXT, phone TEXT NOT NULL,
+                    address TEXT NOT NULL, createdAt TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                    PRIMARY KEY(id)
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO suppliers_v8(id, name, document, phone, address, createdAt, active)
+                SELECT id, name, document, phone, address, createdAt, active FROM suppliers
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE suppliers")
+            legacy.execSQL("ALTER TABLE suppliers_v8 RENAME TO suppliers")
+            legacy.execSQL("CREATE UNIQUE INDEX index_suppliers_document ON suppliers(document)")
+
+            legacy.execSQL("""
+                CREATE TABLE stock_movements_v8 (
+                    id TEXT NOT NULL, productId TEXT NOT NULL, movementType TEXT NOT NULL,
+                    direction TEXT NOT NULL, quantityMilliUnits INTEGER NOT NULL,
+                    balanceBeforeMilliUnits INTEGER NOT NULL, balanceAfterMilliUnits INTEGER NOT NULL,
+                    reference TEXT NOT NULL, sourceId TEXT, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(productId) REFERENCES products(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO stock_movements_v8(
+                    id, productId, movementType, direction, quantityMilliUnits,
+                    balanceBeforeMilliUnits, balanceAfterMilliUnits, reference, sourceId, createdAt
+                )
+                SELECT id, productId, movementType, direction, quantityMilliUnits,
+                    balanceBeforeMilliUnits, balanceAfterMilliUnits, reference, sourceId, createdAt
+                FROM stock_movements
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE stock_movements")
+            legacy.execSQL("ALTER TABLE stock_movements_v8 RENAME TO stock_movements")
+            legacy.execSQL("CREATE INDEX index_stock_movements_productId ON stock_movements(productId)")
+            legacy.execSQL("CREATE INDEX index_stock_movements_createdAt ON stock_movements(createdAt)")
+            legacy.execSQL("CREATE INDEX index_stock_movements_sourceId ON stock_movements(sourceId)")
+
+            legacy.execSQL("""
+                CREATE TABLE payments_v8 (
+                    id TEXT NOT NULL, saleId TEXT NOT NULL, amountCents INTEGER NOT NULL,
+                    paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT,
+                    PRIMARY KEY(id), FOREIGN KEY(saleId) REFERENCES sales(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO payments_v8(id, saleId, amountCents, paidAt, note, externalReference)
+                SELECT id, saleId, amountCents, paidAt, note, externalReference FROM payments
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE payments")
+            legacy.execSQL("ALTER TABLE payments_v8 RENAME TO payments")
+            legacy.execSQL("CREATE INDEX index_payments_saleId ON payments(saleId)")
+            legacy.execSQL("CREATE INDEX index_payments_paidAt ON payments(paidAt)")
+            legacy.execSQL("CREATE UNIQUE INDEX index_payments_externalReference ON payments(externalReference)")
+
+            legacy.execSQL("""
+                CREATE TABLE supplier_payments_v8 (
+                    id TEXT NOT NULL, purchaseId TEXT NOT NULL, amountCents INTEGER NOT NULL,
+                    paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT,
+                    PRIMARY KEY(id), FOREIGN KEY(purchaseId) REFERENCES purchases(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO supplier_payments_v8(id, purchaseId, amountCents, paidAt, note, externalReference)
+                SELECT id, purchaseId, amountCents, paidAt, note, externalReference FROM supplier_payments
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE supplier_payments")
+            legacy.execSQL("ALTER TABLE supplier_payments_v8 RENAME TO supplier_payments")
+            legacy.execSQL("CREATE INDEX index_supplier_payments_purchaseId ON supplier_payments(purchaseId)")
+            legacy.execSQL("CREATE INDEX index_supplier_payments_paidAt ON supplier_payments(paidAt)")
+            legacy.execSQL("CREATE UNIQUE INDEX index_supplier_payments_externalReference ON supplier_payments(externalReference)")
+
+            legacy.execSQL("""
+                CREATE TABLE sales_returns_v8 (
+                    id TEXT NOT NULL, saleId TEXT NOT NULL, amountCents INTEGER NOT NULL,
+                    settlement TEXT NOT NULL, reason TEXT NOT NULL, createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id), FOREIGN KEY(saleId) REFERENCES sales(id)
+                        ON UPDATE NO ACTION ON DELETE RESTRICT
+                )
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO sales_returns_v8(id, saleId, amountCents, settlement, reason, createdAt)
+                SELECT id, saleId, amountCents, settlement, reason, createdAt FROM sales_returns
+            """.trimIndent())
+            legacy.execSQL("DROP TABLE sales_returns")
+            legacy.execSQL("ALTER TABLE sales_returns_v8 RENAME TO sales_returns")
+            legacy.execSQL("CREATE INDEX index_sales_returns_saleId ON sales_returns(saleId)")
+            legacy.execSQL("CREATE INDEX index_sales_returns_createdAt ON sales_returns(createdAt)")
+
             legacy.execSQL("PRAGMA user_version = 8")
         } finally {
             legacy.close()
