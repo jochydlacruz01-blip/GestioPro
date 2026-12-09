@@ -3643,6 +3643,15 @@ class GestionProDaoInstrumentedTest {
         assertTrue(zeroTotal.isFailure)
         assertTrue(dao.purchaseById("purchase-zero-total") == null)
 
+        val negativeTotal = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                purchase("purchase-negative-total", -1L), line("purchase-negative-total", -1L),
+                0L, timestamp
+            )
+        }
+        assertTrue(negativeTotal.isFailure)
+        assertTrue(dao.purchaseById("purchase-negative-total") == null)
+
         val negativePayment = runCatching {
             dao.createPurchaseWithInitialPayment(
                 purchase("purchase-negative-payment"), line("purchase-negative-payment"),
