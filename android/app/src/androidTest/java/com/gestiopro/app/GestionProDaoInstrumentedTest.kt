@@ -3421,8 +3421,12 @@ class GestionProDaoInstrumentedTest {
         dao.cancelUnpaidPurchase("purchase-cancelled-report", timestamp)
 
         val rows = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 50, 0)
-        val cancelledSale = rows.single { it.referenceId == "sale-cancelled-report" }
-        val cancelledPurchase = rows.single { it.referenceId == "purchase-cancelled-report" }
+        val cancelledSale = rows.single {
+            it.referenceId == "sale-cancelled-report" && it.operationType == "Venta"
+        }
+        val cancelledPurchase = rows.single {
+            it.referenceId == "purchase-cancelled-report" && it.operationType == "Compra"
+        }
 
         assertEquals("cancelled", cancelledSale.status)
         assertEquals("cancelled", cancelledPurchase.status)
