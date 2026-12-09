@@ -53,9 +53,36 @@ object ProductPhotoSharing {
                     require(total > 0L) { "La fotografía seleccionada está vacía." }
                 }
             }
-            check(temporary.renameTo(destination)) { "No se pudo guardar la fotografía del producto." }
+            // File.renameTo() does not replace an existing destination consistently
+            // across Android/Linux filesystems. Move the previous image aside first,
+            // then install the fully-written temporary file and roll back on failure.
+            val previous = File(directory, "${productId}.$extension.rollback")
+            check(!previous.exists() || previous.delete()) {
+                "No se pudo preparar la sustitución de la fotografía anterior."
+            }
+            val hadPrevious = destination.exists()
+            if (hadPrevious) {
+                check(destination.renameTo(previous)) {
+                    "No se pudo conservar la fotografía anterior durante la sustitución."
+                }
+            }
+            val installed = temporary.renameTo(destination)
+            if (!installed) {
+                if (hadPrevious) {
+                    check(previous.renameTo(destination)) {
+                        "No se pudo recuperar la fotografía anterior."
+                    }
+                }
+                throw IllegalStateException("No se pudo guardar la fotografía del producto.")
+            }
+            if (hadPrevious) {
+                check(!previous.exists() || previous.delete()) {
+                    "La fotografía nueva se guardó, pero no se pudo limpiar la copia anterior."
+                }
+            }
             directory.listFiles()?.filter {
-                it.name.startsWith("$productId.") && it != destination && !it.name.endsWith(".tmp")
+                it.name.startsWith("$productId.") && it != destination &&
+                    !it.name.endsWith(".tmp") && !it.name.endsWith(".rollback")
             }?.forEach { it.delete() }
         } finally {
             temporary.delete()
