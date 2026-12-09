@@ -141,6 +141,32 @@ class BackupEncryptionTest {
     }
 
     @Test
+    fun legacyPlainSqliteBackupCanBeRestoredWithoutPassword() {
+        val original = "SQLite format 3\\u0000".toByteArray(Charsets.US_ASCII) +
+            ByteArray(256) { (it % 127).toByte() }
+        val restored = ByteArrayOutputStream()
+
+        BackupEncryption.decrypt(
+            ByteArrayInputStream(original),
+            restored,
+            charArrayOf()
+        )
+
+        assertArrayEquals(original, restored.toByteArray())
+    }
+
+    @Test
+    fun arbitraryUnencryptedFileCannotUseLegacyCompatibilityPath() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BackupEncryption.decrypt(
+                ByteArrayInputStream("not a database".toByteArray()),
+                ByteArrayOutputStream(),
+                charArrayOf()
+            )
+        }
+    }
+
+    @Test
     fun invalidBackupHeaderIsRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             BackupEncryption.decrypt(ByteArrayInputStream(ByteArray(64)), ByteArrayOutputStream(), "123456".toCharArray())
