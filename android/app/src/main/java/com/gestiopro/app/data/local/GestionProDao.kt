@@ -2277,7 +2277,7 @@ abstract class GestionProDao {
         paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
         requireOpenPeriod(paidAt)
-        require(paymentMethod in setOf("Efectivo", "Transferencia")) { "El método de pago debe ser Efectivo o Transferencia." }
+        require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de pago debe ser Efectivo, Transferencia o Sin clasificar." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -2313,7 +2313,7 @@ abstract class GestionProDao {
         paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
         requireOpenPeriod(paidAt)
-        require(paymentMethod in setOf("Efectivo", "Transferencia")) { "El método de cobro debe ser Efectivo o Transferencia." }
+        require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
