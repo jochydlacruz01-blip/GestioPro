@@ -2760,6 +2760,9 @@ class GestionProDaoInstrumentedTest {
             legacy.execSQL("CREATE INDEX index_sales_returns_saleId ON sales_returns(saleId)")
             legacy.execSQL("CREATE INDEX index_sales_returns_createdAt ON sales_returns(createdAt)")
 
+            // The database was created from the current schema before being rewound to v8.
+            // Remove the v13-only index so the fixture matches a genuine version-8 database.
+            legacy.execSQL("DROP INDEX IF EXISTS index_products_supplierId")
             legacy.execSQL("PRAGMA user_version = 8")
         } finally {
             legacy.close()
@@ -3655,7 +3658,9 @@ class GestionProDaoInstrumentedTest {
         assertEquals(0L, cancelledSale.cashImpactCents)
         assertEquals(0L, cancelledPurchase.cashImpactCents)
         assertEquals(0L, dao.totalReceivablesCents())
-        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        // The cancelled sale restores the opening unit; the cancelled purchase removes its unit.
+        // The final stock must therefore equal the original 1,000 milli-units.
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
     }
 
     @Test
