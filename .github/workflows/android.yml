@@ -98,13 +98,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
           script: |
-            set +e
-            cd android
-            gradle :app:connectedDebugAndroidTest
-            test_status=$?
-            adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt
-            adb shell dumpsys activity processes > ../android-instrumented-processes.txt
-            exit "$test_status"
+            cd android && { set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
       - name: Upload Android 15 instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
