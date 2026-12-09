@@ -317,7 +317,8 @@ class RestoreRecoveryInstrumentedTest {
                 databaseFile.absolutePath,
                 passphrase,
                 null,
-                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE,
+                net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
+                    net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
                 null,
                 null
             )
