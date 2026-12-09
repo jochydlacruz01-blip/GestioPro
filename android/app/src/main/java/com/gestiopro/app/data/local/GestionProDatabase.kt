@@ -281,11 +281,29 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_15_16 = object : Migration(15, 16) {
+        // Some field deployments retained the cost snapshot columns while the
+        // Room version marker remained at 15. Keep this migration safe for that
+        // partially-upgraded schema instead of failing with "duplicate column".
+        internal val MIGRATION_15_16 = object : Migration(15, 16) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE stock_movements ADD COLUMN costBeforeCents INTEGER")
-                db.execSQL("ALTER TABLE stock_movements ADD COLUMN costAfterCents INTEGER")
+                if (!hasColumn(db, "stock_movements", "costBeforeCents")) {
+                    db.execSQL("ALTER TABLE stock_movements ADD COLUMN costBeforeCents INTEGER")
+                }
+                if (!hasColumn(db, "stock_movements", "costAfterCents")) {
+                    db.execSQL("ALTER TABLE stock_movements ADD COLUMN costAfterCents INTEGER")
+                }
             }
+        }
+
+        private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
+            require(table == "stock_movements" && column in setOf("costBeforeCents", "costAfterCents"))
+            db.query("PRAGMA table_info($table)").use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == column) return true
+                }
+            }
+            return false
         }
 
         private val MIGRATION_16_17 = object : Migration(16, 17) {
