@@ -521,6 +521,35 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun bankMovementHistoryCanBeReadAcrossPagesWithoutOmittingRows() = runBlocking {
+        val start = LocalDate.now().toString() + "T00:00:00"
+        val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        repeat(65) { index ->
+            val occurredAt = LocalDateTime.now().plusSeconds(index.toLong()).toString()
+            dao.insertExpense(ExpenseEntity(
+                id = "bank-page-expense-$index",
+                category = "Prueba",
+                description = "Transferencia de prueba $index",
+                amountCents = 100L,
+                occurredAt = occurredAt,
+                paymentMethod = "Transferencia",
+                note = "",
+                createdAt = occurredAt
+            ))
+        }
+
+        val firstPage = dao.bankMovementsBetween(start, end, 50, 0)
+        val secondPage = dao.bankMovementsBetween(start, end, 50, 50)
+        val allRows = firstPage + secondPage
+
+        assertEquals(50, firstPage.size)
+        assertEquals(15, secondPage.size)
+        assertEquals(65, allRows.size)
+        assertEquals(65, allRows.map { it.referenceId }.distinct().size)
+        assertEquals(6_500L, allRows.sumOf { it.impactCents })
+    }
+
+    @Test
     fun cashSaleInitialTransferIsVisibleInBankWithoutOpeningBalance() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
