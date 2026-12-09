@@ -538,7 +538,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(types.contains("Pago a proveedor"))
         assertTrue(types.contains("Gasto"))
         assertTrue(types.contains("Ajuste de inventario"))
-        assertEquals(10, dao.recentBusinessActivities(10).size.coerceAtMost(10))
+        assertEquals("Cada operación del escenario debe aparecer una sola vez.", 6, activities.size)
         assertEquals(-1_500L, activities.single { it.operationType == "Pago a proveedor" }.cashImpactCents)
         assertEquals(2_000L, activities.single { it.operationType == "Cobro / abono" }.cashImpactCents)
     }
