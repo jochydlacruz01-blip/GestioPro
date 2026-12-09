@@ -75,6 +75,16 @@ class GestionProDaoInstrumentedTest {
         assertTrue(after.contains("costAfterCents"))
         assertEquals(1, after.count { it == "costBeforeCents" })
         assertEquals(1, after.count { it == "costAfterCents" })
+
+        // A retry after an interrupted migration must also be harmless.
+        GestionProDatabase.MIGRATION_15_16.migrate(db)
+        val afterRetry = mutableSetOf<String>()
+        db.query("PRAGMA table_info(stock_movements)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) afterRetry += cursor.getString(nameIndex)
+        }
+        assertEquals(1, afterRetry.count { it == "costBeforeCents" })
+        assertEquals(1, afterRetry.count { it == "costAfterCents" })
     }
 
     @Test
@@ -3046,6 +3056,34 @@ class GestionProDaoInstrumentedTest {
         assertTrue("No debe aceptarse una fecha inválida para un gasto.", invalidExpense.isFailure)
         assertEquals(0L, dao.saleById("sale-invalid-date")!!.paidCents)
         assertTrue(dao.expensesBetween(monthStart(), nextMonthStart()).isEmpty())
+    }
+
+    @Test
+    fun duplicateSaleLinesForSameProductCannotBypassAggregatedStockValidation() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val sale = SaleEntity(
+            "sale-duplicate-product-lines", null, 12_000L, 0L, 12_000L,
+            0L, 12_000L, "open", now()
+        )
+        val lines = listOf(
+            SaleLineEntity(
+                "sale-duplicate-product-line-1", sale.id, "product-1",
+                "Producto de prueba", 600L, 10_000L, 6_000L, 5_000L, true
+            ),
+            SaleLineEntity(
+                "sale-duplicate-product-line-2", sale.id, "product-1",
+                "Producto de prueba", 600L, 10_000L, 6_000L, 5_000L, true
+            )
+        )
+
+        val attempt = runCatching { dao.createSaleWithLines(sale, lines) }
+
+        assertTrue("Las dos líneas suman más existencias de las disponibles.", attempt.isFailure)
+        assertTrue(attempt.exceptionOrNull()?.message.orEmpty().contains("Existencia insuficiente"))
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.saleById(sale.id) == null)
+        assertTrue(dao.saleLinesForSale(sale.id).isEmpty())
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "SALE" })
     }
 
     @Test
