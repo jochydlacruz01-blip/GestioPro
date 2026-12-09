@@ -3944,7 +3944,7 @@ private fun ProductEditor(
 @Composable
 private fun SupplierEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
-    var document by remember { mutableStateOf("") }
+    var document by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
     var address by rememberSaveable { mutableStateOf("") }
     var openingBalance by rememberSaveable { mutableStateOf("") }
