@@ -88,6 +88,55 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationSixteenToSeventeenAddsPaymentMethodsAndPreservesRows() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS payments")
+        db.execSQL("DROP TABLE IF EXISTS supplier_payments")
+        db.execSQL("""CREATE TABLE payments (
+            id TEXT NOT NULL PRIMARY KEY,
+            saleId TEXT NOT NULL,
+            amountCents INTEGER NOT NULL,
+            paidAt TEXT NOT NULL,
+            note TEXT NOT NULL,
+            externalReference TEXT
+        )""")
+        db.execSQL("""CREATE TABLE supplier_payments (
+            id TEXT NOT NULL PRIMARY KEY,
+            purchaseId TEXT NOT NULL,
+            amountCents INTEGER NOT NULL,
+            paidAt TEXT NOT NULL,
+            note TEXT NOT NULL,
+            externalReference TEXT
+        )""")
+        db.execSQL("""INSERT INTO payments
+            (id, saleId, amountCents, paidAt, note, externalReference)
+            VALUES ('legacy-payment', 'sale-seed', 2750, '2026-10-02T09:00:00', 'Cobro anterior', 'legacy-pay-ref')""")
+        db.execSQL("""INSERT INTO supplier_payments
+            (id, purchaseId, amountCents, paidAt, note, externalReference)
+            VALUES ('legacy-supplier-payment', 'purchase-seed', 1850, '2026-10-03T10:00:00', 'Pago anterior', 'legacy-supplier-ref')""")
+
+        GestionProDatabase.MIGRATION_16_17.migrate(db)
+
+        val payment = db.query("""
+            SELECT amountCents, note, externalReference, paymentMethod
+            FROM payments WHERE id = 'legacy-payment'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3))
+        }
+        val supplierPayment = db.query("""
+            SELECT amountCents, note, externalReference, paymentMethod
+            FROM supplier_payments WHERE id = 'legacy-supplier-payment'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getLong(0), cursor.getString(1), cursor.getString(2), cursor.getString(3))
+        }
+
+        assertEquals(listOf(2750L, "Cobro anterior", "legacy-pay-ref", "Sin clasificar"), payment)
+        assertEquals(listOf(1850L, "Pago anterior", "legacy-supplier-ref", "Sin clasificar"), supplierPayment)
+    }
+
+    @Test
     fun migrationSeventeenToEighteenAddsReturnPaymentMethodsAndPreservesRows() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS sales_returns")
