@@ -309,5 +309,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Se amplió la cobertura a la transición 23→24: la prueba `migrationTwentyThreeToTwentyFourCreatesOpeningBalancePaymentTables` verifica ambas tablas de pagos de saldos iniciales, columnas, valor predeterminado del método de pago, índices únicos de referencia externa, claves foráneas RESTRICT y tolerancia al reintento.
 - Se hizo visible como `internal` la migración 23→24 exclusivamente para probarla; no se modificó su SQL de producción.
 - Commits del lote: `8ea2cf5b28afc59b0ffc40094f6b70eb4f029b7f` (visibilidad de migración) y `0261c745b9b8b6f898dced69f4c88174a53fc49c` (prueba).
-- CI #907, run `48580809256`, sobre el commit intermedio, quedó **cancelado** al llegar el siguiente push; no representa fallo de pruebas. CI #908, run `48580824212`, sobre el commit final de pruebas, está **QUEUED**. No declarar validado este nuevo test hasta que #908 termine con SUCCESS.
+- CI #907, run `48580809256`, sobre el commit intermedio, quedó **cancelado** al llegar el siguiente push; no representa fallo de pruebas. CI #908, run `48580824212`, sobre el commit final de pruebas `0261c745b9b8b6f898dced69f4c88174a53fc49c`: **SUCCESS** en `android-build` y `android-instrumented-tests`; unit tests, compilación instrumentada, Lint, APK Debug y suite Android 15 aprobaron. La prueba 23→24 queda validada por CI.
 - La cobertura sigue siendo de transiciones aisladas, no de una base completa histórica desde versión 1. Pendiente ampliar fixtures históricos y activar exportación de esquemas Room con snapshots reales.
+
+
+### Seguimiento 10/12/2026 — CI #908 confirmado
+
+- Se comprobó el cierre del run `48580824212` (#908): ambos jobs terminaron **SUCCESS**. El test `migrationTwentyThreeToTwentyFourCreatesOpeningBalancePaymentTables` quedó aprobado en emulador Android 15.
+- Cobertura instrumentada aislada aprobada: Room 23→24, 24→25 y 25→26. No equivale todavía a migración end-to-end desde una copia real de una base antigua.
+- Próxima brecha técnica: construir fixtures representativos con datos previos y comprobar conservación de filas, relaciones, índices y `PRAGMA foreign_key_check`, además de evaluar exportación de esquemas.
