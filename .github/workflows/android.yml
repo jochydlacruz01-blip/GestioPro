@@ -287,13 +287,7 @@ jobs:
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
             page_size="$(adb shell getconf PAGE_SIZE 2>/dev/null | tr -d '\r' || true)"
-            if [ "$page_size" = "16384" ]; then
-              echo "Android emulator page size: $page_size bytes (getconf)"
-            else
-              page_kb="$(adb shell awk '/^KernelPageSize:/ {print $2; exit}' /proc/self/smaps | tr -d '\r')"
-              echo "Android emulator KernelPageSize: $page_kb kB (smaps fallback)"
-              test "$page_kb" = "16"
-            fi
+            if [ "$page_size" = "16384" ]; then echo "Android emulator page size: $page_size bytes (getconf)"; else page_kb="$(adb shell awk '/^KernelPageSize:/ {print $2; exit}' /proc/self/smaps | tr -d '\r')"; echo "Android emulator KernelPageSize: $page_kb kB (smaps fallback)"; test "$page_kb" = "16"; fi
             adb root
             adb shell setprop bionic.linker.16kb.app_compat.enabled false
             adb shell setprop pm.16kb.app_compat.disabled true
