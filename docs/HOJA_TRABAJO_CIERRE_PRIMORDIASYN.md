@@ -131,3 +131,27 @@ PrimordiaSyn no se declara terminado hasta que:
 - Estado: corrección y regresión automatizada aprobadas. Sigue pendiente validación física aislada de pagos y conciliación completa de caja/banco; no equivale a cierre de P0-03/P0-04/P0-05.
 
 **Última actualización:** 2026-12-10. Rama `playstore-production`; commit de código `83a27d7e426a40359c495331c7b1fe6efcd2691d`; CI #899 run `48561381713`, intento 2, **SUCCESS**.
+
+
+## Refuerzo de idempotencia de pagos de saldos iniciales — CI #901 aprobado
+
+- Commit de código y prueba: `879ea64cec9daf6e5701926028622b6a717c9ed6`.
+- Se añadieron comprobaciones explícitas de referencias externas repetidas en `registerCustomerOpeningBalancePayment` y `registerSupplierOpeningBalancePayment`.
+- Se amplió `retryingSameCustomerAndSupplierPaymentDoesNotApplyBalanceTwice` para cubrir reintentos de abonos/pagos a saldos iniciales, además de los pagos de facturas.
+- CI run `48565752901`, intento 1: **SUCCESS**. Jobs `android-build` y `android-instrumented-tests` aprobados; incluye pruebas unitarias, compilación de instrumentadas, Lint, ensamblado APK Debug y ejecución de pruebas en emulador Android 15.
+- Artefacto `gestiopro-android-debug`, ID `16415366633`, digest SHA-256 del ZIP `6544911c5d2e391861ab9aadc972aba56c69799c67fc36b1e561b0a7ff3488ed`. Digest del ZIP, no del APK interno.
+- La validación automatizada no sustituye la prueba física de cobros/pagos con datos de prueba.
+
+## Auditoría P0 — atomicidad y conciliación de caja/bancos (revisión de código y pruebas existentes)
+
+Revisado en el commit `879ea64cec9daf6e5701926028622b6a717c9ed6`:
+
+- `createSaleWithInitialPayment` y `createPurchaseWithInitialPayment` están bajo transacciones Room; los pagos iniciales y los cambios de inventario/saldos se revierten juntos ante error.
+- Pruebas instrumentadas existentes verifican rollback de ventas multiproducto, compras multiproducto, cobro inicial fallido y pago inicial fallido de compra, además de reintento correcto de venta/compra parcial.
+- `periodReport` clasifica cobros y pagos a proveedores por efectivo/transferencia e incluye pagos de saldos iniciales. `periodTransactionsPage` presenta los pagos a proveedores como egresos de efectivo cuando el método es efectivo.
+- `bankBalanceAt` / `bankMovementsBetween` incluyen cobros, pagos a proveedores, abonos de saldos iniciales, gastos, devoluciones y reversiones por transferencia.
+- La prueba `cashSupplierAdvanceAppearsAsCashOutflowAndSupplierPaymentMovement` verifica que un abono de RD$25.00 (2,500 centavos) a proveedor se contabilice como egreso de efectivo y aparezca con el nombre del proveedor. La prueba de reversión de saldos iniciales comprueba la conciliación de los saldos de efectivo/banco tras reversar movimientos.
+- Resultado de auditoría de código: no se detectó en estas rutas una omisión del abono a proveedor en el flujo de efectivo. La incidencia histórica reportada por el usuario requiere confirmación física con un escenario aislado antes de cerrarla.
+- Estado P0: revisión estática y cobertura automatizada favorables; no declarar P0-02/P0-05 cerrados hasta completar los escenarios restantes y la validación física.
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; commit `879ea64cec9daf6e5701926028622b6a717c9ed6`; CI #901 run `48565752901`, **SUCCESS**.
