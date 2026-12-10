@@ -23,6 +23,15 @@ class PurchaseSaveException(
     cause
 )
 
+/** Identifies the phase that failed while atomically saving a sale. */
+class SaleSaveException(
+    val stage: String,
+    cause: Throwable
+) : IllegalStateException(
+    "Falló el guardado de la venta durante $stage: ${cause.message ?: cause::class.java.name}",
+    cause
+)
+
 data class MonthlyAmount(val month: String, val totalCents: Long)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
@@ -2260,16 +2269,33 @@ abstract class GestionProDao {
         paidAt: String,
         paymentMethod: String = "Efectivo"
     ) {
-        require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
-            "El pago inicial no puede superar el total de la venta."
-        }
-        require(sale.customerId != null || initialPaymentCents == sale.totalCents) {
-            "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
-        }
-        createSaleWithLines(sale, lines)
-        if (initialPaymentCents > 0L) {
-            val result = registerPayment(sale.id, initialPaymentCents, paidAt, "Pago inicial", paymentMethod = paymentMethod)
-            check(result is PaymentValidation.Accepted) { "No se pudo registrar el pago inicial." }
+        var stage = "VALIDATE_INPUT"
+        try {
+            require(sale.totalCents > 0L) { "El total de la venta debe ser mayor que cero." }
+            require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
+                "El pago inicial debe estar entre cero y el total de la venta."
+            }
+            require(sale.customerId != null || initialPaymentCents == sale.totalCents) {
+                "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
+            }
+            stage = "CREATE_SALE_AND_UPDATE_INVENTORY"
+            createSaleWithLines(sale, lines)
+            if (initialPaymentCents > 0L) {
+                stage = "RECORD_INITIAL_COLLECTION_AND_UPDATE_RECEIVABLE"
+                val result = registerPayment(
+                    sale.id, initialPaymentCents, paidAt, "Pago inicial",
+                    paymentMethod = paymentMethod
+                )
+                check(result is PaymentValidation.Accepted) {
+                    "No se pudo registrar el cobro inicial del cliente."
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: SaleSaveException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw SaleSaveException(stage, failure)
         }
     }
 
