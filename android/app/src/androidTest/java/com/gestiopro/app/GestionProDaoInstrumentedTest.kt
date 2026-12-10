@@ -51,6 +51,86 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationThirteenToFourteenCreatesPurchaseReturnsSchemaIndexesAndForeignKeys() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("CREATE TABLE purchases (id TEXT NOT NULL PRIMARY KEY)")
+        db.execSQL("CREATE TABLE purchase_lines (id TEXT NOT NULL PRIMARY KEY)")
+        db.execSQL("CREATE TABLE products (id TEXT NOT NULL PRIMARY KEY)")
+        db.execSQL("INSERT INTO purchases (id) VALUES ('legacy-purchase-13')")
+        db.execSQL("INSERT INTO purchase_lines (id) VALUES ('legacy-line-13')")
+        db.execSQL("INSERT INTO products (id) VALUES ('legacy-product-13')")
+
+        GestionProDatabase.MIGRATION_13_14.migrate(db)
+
+        db.execSQL("""
+            INSERT INTO purchase_returns
+            (id, purchaseId, amountCents, settlement, reason, createdAt)
+            VALUES ('legacy-return-13', 'legacy-purchase-13', 2500, 'CREDIT', 'damaged', '2026-09-01')
+        """.trimIndent())
+        db.execSQL("""
+            INSERT INTO purchase_return_lines
+            (id, returnId, purchaseLineId, productId, quantityMilliUnits, amountCents)
+            VALUES ('legacy-return-line-13', 'legacy-return-13', 'legacy-line-13', 'legacy-product-13', 1000, 2500)
+        """.trimIndent())
+
+        val preserved = db.query("""
+            SELECT r.purchaseId, r.amountCents, r.settlement, l.purchaseLineId,
+                   l.productId, l.quantityMilliUnits, l.amountCents
+            FROM purchase_returns r
+            JOIN purchase_return_lines l ON l.returnId = r.id
+            WHERE r.id = 'legacy-return-13'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getString(0), cursor.getLong(1), cursor.getString(2),
+                cursor.getString(3), cursor.getString(4), cursor.getLong(5), cursor.getLong(6))
+        }
+        assertEquals(listOf("legacy-purchase-13", 2500L, "CREDIT", "legacy-line-13",
+            "legacy-product-13", 1000L, 2500L), preserved)
+
+        val expectedIndexes = setOf(
+            "index_purchase_returns_purchaseId",
+            "index_purchase_returns_createdAt",
+            "index_purchase_return_lines_returnId",
+            "index_purchase_return_lines_purchaseLineId",
+            "index_purchase_return_lines_productId"
+        )
+        val actualIndexes = mutableSetOf<String>()
+        listOf("purchase_returns", "purchase_return_lines").forEach { table ->
+            db.query("PRAGMA index_list($table)").use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) actualIndexes.add(cursor.getString(nameIndex))
+            }
+        }
+        assertTrue("Faltan índices de la migración: ${expectedIndexes - actualIndexes}",
+            actualIndexes.containsAll(expectedIndexes))
+
+        val foreignKeys = mutableSetOf<String>()
+        listOf("purchase_returns", "purchase_return_lines").forEach { table ->
+            db.query("PRAGMA foreign_key_list($table)").use { cursor ->
+                val tableIndex = cursor.getColumnIndexOrThrow("table")
+                val fromIndex = cursor.getColumnIndexOrThrow("from")
+                val toIndex = cursor.getColumnIndexOrThrow("to")
+                while (cursor.moveToNext()) {
+                    foreignKeys.add("${table}.${cursor.getString(fromIndex)}->${cursor.getString(tableIndex)}.${cursor.getString(toIndex)}")
+                }
+            }
+        }
+        assertEquals(setOf(
+            "purchase_returns.purchaseId->purchases.id",
+            "purchase_return_lines.returnId->purchase_returns.id",
+            "purchase_return_lines.purchaseLineId->purchase_lines.id",
+            "purchase_return_lines.productId->products.id"
+        ), foreignKeys)
+
+        GestionProDatabase.MIGRATION_13_14.migrate(db)
+        val rowCount = db.query("SELECT COUNT(*) FROM purchase_return_lines").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getInt(0)
+        }
+        assertEquals(1, rowCount)
+    }
+
+    @Test
     fun migrationFourteenToFifteenAddsSupplierRefundsAndPreservesClosingRows() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS period_closings")
