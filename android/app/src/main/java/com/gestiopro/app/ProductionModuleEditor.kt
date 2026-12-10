@@ -165,7 +165,7 @@ fun ProductionModuleEditor(
                     )
                     Button(onClick = {
                         try {
-                            val qty = parseProductionQuantity(ingredientQuantity)
+                            val qty = parseProductionQuantity(ingredientQuantity, "cantidad utilizada del ingrediente")
                             require(qty > 0L) { "La cantidad del ingrediente debe ser mayor que cero." }
                             val product = products.firstOrNull { it.id == ingredientProductId && it.active }
                                 ?: throw IllegalArgumentException("Selecciona un ingrediente válido.")
@@ -238,7 +238,7 @@ fun ProductionModuleEditor(
                             saving = true
                             scope.launch {
                                 try {
-                                    val quantity = parseProductionQuantity(outputQuantity)
+                                    val quantity = parseProductionQuantity(outputQuantity, "cantidad fabricada")
                                     require(output != null && output.active) { "Selecciona un producto terminado activo." }
                                     require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual no está configurado. Corrígelo antes de fabricar más unidades." }
                                     require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
@@ -294,10 +294,10 @@ fun ProductionModuleEditor(
     }
 }
 
-private fun parseProductionQuantity(value: String): Long {
+internal fun parseProductionQuantity(value: String, fieldLabel: String = "cantidad"): Long {
     val normalized = value.trim().replace(",", ".")
     require(normalized.matches(Regex("\\d+(?:\\.\\d{1,3})?"))) {
-        "Escribe una cantidad válida con máximo 3 decimales, sin separadores de miles."
+        "Escribe una $fieldLabel válida con máximo 3 decimales, sin separadores de miles."
     }
     val parsed = BigDecimal(normalized)
     require(parsed > BigDecimal.ZERO) { "La cantidad debe ser mayor que cero." }
