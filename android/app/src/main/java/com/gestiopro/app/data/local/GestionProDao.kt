@@ -335,6 +335,9 @@ abstract class GestionProDao {
         }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
+        require(externalReference.isNullOrBlank() ||
+            customerOpeningBalancePaymentHistory(customerId).none { it.externalReference == externalReference }
+        ) { "Este abono al saldo inicial ya fue registrado." }
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
         val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
@@ -364,6 +367,9 @@ abstract class GestionProDao {
         }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
+        require(externalReference.isNullOrBlank() ||
+            supplierOpeningBalancePaymentHistory(supplierId).none { it.externalReference == externalReference }
+        ) { "Este pago al saldo inicial ya fue registrado." }
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
         val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
