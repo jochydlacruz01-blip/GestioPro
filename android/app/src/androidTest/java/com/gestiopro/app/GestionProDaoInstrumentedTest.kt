@@ -4450,6 +4450,26 @@ class GestionProDaoInstrumentedTest {
         assertEquals(7_000L, dao.findPurchase(purchaseId)!!.balanceCents)
     }
 
+    @Test
+    fun openingStockCannotBeRegisteredRetroactivelyInAClosedMonth() = runBlocking {
+        val closedMonth = LocalDate.now().minusMonths(1)
+            .format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        dao.closePeriod(closedMonth, now())
+        val oldTimestamp = "$closedMonth-15T12:00:00"
+        val retroactiveProduct = product(stock = 1_200L).copy(
+            id = "product-opening-closed",
+            sku = "SKU-OPENING-CLOSED",
+            name = "Producto retroactivo",
+            updatedAt = oldTimestamp
+        )
+
+        val attempt = runCatching { dao.createProductWithOpeningStock(retroactiveProduct) }
+
+        assertTrue("No se debe insertar existencia inicial en un mes cerrado.", attempt.isFailure)
+        assertEquals(null, dao.findProduct(retroactiveProduct.id))
+        assertTrue(dao.stockMovementsForProduct(retroactiveProduct.id).isEmpty())
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
