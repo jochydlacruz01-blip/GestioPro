@@ -640,3 +640,14 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Android 15 16 KB runtime: FAILED por sintaxis del script del workflow, no por fallo de la app. El runner ejecutó el bloque condicional multilínea como una orden sh -c incompleta y terminó con “expecting fi”; el emulador sí arrancó y reportó API 35.
 - Corrección aplicada en .github/workflows/android.yml: condicional de detección de tamaño de página compactado en una sola línea para evitar el problema de interpretación del script por la acción del emulador.
 - Commit de corrección: 26a39df9c5b18b2efbc8e8acbc6b4584aa5561d9 en playstore-production. Pendiente comprobar el nuevo CI; todavía no existe evidencia de runtime 16 KB aprobado.
+
+
+## Seguimiento CI #960 — diagnóstico de prueba runtime 16 KB (10-12-2026)
+- Run #960 `48676071279`, commit `10fd41eac0edf87a1f136593ffa07ccfca659e2a`: **FAILURE global**.
+- `android-build`: **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación Room v26, Lint Debug, APK Debug, alineación ZIP/ELF 16 KB, `lintRelease`, AAB Release sin firma, allowlist de Manifest, validación Bundletool 1.18.3 y carga de artefactos unsigned.
+- `android-instrumented-tests`: **SUCCESS** en emulador Android 16/API 36.
+- `commit-room-schemas`: **SUCCESS**; snapshot Room descargado y versionado por el job.
+- `android-16kb-runtime-tests`: **FAILURE antes de instalar/ejecutar PrimordiaSyn**. El emulador Android 15 API 35 `google_apis_ps16k` arrancó, pero el comando `adb exec-out cat /proc/self/auxv` produjo un archivo sin entrada `AT_PAGESZ`; el parser devolvió valor vacío. No es un fallo funcional de la app y tampoco constituye evidencia de tamaño de página 16 KB.
+- Se descarta el método de lectura actual de `/proc/self/auxv`. No se debe sustituir por un valor fijo ni relajar el control. Próxima corrección: medir `getpagesize()/sysconf(_SC_PAGESIZE)` desde el propio proceso instrumentado de PrimordiaSyn en el emulador 16 KB, o usar un mecanismo Android documentado que informe el tamaño real del proceso; luego desactivar compatibilidad y ejecutar la suite instrumentada.
+- Commit probado conserva los controles estáticos del APK/AAB y el AAB unsigned; no está firmado ni es publicable. No se tocó `main`, no se modificaron datos reales ni credenciales.
+- Estado de cierre: build y pruebas Android 16 aprobados en este commit; runtime 16 KB sigue **PENDIENTE**. La CI global no está verde.
