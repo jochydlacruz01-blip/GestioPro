@@ -306,7 +306,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             return false
         }
 
-        private val MIGRATION_16_17 = object : Migration(16, 17) {
+        internal val MIGRATION_16_17 = object : Migration(16, 17) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE payments ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'Sin clasificar'")
                 db.execSQL("ALTER TABLE supplier_payments ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'Sin clasificar'")
