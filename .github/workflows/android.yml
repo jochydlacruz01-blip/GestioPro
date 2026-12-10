@@ -116,16 +116,16 @@ jobs:
           test -n "$manifest"
           grep -q '<manifest' "$manifest"
           actual_permissions="$(grep -oE '<uses-permission(-sdk-23)?[^>]*android:name="[^"]+"' "$manifest" | sed -E 's/.*android:name="([^"]+)".*/\1/' | sort -u || true)"
-          expected_permissions="$(printf '%s\\n' \
+          expected_permissions="$(printf '%s\n' \
             'android.permission.USE_BIOMETRIC' \
             'android.permission.USE_FINGERPRINT' \
             'com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' | sort -u)"
           if [ "$actual_permissions" != "$expected_permissions" ]; then
             echo "::error::Unexpected release manifest permission set. Review each permission and its Play Console disclosure."
             echo "Expected:"
-            printf '%s\\n' "$expected_permissions"
+            printf '%s\n' "$expected_permissions"
             echo "Actual:"
-            printf '%s\\n' "$actual_permissions"
+            printf '%s\n' "$actual_permissions"
             exit 1
           fi
           echo "Release manifest permission allowlist verified (BiometricPrompt compatibility and signature-protected AndroidX receiver permission only)."
