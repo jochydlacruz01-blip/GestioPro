@@ -1705,6 +1705,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cancellingAnUnpaidPurchaseRestoresStockAndCostOnlyOnce() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
+        val purchaseId = "purchase-cancel-once"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                purchaseId, null, 200L, 0L, 200L, 0L, 200L, "open", now()
+            ),
+            listOf(PurchaseLineEntity(
+                "purchase-cancel-once-line", purchaseId, "product-1",
+                "Producto de prueba", 1_000L, 200L, 200L
+            ))
+        )
+
+        assertEquals(150L, dao.findProduct("product-1")!!.costCents)
+        dao.cancelUnpaidPurchase(purchaseId, now())
+        val retry = runCatching { dao.cancelUnpaidPurchase(purchaseId, now()) }
+
+        assertTrue("Una compra ya anulada no debe poder revertirse dos veces.", retry.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(100L, dao.findProduct("product-1")!!.costCents)
+        assertEquals("cancelled", dao.purchaseById(purchaseId)!!.status)
+        assertEquals(1, dao.stockMovementsForProduct("product-1").count {
+            it.sourceId == purchaseId && it.movementType == "PURCHASE_CANCEL"
+        })
+    }
+
+    @Test
     fun cancellingAnUnpaidSaleRestoresStockOnlyOnce() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-3", 10_000L), listOf(saleLine("sale-3")))
