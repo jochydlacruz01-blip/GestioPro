@@ -290,3 +290,14 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Commits: acceso de prueba `1446b2fb0e524f75940c0df09de2949eff96783c`; pruebas `86635d224e782a87c224d8bd4eb3375fa1b138db`.
 - Estas pruebas cubren dos transiciones recientes, no toda la historia 1→26. Migraciones históricas anteriores y validación de datos reales siguen pendientes. No se tocaron bases de usuario ni datos reales.
 - CI de este lote: **pendiente** hasta ejecutar unit tests, Lint, APK Debug y Android 15 instrumented suite.
+
+
+### Resultado CI #906 — migraciones Room 24→26 — 10/12/2026
+
+- Run `48576843728`, commit de pruebas `86635d224e782a87c224d8bd4eb3375fa1b138db`: **SUCCESS**.
+- `android-build`: unit tests, compilación de pruebas instrumentadas, Android Lint, ensamblado APK Debug y carga del artefacto completados correctamente.
+- `android-instrumented-tests`: suite instrumentada ejecutada en emulador Android 15 y finalizada correctamente.
+- Quedan aprobadas por CI las pruebas `migrationTwentyFourToTwentyFiveAddsUniqueReversalIndexes` y `migrationTwentyFiveToTwentySixCreatesProductSupplierIndex`.
+- La cobertura aún no certifica migraciones 1→23 ni valida una base histórica completa; no se debe interpretar como certificación integral de migraciones Room.
+
+**Referencia:** rama `playstore-production`; HEAD documental anterior `c6a18204867ed44732261db272cfddbf34345070`; CI #906 run `48576843728`, **SUCCESS**.
