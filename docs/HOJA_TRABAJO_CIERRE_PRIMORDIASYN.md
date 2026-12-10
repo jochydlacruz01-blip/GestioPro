@@ -411,3 +411,13 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Corrección UI: el error ahora se presenta como un bloque general «No se pudo completar el registro», separado semánticamente del campo de notas. No se modifican parseo, cálculos, inventario, persistencia ni datos.
 - La corrección está en el commit de código indicado por GitHub; **CI de esta corrección pendiente**. No declarar validada hasta que el workflow del nuevo commit termine en SUCCESS.
 - Pendiente reproducir con el usuario el flujo exacto (Producción rápida o Por receta) y validar el guardado en dispositivo físico. No se tocaron datos reales, no se publicó release y no se modificó `main`.
+
+
+### Resultado CI #930 — claridad de errores en Producción — 10/12/2026
+
+- Run `48632371787`, commit de código `d21e9f4e895123292b5a3749bfc4adca62e65c17`: **SUCCESS**.
+- Jobs `android-build` y `android-instrumented-tests`: ambos **SUCCESS**.
+- Queda validada por CI la corrección visual que separa los errores de guardado del campo «Notas del lote». El parseo, los costos, el inventario y la persistencia no fueron modificados.
+- La rama contiene después un commit documental `8e683072b9e40ed56ee9c84dc508adbc9636cc3f`; no cambia el código probado.
+- Siguiente revisión: reproducir el guardado en el modo utilizado por el usuario y, si persiste el bloqueo, obtener el mensaje exacto y revisar el requisito específico. Prueba física pendiente.
+- No se tocaron datos reales, no se publicó release y no se modificó `main`.
