@@ -421,3 +421,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - La rama contiene después un commit documental `8e683072b9e40ed56ee9c84dc508adbc9636cc3f`; no cambia el código probado.
 - Siguiente revisión: reproducir el guardado en el modo utilizado por el usuario y, si persiste el bloqueo, obtener el mensaje exacto y revisar el requisito específico. Prueba física pendiente.
 - No se tocaron datos reales, no se publicó release y no se modificó `main`.
+
+## Seguimiento — Producción propia: identificación del campo de cantidad
+
+- Se detectó que el mismo validador genérico se utilizaba para la cantidad fabricada y para la cantidad de ingrediente. El aviso no permitía identificar cuál de los dos campos debía corregirse.
+- Cambio en `ProductionModuleEditor.kt`: ahora el mensaje identifica expresamente «cantidad fabricada» o «cantidad utilizada del ingrediente». El campo «Notas del lote» continúa siendo texto libre y opcional.
+- Se hizo visible el parser para pruebas unitarias y se añadieron pruebas para decimal con coma, tres decimales y mensaje específico ante una cantidad inválida.
+- Commits: implementación `4352a4e5c037e5d20761c46445961ff8a82341ab`; pruebas `54463c81e246a801ea789f0fd7c93dc9c9439a33`.
+- **CI pendiente** para el HEAD que incluye ambos cambios. No afirmar todavía que el bloqueo original quedó resuelto; esta mejora permite identificar con precisión el campo que falla.
+- No se modificaron cálculos de costos, DAO, inventario ni datos reales. No se cambió de rama, no se tocó `main` y no se publicó release.
