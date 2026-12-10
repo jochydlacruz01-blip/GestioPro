@@ -531,3 +531,21 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - La versión declarada 4.16.0 supera esa versión mínima, lo cual es una buena señal, pero **no certifica el paquete final**: se debe inspeccionar el APK/AAB release y todos los `.so` transitivos, comprobar ELF LOAD alignment y ZIP alignment 16 KB, y ejecutar en emulador/dispositivo configurado con `PAGE_SIZE=16384`.
 - AGP 8.11.1 ya supera el mínimo 8.5.1 de empaquetado documentado por Android; no se debe añadir `useLegacyPackaging` sin evidencia de que alguna biblioteca lo requiera.
 - Estado: **PENDIENTE DE EVIDENCIA DEL ARTEFACTO**. No se afirma compatibilidad certificada todavía.
+
+
+### Cierre CI #941 y actualización Compose BOM — 10/12/2026
+- Run #941 `48652045746`, commit `19119e08a72994c9d897b304cc0eaadafe4a3910`: **SUCCESS** en ambos jobs.
+- `android-build`: unit tests, compilación instrumentada, lint y APK Debug completados.
+- `android-instrumented-tests`: suite instrumentada ejecutada correctamente en emulador Android 16 / API 36.
+- La migración AGP 8.11.1 + Gradle 8.13 + SDK 36 queda validada por CI en ese commit.
+- Se corrigió la versión del Compose BOM para respetar el objetivo técnico previamente establecido: `androidx.compose:compose-bom:2026.01.00` en implementación y androidTest. Commit `e925ac5162d0688081e01bd4f9c7b24c9ac0f045`.
+- CI #942, run `48655108502`, commit `e925ac5...`: en ejecución al momento de esta actualización; no se declara aún compatible el nuevo BOM hasta que termine.
+- Fuente oficial para BOM: https://developer.android.com/develop/ui/compose/bom . Compose BOM coordina versiones de librerías Compose; no actualiza por sí solo Kotlin Compose Compiler, que sigue alineado con Kotlin 2.0.21 en este proyecto.
+
+### Próximas tareas de desarrollo priorizadas
+1. Cerrar CI #942 con Compose BOM 2026.01.00.
+2. Incorporar verificación automática de bibliotecas nativas y alineación de 16 KB sobre artefactos de prueba, sin generar ni firmar release.
+3. Completar pruebas de comportamiento Android 16 y UI adaptable en móvil/tablet.
+4. Auditar todo el flujo de AAB release sin introducir secretos ni credenciales en el repositorio.
+5. Completar privacidad/Data safety y revisión de dependencias/permisos.
+6. Pruebas físicas de regresión en el dispositivo del usuario antes de declarar candidata a publicación.
