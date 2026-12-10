@@ -228,7 +228,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_12_13 = object : Migration(12, 13) {
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE products ADD COLUMN supplierId TEXT")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_products_supplierId ON products(supplierId)")
