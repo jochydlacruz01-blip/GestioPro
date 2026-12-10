@@ -34,7 +34,7 @@ import java.io.File
         ProductionConsumptionEntity::class
     ],
     version = 26,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
     abstract fun gestionProDao(): GestionProDao
