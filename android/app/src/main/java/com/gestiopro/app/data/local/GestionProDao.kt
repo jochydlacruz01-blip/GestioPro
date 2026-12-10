@@ -2375,6 +2375,9 @@ abstract class GestionProDao {
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        require(externalReference.isNullOrBlank() ||
+            supplierPaymentsForPurchase(purchaseId).none { it.externalReference == externalReference }
+        ) { "Este pago al proveedor ya fue registrado." }
         val validation = applyPayment(
             total = Cents(purchase.totalCents),
             alreadyPaid = Cents(purchase.paidCents),
@@ -2420,6 +2423,9 @@ abstract class GestionProDao {
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
+        require(externalReference.isNullOrBlank() ||
+            paymentHistoryForSale(saleId).none { it.externalReference == externalReference }
+        ) { "Este abono ya fue registrado." }
         val validation = applyPayment(
             total = Cents(sale.totalCents),
             alreadyPaid = Cents(sale.paidCents),
