@@ -353,3 +353,15 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Siguiente revisión autorizada: migración 16→17, que actualmente sigue privada y carece de prueba específica de preservación de filas.
 
 **Última actualización:** 2026-12-10. Rama `playstore-production`; HEAD `19d0d7614d7564957b266c3c20d52350cfcb4beb`; CI #920 run `48602576952`, **SUCCESS**.
+
+
+## Migración Room 16→17 — CI #922 aprobado
+
+- Rama `playstore-production`; commit probado `61d8a614f8af47275ca920ea97e87751b0ff4dcb`.
+- `MIGRATION_16_17` añade `paymentMethod` NOT NULL con valor predeterminado `Sin clasificar` a `payments` y `supplier_payments`.
+- Prueba instrumentada `migrationSixteenToSeventeenAddsPaymentMethodsAndPreservesRows`: crea filas heredadas sintéticas, ejecuta la migración y verifica que importes, notas y referencias externas se conservan y que el método nuevo queda clasificado como `Sin clasificar`.
+- CI #922, run `48606303680`: **SUCCESS**. `android-build` aprobó pruebas unitarias, compilación instrumentada, Android Lint y APK Debug; `android-instrumented-tests` aprobó ejecución en emulador Android 15.
+- Estado: migración 16→17 **CORREGIDA + PRUEBA + CI APROBADO**. No representa validación física ni cierre global del historial de Room.
+- Siguiente migración a auditar: 14→15 (`period_closings.supplierRefundsCents`).
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; commit probado `61d8a614f8af47275ca920ea97e87751b0ff4dcb`; CI #922 run `48606303680`, **SUCCESS**.
