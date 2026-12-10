@@ -390,6 +390,9 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertStockMovements(movements: List<StockMovementEntity>)
 
+    @Query("SELECT COUNT(*) FROM cash_opening_balances WHERE id = :operationId")
+    abstract suspend fun cashOpeningBalanceOperationCount(operationId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCashOpeningBalance(balance: CashOpeningBalanceEntity)
 
@@ -406,9 +409,14 @@ abstract class GestionProDao {
         require(!date.isAfter(java.time.LocalDate.now())) { "No se puede registrar un saldo inicial futuro." }
         require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
         require(balance.createdAt.isNotBlank()) { "La fecha de registro es obligatoria." }
+        require(balance.id.isNotBlank()) { "El identificador de la apertura de caja es obligatorio." }
+        if (cashOpeningBalanceOperationCount(balance.id) > 0) return
         requireOpenPeriod(balance.businessDate + "T00:00:00")
         insertCashOpeningBalance(balance.copy(note = balance.note.trim()))
     }
+
+    @Query("SELECT COUNT(*) FROM bank_opening_balances WHERE id = :operationId")
+    abstract suspend fun bankOpeningBalanceOperationCount(operationId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankOpeningBalance(balance: BankOpeningBalanceEntity)
@@ -426,9 +434,14 @@ abstract class GestionProDao {
         require(!date.isAfter(java.time.LocalDate.now())) { "No se puede registrar un saldo bancario inicial futuro." }
         require(balance.amountCents >= 0L) { "El saldo inicial bancario no puede ser negativo." }
         require(balance.createdAt.isNotBlank()) { "La fecha de registro es obligatoria." }
+        require(balance.id.isNotBlank()) { "El identificador de la apertura bancaria es obligatorio." }
+        if (bankOpeningBalanceOperationCount(balance.id) > 0) return
         requireOpenPeriod(balance.businessDate + "T00:00:00")
         insertBankOpeningBalance(balance.copy(note = balance.note.trim()))
     }
+
+    @Query("SELECT COUNT(*) FROM expenses WHERE id = :operationId")
+    abstract suspend fun expenseOperationCount(operationId: String): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertExpense(expense: ExpenseEntity)
@@ -768,6 +781,8 @@ abstract class GestionProDao {
         require(expense.paymentMethod in setOf("Efectivo", "Transferencia")) {
             "Selecciona un método de pago válido para el gasto."
         }
+        require(expense.id.isNotBlank()) { "El identificador del gasto es obligatorio." }
+        if (expenseOperationCount(expense.id) > 0) return
         require(expense.occurredAt.isNotBlank() && expense.createdAt.isNotBlank())
         insertExpense(expense.copy(
             category = expense.category.trim(),
