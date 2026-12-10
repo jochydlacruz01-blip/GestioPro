@@ -633,3 +633,10 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Se actualizó el workflow en el commit `44f64af5569a1d903fb010591673a7659b36ebec`: se habilitó caché Gradle escribible en los jobs de emulador y se robusteció la lectura del tamaño de página con espera del dispositivo y fallback a `KernelPageSize` de `/proc/self/smaps`, que debe confirmar 16 kB. **Pendiente:** CI de este commit y revisar sus logs antes de aceptar el fallback como evidencia.
 - La hoja de cierre se mantiene en esta rama; no se tocaron `main`, datos reales, firma ni publicación. El estado de rama antes del último ajuste era `playstore-production`; la protección de rama seguía desactivada (`protected=false`).
 - No se atribuye el fallo de resolución KSP a una regresión de código sin una reproducción. No se considera aprobada la instrumentación Android 16 ni la prueba runtime 16 KB en CI #954.
+
+## Seguimiento CI #955 — corrección del script 16 KB (10-12-2026)
+- Android build, pruebas unitarias, compilación de instrumentadas, lint, AAB unsigned y validación Bundletool/16 KB: SUCCESS.
+- Instrumentadas Android 16: SUCCESS.
+- Android 15 16 KB runtime: FAILED por sintaxis del script del workflow, no por fallo de la app. El runner ejecutó el bloque condicional multilínea como una orden sh -c incompleta y terminó con “expecting fi”; el emulador sí arrancó y reportó API 35.
+- Corrección aplicada en .github/workflows/android.yml: condicional de detección de tamaño de página compactado en una sola línea para evitar el problema de interpretación del script por la acción del emulador.
+- Commit de corrección: 26a39df9c5b18b2efbc8e8acbc6b4584aa5561d9 en playstore-production. Pendiente comprobar el nuevo CI; todavía no existe evidencia de runtime 16 KB aprobado.
