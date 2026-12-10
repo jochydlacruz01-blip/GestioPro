@@ -1975,6 +1975,65 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun retryingSameSaleReturnOperationDoesNotDuplicateInventoryOrBalanceChanges() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        val saleId = "sale-return-retry"
+        dao.createSaleWithLines(sale(saleId, 10_000L), listOf(saleLine(saleId)))
+        val header = SaleReturnEntity(
+            "sale-return-retry-operation", saleId, 5_000L, "credit", "Devolución parcial", now()
+        )
+        val lines = listOf(
+            SaleReturnLineEntity(
+                "sale-return-retry-line", header.id, "line-$saleId",
+                "product-1", 500L, 5_000L, 2_500L, "restock"
+            )
+        )
+
+        dao.createSaleReturn(header, lines)
+        assertTrue("El reintento con la misma clave debe rechazarse.", runCatching {
+            dao.createSaleReturn(header, lines)
+        }.isFailure)
+
+        assertEquals(1, dao.saleReturnCount(saleId))
+        assertEquals(1, dao.saleReturnLinesForReturn(header.id).size)
+        assertEquals(1_500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(5_000L, dao.saleById(saleId)!!.totalCents)
+    }
+
+    @Test
+    fun retryingSamePurchaseReturnOperationDoesNotDuplicateInventoryOrBalanceChanges() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        val purchaseId = "purchase-return-retry"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            listOf(
+                PurchaseLineEntity(
+                    "line-$purchaseId", purchaseId, "product-1", "Producto de prueba",
+                    1_000L, 10_000L, 10_000L
+                )
+            )
+        )
+        val header = PurchaseReturnEntity(
+            "purchase-return-retry-operation", purchaseId, 5_000L, "credit", "Devolución parcial", now()
+        )
+        val lines = listOf(
+            PurchaseReturnLineEntity(
+                "purchase-return-retry-line", header.id, "line-$purchaseId",
+                "product-1", 500L, 5_000L
+            )
+        )
+
+        dao.createPurchaseReturn(header, lines)
+        assertTrue("El reintento con la misma clave debe rechazarse.", runCatching {
+            dao.createPurchaseReturn(header, lines)
+        }.isFailure)
+
+        assertEquals(1, dao.purchaseReturnCount(purchaseId))
+        assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(5_000L, dao.purchaseById(purchaseId)!!.totalCents)
+    }
+
+    @Test
     fun saleReturnUsesOriginalHeaderDiscountWhenCalculatingRefund() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createProductWithOpeningStock(
