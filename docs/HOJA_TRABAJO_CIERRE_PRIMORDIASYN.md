@@ -255,3 +255,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Commit de prueba y HEAD de `playstore-production`: `d2ae30ba5c1aba4f9bb4240f39abddde75cd7224`.
 - CI #904, run `48571958273`: **PENDIENTE** al actualizar esta hoja; no declarar corrección validada por CI hasta que finalice unit tests, Lint, APK Debug y suite instrumentada Android 15.
 - Este hallazgo se clasifica como corrección preventiva P1-04/P1-07. No modifica datos existentes ni afecta cierres históricos.
+
+
+### Resultado CI #904 — validación de inventario inicial y períodos cerrados
+
+- Run `48571958273` finalizó con **SUCCESS** en ambos jobs: `android-build` y `android-instrumented-tests`.
+- `android-build`: unit tests, compilación de instrumented tests, Android Lint, ensamblado APK Debug y carga del artefacto completados correctamente.
+- `android-instrumented-tests`: suite instrumentada ejecutada en emulador Android 15 y finalizada correctamente.
+- Por tanto, la regresión `openingStockCannotBeRegisteredRetroactivelyInAClosedMonth` queda validada por CI #904. Esto no sustituye la prueba física en el Xiaomi.
+- Rama de trabajo: `playstore-production`. No se publicó release ni se tocó `main`.
