@@ -608,3 +608,9 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - El primer ajuste de allowlist se corrigió inmediatamente para que `printf '%s\\n'` genere separadores de línea reales; la versión revisada del workflow ya muestra el escape correcto al leer el archivo. Commit: `424c39805dedfe9e18f5d43f4fcf242b8d4df869`.
 - Se disparó CI #950, run `48662878380`, para validar el workflow corregido. Estado al actualizar esta hoja: pendiente/en cola; no se cuenta como aprobado.
 - El artefacto `primordiasyn-room-schemas` de CI #948 se generó correctamente (ZIP 4,099 bytes) y contiene `com.gestiopro.app.data.local.GestionProDatabase/26.json` de 70,799 bytes, versión 26, identityHash `883e60cfe6c7e5f55b2291dfad11caff`. Se inspeccionó su cabecera y estructura. Falta incorporar el JSON completo al repositorio como snapshot versionado; el artefacto temporal no sustituye ese commit.
+
+
+### Validación adicional del AAB — Bundletool 1.18.3 — 10/12/2026
+- Se añadió un paso de CI posterior a la inspección ZIP/ELF del AAB Release: descarga Bundletool `1.18.3` desde el release oficial, verifica SHA-256 fijado (`a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29`), ejecuta `bundletool validate` y exige `PAGE_ALIGNMENT_16K` en `bundletool dump config`.
+- Cambio del workflow en `playstore-production`: commit `25df8684bcc68cbb3846fe85ca7f93234d52cec2`. El resultado sigue **PENDIENTE de CI**; no se ha validado aún un AAB final.
+- El run #948 ya confirmó que KSP exporta el snapshot Room v26 y lo conserva como artefacto, pero el job falló antes de producir artefacto AAB. El JSON de 70,799 bytes está disponible dentro del artefacto CI; falta versionarlo en el repositorio.
