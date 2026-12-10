@@ -523,3 +523,11 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - El proyecto no declara una orientación fija en el Manifest revisado. La app debe demostrar que formularios, tablas y reportes siguen utilizables al redimensionar/rotar en dispositivos de pantalla grande.
 - En el código principal se encontraron nombres internos heredados `NexoraWelcomeIntro`, `NexoraSidebar` y `NexoraFinancialChart`; no son evidencia de texto visible. Pendiente búsqueda global de recursos/textos visibles Nexora/GestioPro antes de la ficha de tienda.
 - El Manifest principal no declara permisos Android; usa FileProvider no exportado y tráfico cleartext desactivado. Esto es una observación estática, no una auditoría completa de SDKs, privacidad ni tratamiento de datos.
+
+
+### Requisito de compatibilidad de páginas de memoria de 16 KB — 10/12/2026
+- Google Play exige que las apps con código nativo soporten dispositivos de 16 KB; la documentación oficial indica que las apps dirigidas a API 35+ deben ser compatibles y que desde 01/02/2027 no se podrán publicar actualizaciones que no lo sean: https://developer.android.com/guide/practices/page-sizes .
+- PrimordiaSyn incluye SQLCipher Android `net.zetetic:sqlcipher-android:4.16.0@aar`, por lo que el APK contiene código nativo y no se puede clasificar como Kotlin-only. Zetetic declara soporte 16 KB desde SQLCipher Android 4.6.1: https://www.zetetic.net/blog/2025/06/26/sqlcipher-for-android-16kb-page-size-support/ .
+- La versión declarada 4.16.0 supera esa versión mínima, lo cual es una buena señal, pero **no certifica el paquete final**: se debe inspeccionar el APK/AAB release y todos los `.so` transitivos, comprobar ELF LOAD alignment y ZIP alignment 16 KB, y ejecutar en emulador/dispositivo configurado con `PAGE_SIZE=16384`.
+- AGP 8.11.1 ya supera el mínimo 8.5.1 de empaquetado documentado por Android; no se debe añadir `useLegacyPackaging` sin evidencia de que alguna biblioteca lo requiera.
+- Estado: **PENDIENTE DE EVIDENCIA DEL ARTEFACTO**. No se afirma compatibilidad certificada todavía.
