@@ -4086,6 +4086,79 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1, dao.productionBatchCount())
     }
 
+    @Test
+    fun partialSaleWithInitialPaymentIsAtomicAndRetryDoesNotDuplicateRows() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "customer-sale-partial-1000",
+            name = "Cliente venta parcial",
+            document = null,
+            phone = "",
+            address = "",
+            createdAt = timestamp
+        ))
+        dao.createProductWithOpeningStock(product(stock = 20_000L))
+        val saleId = "sale-partial-1000"
+        val sale = sale(saleId, 100_000L).copy(
+            customerId = "customer-sale-partial-1000",
+            createdAt = timestamp,
+            dueAt = "2027-01-30"
+        )
+        val line = SaleLineEntity(
+            id = "line-$saleId",
+            saleId = saleId,
+            productId = "product-1",
+            description = "Producto de prueba",
+            quantityMilliUnits = 10_000L,
+            unitPriceCents = 10_000L,
+            lineTotalCents = 100_000L,
+            unitCostCents = 5_000L,
+            costSnapshotKnown = true
+        )
+
+        // Force a failure after sale/inventory writes and verify full rollback.
+        val failed = runCatching {
+            dao.createSaleWithInitialPayment(
+                sale, listOf(line), 50_000L, timestamp, "Método inválido"
+            )
+        }
+        assertTrue(failed.exceptionOrNull() is SaleSaveException)
+        assertEquals(
+            "RECORD_INITIAL_COLLECTION_AND_UPDATE_RECEIVABLE",
+            (failed.exceptionOrNull() as SaleSaveException).stage
+        )
+        assertTrue(dao.saleById(saleId) == null)
+        assertTrue(dao.saleLinesForSale(saleId).isEmpty())
+        assertTrue(dao.paymentHistoryForSale(saleId).isEmpty())
+        assertEquals(20_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.sourceId == saleId })
+
+        // Valid retry: RD$1,000 sale, RD$500 collected, RD$500 remains in CxC.
+        dao.createSaleWithInitialPayment(
+            sale, listOf(line), 50_000L, timestamp, "Efectivo"
+        )
+
+        val saved = dao.saleById(saleId)!!
+        assertEquals(100_000L, saved.totalCents)
+        assertEquals(50_000L, saved.paidCents)
+        assertEquals(50_000L, saved.balanceCents)
+        assertEquals("partial", saved.status)
+        assertEquals("2027-01-30", saved.dueAt)
+        val payments = dao.paymentHistoryForSale(saleId)
+        assertEquals(1, payments.size)
+        assertEquals(50_000L, payments.single().amountCents)
+        assertEquals("Efectivo", payments.single().paymentMethod)
+        assertEquals(10_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(1, dao.stockMovementsForProduct("product-1").count {
+            it.sourceId == saleId && it.movementType == "SALE"
+        })
+
+        val statement = dao.customerAccountStatement("customer-sale-partial-1000")
+        assertEquals(100_000L, statement.sumOf { it.debitCents })
+        assertEquals(50_000L, statement.sumOf { it.creditCents })
+        assertEquals(50_000L, statement.sumOf { it.debitCents - it.creditCents })
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
