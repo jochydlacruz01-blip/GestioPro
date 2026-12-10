@@ -556,3 +556,18 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Commit del workflow: `a334e0699faf947473c8365c6b14cf614ebe11a9`.
 - Run #943 `48655248417` quedó pendiente/en cola al registrar este cambio. La verificación 16 KB **no está aprobada** hasta que el paso se ejecute satisfactoriamente.
 - Este control verifica alineación del APK Debug y no sustituye el análisis del AAB release ni la prueba en dispositivo/emulador con tamaño de página 16 KB.
+
+
+### Cierre de CI #942/#943 — Compose BOM y alineación 16 KB — 10/12/2026
+- CI #942, run `48655108502`, commit `e925ac5162d0688081e01bd4f9c7b24c9ac0f045`: terminó **CANCELLED**. No se considera aprobado. El log de Android Lint muestra un fallo de Gradle al ejecutar `:app:mergeDebugResources` porque no pudo eliminar archivos del directorio incremental (archivos abiertos o archivos nuevos durante la limpieza); no muestra un diagnóstico de lint de código. El job instrumentado también fue cancelado.
+- CI #943, run `48655248417`, commit `a334e0699faf947473c8365c6b14cf614ebe11a9`: **SUCCESS en ambos jobs**. Incluye Compose BOM `2026.01.00`, unit tests, compilación de androidTest, Android Lint, APK Debug, pruebas instrumentadas Android 16/API 36 y el paso `Verify 16 KB ZIP and native ELF alignment`.
+- El resultado #943 posterior valida el BOM y el control de alineación del APK Debug en el código que contiene esos cambios; no transforma el run #942 cancelado en aprobado.
+- La rama consultada sigue siendo `playstore-production`, HEAD `96ff620f8c9dc72e05aebbe181b845b1ed1047dd`; aparece sin protección (`protected=false`). No se cambió la rama ni se tocó `main`.
+- Alcance de la verificación 16 KB: APK Debug y bibliotecas nativas incluidas en ese artefacto. Aún falta repetir la inspección sobre el AAB release y ejecutar una prueba con tamaño de página de 16 KB.
+- No se publicaron artefactos, no se alteraron claves, firma ni datos reales.
+
+### Siguiente bloque de auditoría — persistencia y migraciones
+- La base Room declara versión 26 y mantiene migraciones explícitas desde 1→2 hasta 25→26; la ruta de apertura normal y la ruta de migración de respaldos registran la cadena completa.
+- Hallazgo de mantenibilidad/garantía: `exportSchema = false`; no se generan esquemas Room versionados para revisar diferencias estructurales automáticamente. La validación de respaldo comprueba tablas/columnas críticas y `foreign_key_check`, pero no sustituye una suite de migración que abra fixtures reales de cada versión histórica.
+- Se debe añadir/confirmar cobertura de migración de versiones antiguas representativas (especialmente 23→24→25→26 y 24→25→26), con filas históricas y relaciones conservadas, en almacenamiento aislado de pruebas. No ejecutar migraciones sobre la base real del usuario durante la auditoría.
+- Se revisará también el mecanismo de exportación/importación de respaldos cifrados y el comportamiento ante interrupción, archivo truncado, contraseña incorrecta y fallo al reemplazar base/fotos. Los tests instrumentados actuales cubren varios de estos escenarios, pero se debe cerrar el mapa de cobertura antes de declarar el subsistema terminado.
