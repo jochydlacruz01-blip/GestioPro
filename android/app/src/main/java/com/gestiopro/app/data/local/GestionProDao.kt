@@ -749,6 +749,11 @@ abstract class GestionProDao {
         requireOpenPeriod(voidedAt)
         val expense = expenseById(expenseId) ?: throw IllegalArgumentException("El gasto no existe.")
         require(expense.voidedAt == null) { "El gasto ya fue anulado." }
+        val originalDate = parseBusinessDate(expense.occurredAt)
+        val reversalDate = parseBusinessDate(voidedAt)
+        require(!reversalDate.isBefore(originalDate)) {
+            "La fecha de anulación no puede ser anterior a la fecha del gasto."
+        }
         check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
             "No se pudo anular el gasto."
         }
@@ -1872,7 +1877,8 @@ abstract class GestionProDao {
                       WHERE movementType = 'SALE_CANCEL'
                       GROUP BY sourceId) cancelled
                 INNER JOIN sales s ON s.id = cancelled.sourceId
-                WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate)
+                WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate
+                  AND substr(s.createdAt, 1, 10) = :localDate)
             ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled')
