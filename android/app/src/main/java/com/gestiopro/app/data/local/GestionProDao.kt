@@ -2628,14 +2628,23 @@ abstract class GestionProDao {
         productId: String? = null
     ): List<InventoryMovementReportRow>
 
-    /** Manual stock correction with an auditable ledger row in the same transaction. */
+    @Query("""
+        SELECT COUNT(*) FROM stock_movements
+        WHERE movementType = 'ADJUSTMENT' AND sourceId = :operationId
+    """)
+    abstract suspend fun adjustmentOperationCount(operationId: String): Int
+
+    /** Manual stock correction with an idempotent operation key and an auditable ledger row. */
     @Transaction
     open suspend fun adjustStock(
         productId: String,
         deltaMilliUnits: Long,
         reason: String,
-        occurredAt: String
+        occurredAt: String,
+        operationId: String
     ) {
+        require(operationId.isNotBlank()) { "La referencia del ajuste es obligatoria." }
+        if (adjustmentOperationCount(operationId) > 0) return
         requireOpenPeriod(occurredAt)
         require(deltaMilliUnits != 0L) { "Indica una cantidad distinta de cero." }
         require(reason.isNotBlank()) { "Indica el motivo del ajuste." }
@@ -2657,7 +2666,7 @@ abstract class GestionProDao {
             balanceBeforeMilliUnits = product.stockMilliUnits,
             balanceAfterMilliUnits = next,
             reference = reason.trim(),
-            sourceId = null,
+            sourceId = operationId,
             createdAt = occurredAt,
             costBeforeCents = product.costCents,
             costAfterCents = product.costCents
