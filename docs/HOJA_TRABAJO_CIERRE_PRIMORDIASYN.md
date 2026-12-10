@@ -377,14 +377,15 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 
 
 
-## Migraciones Room 14→15 y 15→16 — CI aprobados
 
-- Rama: `playstore-production`; HEAD documental previo `f0a80c97910725a37d761d4d31031c08c2029ae6`.
-- **15→16:** prueba reforzada `migrationFifteenToSixteenToleratesExistingCostSnapshotColumnsAndPreservesRows`, commit `abe4f8f296ecce06ca5d5fbef310f18053fcd465`. Comprueba preservación de un movimiento histórico sintético, conservación de `costBeforeCents`, creación de `costAfterCents` y reintento sin duplicar columna ni fila.
-- CI #925, run `48615154743`, intento 2: **SUCCESS**. Jobs `android-build` y `android-instrumented-tests` aprobados. El build ejecutó unit tests, compilación de instrumentadas, Android Lint y APK Debug; la suite instrumentada se ejecutó en emulador Android 15. El primer intento tuvo un problema transitorio de resolución KSP; el reintento terminó correctamente.
-- **14→15:** prueba `migrationFourteenToFifteenAddsSupplierRefundsAndPreservesClosingRows`, commit `d45d2234602c140190344af4ff7670add07d844b`; valida que se añade `supplierRefundsCents` como NOT NULL con default cero y que se conserva la fila histórica de cierre y sus importes.
-- CI #924, run `48608948019`: **SUCCESS**; ambos jobs `android-build` y `android-instrumented-tests` aprobados.
-- Estado: migraciones 14→15 y 15→16 **PRUEBA + CI APROBADO**. La aprobación es de CI/emulador, no sustituye la validación física ni cierra todo el historial de migraciones.
-- Siguiente paso: auditar 13→14. La migración crea `purchase_returns` y `purchase_return_lines` con índices y claves foráneas; se debe agregar prueba de preservación de datos existentes y validar estructura, índices y restricciones.
 
-**Última actualización:** 2026-12-10. CI #924 run `48608948019` SUCCESS; CI #925 run `48615154743`, intento 2, SUCCESS.
+## Migraciones Room 13→14 a 15→16 — estado de cierre
+
+- **15→16:** prueba reforzada `migrationFifteenToSixteenToleratesExistingCostSnapshotColumnsAndPreservesRows`, commit `abe4f8f296ecce06ca5d5fbef310f18053fcd465`; CI #925 run `48615154743`, intento 2: **SUCCESS**, ambos jobs aprobados (build/Lint/unitarias/APK Debug y suite instrumentada en emulador Android 15).
+- **14→15:** prueba `migrationFourteenToFifteenAddsSupplierRefundsAndPreservesClosingRows`, commit `d45d2234602c140190344af4ff7670add07d844b`; CI #924 run `48608948019`: **SUCCESS**, ambos jobs aprobados.
+- **13→14:** se expuso `MIGRATION_13_14` como `internal` solo para cobertura instrumentada (commit `d1bb652cd0fd2a52a9b78506eb140dff0ddcaf3c`). Se añadió `migrationThirteenToFourteenCreatesPurchaseReturnsSchemaIndexesAndForeignKeys` (commit `6b0afd920c01d94df75c3bdc2d6e9f822f373738`), con datos sintéticos para validar tablas de devoluciones de compras, preservación de registros insertados, cinco índices, cuatro relaciones FK y reejecución sin duplicados.
+- El workflow iniciado para el commit de visibilidad `d1bb652` fue cancelado por la actualización posterior; **no cubrió la prueba añadida en `6b0afd9`**. Por tanto 13→14 sigue **pendiente de CI**, no aprobada.
+- Estado general: 14→15 y 15→16 aprobadas por CI; 13→14 prueba añadida y pendiente de ejecución CI. No equivale a validación física ni al cierre de todas las migraciones.
+- Siguiente paso: disparar/verificar CI sobre el HEAD que contiene ambos cambios y resolver cualquier fallo antes de avanzar a 12→13.
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; último commit de código `6b0afd920c01d94df75c3bdc2d6e9f822f373738`.
