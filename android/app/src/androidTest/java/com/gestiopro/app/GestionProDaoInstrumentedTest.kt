@@ -88,6 +88,67 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyFourToTwentyFiveAddsUniqueReversalIndexes() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE customer_opening_balance_payments")
+        db.execSQL("DROP TABLE supplier_opening_balance_payments")
+        db.execSQL("""CREATE TABLE customer_opening_balance_payments (
+            id TEXT NOT NULL PRIMARY KEY, customerId TEXT NOT NULL,
+            amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL,
+            externalReference TEXT, paymentMethod TEXT NOT NULL
+        )""")
+        db.execSQL("""CREATE TABLE supplier_opening_balance_payments (
+            id TEXT NOT NULL PRIMARY KEY, supplierId TEXT NOT NULL,
+            amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL,
+            externalReference TEXT, paymentMethod TEXT NOT NULL
+        )""")
+
+        GestionProDatabase.MIGRATION_24_25.migrate(db)
+
+        for (table in listOf("customer_opening_balance_payments", "supplier_opening_balance_payments")) {
+            val columns = mutableSetOf<String>()
+            db.query("PRAGMA table_info($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) columns += cursor.getString(name)
+            }
+            assertTrue(columns.contains("reversalOfPaymentId"))
+
+            val indexes = mutableMapOf<String, Boolean>()
+            db.query("PRAGMA index_list($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                val unique = cursor.getColumnIndexOrThrow("unique")
+                while (cursor.moveToNext()) indexes[cursor.getString(name)] = cursor.getInt(unique) == 1
+            }
+            assertEquals(true, indexes["index_${table}_reversalOfPaymentId"])
+        }
+    }
+
+    @Test
+    fun migrationTwentyFiveToTwentySixCreatesProductSupplierIndex() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE products")
+        db.execSQL("CREATE TABLE products (id TEXT NOT NULL PRIMARY KEY, supplierId TEXT)")
+        
+        GestionProDatabase.MIGRATION_25_26.migrate(db)
+
+        val indexes = mutableSetOf<String>()
+        db.query("PRAGMA index_list(products)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) indexes += cursor.getString(name)
+        }
+        assertTrue(indexes.contains("index_products_supplierId"))
+        
+        // The migration is intentionally safe to retry.
+        GestionProDatabase.MIGRATION_25_26.migrate(db)
+        db.query("PRAGMA index_list(products)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            var count = 0
+            while (cursor.moveToNext()) if (cursor.getString(name) == "index_products_supplierId") count++
+            assertEquals(1, count)
+        }
+    }
+
+    @Test
     fun financialEntriesRejectCardAndOtherPaymentMethods() = runBlocking {
         val timestamp = now()
         dao.insertSale(sale("method-sale", 10_000L))
