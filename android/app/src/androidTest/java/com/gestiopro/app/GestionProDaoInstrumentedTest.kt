@@ -1006,7 +1006,7 @@ class GestionProDaoInstrumentedTest {
         )
         dao.cancelUnpaidSale("dashboard-same-day-cancel", todayTimestamp)
 
-        // A prior-day sale cancelled today is attributed to today's net movement.
+        // A prior-day sale cancelled today must not alter today's sales KPI.
         dao.createSaleWithLines(
             sale("dashboard-prior-day-cancel", 10_000L).copy(createdAt = yesterdayTimestamp),
             listOf(saleLine("dashboard-prior-day-cancel"))
@@ -1015,7 +1015,7 @@ class GestionProDaoInstrumentedTest {
 
         val summary = dao.dashboardSummary(today.toString())
 
-        assertEquals(-10_000L, summary.salesTodayCents)
+        assertEquals(0L, summary.salesTodayCents)
         assertEquals(3_000L, dao.findProduct("product-1")!!.stockMilliUnits)
     }
 
@@ -2547,6 +2547,35 @@ class GestionProDaoInstrumentedTest {
             "La apertura más los movimientos del historial debe coincidir con el efectivo disponible.",
             report.cashAvailableCents,
             report.cashOpeningBalanceCents + cashRows.sumOf { it.cashImpactCents }
+        )
+    }
+
+    @Test
+    fun voidExpenseRejectsReversalDateBeforeOriginalExpenseDate() = runBlocking {
+        val originalAt = LocalDate.now().atTime(12, 0).toString()
+        val earlierReversalAt = LocalDate.now().minusDays(1).atTime(12, 0).toString()
+        dao.recordExpense(ExpenseEntity(
+            id = "expense-reversal-before-original",
+            category = "Transporte",
+            description = "Gasto con fecha original",
+            amountCents = 2_500L,
+            occurredAt = originalAt,
+            paymentMethod = "Efectivo",
+            note = "",
+            createdAt = originalAt
+        ))
+
+        assertTrue(runCatching {
+            dao.voidExpense(
+                "expense-reversal-before-original",
+                "Fecha de anulación inválida",
+                earlierReversalAt
+            )
+        }.isFailure)
+        assertTrue(
+            dao.expensesBetween(monthStart(), nextMonthStart()).any {
+                it.id == "expense-reversal-before-original" && it.voidedAt == null
+            }
         )
     }
 
