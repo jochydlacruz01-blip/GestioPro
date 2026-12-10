@@ -117,3 +117,17 @@ PrimordiaSyn no se declara terminado hasta que:
 - La prueba quedó correctamente ubicada dentro de `GestionProDaoInstrumentedTest` en el commit `62eb5f5a96caccff0cdd09a9ecbdc210a05a12d6`.
 - CI Android run [48559453790](https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/48559453790): **SUCCESS**. Android build y pruebas instrumentadas Android 15 completados correctamente.
 - Este resultado valida compilación y ejecución automatizada; no sustituye la prueba física de flujos de caja/banco/gastos en el dispositivo real.
+
+
+## Lote de idempotencia: abonos de clientes y pagos a proveedores — CI aprobado
+
+- Commit de implementación DAO: `bad4e58b1cdf18d36be321cfa32690db5936187f`.
+- Commit de prueba instrumentada: `83a27d7e426a40359c495331c7b1fe6efcd2691d`.
+- El DAO comprueba referencias externas existentes en `registerPayment` y `registerSupplierPayment`; la UI conserva una clave de operación estable para evitar aplicar dos veces el mismo abono/pago.
+- Prueba instrumentada: `retryingSameCustomerAndSupplierPaymentDoesNotApplyBalanceTwice`.
+- CI #899, run `48561381713`, intento 2: **SUCCESS** sobre commit `83a27d7e426a40359c495331c7b1fe6efcd2691d`. Pruebas unitarias, compilación instrumentada, Lint, APK Debug y suite instrumentada Android 15 aprobados. El job instrumentado ejecutó 140 pruebas sin fallos.
+- Artefacto Debug `gestiopro-android-debug`, ID `16414212067`, generado desde ese mismo commit. Digest SHA-256 del ZIP: `500145bd673a0f0e38abbd35e00e51e965ce767cc39ee32bf5b339603a292e79`. Este digest corresponde al ZIP del artefacto, no al APK interno.
+- La falla inicial de resolución de KSP no se reprodujo en el reintento; no se cambió la versión del plugin.
+- Estado: corrección y regresión automatizada aprobadas. Sigue pendiente validación física aislada de pagos y conciliación completa de caja/banco; no equivale a cierre de P0-03/P0-04/P0-05.
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; commit de código `83a27d7e426a40359c495331c7b1fe6efcd2691d`; CI #899 run `48561381713`, intento 2, **SUCCESS**.
