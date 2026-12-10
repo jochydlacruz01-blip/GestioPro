@@ -389,3 +389,16 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Siguiente paso: disparar/verificar CI sobre el HEAD que contiene ambos cambios y resolver cualquier fallo antes de avanzar a 12→13.
 
 **Última actualización:** 2026-12-10. Rama `playstore-production`; último commit de código `6b0afd920c01d94df75c3bdc2d6e9f822f373738`.
+
+
+## Seguimiento 10/12/2026 — migración Room 13→14 aprobada por CI #928
+
+- Rama: `playstore-production`; commit exacto probado: `23b1afa1af535d482e1396171a962235d40f39d0`. HEAD de la rama comprobado y coincide con el SHA del workflow.
+- CI #928, run `48626325637`: **SUCCESS**.
+- Job `android-build` (`149437924588`): SUCCESS; unit tests, compilación de instrumentadas, Android Lint, ensamblado APK Debug y carga de artefacto completados.
+- Job `android-instrumented-tests` (`149437923954`): SUCCESS; suite ejecutada en emulador Android 15.
+- Se corrige el aislamiento del fixture 13→14 para retirar tablas preexistentes de Room v26 y recrear únicamente el esquema histórico sintético necesario. La prueba `migrationThirteenToFourteenCreatesPurchaseReturnsSchemaIndexesAndForeignKeys` queda **APROBADA POR CI**.
+- No se tocaron datos reales, no se publicó release y no se modificó `main`.
+- Siguiente paso: auditar y añadir cobertura instrumentada específica para Room 12→13; no asumir validado el resto de migraciones 1→26.
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; CI #928 run `48626325637`, SUCCESS.
