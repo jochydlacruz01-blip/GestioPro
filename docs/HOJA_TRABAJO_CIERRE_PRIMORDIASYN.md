@@ -549,3 +549,10 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 4. Auditar todo el flujo de AAB release sin introducir secretos ni credenciales en el repositorio.
 5. Completar privacidad/Data safety y revisión de dependencias/permisos.
 6. Pruebas físicas de regresión en el dispositivo del usuario antes de declarar candidata a publicación.
+
+
+### Verificación automática de 16 KB añadida a CI — 10/12/2026
+- Se añadió al workflow un paso que inspecciona la APK Debug de validación: ejecuta `zipalign -c -P 16 -v 4`, extrae bibliotecas `.so`, exige que existan bibliotecas nativas y comprueba que cada segmento ELF `LOAD` tenga alineación mínima `0x4000`.
+- Commit del workflow: `a334e0699faf947473c8365c6b14cf614ebe11a9`.
+- Run #943 `48655248417` quedó pendiente/en cola al registrar este cambio. La verificación 16 KB **no está aprobada** hasta que el paso se ejecute satisfactoriamente.
+- Este control verifica alineación del APK Debug y no sustituye el análisis del AAB release ni la prueba en dispositivo/emulador con tamaño de página 16 KB.
