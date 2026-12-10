@@ -1658,8 +1658,8 @@ private fun GestionProApp(
                                         database.gestionProDao().saleReturnsForSale(saleId)
                                     }
                                 },
-                                save = { sale, drafts, reason, settlement, paymentMethod ->
-                                    val id = UUID.randomUUID().toString()
+                                save = { operationId, sale, drafts, reason, settlement, paymentMethod ->
+                                    val id = operationId
                                     val now = LocalDateTime.now().toString()
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
                                     val ret = SaleReturnEntity(id, sale.id, total, settlement, reason, now, paymentMethod)
@@ -1701,8 +1701,8 @@ private fun GestionProApp(
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
-                                save = { purchase, drafts, reason, settlement, paymentMethod ->
-                                    val id = UUID.randomUUID().toString()
+                                save = { operationId, purchase, drafts, reason, settlement, paymentMethod ->
+                                    val id = operationId
                                     val now = LocalDateTime.now().toString()
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
                                     val header = PurchaseReturnEntity(id, purchase.id, total, settlement, reason, now, paymentMethod)
@@ -2964,9 +2964,10 @@ private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
-    save: suspend (SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
+    save: suspend (String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var initializedSaleId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<SaleReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<SaleReturnEntity>()) }
@@ -3163,9 +3164,10 @@ private fun SaleReturnEditor(
                 error = null
                 scope.launch {
                     try {
-                        save(sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
+                        operationId = UUID.randomUUID().toString()
                     } catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución."
                     } finally {
@@ -3215,9 +3217,10 @@ private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
-    save: suspend (PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
+    save: suspend (String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var initializedPurchaseId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<PurchaseReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
@@ -3409,9 +3412,10 @@ private fun PurchaseReturnEditor(
                 error = null
                 scope.launch {
                     try {
-                        save(purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
+                        operationId = UUID.randomUUID().toString()
                     } catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución al proveedor."
                     } finally {
