@@ -602,3 +602,9 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Por el fallo del paso de Manifest, las etapas posteriores del run #948 (validación AAB y publicación de artefactos CI) quedaron omitidas. No se obtuvo aún un AAB revisado ni el snapshot Room como artefacto descargable.
 - Advertencias no bloqueantes observadas en compilación: varias APIs Kotlin/Android marcadas deprecated y los runners reportaron avisos de deprecación para `actions/setup-java@v4` / Node 20. No son fallos del build, pero se registran para saneamiento posterior.
 - Estado actual confirmado de la rama: `playstore-production`, HEAD `dc7c9b2bbebbc9020b1e2a3449af66cc965ae7aa` al momento de la consulta; sin protección de rama (`protected=false`). No se tocó `main` ni se publicaron builds.
+
+
+### Ajuste del workflow y snapshot Room obtenido — 10/12/2026
+- El primer ajuste de allowlist se corrigió inmediatamente para que `printf '%s\\n'` genere separadores de línea reales; la versión revisada del workflow ya muestra el escape correcto al leer el archivo. Commit: `424c39805dedfe9e18f5d43f4fcf242b8d4df869`.
+- Se disparó CI #950, run `48662878380`, para validar el workflow corregido. Estado al actualizar esta hoja: pendiente/en cola; no se cuenta como aprobado.
+- El artefacto `primordiasyn-room-schemas` de CI #948 se generó correctamente (ZIP 4,099 bytes) y contiene `com.gestiopro.app.data.local.GestionProDatabase/26.json` de 70,799 bytes, versión 26, identityHash `883e60cfe6c7e5f55b2291dfad11caff`. Se inspeccionó su cabecera y estructura. Falta incorporar el JSON completo al repositorio como snapshot versionado; el artefacto temporal no sustituye ese commit.
