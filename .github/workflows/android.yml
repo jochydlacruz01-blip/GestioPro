@@ -280,8 +280,9 @@ jobs:
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
-            set -euo pipefail
+            set -eu
             page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+            adb shell getprop ro.build.version.sdk
             echo "Android emulator page size: $page_size"
             test "$page_size" = "16384"
             adb root
@@ -316,9 +317,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: playstore-production
+      - name: Download generated Room schema snapshots
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
+          test -s android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/26.json
           git add android/app/schemas/
           if git diff --cached --quiet; then
             echo "Room schema snapshots are already up to date."
