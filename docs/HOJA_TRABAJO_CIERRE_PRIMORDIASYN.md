@@ -301,3 +301,13 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - La cobertura aún no certifica migraciones 1→23 ni valida una base histórica completa; no se debe interpretar como certificación integral de migraciones Room.
 
 **Referencia:** rama `playstore-production`; HEAD documental anterior `c6a18204867ed44732261db272cfddbf34345070`; CI #906 run `48576843728`, **SUCCESS**.
+
+
+### Lote P1-07 — migración Room 23→24 y resultado CI #906
+
+- CI #906, run `48576843728`, commit `86635d224e782a87c224d8bd4eb3375fa1b138db`: **SUCCESS** en `android-build` y `android-instrumented-tests`; Android 15 instrumented suite aprobada. Quedan validadas las pruebas 24→25 y 25→26.
+- Se amplió la cobertura a la transición 23→24: la prueba `migrationTwentyThreeToTwentyFourCreatesOpeningBalancePaymentTables` verifica ambas tablas de pagos de saldos iniciales, columnas, valor predeterminado del método de pago, índices únicos de referencia externa, claves foráneas RESTRICT y tolerancia al reintento.
+- Se hizo visible como `internal` la migración 23→24 exclusivamente para probarla; no se modificó su SQL de producción.
+- Commits del lote: `8ea2cf5b28afc59b0ffc40094f6b70eb4f029b7f` (visibilidad de migración) y `0261c745b9b8b6f898dced69f4c88174a53fc49c` (prueba).
+- CI #907, run `48580809256`, sobre el commit intermedio, quedó **cancelado** al llegar el siguiente push; no representa fallo de pruebas. CI #908, run `48580824212`, sobre el commit final de pruebas, está **QUEUED**. No declarar validado este nuevo test hasta que #908 termine con SUCCESS.
+- La cobertura sigue siendo de transiciones aisladas, no de una base completa histórica desde versión 1. Pendiente ampliar fixtures históricos y activar exportación de esquemas Room con snapshots reales.
