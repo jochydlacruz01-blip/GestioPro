@@ -6,7 +6,8 @@
 
 ## Estado de referencia
 
-- Último commit revisado: `2ebbde281ae7a44f611c82e1a80f397d7e45b038`.
+- Último commit de código revisado: `b8dbf649605a6022d1f4bd9bc51412ee5b6b567f`.
+- CI #889 (run `48535211507`, commit `b8dbf649`): **APROBADO** — unit tests, compilación instrumentada, Android Lint, APK Debug e instrumentadas Android 15.
 - CI #887 (run `48507337240`, commit `8b46be5a`): **APROBADO** — build, pruebas unitarias, instrumentadas Android 15, Lint y APK Debug.
 - CI más reciente (run `48528224028`, commit `2ebbde281ae7a44f611c82e1a80f397d7e45b038`): **APROBADO** — todas las etapas, incluidas instrumentadas Android 15, Lint, pruebas unitarias y APK Debug.
 - Artefactos CI más reciente: APK Debug (`gestiopro-android-debug`), reportes unitarios y diagnósticos Android 15. El artefacto pertenece al commit indicado; el hash interno del APK aún debe registrarse por separado.
@@ -36,7 +37,7 @@
 
 | ID | Prioridad | Área | Trabajo requerido | Criterio de cierre |
 |---|---|---|---|---|
-| P0-01 | P0 | Idempotencia / duplicados | **PARCIAL**: devoluciones y abonos/pagos CxC/CxP cubiertos con claves estables y pruebas; venta/compra principal conserva `operationId` con el borrador. Falta cerrar idempotencia de anulaciones y otros formularios/movimientos con reintentos. | Operación repetida no duplica movimientos, saldos ni existencias; pruebas DAO/instrumentadas para cada operación. |
+| P0-01 | P0 | Idempotencia / duplicados | **PARCIAL**: devoluciones y abonos/pagos CxC/CxP cubiertos con claves estables y pruebas; venta/compra principal conserva `operationId`; anulación repetida de compra ya cubierta por test. Falta cerrar anulaciones restantes y otros formularios/movimientos con reintentos. | Operación repetida no duplica movimientos, saldos ni existencias; pruebas DAO/instrumentadas para cada operación. |
 | P0-02 | P0 | Integridad transaccional | Auditar atomicidad entre documento, pagos, ledger, inventario y CxC/CxP; no mostrar éxito si falla persistencia. | Fallo inducido deja datos íntegros y UI informa error; pruebas de rollback. |
 | P0-03 | P0 | CxC / pagos | **PARCIAL**: idempotencia de abonos y saldo/historial comprobados; existen pruebas de apertura, reversión y reportes. Falta repasar sobrepagos, pagos iniciales mixtos y nombres/recibos en historial de ventas y abonos. | Saldos no negativos ni duplicados; historial y reportes concilian. |
 | P0-04 | P0 | CxP / proveedores | **PARCIAL**: idempotencia de pagos y pruebas de reversión/clasificación efectivo-transferencia aprobadas. Falta revisar pagos iniciales, reembolsos y anulaciones de compra extremo a extremo. | Saldo proveedor y caja/banco se actualizan una sola vez y por medio correcto. |
@@ -58,11 +59,11 @@
 
 | ID | Prueba | Estado |
 |---|---|---|
-| CI-01 | Unit tests | **APROBADO en CI run `48528224028` (commit `2ebbde2`)** |
-| CI-02 | Compilación de instrumented tests | **APROBADO en CI run `48528224028`** |
-| CI-03 | Android Lint | **APROBADO en CI run `48528224028`** |
-| CI-04 | Ensamblado APK Debug | **APROBADO en CI run `48528224028`** |
-| CI-05 | Instrumentadas Android 15 | **APROBADO en CI run `48528224028`** |
+| CI-01 | Unit tests | **APROBADO en CI run `48535211507` (commit `b8dbf64`)** |
+| CI-02 | Compilación de instrumented tests | **APROBADO en CI run `48535211507`** |
+| CI-03 | Android Lint | **APROBADO en CI run `48535211507`** |
+| CI-04 | Ensamblado APK Debug | **APROBADO en CI run `48535211507`** |
+| CI-05 | Instrumentadas Android 15 | **APROBADO en CI run `48535211507`** |
 | CI-06 | Verificar que APK corresponde al commit probado y conservar hash/metadata del artefacto | **PARCIAL**: artefacto Debug `gestiopro-android-debug` generado por run `48528224028` del commit `2ebbde2`; pendiente extraer SHA-256 interno del APK y metadata/versionName/versionCode. |
 | CI-07 | Regresión completa después de cada lote de correcciones | **OBLIGATORIO** |
 
@@ -104,4 +105,4 @@ PrimordiaSyn no se declara terminado hasta que:
 - producción y respaldos permanezcan intactos;
 - la hoja y la documentación describan exactamente el estado real.
 
-**Última actualización:** 2026-12-10 (UTC). Commit de referencia actualizado a `2ebbde281ae7a44f611c82e1a80f397d7e45b038`; CI run `48528224028` aprobada.
+**Última actualización:** 2026-12-10 (UTC). Código de referencia `b8dbf649605a6022d1f4bd9bc51412ee5b6b567f`; CI #889 run `48535211507` aprobada.
