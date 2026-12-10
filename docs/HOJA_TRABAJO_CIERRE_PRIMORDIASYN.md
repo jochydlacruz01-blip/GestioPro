@@ -32,6 +32,8 @@
 | DONE-05 | WhatsApp | Usuario confirmó funcionamiento de mensajes. | Evidencia comunicada por el usuario; conservar regresiones por tipo de mensaje. |
 | DONE-06 | Rotación | Usuario informó que la rotación funciona en una prueba física. | No generalizar a todos los formularios ni a muerte real del proceso. |
 | DONE-07 | Compra mixta | Usuario informó funcionamiento correcto. | Confirmación física comunicada; conservar regresión. |
+| DONE-08 | Anulación repetida de compra | Test instrumentado `cancellingAnUnpaidPurchaseRestoresStockAndCostOnlyOnce` aprobado. | CI #889 run `48535211507`; stock/costo y movimiento no se duplican. |
+| DONE-09 | Reintento de ajuste manual de inventario | Test instrumentado `retryingSameManualStockAdjustmentOperationDoesNotApplyInventoryTwice` aprobado. | Operación usa ID persistente y solo genera un movimiento ADJUSTMENT. CI #? run `48548233141`. |
 
 ## B. Pendientes de corrección y auditoría
 
@@ -59,11 +61,11 @@
 
 | ID | Prueba | Estado |
 |---|---|---|
-| CI-01 | Unit tests | **APROBADO en CI run `48535211507` (commit `b8dbf64`)** |
-| CI-02 | Compilación de instrumented tests | **APROBADO en CI run `48535211507`** |
-| CI-03 | Android Lint | **APROBADO en CI run `48535211507`** |
-| CI-04 | Ensamblado APK Debug | **APROBADO en CI run `48535211507`** |
-| CI-05 | Instrumentadas Android 15 | **APROBADO en CI run `48535211507`** |
+| CI-01 | Unit tests | **APROBADO en CI run `48548233141` (commit `29a35c8`)** |
+| CI-02 | Compilación de instrumented tests | **APROBADO en CI run `48548233141`** |
+| CI-03 | Android Lint | **APROBADO en CI run `48548233141`** |
+| CI-04 | Ensamblado APK Debug | **APROBADO en CI run `48548233141`** |
+| CI-05 | Instrumentadas Android 15 | **APROBADO en CI run `48548233141`** |
 | CI-06 | Verificar que APK corresponde al commit probado y conservar hash/metadata del artefacto | **PARCIAL**: artefacto Debug `gestiopro-android-debug` generado por run `48528224028` del commit `2ebbde2`; pendiente extraer SHA-256 interno del APK y metadata/versionName/versionCode. |
 | CI-07 | Regresión completa después de cada lote de correcciones | **OBLIGATORIO** |
 
