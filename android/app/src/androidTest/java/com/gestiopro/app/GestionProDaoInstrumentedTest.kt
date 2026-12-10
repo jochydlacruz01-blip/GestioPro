@@ -139,6 +139,60 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun retryingSameCustomerCollectionOperationDoesNotDuplicatePaymentOrReceivableBalance() = runBlocking {
+        val timestamp = now()
+        val saleId = "payment-idempotency-sale"
+        dao.insertSale(SaleEntity(
+            id = saleId, customerId = null, subtotalCents = 10_000L, discountCents = 0L,
+            totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
+            status = "open", createdAt = timestamp
+        ))
+
+        assertTrue(dao.registerPayment(
+            saleId, 2_500L, timestamp, "Cobro de prueba",
+            externalReference = "payment-idempotency-customer-1", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(runCatching {
+            dao.registerPayment(
+                saleId, 2_500L, timestamp, "Reintento del mismo cobro",
+                externalReference = "payment-idempotency-customer-1", paymentMethod = "Efectivo"
+            )
+        }.isFailure)
+
+        val saved = dao.findSale(saleId)!!
+        assertEquals(2_500L, saved.paidCents)
+        assertEquals(7_500L, saved.balanceCents)
+        assertEquals(1, dao.paymentHistoryForSale(saleId).size)
+    }
+
+    @Test
+    fun retryingSameSupplierPaymentOperationDoesNotDuplicatePaymentOrPayableBalance() = runBlocking {
+        val timestamp = now()
+        val purchaseId = "payment-idempotency-purchase"
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId, supplierId = null, subtotalCents = 10_000L, discountCents = 0L,
+            totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
+            status = "open", createdAt = timestamp
+        ))
+
+        assertTrue(dao.registerSupplierPayment(
+            purchaseId, 3_000L, timestamp, "Pago de prueba",
+            externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        assertTrue(runCatching {
+            dao.registerSupplierPayment(
+                purchaseId, 3_000L, timestamp, "Reintento del mismo pago",
+                externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
+            )
+        }.isFailure)
+
+        val saved = dao.findPurchase(purchaseId)!!
+        assertEquals(3_000L, saved.paidCents)
+        assertEquals(7_000L, saved.balanceCents)
+        assertEquals(1, dao.supplierPaymentsForPurchase(purchaseId).size)
+    }
+
+    @Test
     fun customerAndSupplierAccountStatementsShowChronologicalDebitsAndCredits() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
