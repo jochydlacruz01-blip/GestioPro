@@ -1797,7 +1797,37 @@ private fun GestionProApp(
                                 }
                             }
                         } else {
-                            item { PanelCard("Módulo desactivado", "Activa Producción propia desde Configuración del negocio para utilizar esta función.") }
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    PanelCard(
+                                        "Módulo desactivado",
+                                        "La captura de nuevos lotes está desactivada. El historial y los costos registrados se conservan."
+                                    )
+                                    Text("Historial de producción conservado", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    if (productionBatches.isEmpty()) {
+                                        PanelCard("Todavía no hay lotes", "Los lotes que registres cuando actives el módulo aparecerán aquí.")
+                                    } else {
+                                        productionBatches.forEach { batch ->
+                                            val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto archivado"
+                                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    Text(productName, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    Text(
+                                                        "Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}",
+                                                        color = Muted
+                                                    )
+                                                    Text(
+                                                        "Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}",
+                                                        color = Muted
+                                                    )
+                                                    Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
+                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     Section.BUSINESS_PROFILE -> {
