@@ -513,3 +513,13 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Migración de configuración a API 36: **APLICADA, CI PENDIENTE**.
 - Aptitud para publicación: **NO APTO TODAVÍA** hasta CI API 36, validación física, AAB release, seguridad/privacidad y checklist Play Console.
 - Sin publicación, sin cambios en `main`, sin cambios de credenciales/firma ni datos reales.
+
+
+### Revisión estática Android 16 / UI y navegación — 10/12/2026
+- Fuente oficial de cambios dirigidos a API 36: https://developer.android.com/about/versions/16/behavior-changes-16 .
+- Android 16 elimina la posibilidad de excluir edge-to-edge y activa navegación predictiva; además, en pantallas con smallest width >=600dp ignora restricciones antiguas de orientación/relación de aspecto y exige comprobar layouts adaptables.
+- Inspección estática de `MainActivity.kt`: se usa Material 3 `Scaffold` con `innerPadding` aplicado al contenido; no se encontraron referencias a `BackHandler`, `onBackPressed`, `WindowCompat`, `setDecorFitsSystemWindows` ni exclusión edge-to-edge explícita. El layout cambia a sidebar cuando `screenWidthDp >= 840`; el modo ancho está contemplado, pero aún requiere prueba visual y funcional en Android 16 con ventana >=600dp y en teléfono.
+- No se aplicó parche de UI a ciegas. Casos obligatorios para cierre: barra de estado/navegación no tapa formularios, teclado no tapa acciones, navegación atrás predictiva desde cada pantalla, cambio de orientación/ventana, sidebar en tablet y navegación inferior en teléfono.
+- El proyecto no declara una orientación fija en el Manifest revisado. La app debe demostrar que formularios, tablas y reportes siguen utilizables al redimensionar/rotar en dispositivos de pantalla grande.
+- En el código principal se encontraron nombres internos heredados `NexoraWelcomeIntro`, `NexoraSidebar` y `NexoraFinancialChart`; no son evidencia de texto visible. Pendiente búsqueda global de recursos/textos visibles Nexora/GestioPro antes de la ficha de tienda.
+- El Manifest principal no declara permisos Android; usa FileProvider no exportado y tráfico cleartext desactivado. Esto es una observación estática, no una auditoría completa de SDKs, privacidad ni tratamiento de datos.
