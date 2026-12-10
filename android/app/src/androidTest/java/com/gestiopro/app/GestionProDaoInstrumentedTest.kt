@@ -666,7 +666,7 @@ class GestionProDaoInstrumentedTest {
             note = "", createdAt = timestamp
         ))
         dao.createProductWithOpeningStock(product(stock = 2_000L).copy(updatedAt = timestamp))
-        dao.adjustStock("product-1", -500L, "Merma", timestamp)
+        dao.adjustStock("product-1", -500L, "Merma", timestamp, "test-adjustment-669")
 
         val activities = dao.recentBusinessActivities(10)
         val types = activities.map { it.operationType }.toSet()
@@ -719,7 +719,7 @@ class GestionProDaoInstrumentedTest {
         val today = LocalDate.now()
         val todayTimestamp = today.toString() + "T10:00:00"
         dao.createProductWithOpeningStock(product(stock = 1_500L).copy(updatedAt = todayTimestamp))
-        dao.adjustStock("product-1", -500L, "Salida de prueba", todayTimestamp)
+        dao.adjustStock("product-1", -500L, "Salida de prueba", todayTimestamp, "test-adjustment-722")
 
         val movements = dao.inventoryMovementsReport(
             today.toString() + "T00:00:00",
@@ -1253,8 +1253,8 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun stockMovementHistoryCanBeReadAcrossPagesWithoutOmittingRows() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        dao.adjustStock("product-1", 100L, "Ajuste de prueba 1", now())
-        dao.adjustStock("product-1", 200L, "Ajuste de prueba 2", now())
+        dao.adjustStock("product-1", 100L, "Ajuste de prueba 1", now(), "test-adjustment-1256")
+        dao.adjustStock("product-1", 200L, "Ajuste de prueba 2", now(), "test-adjustment-1257")
 
         val firstPage = dao.stockMovementsPage(limit = 2, offset = 0)
         val secondPage = dao.stockMovementsPage(limit = 2, offset = 2)
@@ -1966,7 +1966,7 @@ class GestionProDaoInstrumentedTest {
                 "Producto de prueba", 1_000L, 200L, 200L
             ))
         )
-        dao.adjustStock("product-1", 100L, "Ajuste posterior", now())
+        dao.adjustStock("product-1", 100L, "Ajuste posterior", now(), "test-adjustment-1969")
 
         val attempt = runCatching { dao.cancelUnpaidPurchase("purchase-cost-later", now()) }
 
@@ -2266,7 +2266,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity("purchase-return-no-stock", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
             listOf(PurchaseLineEntity("purchase-return-no-stock-line", "purchase-return-no-stock", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
-        dao.adjustStock("product-1", -1_000L, "Unidades ya vendidas", now())
+        dao.adjustStock("product-1", -1_000L, "Unidades ya vendidas", now(), "test-adjustment-2269")
 
         val attempt = runCatching {
             dao.createPurchaseReturn(
