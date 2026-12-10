@@ -4426,4 +4426,47 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
         isolatedPreferences.values.forEach { it.edit().clear().commit() }
         root.deleteRecursively()
     }
+    @Test
+    fun retryingSameOpeningBalancesAndExpenseDoesNotCreateDuplicates() = runBlocking {
+        val timestamp = now()
+        val date = monthStart()
+        val cashOpening = CashOpeningBalanceEntity(
+            id = "retry-cash-opening",
+            businessDate = date,
+            amountCents = 25_000L,
+            note = "Apertura caja idempotente",
+            createdAt = timestamp
+        )
+        val bankOpening = BankOpeningBalanceEntity(
+            id = "retry-bank-opening",
+            businessDate = date,
+            amountCents = 75_000L,
+            note = "Apertura banco idempotente",
+            createdAt = timestamp
+        )
+        val expense = ExpenseEntity(
+            id = "retry-expense",
+            category = "Operativo",
+            description = "Gasto idempotente",
+            amountCents = 1_250L,
+            occurredAt = timestamp,
+            paymentMethod = "Efectivo",
+            note = "Reintento controlado",
+            createdAt = timestamp
+        )
+
+        dao.recordCashOpeningBalance(cashOpening)
+        dao.recordCashOpeningBalance(cashOpening)
+        dao.recordBankOpeningBalance(bankOpening)
+        dao.recordBankOpeningBalance(bankOpening)
+        dao.recordExpense(expense)
+        dao.recordExpense(expense)
+
+        assertEquals(1, dao.cashOpeningBalanceOperationCount(cashOpening.id))
+        assertEquals(1, dao.bankOpeningBalanceOperationCount(bankOpening.id))
+        assertEquals(1, dao.expenseOperationCount(expense.id))
+        assertEquals(25_000L, dao.cashOpeningBalancesForDate(date).single().amountCents)
+        assertEquals(75_000L, dao.bankOpeningBalancesForDate(date).single().amountCents)
+    }
+
 }
