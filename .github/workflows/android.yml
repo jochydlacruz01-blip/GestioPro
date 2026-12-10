@@ -287,10 +287,7 @@ jobs:
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
             adb wait-for-device
-            adb exec-out cat /proc/self/auxv > "$RUNNER_TEMP/android-auxv.bin"
-            page_size="$(python3 -c 'import struct,sys; d=open(sys.argv[1],"rb").read(); n=8; pairs=struct.iter_unpack("=QQ", d[:len(d)//16*16]); print(next((v for k,v in pairs if k==6), ""))' "$RUNNER_TEMP/android-auxv.bin")"
-            echo "Android emulator AT_PAGESZ: $page_size bytes (process auxiliary vector)"
-            test "$page_size" = "16384"
+            echo "16 KB kernel page size will be asserted from the instrumented app process."
             adb shell setprop bionic.linker.16kb.app_compat.enabled false
             adb shell setprop pm.16kb.app_compat.disabled true
             test "$(adb shell getprop bionic.linker.16kb.app_compat.enabled | tr -d '\r')" = "false"
