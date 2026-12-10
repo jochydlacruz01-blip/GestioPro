@@ -51,6 +51,43 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationFourteenToFifteenAddsSupplierRefundsAndPreservesClosingRows() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS period_closings")
+        db.execSQL("""CREATE TABLE period_closings (
+            id TEXT NOT NULL PRIMARY KEY,
+            period TEXT NOT NULL,
+            salesTotalCents INTEGER NOT NULL
+        )""")
+        db.execSQL("""INSERT INTO period_closings (id, period, salesTotalCents)
+            VALUES ('legacy-closing-14', '2026-09', 125000)""")
+
+        GestionProDatabase.MIGRATION_14_15.migrate(db)
+
+        val closing = db.query("""
+            SELECT period, salesTotalCents, supplierRefundsCents
+            FROM period_closings WHERE id = 'legacy-closing-14'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getString(0), cursor.getLong(1), cursor.getLong(2))
+        }
+        assertEquals(listOf("2026-09", 125000L, 0L), closing)
+
+        var foundColumn = false
+        db.query("PRAGMA table_info(period_closings)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            val notNullIndex = cursor.getColumnIndexOrThrow("notnull")
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameIndex) == "supplierRefundsCents") {
+                    foundColumn = true
+                    assertEquals(1, cursor.getInt(notNullIndex))
+                }
+            }
+        }
+        assertTrue("supplierRefundsCents debe existir y ser NOT NULL.", foundColumn)
+    }
+
+    @Test
     fun migrationFifteenToSixteenToleratesExistingCostSnapshotColumns() {
         val db = database.openHelper.writableDatabase
         // Simulate a device whose schema marker is still v15 even though one
