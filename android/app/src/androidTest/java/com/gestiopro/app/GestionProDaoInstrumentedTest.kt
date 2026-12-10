@@ -88,40 +88,62 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun migrationFifteenToSixteenToleratesExistingCostSnapshotColumns() {
+    fun migrationFifteenToSixteenToleratesExistingCostSnapshotColumnsAndPreservesRows() {
         val db = database.openHelper.writableDatabase
-        // Simulate a device whose schema marker is still v15 even though one
-        // cost snapshot column was already written by an interrupted/older build.
-        db.execSQL("ALTER TABLE stock_movements DROP COLUMN costAfterCents")
-        val before = mutableSetOf<String>()
-        db.query("PRAGMA table_info(stock_movements)").use { cursor ->
-            val nameIndex = cursor.getColumnIndexOrThrow("name")
-            while (cursor.moveToNext()) before += cursor.getString(nameIndex)
-        }
-        assertTrue(before.contains("costBeforeCents"))
-        assertTrue(!before.contains("costAfterCents"))
+        db.execSQL("DROP TABLE IF EXISTS stock_movements")
+        db.execSQL("""CREATE TABLE stock_movements (
+            id TEXT NOT NULL PRIMARY KEY,
+            productId TEXT NOT NULL,
+            movementType TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            quantityMilliUnits INTEGER NOT NULL,
+            balanceBeforeMilliUnits INTEGER NOT NULL,
+            balanceAfterMilliUnits INTEGER NOT NULL,
+            reference TEXT NOT NULL,
+            sourceId TEXT,
+            createdAt TEXT NOT NULL,
+            costBeforeCents INTEGER
+        )""")
+        db.execSQL("""INSERT INTO stock_movements
+            (id, productId, movementType, direction, quantityMilliUnits,
+             balanceBeforeMilliUnits, balanceAfterMilliUnits, reference, sourceId,
+             createdAt, costBeforeCents)
+            VALUES ('legacy-stock-movement', 'legacy-product', 'PURCHASE', 'IN',
+                    2500, 1000, 3500, 'Compra histórica', 'legacy-purchase',
+                    '2026-09-04T10:00:00', 125)""")
 
         GestionProDatabase.MIGRATION_15_16.migrate(db)
 
-        val after = mutableSetOf<String>()
-        db.query("PRAGMA table_info(stock_movements)").use { cursor ->
-            val nameIndex = cursor.getColumnIndexOrThrow("name")
-            while (cursor.moveToNext()) after += cursor.getString(nameIndex)
+        val row = db.query("""
+            SELECT productId, movementType, quantityMilliUnits, balanceAfterMilliUnits,
+                   reference, sourceId, costBeforeCents, costAfterCents
+            FROM stock_movements WHERE id = 'legacy-stock-movement'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(
+                cursor.getString(0), cursor.getString(1), cursor.getLong(2),
+                cursor.getLong(3), cursor.getString(4), cursor.getString(5),
+                cursor.getLong(6), cursor.isNull(7)
+            )
         }
-        assertTrue(after.contains("costBeforeCents"))
-        assertTrue(after.contains("costAfterCents"))
-        assertEquals(1, after.count { it == "costBeforeCents" })
-        assertEquals(1, after.count { it == "costAfterCents" })
+        assertEquals(
+            listOf("legacy-product", "PURCHASE", 2500L, 3500L,
+                "Compra histórica", "legacy-purchase", 125L, true),
+            row
+        )
 
-        // A retry after an interrupted migration must also be harmless.
+        // A retry after a partially applied migration must not add duplicate columns.
         GestionProDatabase.MIGRATION_15_16.migrate(db)
-        val afterRetry = mutableSetOf<String>()
+        val columns = mutableListOf<String>()
         db.query("PRAGMA table_info(stock_movements)").use { cursor ->
             val nameIndex = cursor.getColumnIndexOrThrow("name")
-            while (cursor.moveToNext()) afterRetry += cursor.getString(nameIndex)
+            while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
         }
-        assertEquals(1, afterRetry.count { it == "costBeforeCents" })
-        assertEquals(1, afterRetry.count { it == "costAfterCents" })
+        assertEquals(1, columns.count { it == "costBeforeCents" })
+        assertEquals(1, columns.count { it == "costAfterCents" })
+        assertEquals(1, db.query(
+            "SELECT COUNT(*) FROM stock_movements WHERE id = 'legacy-stock-movement'"
+        ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) })
     }
 
     @Test
