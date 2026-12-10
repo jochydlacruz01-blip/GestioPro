@@ -32,10 +32,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
       - name: Run unit tests
         working-directory: android
         run: gradle :app:testDebugUnitTest
@@ -67,7 +67,6 @@ jobs:
           retention-days: 14
 
   android-instrumented-tests:
-    # Enable KVM so the Android 15 emulator uses hardware CPU acceleration.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -78,10 +77,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.13"
       - name: Enable KVM for Android emulator
         run: |
           if [ ! -e /dev/kvm ]; then
@@ -93,14 +92,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo chmod 0666 /dev/kvm
           ls -l /dev/kvm
-          # Do not fail on Bash's access-bit probe: some hosted runners expose
-          # the KVM node while enforcing device access outside POSIX mode bits.
-          # The emulator runner will report the actual accelerator availability.
-      - name: Execute instrumented tests on Android 15 emulator
+      - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -111,11 +107,11 @@ jobs:
           disable-linux-hw-accel: false
           script: |
             cd android && { set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
-      - name: Upload Android 15 instrumentation diagnostics
+      - name: Upload Android 16 instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gestiopro-android15-instrumentation-diagnostics
+          name: gestiopro-android16-instrumentation-diagnostics
           path: |
             android-instrumented-logcat.txt
             android-instrumented-processes.txt
