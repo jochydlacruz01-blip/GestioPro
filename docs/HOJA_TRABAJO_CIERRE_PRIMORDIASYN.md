@@ -450,3 +450,11 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Hallazgo DAO: `registerProductionBatch` está anotado con `@Transaction` y realiza validaciones antes de escribir; luego inserta lote/consumos, descuenta ingredientes, actualiza stock/costo del producto terminado y registra movimientos. Falta una prueba instrumentada de fallo intermedio que demuestre rollback completo; no se ha alterado el DAO.
 - Validación del usuario: producción por receta y notas del lote ya funcionan según confirmación explícita; no equivale a certificación física integral ni a prueba de rollback.
 - Sin cambios en datos reales, `main` o publicación. Rama autorizada: `playstore-production`.
+
+## Cobertura añadida — rollback transaccional de producción — 10/12/2026
+
+- Se agregó la prueba instrumentada `recipeProductionRollsBackEveryWriteWhenFinishedStockUpdateFails` en commit `325cc5be43a71b496a24e0c222785fd459ece9f4`.
+- La prueba instala un trigger SQLite temporal que fuerza un error al actualizar el producto terminado, después de que el flujo ya insertó el lote/consumos y descontó el ingrediente. Verifica que Room revierta stock de ingrediente, stock/costo del producto terminado, lote, consumos y movimientos de inventario.
+- El trigger existe únicamente en la base en memoria del test; no toca datos reales ni modifica el DAO.
+- CI #935 run `48641738208`: la compilación aún estaba en ejecución y el job instrumentado fue cancelado por una actualización posterior. No se declara aprobado.
+- El nuevo test quedó añadido; pendiente confirmar que el workflow correspondiente al commit `325cc5b` lo ejecute y termine SUCCESS. Si falla, inspeccionar logs y ajustar antes de darlo por cubierto.
