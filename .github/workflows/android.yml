@@ -105,6 +105,45 @@ jobs:
             done <<< "$load_segments"
           done
           echo "All packaged native libraries pass 16 KB ELF LOAD alignment."
+      - name: Build unsigned release AAB and run release lint
+        working-directory: android
+        run: gradle :app:lintRelease :app:bundleRelease
+      - name: Verify unsigned release AAB and native 16 KB alignment
+        working-directory: android
+        run: |
+          set -euo pipefail
+          aab="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$aab"
+          unzip -t "$aab"
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          unzip -q "$aab" 'base/lib/*/*.so' -d "$temp_dir"
+          mapfile -t native_libs < <(find "$temp_dir" -type f -name '*.so' | sort)
+          if [ "${#native_libs[@]}" -eq 0 ]; then
+            echo "::error::Expected SQLCipher native libraries were not found in the release AAB."
+            exit 1
+          fi
+          for library in "${native_libs[@]}"; do
+            load_segments="$(readelf -lW "$library" | awk '$1 == "LOAD" { print $NF }')"
+            if [ -z "$load_segments" ]; then
+              echo "::error::No ELF LOAD segments found in $library"
+              exit 1
+            fi
+            while IFS= read -r alignment; do
+              if (( alignment < 0x4000 )); then
+                echo "::error::Release AAB contains a native library without 16 KB ELF alignment: $library ($alignment)"
+                exit 1
+              fi
+            done <<< "$load_segments"
+          done
+          echo "Unsigned release AAB ZIP integrity and all native ELF LOAD segments pass 16 KB alignment."
+      - name: Upload unsigned release AAB for review only
+        uses: actions/upload-artifact@v4
+        with:
+          name: primordiasyn-unsigned-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload debug APK for internal testing
         uses: actions/upload-artifact@v4
         with:
