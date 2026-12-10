@@ -373,7 +373,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_21_22 = object : Migration(21, 22) {
+        internal val MIGRATION_21_22 = object : Migration(21, 22) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE customers ADD COLUMN openingBalanceCents INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE customers ADD COLUMN openingBalanceAt TEXT")
