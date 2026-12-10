@@ -58,5 +58,21 @@ class ProductionCostCalculationTest {
             assertTrue(failure.message.orEmpty().contains("cantidad fabricada"))
         }
     }
+
+    @Test
+    fun additionalProductionCostAcceptsCommaAndTwoDecimals() {
+        assertEquals(125L, parseProductionMoney("1,25"))
+        assertEquals(250L, parseProductionMoney("2.50"))
+    }
+
+    @Test
+    fun additionalProductionCostRejectsMoreThanTwoDecimals() {
+        try {
+            parseProductionMoney("1.234")
+            throw AssertionError("Se esperaba una validación de importe")
+        } catch (failure: IllegalArgumentException) {
+            assertTrue(failure.message.orEmpty().contains("importe válido"))
+        }
+    }
 }
 
