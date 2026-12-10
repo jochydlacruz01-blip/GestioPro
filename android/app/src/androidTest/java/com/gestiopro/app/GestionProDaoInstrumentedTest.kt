@@ -51,6 +51,76 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwelveToThirteenAddsSupplierIdAndIndexPreservingLegacyProducts() {
+        val db = database.openHelper.writableDatabase
+        // Room abre el fixture en v26; reconstruimos solo products con su esquema histórico v12.
+        db.execSQL("PRAGMA foreign_keys=OFF")
+        db.execSQL("DROP TABLE products")
+        db.execSQL("""
+            CREATE TABLE products (
+                id TEXT NOT NULL PRIMARY KEY,
+                sku TEXT NOT NULL,
+                name TEXT NOT NULL,
+                costCents INTEGER NOT NULL,
+                priceCents INTEGER NOT NULL,
+                stockMilliUnits INTEGER NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1,
+                updatedAt TEXT NOT NULL,
+                leadTimeDays INTEGER NOT NULL DEFAULT 7,
+                safetyStockDays INTEGER NOT NULL DEFAULT 7,
+                description TEXT NOT NULL DEFAULT ''
+            )
+        """.trimIndent())
+        db.execSQL("""
+            INSERT INTO products (
+                id, sku, name, costCents, priceCents, stockMilliUnits,
+                active, updatedAt, leadTimeDays, safetyStockDays, description
+            ) VALUES (
+                'legacy-product-12', 'SKU-12', 'Producto histórico', 1250, 2500, 3750,
+                1, '2026-08-15T10:30:00', 9, 4, 'Descripción preservada'
+            )
+        """.trimIndent())
+
+        GestionProDatabase.MIGRATION_12_13.migrate(db)
+
+        val product = db.query("""
+            SELECT id, sku, name, costCents, priceCents, stockMilliUnits,
+                   active, updatedAt, leadTimeDays, safetyStockDays, description, supplierId
+            FROM products WHERE id = 'legacy-product-12'
+        """.trimIndent()).use { cursor ->
+            assertTrue("El producto anterior a v13 debe conservarse.", cursor.moveToFirst())
+            listOf(
+                cursor.getString(0), cursor.getString(1), cursor.getString(2),
+                cursor.getLong(3), cursor.getLong(4), cursor.getLong(5),
+                cursor.getInt(6), cursor.getString(7), cursor.getInt(8),
+                cursor.getInt(9), cursor.getString(10),
+                if (cursor.isNull(11)) null else cursor.getString(11)
+            )
+        }
+        assertEquals(
+            listOf("legacy-product-12", "SKU-12", "Producto histórico", 1250L, 2500L,
+                3750L, 1, "2026-08-15T10:30:00", 9, 4, "Descripción preservada", null),
+            product
+        )
+
+        val supplierIdColumn = db.query("PRAGMA table_info(products)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            var found = false
+            while (cursor.moveToNext()) if (cursor.getString(nameIndex) == "supplierId") found = true
+            found
+        }
+        assertTrue("La columna supplierId debe existir tras la migración.", supplierIdColumn)
+
+        val supplierIndex = db.query("PRAGMA index_list(products)").use { cursor ->
+            val nameIndex = cursor.getColumnIndexOrThrow("name")
+            var found = false
+            while (cursor.moveToNext()) if (cursor.getString(nameIndex) == "index_products_supplierId") found = true
+            found
+        }
+        assertTrue("Debe crearse el índice index_products_supplierId.", supplierIndex)
+    }
+
+    @Test
     fun migrationThirteenToFourteenCreatesPurchaseReturnsSchemaIndexesAndForeignKeys() {
         val db = database.openHelper.writableDatabase
         // Room's in-memory database is created at the current schema version (26).
