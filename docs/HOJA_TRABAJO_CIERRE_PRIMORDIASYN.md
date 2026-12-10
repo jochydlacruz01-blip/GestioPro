@@ -243,4 +243,15 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Hay pruebas instrumentadas para apertura/cambio/borrado de saldos iniciales en meses cerrados, flujo de caja sin transferencias, fecha de cierre inválida, gastos retroactivos, devoluciones a proveedor y anulación entre períodos.
 - Estado: revisión y cobertura automatizada favorables; falta validar UI/flujo físico y revisar que todas las rutas mutadoras apliquen `requireOpenPeriod`.
 
-**Última actualización de auditoría:** commit de código `96523dd7b3ef63d5c5ac632d00a1b1cbb7077101`; CI #903 `48569369421` en ejecución. Rama autorizada `playstore-production`.
+**Última actualización de auditoría:** commit de código `96523dd7b3ef63d5c5ac632d00a1b1cbb7077101`; CI #903 run `48569369421`: **SUCCESS**. Rama autorizada `playstore-production`.
+
+### Revisión de rutas mutadoras en períodos cerrados — nuevo hallazgo y corrección
+
+- La revisión de todos los métodos DAO que escriben movimientos encontró una excepción: `createProductWithOpeningStock` registraba el producto y su movimiento `OPENING_BALANCE` sin comprobar `requireOpenPeriod`.
+- Riesgo: podía introducir inventario inicial retroactivo en un mes ya cerrado, dejando el snapshot mensual intacto pero permitiendo un movimiento contable/inventario en ese período.
+- Corrección: ahora valida `requireOpenPeriod(product.updatedAt)` antes de insertar el producto o su movimiento. La operación permanece atómica.
+- Prueba de regresión añadida: `openingStockCannotBeRegisteredRetroactivelyInAClosedMonth`; cierra el mes anterior e intenta registrar un producto con existencia inicial fechada dentro de ese mes. Debe fallar y no dejar ni producto ni movimiento.
+- Commit DAO: `7b4c44ea7174ff05693baa669996c6518d367e1c`.
+- Commit de prueba y HEAD de `playstore-production`: `d2ae30ba5c1aba4f9bb4240f39abddde75cd7224`.
+- CI #904, run `48571958273`: **PENDIENTE** al actualizar esta hoja; no declarar corrección validada por CI hasta que finalice unit tests, Lint, APK Debug y suite instrumentada Android 15.
+- Este hallazgo se clasifica como corrección preventiva P1-04/P1-07. No modifica datos existentes ni afecta cierres históricos.
