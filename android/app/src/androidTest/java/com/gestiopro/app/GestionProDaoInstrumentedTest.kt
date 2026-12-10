@@ -88,6 +88,62 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyToTwentyOneAddsAdditionalCostAndPreservesExistingProductionBatch() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE production_batches")
+        db.execSQL("""CREATE TABLE production_batches (
+            id TEXT NOT NULL PRIMARY KEY,
+            operationId TEXT NOT NULL,
+            productId TEXT NOT NULL,
+            quantityMilliUnits INTEGER NOT NULL,
+            totalCostCents INTEGER NOT NULL,
+            unitCostCents INTEGER NOT NULL,
+            mode TEXT NOT NULL,
+            notes TEXT NOT NULL,
+            createdAt TEXT NOT NULL
+        )""")
+        db.execSQL("""INSERT INTO production_batches (
+            id, operationId, productId, quantityMilliUnits, totalCostCents,
+            unitCostCents, mode, notes, createdAt
+        ) VALUES ('legacy-batch', 'legacy-operation', 'legacy-product', 2500, 12500,
+            5000, 'manual', 'Lote anterior', '2026-11-01T10:00:00')""")
+
+        GestionProDatabase.MIGRATION_20_21.migrate(db)
+
+        val migrated = db.query("""
+            SELECT operationId, quantityMilliUnits, totalCostCents, unitCostCents,
+                   mode, notes, createdAt, additionalCostCents
+            FROM production_batches WHERE id = 'legacy-batch'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(
+                cursor.getString(0),
+                cursor.getLong(1).toString(),
+                cursor.getLong(2).toString(),
+                cursor.getLong(3).toString(),
+                cursor.getString(4),
+                cursor.getString(5),
+                cursor.getString(6),
+                cursor.getLong(7).toString()
+            )
+        }
+        assertEquals(
+            listOf("legacy-operation", "2500", "12500", "5000", "manual",
+                "Lote anterior", "2026-11-01T10:00:00", "0"),
+            migrated
+        )
+
+        db.execSQL("UPDATE production_batches SET additionalCostCents = 2750 WHERE id = 'legacy-batch'")
+        val savedCost = db.query(
+            "SELECT additionalCostCents FROM production_batches WHERE id = 'legacy-batch'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getLong(0)
+        }
+        assertEquals(2750L, savedCost)
+    }
+
+    @Test
     fun migrationTwentyOneToTwentyTwoAddsOpeningBalancesWithSafeDefaults() {
         val db = database.openHelper.writableDatabase
         db.execSQL("ALTER TABLE customers DROP COLUMN openingBalanceCents")
