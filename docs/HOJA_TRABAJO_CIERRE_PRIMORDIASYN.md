@@ -365,3 +365,22 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Siguiente migración a auditar: 14→15 (`period_closings.supplierRefundsCents`).
 
 **Última actualización:** 2026-12-10. Rama `playstore-production`; commit probado `61d8a614f8af47275ca920ea97e87751b0ff4dcb`; CI #922 run `48606303680`, **SUCCESS**.
+
+
+## Migración Room 16→17 — CI #922 aprobado
+
+- Rama `playstore-production`; commit probado `61d8a614f8af47275ca920ea97e87751b0ff4dcb`.
+- La migración agrega `paymentMethod` a `payments` y `supplier_payments`, NOT NULL y con valor predeterminado `Sin clasificar`.
+- Prueba `migrationSixteenToSeventeenAddsPaymentMethodsAndPreservesRows`: verifica que los cobros y pagos heredados conservan importes, notas y referencias externas, y reciben el método predeterminado.
+- CI #922, run `48606303680`: **SUCCESS**. Jobs `android-build` y `android-instrumented-tests` aprobados; unit tests, compilación instrumentada, Android Lint, APK Debug y ejecución de la suite en emulador Android 15 completados.
+- Estado: migración 16→17 **CORREGIDA + PRUEBA + CI APROBADO**. No equivale a validación física ni a cierre global de migraciones.
+
+## Migración Room 15→16 — prueba de preservación reforzada; CI pendiente
+
+- Se amplió `migrationFifteenToSixteenToleratesExistingCostSnapshotColumnsAndPreservesRows`.
+- La prueba crea un esquema histórico aislado de `stock_movements`, inserta un movimiento sintético, ejecuta la migración y verifica que los datos previos sobreviven, que la nueva columna queda disponible y que reintentar no duplica columnas ni filas.
+- Commit de prueba: `abe4f8f296ecce06ca5d5fbef310f18053fcd465`.
+- **CI pendiente**: no marcar 15→16 como aprobada hasta que build, Lint, unitarias y suite instrumentada Android 15 terminen correctamente.
+- Siguiente paso tras CI verde: continuar hacia 14→15, inspeccionando primero la prueba existente y preservación del histórico.
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; CI #922 run `48606303680`, commit `61d8a614f8af47275ca920ea97e87751b0ff4dcb`, **SUCCESS**. Prueba reforzada 15→16 en commit `abe4f8f296ecce06ca5d5fbef310f18053fcd465`, CI pendiente.
