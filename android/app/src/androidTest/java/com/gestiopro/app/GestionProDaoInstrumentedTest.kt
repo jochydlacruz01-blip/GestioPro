@@ -88,6 +88,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyTwoToTwentyThreeCreatesBankOpeningBalanceAndIndex() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS bank_opening_balances")
+
+        GestionProDatabase.MIGRATION_22_23.migrate(db)
+
+        val columns = mutableSetOf<String>()
+        db.query("PRAGMA table_info(bank_opening_balances)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) columns += cursor.getString(name)
+        }
+        assertTrue(columns.containsAll(setOf("id", "businessDate", "amountCents", "note", "createdAt")))
+
+        val indexes = mutableSetOf<String>()
+        db.query("PRAGMA index_list(bank_opening_balances)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) indexes += cursor.getString(name)
+        }
+        assertTrue(indexes.contains("index_bank_opening_balances_businessDate_createdAt"))
+
+        // Migration uses IF NOT EXISTS and must remain safe to retry.
+        GestionProDatabase.MIGRATION_22_23.migrate(db)
+        var indexCount = 0
+        db.query("PRAGMA index_list(bank_opening_balances)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) {
+                if (cursor.getString(name) == "index_bank_opening_balances_businessDate_createdAt") indexCount++
+            }
+        }
+        assertEquals(1, indexCount)
+    }
+
+    @Test
     fun migrationTwentyThreeToTwentyFourCreatesOpeningBalancePaymentTables() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS customer_opening_balance_payments")
