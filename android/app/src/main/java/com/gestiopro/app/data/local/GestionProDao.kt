@@ -178,6 +178,7 @@ abstract class GestionProDao {
     /** Creates a product and records its opening stock as an auditable inventory movement. */
     @Transaction
     open suspend fun createProductWithOpeningStock(product: ProductEntity) {
+        requireOpenPeriod(product.updatedAt)
         require(product.sku.isNotBlank()) { "El código SKU es obligatorio." }
         require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
         require(product.costCents >= 0L && product.priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
