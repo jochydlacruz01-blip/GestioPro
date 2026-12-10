@@ -4388,6 +4388,60 @@ class GestionProDaoInstrumentedTest {
         assertEquals(75_000L, dao.bankOpeningBalancesForDate(date).single().amountCents)
     }
 
+    @Test
+    fun retryingSameCustomerAndSupplierPaymentDoesNotApplyBalanceTwice() = runBlocking {
+        val timestamp = now()
+        val saleId = "retry-customer-payment"
+        dao.insertSale(sale(saleId, 10_000L))
+        val firstCustomerPayment = dao.registerPayment(
+            saleId, 2_500L, timestamp, "Abono de prueba",
+            externalReference = "retry-customer-payment-operation",
+            paymentMethod = "Efectivo"
+        )
+        assertTrue(firstCustomerPayment is PaymentValidation.Accepted)
+
+        val duplicateCustomerPayment = runCatching {
+            dao.registerPayment(
+                saleId, 2_500L, timestamp, "Abono de prueba",
+                externalReference = "retry-customer-payment-operation",
+                paymentMethod = "Efectivo"
+            )
+        }
+        assertTrue(duplicateCustomerPayment.isFailure)
+        assertEquals(1, dao.paymentHistoryForSale(saleId).count {
+            it.externalReference == "retry-customer-payment-operation"
+        })
+        assertEquals(2_500L, dao.findSale(saleId)!!.paidCents)
+        assertEquals(7_500L, dao.findSale(saleId)!!.balanceCents)
+
+        val purchaseId = "retry-supplier-payment"
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId, supplierId = null,
+            subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+        ))
+        val firstSupplierPayment = dao.registerSupplierPayment(
+            purchaseId, 3_000L, timestamp, "Pago de prueba",
+            externalReference = "retry-supplier-payment-operation",
+            paymentMethod = "Efectivo"
+        )
+        assertTrue(firstSupplierPayment is PaymentValidation.Accepted)
+
+        val duplicateSupplierPayment = runCatching {
+            dao.registerSupplierPayment(
+                purchaseId, 3_000L, timestamp, "Pago de prueba",
+                externalReference = "retry-supplier-payment-operation",
+                paymentMethod = "Efectivo"
+            )
+        }
+        assertTrue(duplicateSupplierPayment.isFailure)
+        assertEquals(1, dao.supplierPaymentsForPurchase(purchaseId).count {
+            it.externalReference == "retry-supplier-payment-operation"
+        })
+        assertEquals(3_000L, dao.findPurchase(purchaseId)!!.paidCents)
+        assertEquals(7_000L, dao.findPurchase(purchaseId)!!.balanceCents)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
