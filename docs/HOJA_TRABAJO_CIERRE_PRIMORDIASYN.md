@@ -166,3 +166,16 @@ En la suite instrumentada ya existente (mismo commit validado por CI #901) tambi
 - Referencias externas únicas en entidades Room para pagos de ventas, pagos de compras y abonos/pagos de saldos iniciales; las restricciones únicas respaldan la protección frente a reintentos concurrentes.
 
 **Clasificación:** cobertura automatizada favorable para validaciones de saldo y duplicados. Aún falta comprobar los flujos completos desde formularios/UI, recibos, fechas retroactivas y validación física; P0-03/P0-04 siguen abiertos hasta esa comprobación.
+
+
+### Revisión de devoluciones y anulaciones de compras/ventas — revisión estática
+
+En `GestionProDao.kt`, commit `879ea64cec9daf6e5701926028622b6a717c9ed6`:
+- `createPurchaseReturn` y `createSaleReturn` están protegidas por `@Transaction`; validan líneas únicas, pertenencia a la factura, cantidades acumuladas, importe proporcional y disponibilidad de inventario antes de consolidar movimientos y saldos.
+- Las devoluciones a proveedor en modalidad crédito no pueden superar CxP; los reembolsos no pueden superar lo efectivamente pagado.
+- Las devoluciones de venta en modalidad crédito no pueden superar CxC; los reembolsos no pueden superar lo cobrado.
+- Las anulaciones de venta/compra solo aceptan operaciones sin pagos ni devoluciones, y revierten inventario dentro de la misma transacción.
+- No se modificó código en este subbloque porque la revisión estática no mostró una inconsistencia que justificara un cambio sin una prueba de regresión concreta.
+- Pendiente: completar una matriz de pruebas de devoluciones parciales repetidas, devoluciones mixtas por varias líneas, devoluciones en efectivo/transferencia/crédito, reversión financiera y conciliación con ledger; validar también en UI.
+
+**Estado:** revisión estática favorable; P0-02/P0-04/P1-01 permanecen abiertos hasta completar matriz automatizada y pruebas físicas.
