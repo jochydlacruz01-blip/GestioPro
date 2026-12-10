@@ -367,7 +367,7 @@ abstract class GestionProDatabase : RoomDatabase() {
         }
 
 
-        private val MIGRATION_20_21 = object : Migration(20, 21) {
+        internal val MIGRATION_20_21 = object : Migration(20, 21) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE production_batches ADD COLUMN additionalCostCents INTEGER NOT NULL DEFAULT 0")
             }
