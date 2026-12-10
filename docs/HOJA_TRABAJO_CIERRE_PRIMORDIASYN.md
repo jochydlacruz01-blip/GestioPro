@@ -402,3 +402,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Siguiente paso: auditar y añadir cobertura instrumentada específica para Room 12→13; no asumir validado el resto de migraciones 1→26.
 
 **Última actualización:** 2026-12-10. Rama `playstore-production`; CI #928 run `48626325637`, SUCCESS.
+
+
+## Seguimiento — Producción propia: claridad de errores y CI #929
+
+- CI #929, run `48628934922`, sobre el HEAD anterior `2fcc7fab0099463f00ee7042190451c7a51ed013`: **SUCCESS**. Los jobs de compilación/pruebas y pruebas instrumentadas terminaron correctamente.
+- Hallazgo confirmado en `ProductionModuleEditor.kt`: la validación de cantidad se mostraba inmediatamente debajo de «Notas del lote», aunque las notas son opcionales y aceptan texto libre. Esto hacía parecer que el campo de notas era el problema.
+- Corrección UI: el error ahora se presenta como un bloque general «No se pudo completar el registro», separado semánticamente del campo de notas. No se modifican parseo, cálculos, inventario, persistencia ni datos.
+- La corrección está en el commit de código indicado por GitHub; **CI de esta corrección pendiente**. No declarar validada hasta que el workflow del nuevo commit termine en SUCCESS.
+- Pendiente reproducir con el usuario el flujo exacto (Producción rápida o Por receta) y validar el guardado en dispositivo físico. No se tocaron datos reales, no se publicó release y no se modificó `main`.
