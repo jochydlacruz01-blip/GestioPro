@@ -3636,7 +3636,7 @@ class GestionProDaoInstrumentedTest {
         // Reject zero total, negative initial payment, and overpayment before persistence.
         val zeroTotal = runCatching {
             dao.createPurchaseWithInitialPayment(
-                purchase("purchase-zero-total", 0L), line("purchase-zero-total", 0L),
+                purchase("purchase-zero-total", 0L), listOf(line("purchase-zero-total", 0L)),
                 0L, timestamp
             )
         }
@@ -3645,7 +3645,7 @@ class GestionProDaoInstrumentedTest {
 
         val negativeTotal = runCatching {
             dao.createPurchaseWithInitialPayment(
-                purchase("purchase-negative-total", -1L), line("purchase-negative-total", -1L),
+                purchase("purchase-negative-total", -1L), listOf(line("purchase-negative-total", -1L)),
                 0L, timestamp
             )
         }
@@ -3654,7 +3654,7 @@ class GestionProDaoInstrumentedTest {
 
         val negativePayment = runCatching {
             dao.createPurchaseWithInitialPayment(
-                purchase("purchase-negative-payment"), line("purchase-negative-payment"),
+                purchase("purchase-negative-payment"), listOf(line("purchase-negative-payment")),
                 -1L, timestamp
             )
         }
@@ -3663,7 +3663,7 @@ class GestionProDaoInstrumentedTest {
 
         val overpayment = runCatching {
             dao.createPurchaseWithInitialPayment(
-                purchase("purchase-overpayment"), line("purchase-overpayment"),
+                purchase("purchase-overpayment"), listOf(line("purchase-overpayment")),
                 100_001L, timestamp
             )
         }
@@ -3674,7 +3674,7 @@ class GestionProDaoInstrumentedTest {
         // Room must roll back every write, allowing a clean retry with the same operation ID.
         val failed = runCatching {
             dao.createPurchaseWithInitialPayment(
-                purchase("purchase-partial-1000"), line("purchase-partial-1000"),
+                purchase("purchase-partial-1000"), listOf(line("purchase-partial-1000")),
                 50_000L, timestamp, "Método inválido"
             )
         }
