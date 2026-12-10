@@ -3665,8 +3665,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val root = generateSequence(e as Throwable?) { it.cause }.last()
-                val stage = (e as? PurchaseSaveException)?.stage ?: "UI_OR_VALIDATION"
+                val causes = generateSequence(e as Throwable?) { it.cause }.toList()
+                // Room/coroutine boundaries may wrap the DAO exception. Search the full
+                // cause chain so the actionable transaction stage is not lost.
+                val purchaseFailure = causes.filterIsInstance<PurchaseSaveException>().firstOrNull()
+                val root = purchaseFailure?.cause ?: causes.last()
+                val stage = purchaseFailure?.stage ?: "UI_OR_VALIDATION"
                 // Keep the full exception and stack trace in Logcat; never log supplier,
                 // product, amount, or other business data.
                 Log.e(
@@ -3674,10 +3678,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     "Purchase save failed; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
                     e
                 )
-                error = if (e is PurchaseSaveException) {
-                    "No se pudo guardar la compra en la etapa ${e.stage}. ${root.message ?: root::class.java.simpleName}"
+                error = if (purchaseFailure != null) {
+                    "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
                 } else {
-                    e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
+                    root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
                 }
             } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
