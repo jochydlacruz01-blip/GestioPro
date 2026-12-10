@@ -334,7 +334,7 @@ abstract class GestionProDatabase : RoomDatabase() {
         }
 
 
-        private val MIGRATION_19_20 = object : Migration(19, 20) {
+        internal val MIGRATION_19_20 = object : Migration(19, 20) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""CREATE TABLE IF NOT EXISTS production_batches (
                     id TEXT NOT NULL PRIMARY KEY,
