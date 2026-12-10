@@ -467,3 +467,20 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Corrección aplicada en `ProductionModuleEditor.kt`: se añadió el import explícito `androidx.compose.runtime.LaunchedEffect`. Commit: `1e3366cce91d26aec2a931a3b5719fdcdef8a311`, exclusivamente en `playstore-production`.
 - Estado de CI para el commit correctivo: **PENDIENTE**. Debe verificarse el workflow completo (unit tests, compilación instrumentada, Lint, APK Debug y ejecución Android 15) antes de cerrar este lote.
 - No se modificaron DAO, datos reales, configuración de firma ni `main`; no se publicó ninguna versión.
+
+
+## Auditoría de publicación y CI #937 — 10/12/2026
+
+### CI #937 / run `48643430279`
+- Commit probado: `1e3366cce91d26aec2a931a3b5719fdcdef8a311`.
+- `android-build`: **SUCCESS** (pruebas unitarias, compilación de instrumentadas, Lint y APK Debug completados).
+- Primer intento de `android-instrumented-tests`: **FAILURE antes de ejecutar pruebas**, por resolución del plugin KSP `2.0.21-1.0.28` no encontrado en los repositorios configurados. El emulador Android 15 sí inició. Se reintentó únicamente el job fallido; el reintento estaba **EN EJECUCIÓN** al actualizar este registro. No atribuir este fallo a una prueba funcional.
+
+### Hallazgos de preparación Play
+- `android/app/build.gradle.kts`: `applicationId=com.gestiopro.app`, `minSdk=26`, `compileSdk=35`, `targetSdk=35`, `versionCode=1`, `versionName=0.1.0`.
+- **BLOQUEADOR de publicación nueva:** Google Play exige desde el 31/08/2026 que las aplicaciones nuevas y actualizaciones apunten a Android 16 / API 36 o superior. El proyecto actualmente apunta a API 35. Fuente oficial: https://support.google.com/googleplay/android-developer/answer/11926878?hl=es-PR . La migración a API 36 requiere revisar compatibilidad/AGP, cambios de comportamiento y pruebas; no se cambió targetSdk a ciegas.
+- El archivo Gradle revisado sólo configura explícitamente el tipo `debug`; no se encontró configuración explícita de firma de `release`, minificación/R8 ni generación/validación de AAB en el fragmento auditado. **Pendiente** auditar y configurar con credenciales seguras aportadas por el propietario; no crear ni alterar claves.
+- La rama `playstore-production` aparece sin protección de rama ni checks requeridos. **Riesgo de control de cambios**; no se modificó la configuración del repositorio.
+- El Manifest usa `allowBackup=false`, `fullBackupContent=false`, `usesCleartextTraffic=false`; requiere revisar coherencia con el mecanismo de backup propio, reglas de extracción y declaración de datos antes de publicar.
+
+No se cambió applicationId, versionCode, targetSdk, firma ni configuración release en esta revisión. No se generó AAB firmado ni se publicó nada.
