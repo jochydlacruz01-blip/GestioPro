@@ -339,3 +339,17 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Commits: visibilidad de migración `6f72b1a4775368df5272a47a2027200d271bf3a5`; prueba `8c6c2379f433f6dbd7b6e59a641b82f48e07dc4c`.
 - La prueba 20→21 está incorporada en `playstore-production`, pero su CI todavía no aparece asociado al commit al momento de esta actualización. **No marcarla como aprobada** hasta comprobar el run.
 - No se cambió la lógica de producción, no se tocaron bases reales, no se publicó release ni se modificó `main`.
+
+
+## Migración Room 17→18 — CI #920 aprobado
+
+- Rama verificada: `playstore-production`; HEAD `19d0d7614d7564957b266c3c20d52350cfcb4beb`.
+- La migración agrega `paymentMethod` NOT NULL con valor predeterminado `Sin clasificar` a `sales_returns` y `purchase_returns`.
+- Prueba instrumentada `migrationSeventeenToEighteenAddsReturnPaymentMethodsAndPreservesRows`: conserva registros heredados y sus importes/forma de liquidación, y comprueba el valor predeterminado de la nueva columna.
+- CI #920, run `48602576952`, commit `19d0d7614d7564957b266c3c20d52350cfcb4beb`: **SUCCESS**.
+- Jobs aprobados: `android-build` (unit tests, compilación instrumentada, Android Lint, APK Debug y artefactos) y `android-instrumented-tests` (suite en emulador Android 15).
+- CI #919 corresponde al commit intermedio `3f4a215d` y quedó cancelado; no es el resultado de cierre. El resultado válido es #920.
+- Estado: migración 17→18 **CORREGIDA + PRUEBA + CI APROBADO**. No equivale a validación física ni a cierre global de migraciones.
+- Siguiente revisión autorizada: migración 16→17, que actualmente sigue privada y carece de prueba específica de preservación de filas.
+
+**Última actualización:** 2026-12-10. Rama `playstore-production`; HEAD `19d0d7614d7564957b266c3c20d52350cfcb4beb`; CI #920 run `48602576952`, **SUCCESS**.
