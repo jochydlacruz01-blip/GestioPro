@@ -3672,7 +3672,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
                 val transactionFailure = purchaseFailure ?: saleFailure
                 val root = transactionFailure?.cause ?: causes.last()
-                val stage = transactionFailure?.stage ?: "UI_OR_VALIDATION"
+                val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: "UI_OR_VALIDATION"
                 // Keep the full exception and stack trace in Logcat; never log customer,
                 // product, amount, or other business data.
                 Log.e(
