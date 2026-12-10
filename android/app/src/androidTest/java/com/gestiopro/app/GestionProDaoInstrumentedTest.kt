@@ -53,6 +53,14 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun migrationThirteenToFourteenCreatesPurchaseReturnsSchemaIndexesAndForeignKeys() {
         val db = database.openHelper.writableDatabase
+        // Room's in-memory database is created at the current schema version (26).
+        // Remove current-version tables so this test exercises the 13->14 DDL itself.
+        db.execSQL("PRAGMA foreign_keys=OFF")
+        db.execSQL("DROP TABLE IF EXISTS purchase_return_lines")
+        db.execSQL("DROP TABLE IF EXISTS purchase_returns")
+        db.execSQL("DROP TABLE IF EXISTS purchase_lines")
+        db.execSQL("DROP TABLE IF EXISTS purchases")
+        db.execSQL("DROP TABLE IF EXISTS products")
         db.execSQL("CREATE TABLE purchases (id TEXT NOT NULL PRIMARY KEY)")
         db.execSQL("CREATE TABLE purchase_lines (id TEXT NOT NULL PRIMARY KEY)")
         db.execSQL("CREATE TABLE products (id TEXT NOT NULL PRIMARY KEY)")
