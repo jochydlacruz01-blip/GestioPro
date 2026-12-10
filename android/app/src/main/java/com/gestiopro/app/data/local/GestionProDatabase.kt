@@ -411,7 +411,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_23_24 = object : Migration(23, 24) {
+        internal val MIGRATION_23_24 = object : Migration(23, 24) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""CREATE TABLE IF NOT EXISTS customer_opening_balance_payments (
                     id TEXT NOT NULL PRIMARY KEY,
