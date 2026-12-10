@@ -327,3 +327,15 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Commits: `d2272ad19a2cfb30f9c98c77789b17d98d995138` (visibilidad) y `1ddc77493ec0a93736fbe539eb75ce72cd3163a2` (prueba).
 - CI #909, run `48582750932`, fue creado para el commit intermedio `d2272ad` y se observó en ejecución durante el registro; el commit final de pruebas es posterior. Verificar el run asociado al SHA `1ddc774` y su resultado antes de dar esta prueba por aprobada.
 - CI #908, run `48580824212`: **SUCCESS**; valida la prueba 23→24 y las pruebas 24→25 y 25→26.
+
+
+### Seguimiento 10/12/2026 — CI #912 y migración Room 20→21
+
+- CI #912, run `48587956580`, sobre la prueba de migración 21→22: **SUCCESS** en `android-build` y `android-instrumented-tests`.
+- `android-build`: unit tests, compilación instrumentada, Android Lint, ensamblado de APK Debug y carga del artefacto completados correctamente.
+- `android-instrumented-tests`: suite ejecutada en emulador Android 15 y finalizada correctamente. La prueba `migrationTwentyOneToTwentyTwoAddsOpeningBalancesWithSafeDefaults` queda validada por CI.
+- Para 20→21, se expuso `MIGRATION_20_21` como `internal` exclusivamente para pruebas; el SQL de producción no cambió.
+- Se añadió `migrationTwentyToTwentyOneAddsAdditionalCostAndPreservesExistingProductionBatch`: crea un lote con el esquema v20, ejecuta la migración, comprueba que todos los datos anteriores sobreviven, que `additionalCostCents` inicia en cero y que puede guardarse/recuperarse un costo adicional.
+- Commits: visibilidad de migración `6f72b1a4775368df5272a47a2027200d271bf3a5`; prueba `8c6c2379f433f6dbd7b6e59a641b82f48e07dc4c`.
+- La prueba 20→21 está incorporada en `playstore-production`, pero su CI todavía no aparece asociado al commit al momento de esta actualización. **No marcarla como aprobada** hasta comprobar el run.
+- No se cambió la lógica de producción, no se tocaron bases reales, no se publicó release ni se modificó `main`.
