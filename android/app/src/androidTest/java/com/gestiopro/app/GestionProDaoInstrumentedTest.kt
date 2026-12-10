@@ -272,6 +272,14 @@ class GestionProDaoInstrumentedTest {
                 externalReference = "opening-customer-payment-1"
             )
         }.isFailure)
+        assertTrue(runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                "opening-supplier", 500L, timestamp, "Pago duplicado",
+                externalReference = "opening-supplier-payment-1"
+            )
+        }.isFailure)
+        assertEquals(1, dao.customerOpeningBalancePaymentHistory("opening-customer").size)
+        assertEquals(2, dao.supplierOpeningBalancePaymentHistory("opening-supplier").size)
 
         val customerRows = dao.customerAccountStatement("opening-customer")
         assertEquals(2, customerRows.size)
