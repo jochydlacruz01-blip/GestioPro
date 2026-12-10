@@ -395,7 +395,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
-        private val MIGRATION_24_25 = object : Migration(24, 25) {
+        internal val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE customer_opening_balance_payments ADD COLUMN reversalOfPaymentId TEXT")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_customer_opening_balance_payments_reversalOfPaymentId ON customer_opening_balance_payments(reversalOfPaymentId)")
@@ -405,7 +405,7 @@ abstract class GestionProDatabase : RoomDatabase() {
         }
 
         /** Reconcile the supplierId index omitted by some v25 Room entity definitions. */
-        private val MIGRATION_25_26 = object : Migration(25, 26) {
+        internal val MIGRATION_25_26 = object : Migration(25, 26) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_products_supplierId ON products(supplierId)")
             }
