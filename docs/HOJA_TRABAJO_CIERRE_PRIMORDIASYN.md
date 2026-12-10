@@ -108,3 +108,12 @@ PrimordiaSyn no se declara terminado hasta que:
 - la hoja y la documentación describan exactamente el estado real.
 
 **Última actualización:** 2026-12-10 (UTC). Código de referencia `b8dbf649605a6022d1f4bd9bc51412ee5b6b567f`; CI #889 run `48535211507` aprobada.
+
+## Lote de idempotencia: aperturas de caja/banco y gastos — validado por CI
+
+- Se conserva un identificador de operación en los formularios de apertura de caja, apertura bancaria y gasto; el identificador solo se renueva tras guardar correctamente.
+- El DAO rechaza reintentos con el mismo identificador para evitar filas duplicadas.
+- Se añadió la prueba instrumentada `retryingSameOpeningBalancesAndExpenseDoesNotCreateDuplicates`, que repite cada operación y comprueba que exista una sola vez.
+- La prueba quedó correctamente ubicada dentro de `GestionProDaoInstrumentedTest` en el commit `62eb5f5a96caccff0cdd09a9ecbdc210a05a12d6`.
+- CI Android run [48559453790](https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/48559453790): **SUCCESS**. Android build y pruebas instrumentadas Android 15 completados correctamente.
+- Este resultado valida compilación y ejecución automatizada; no sustituye la prueba física de flujos de caja/banco/gastos en el dispositivo real.
