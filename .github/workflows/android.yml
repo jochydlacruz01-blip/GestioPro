@@ -108,6 +108,19 @@ jobs:
       - name: Build unsigned release AAB and run release lint
         working-directory: android
         run: gradle :app:lintRelease :app:bundleRelease
+      - name: Audit merged release manifest permissions
+        working-directory: android
+        run: |
+          set -euo pipefail
+          manifest="$(find app/build/intermediates/merged_manifest/release -type f -name AndroidManifest.xml -print -quit)"
+          test -n "$manifest"
+          grep -q '<manifest' "$manifest"
+          if grep -Eq '<uses-permission([[:space:]>])|<uses-permission-sdk-23([[:space:]>])' "$manifest"; then
+            echo "::error::The merged release manifest declares permissions. Review every permission and its Play Console disclosure before release."
+            grep -E '<uses-permission([[:space:]>])|<uses-permission-sdk-23([[:space:]>])' "$manifest"
+            exit 1
+          fi
+          echo "The merged release manifest currently declares no Android permissions."
       - name: Verify unsigned release AAB and native 16 KB alignment
         working-directory: android
         run: |
