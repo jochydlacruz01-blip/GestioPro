@@ -179,3 +179,45 @@ En `GestionProDao.kt`, commit `879ea64cec9daf6e5701926028622b6a717c9ed6`:
 - Pendiente: completar una matriz de pruebas de devoluciones parciales repetidas, devoluciones mixtas por varias líneas, devoluciones en efectivo/transferencia/crédito, reversión financiera y conciliación con ledger; validar también en UI.
 
 **Estado:** revisión estática favorable; P0-02/P0-04/P1-01 permanecen abiertos hasta completar matriz automatizada y pruebas físicas.
+
+
+## Lote P1 — devoluciones, costos, ganancias y exportación de reportes
+
+Revisión realizada sobre `playstore-production`, código en commit `879ea64cec9daf6e5701926028622b6a717c9ed6`.
+
+### Devoluciones e inventario
+
+La suite instrumentada existente cubre más escenarios de los que se habían reflejado en el resumen anterior:
+- Devoluciones parciales de ventas y compras; varias líneas en una devolución.
+- Devoluciones repetidas/reintentos: se rechaza la misma operación y no se duplica el movimiento.
+- Productos buenos (`restock`) y dañados; el producto dañado no vuelve a existencias.
+- Devolución de ventas con descuento: el importe reembolsable se calcula sobre el neto proporcional, no sobre el bruto.
+- Redondeo de devoluciones parciales sucesivas para que el total no exceda el neto de la línea.
+- Rechazo de reembolsos superiores a lo cobrado y devoluciones a crédito superiores al saldo pendiente.
+- Productos archivados conservan trazabilidad y pueden recibir la devolución histórica correspondiente.
+- Las rutas `createSaleReturn` y `createPurchaseReturn` se ejecutan en transacción Room; cambios de inventario, costo, cabecera, detalle y saldo se confirman o revierten juntos.
+
+### Costos y utilidad
+
+- Las líneas de venta guardan el costo histórico (`unitCostCents` y `costSnapshotKnown`) para calcular COGS sin depender del costo actual del producto.
+- La devolución restock reingresa mercancía al costo histórico de venta y recalcula el costo promedio ponderado; las líneas dañadas no reponen stock.
+- `periodProfit` considera ventas netas de descuento, COGS histórico, devoluciones y reversión de anulaciones en el período en que ocurrieron.
+- Si existen líneas sin costo histórico confiable, el reporte marca la utilidad como no disponible en lugar de presentar una cifra engañosa.
+- Pruebas existentes verifican costo promedio después de devoluciones, costo histórico, anulaciones dentro del mismo período y anulaciones entre períodos; los cierres históricos permanecen inmutables.
+
+### PDF y CSV
+
+Revisados `MainActivity.kt`, `ReportExport.kt` y `ReportExportTest.kt`:
+- PDF y CSV vuelven a consultar DAO para el mismo rango seleccionado antes de exportar, evitando depender de un estado visual anterior.
+- Ambos usan `periodCashBreakdown` para compartir conceptos e importes del desglose de caja.
+- El PDF pagina el detalle por bloques, divide texto largo y crea páginas adicionales; CSV recorre el detalle en bloques de 500 filas hasta completar el período.
+- CSV incluye resumen, detalle, impacto en caja/saldos, auxiliares de inventario y antigüedad de CxC.
+- Pruebas unitarias existentes cubren escapes CSV, protección contra fórmulas de hoja de cálculo, montos negativos numéricos, desgloses de caja compartidos, paginación y ajuste de texto PDF.
+- Limitación detectada: la consistencia del resumen se verifica con pruebas unitarias del generador CSV y helper compartido; no se encontró en esta revisión una prueba automatizada que renderice y compare el PDF final contra el CSV. Tampoco se ejecutó exportación física en el Xiaomi.
+
+### Estado de cierre
+
+- P1-01 Inventario/devoluciones: **cobertura DAO amplia; falta validación física y comprobación E2E de formularios/exportación**.
+- P1-02 Costos/ganancias: **cálculos y regresiones cubiertos; falta cotejo de casos reales aislados y cierre físico**.
+- P1-03 Reportes: **generadores y paginación revisados; falta comparación de archivos PDF/CSV reales y prueba física**.
+- No se cambió lógica de negocio en este lote: la revisión no identificó un defecto concreto que justificara modificar cálculos ya cubiertos por regresiones sin primero reproducirlo.
