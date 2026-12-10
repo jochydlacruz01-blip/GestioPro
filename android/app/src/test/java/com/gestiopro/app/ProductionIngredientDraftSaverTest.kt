@@ -17,7 +17,7 @@ class ProductionIngredientDraftSaverTest {
             override fun canBeSaved(value: Any): Boolean = value is String
         }
 
-        val saved = with(scope) { productionIngredientDraftsSaver.save(original) }
+        val saved = with(productionIngredientDraftsSaver) { with(scope) { save(original) } }
         assertNotNull(saved)
         val restored = productionIngredientDraftsSaver.restore(requireNotNull(saved))
 
