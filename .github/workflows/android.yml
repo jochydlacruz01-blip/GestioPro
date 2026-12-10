@@ -189,20 +189,6 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Commit generated Room schema snapshots
-        if: github.ref == 'refs/heads/playstore-production' && github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git add android/app/schemas/
-          if git diff --cached --quiet; then
-            echo "Room schema snapshots are already up to date."
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
   android-instrumented-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -315,3 +301,28 @@ jobs:
             android/app/build/outputs/androidTest-results/connected/
           if-no-files-found: warn
           retention-days: 7
+
+  commit-room-schemas:
+    if: always() && needs.android-build.result == 'success' && github.ref == 'refs/heads/playstore-production' && github.event_name != 'pull_request'
+    needs:
+      - android-build
+      - android-instrumented-tests
+      - android-16kb-runtime-tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: playstore-production
+      - name: Commit generated Room schema snapshots
+        run: |
+          set -euo pipefail
+          git add android/app/schemas/
+          if git diff --cached --quiet; then
+            echo "Room schema snapshots are already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
+          git push origin "HEAD:playstore-production"
