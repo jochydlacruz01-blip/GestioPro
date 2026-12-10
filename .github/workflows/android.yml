@@ -58,6 +58,38 @@ jobs:
         if: always()
         working-directory: android
         run: gradle :app:assembleDebug
+      - name: Verify 16 KB ZIP and native ELF alignment
+        working-directory: android
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk_root"
+          build_tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$build_tools/zipalign"
+          "$build_tools/zipalign" -c -P 16 -v 4 "$apk"
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          unzip -q "$apk" 'lib/*/*.so' -d "$temp_dir"
+          mapfile -t native_libs < <(find "$temp_dir" -type f -name '*.so' | sort)
+          if [ "${#native_libs[@]}" -eq 0 ]; then
+            echo "::error::Expected SQLCipher native libraries were not found in the APK."
+            exit 1
+          fi
+          for library in "${native_libs[@]}"; do
+            load_segments="$(readelf -lW "$library" | awk '$1 == "LOAD" { print $NF }')"
+            if [ -z "$load_segments" ]; then
+              echo "::error::No ELF LOAD segments found in $library"
+              exit 1
+            fi
+            while IFS= read -r alignment; do
+              if (( alignment < 0x4000 )); then
+                echo "::error::16 KB ELF alignment failed: $library has LOAD alignment $alignment"
+                exit 1
+              fi
+            done <<< "$load_segments"
+          done
+          echo "All packaged native libraries pass 16 KB ELF LOAD alignment."
       - name: Upload debug APK for internal testing
         uses: actions/upload-artifact@v4
         with:
