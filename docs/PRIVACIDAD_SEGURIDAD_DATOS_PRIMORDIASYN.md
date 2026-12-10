@@ -1,0 +1,66 @@
+# PrimordiaSyn — auditoría de privacidad y Seguridad de los datos de Google Play
+
+**Estado: BORRADOR INTERNO — no publicar ni copiar todavía a Play Console.**  
+**Fecha de revisión:** 10/12/2026  
+**Rama revisada:** `playstore-production`
+
+Este documento registra hechos observados en el código y las verificaciones pendientes. No es una declaración legal final ni sustituye la confirmación del responsable del negocio.
+
+## 1. Hechos comprobados en el código fuente
+
+- La aplicación Android usa Room para clientes, proveedores, productos, ventas, compras, pagos, movimientos de inventario, devoluciones, cierres y producción.
+- La base de datos se protege con SQLCipher; la clave de la base se envuelve mediante AES-GCM con una clave alojada en Android Keystore (`DatabaseEncryption.kt`).
+- El respaldo portátil se cifra con AES-256-GCM; deriva la clave desde el PIN mediante PBKDF2-HMAC-SHA256 con 600.000 iteraciones (`BackupEncryption.kt`). El usuario elige dónde guardar o desde dónde restaurar el archivo.
+- Las fotografías de productos se guardan en el almacenamiento privado de la aplicación y se comparten mediante `FileProvider` con permiso temporal de lectura.
+- El perfil del negocio incluye nombre comercial, propietario, teléfono, WhatsApp, dirección, correo y RNC/identificación fiscal. Actualmente se guarda en preferencias privadas de la aplicación (`BusinessProfile.kt`); no está dentro de la base SQLCipher ni cifrado por la capa de la aplicación.
+- La aplicación puede abrir WhatsApp o WhatsApp Business mediante una acción iniciada por el usuario para compartir recibos/mensajes o fotos de productos. El contenido enviado queda sujeto a los servicios y políticas del proveedor externo.
+- La autenticación biométrica/credencial del dispositivo se solicita mediante Android BiometricPrompt; la aplicación no recibe ni almacena huellas ni plantillas biométricas.
+- El Manifest fuente no declara permisos Android. Falta confirmar el Manifest combinado de Release después de incorporar las dependencias.
+- Las dependencias directas declaradas son AndroidX/Jetpack Compose, Room, KSP y SQLCipher. No se observan SDKs directos de anuncios, analítica o atribución en `android/app/build.gradle.kts`; falta revisar el árbol transitivo final.
+
+## 2. Datos que el producto trata localmente
+
+| Categoría | Ejemplos | Uso |
+|---|---|---|
+| Datos de clientes y proveedores | Nombre, documento, teléfono, dirección | Operaciones comerciales y saldos |
+| Datos financieros/comerciales | Ventas, compras, pagos, abonos, deudas, gastos, cierres | Gestión, caja y reportes |
+| Inventario y producción | Productos, costos, cantidades, lotes y consumos | Control de existencias y producción |
+| Perfil del negocio | Propietario, teléfono, WhatsApp, dirección, correo, identificación fiscal | Identificación y configuración |
+| Fotografías | Imágenes asociadas a productos | Catálogo y compartir productos |
+| Datos de autenticación | Estado de autenticación del dispositivo | Restringir acceso local |
+
+La tabla es una descripción funcional del almacenamiento local, no una declaración de que estos datos se transmitan a un servidor.
+
+## 3. Flujos externos observados
+
+1. **WhatsApp:** el usuario inicia la acción de compartir. En el caso de recibos, el mensaje puede contener datos del cliente y operaciones. En el caso de fotos, se entrega una URI temporal y el nombre del producto.
+2. **Selector de documentos de Android:** el usuario elige el proveedor/ubicación para guardar o abrir un respaldo cifrado.
+3. **Selector de fotografías:** el usuario elige una imagen que la aplicación copia al almacenamiento privado.
+
+No se ha identificado un backend propio en los archivos revisados. No declarar todavía «no recopilamos ni compartimos datos» hasta completar el inventario de dependencias transitivas, el Manifest combinado y una prueba de tráfico de la versión Release.
+
+## 4. Riesgos y verificaciones pendientes
+
+- [ ] Revisar dependencias transitivas de `releaseRuntimeClasspath` y licencias de terceros.
+- [ ] Confirmar el Manifest combinado de Release y todas las declaraciones de permisos.
+- [ ] Ejecutar prueba de tráfico en dispositivo/emulador para confirmar que no hay transmisiones automáticas no documentadas.
+- [ ] Revisar el tratamiento y retención de datos en preferencias privadas del perfil del negocio.
+- [ ] Revisar logs, errores y exportaciones para garantizar que no se registren PIN, claves, datos fiscales ni información de clientes.
+- [ ] Completar el formulario Data safety con los flujos comprobados y las políticas de WhatsApp/proveedores externos.
+- [ ] Preparar una política de privacidad pública, accesible por URL HTTPS y coherente con el comportamiento final.
+- [ ] Confirmar el responsable legal del tratamiento, domicilio/país y correo de contacto.
+- [ ] Confirmar si habrá publicidad, analítica, cuentas en la nube, sincronización o servicios de terceros en la versión que se publicará. El código actual revisado no evidencia esos módulos.
+- [ ] Confirmar edades/usuarios objetivo y clasificación de contenido en Play Console.
+
+## 5. Información que debe confirmar el responsable antes de publicar
+
+- Nombre legal del titular/desarrollador que será responsable de la aplicación.
+- Correo público de privacidad/soporte.
+- Dirección o domicilio comercial requerido por la política aplicable.
+- País/jurisdicción y si se tratarán datos de menores.
+- Si el producto final seguirá siendo exclusivamente local y sin cuentas, publicidad, analítica ni sincronización en la nube.
+- URL pública donde se alojará la política de privacidad.
+
+## 6. Regla de publicación
+
+No marcar la sección Seguridad de los datos como completada ni publicar una URL de política de privacidad ficticia. Las declaraciones deben coincidir con el AAB Release y con todos los SDKs incluidos en él.
