@@ -88,6 +88,75 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationSeventeenToEighteenAddsReturnPaymentMethodsAndPreservesRows() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS sales_returns")
+        db.execSQL("DROP TABLE IF EXISTS purchase_returns")
+        db.execSQL("""CREATE TABLE sales_returns (
+            id TEXT NOT NULL PRIMARY KEY,
+            saleId TEXT NOT NULL,
+            amountCents INTEGER NOT NULL,
+            settlement TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            createdAt TEXT NOT NULL
+        )""")
+        db.execSQL("""CREATE TABLE purchase_returns (
+            id TEXT NOT NULL PRIMARY KEY,
+            purchaseId TEXT NOT NULL,
+            amountCents INTEGER NOT NULL,
+            settlement TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            createdAt TEXT NOT NULL
+        )""")
+        db.execSQL("""INSERT INTO sales_returns
+            (id, saleId, amountCents, settlement, reason, createdAt)
+            VALUES ('legacy-sale-return', 'sale-seed', 4500, 'refund', 'Prueba', '2026-11-02T10:00:00')""")
+        db.execSQL("""INSERT INTO purchase_returns
+            (id, purchaseId, amountCents, settlement, reason, createdAt)
+            VALUES ('legacy-purchase-return', 'purchase-seed', 3200, 'refund', 'Prueba', '2026-11-03T11:00:00')""")
+
+        GestionProDatabase.MIGRATION_17_18.migrate(db)
+
+        val salesReturn = db.query("""
+            SELECT amountCents, settlement, paymentMethod
+            FROM sales_returns WHERE id = 'legacy-sale-return'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getLong(0), cursor.getString(1), cursor.getString(2))
+        }
+        val purchaseReturn = db.query("""
+            SELECT amountCents, settlement, paymentMethod
+            FROM purchase_returns WHERE id = 'legacy-purchase-return'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getLong(0), cursor.getString(1), cursor.getString(2))
+        }
+
+        assertEquals(listOf(4500L, "refund", "Sin clasificar"), salesReturn)
+        assertEquals(listOf(3200L, "refund", "Sin clasificar"), purchaseReturn)
+
+        for (table in listOf("sales_returns", "purchase_returns")) {
+            val column = db.query("PRAGMA table_info($table)").use { cursor ->
+                val nameIndex = cursor.getColumnIndexOrThrow("name")
+                val notNullIndex = cursor.getColumnIndexOrThrow("notnull")
+                var paymentMethodNotNull = false
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == "paymentMethod") {
+                        paymentMethodNotNull = cursor.getInt(notNullIndex) == 1
+                    }
+                }
+                paymentMethodNotNull
+            }
+            assertTrue("$table.paymentMethod must be NOT NULL", column)
+            val count = db.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getLong(0)
+            }
+            assertEquals(1L, count)
+        }
+    }
+
+    @Test
     fun migrationEighteenToNineteenCreatesCashOpeningBalancesAndIndex() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS cash_opening_balances")
