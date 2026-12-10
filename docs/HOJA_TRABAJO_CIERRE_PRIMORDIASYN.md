@@ -430,3 +430,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Commits: implementación `4352a4e5c037e5d20761c46445961ff8a82341ab`; pruebas `54463c81e246a801ea789f0fd7c93dc9c9439a33`.
 - **CI pendiente** para el HEAD que incluye ambos cambios. No afirmar todavía que el bloqueo original quedó resuelto; esta mejora permite identificar con precisión el campo que falla.
 - No se modificaron cálculos de costos, DAO, inventario ni datos reales. No se cambió de rama, no se tocó `main` y no se publicó release.
+
+## Confirmación del usuario — Producción propia por receta — 10/12/2026
+
+- El usuario confirma que «Notas del lote» ya acepta texto libre.
+- El usuario confirma que el flujo de producción en modo «Por receta» ya permite completar el proceso y que el bloqueo al registrar producción quedó corregido según su prueba.
+- Registrar como validación funcional reportada por el usuario; no etiquetar como prueba física ni como aprobación integral del módulo sin confirmación explícita del dispositivo y sin cubrir casos límite.
+- CI #933, run `48635939562`, commit de código `54463c81e246a801ea789f0fd7c93dc9c9439a33`: primer intento falló en `android-instrumented-tests` por resolución del plugin KSP (`com.google.devtools.ksp:2.0.21-1.0.28` no encontrado en repositorios); `android-build` sí terminó SUCCESS. Se reejecutó únicamente el job instrumentado; segundo intento en curso al actualizar esta nota. No declarar CI aprobado hasta que finalice.
+- Siguiente revisión de código: validar errores de «Otros costos del lote» (el preview actualmente convierte silenciosamente un importe inválido en cero) y revisar inicialización de producto/ingrediente cuando la lista de productos se carga después de la primera composición. Después continuar con pruebas de atomicidad/rollback de producción.
+- Sin cambios en DAO, costos, inventario ni datos reales durante esta revisión. No se cambió de rama, no se tocó `main` y no se publicó release.
