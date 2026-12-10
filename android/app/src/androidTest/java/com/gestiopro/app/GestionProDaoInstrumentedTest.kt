@@ -88,6 +88,96 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationEighteenToNineteenCreatesCashOpeningBalancesAndIndex() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS cash_opening_balances")
+
+        val customersBefore = db.query("SELECT COUNT(*) FROM customers").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getLong(0)
+        }
+
+        GestionProDatabase.MIGRATION_18_19.migrate(db)
+
+        val columns = mutableMapOf<String, Pair<Boolean, Int>>()
+        db.query("PRAGMA table_info(cash_opening_balances)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            val notNull = cursor.getColumnIndexOrThrow("notnull")
+            val primaryKey = cursor.getColumnIndexOrThrow("pk")
+            while (cursor.moveToNext()) {
+                columns[cursor.getString(name)] =
+                    (cursor.getInt(notNull) == 1) to cursor.getInt(primaryKey)
+            }
+        }
+        assertEquals(
+            setOf("id", "businessDate", "amountCents", "note", "createdAt"),
+            columns.keys
+        )
+        assertEquals(true to 1, columns["id"])
+        for (column in listOf("businessDate", "amountCents", "note", "createdAt")) {
+            assertEquals("$column must be NOT NULL and not a primary key", true to 0, columns[column])
+        }
+
+        val indexes = mutableSetOf<String>()
+        db.query("PRAGMA index_list(cash_opening_balances)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) indexes += cursor.getString(name)
+        }
+        assertTrue(
+            indexes.contains("index_cash_opening_balances_businessDate_createdAt")
+        )
+
+        val indexedColumns = mutableListOf<String>()
+        db.query(
+            "PRAGMA index_info(index_cash_opening_balances_businessDate_createdAt)"
+        ).use { cursor ->
+            val columnName = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) indexedColumns += cursor.getString(columnName)
+        }
+        assertEquals(listOf("businessDate", "createdAt"), indexedColumns)
+
+        db.execSQL(
+            """INSERT INTO cash_opening_balances
+               (id, businessDate, amountCents, note, createdAt)
+               VALUES ('cash-opening-test', '2026-12-01', 125000, 'Semilla de prueba',
+                       '2026-12-01T08:00:00')"""
+        )
+        val savedAmount = db.query(
+            "SELECT amountCents FROM cash_opening_balances WHERE id = 'cash-opening-test'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getLong(0)
+        }
+        assertEquals(125000L, savedAmount)
+
+        val customersAfter = db.query("SELECT COUNT(*) FROM customers").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getLong(0)
+        }
+        assertEquals(customersBefore, customersAfter)
+
+        // The migration must be safe to retry and must not duplicate the index.
+        GestionProDatabase.MIGRATION_18_19.migrate(db)
+        var indexCount = 0
+        db.query("PRAGMA index_list(cash_opening_balances)").use { cursor ->
+            val name = cursor.getColumnIndexOrThrow("name")
+            while (cursor.moveToNext()) {
+                if (cursor.getString(name) == "index_cash_opening_balances_businessDate_createdAt") {
+                    indexCount++
+                }
+            }
+        }
+        assertEquals(1, indexCount)
+        val rowsAfterRetry = db.query(
+            "SELECT COUNT(*) FROM cash_opening_balances WHERE id = 'cash-opening-test'"
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getLong(0)
+        }
+        assertEquals(1L, rowsAfterRetry)
+    }
+
+    @Test
     fun migrationNineteenToTwentyCreatesProductionTablesIndexesAndForeignKeys() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS production_consumptions")
