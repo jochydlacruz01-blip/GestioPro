@@ -88,6 +88,91 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationNineteenToTwentyCreatesProductionTablesIndexesAndForeignKeys() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS production_consumptions")
+        db.execSQL("DROP TABLE IF EXISTS production_batches")
+
+        GestionProDatabase.MIGRATION_19_20.migrate(db)
+
+        val expectedColumns = mapOf(
+            "production_batches" to setOf(
+                "id", "operationId", "productId", "quantityMilliUnits",
+                "totalCostCents", "unitCostCents", "mode", "notes", "createdAt"
+            ),
+            "production_consumptions" to setOf(
+                "id", "batchId", "productId", "quantityMilliUnits",
+                "unitCostCents", "totalCostCents"
+            )
+        )
+        for ((table, expected) in expectedColumns) {
+            val columns = mutableSetOf<String>()
+            db.query("PRAGMA table_info($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) columns += cursor.getString(name)
+            }
+            assertTrue("Missing columns in $table: ${expected - columns}", columns.containsAll(expected))
+        }
+
+        val expectedIndexes = mapOf(
+            "production_batches" to setOf(
+                "index_production_batches_operationId",
+                "index_production_batches_productId",
+                "index_production_batches_createdAt"
+            ),
+            "production_consumptions" to setOf(
+                "index_production_consumptions_batchId",
+                "index_production_consumptions_productId"
+            )
+        )
+        for ((table, expected) in expectedIndexes) {
+            val indexes = mutableSetOf<String>()
+            db.query("PRAGMA index_list($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) indexes += cursor.getString(name)
+            }
+            assertTrue("Missing indexes in $table: ${expected - indexes}", indexes.containsAll(expected))
+        }
+
+        val batchForeignKeys = mutableSetOf<Pair<String, String>>()
+        db.query("PRAGMA foreign_key_list(production_batches)").use { cursor ->
+            val from = cursor.getColumnIndexOrThrow("from")
+            val target = cursor.getColumnIndexOrThrow("table")
+            val onDelete = cursor.getColumnIndexOrThrow("on_delete")
+            while (cursor.moveToNext()) {
+                batchForeignKeys += cursor.getString(from) to cursor.getString(onDelete)
+                if (cursor.getString(from) == "productId") assertEquals("RESTRICT", cursor.getString(onDelete))
+                assertEquals("products", cursor.getString(target))
+            }
+        }
+        assertEquals(setOf("productId" to "RESTRICT"), batchForeignKeys)
+
+        val consumptionForeignKeys = mutableMapOf<String, Pair<String, String>>()
+        db.query("PRAGMA foreign_key_list(production_consumptions)").use { cursor ->
+            val from = cursor.getColumnIndexOrThrow("from")
+            val target = cursor.getColumnIndexOrThrow("table")
+            val onDelete = cursor.getColumnIndexOrThrow("on_delete")
+            while (cursor.moveToNext()) {
+                consumptionForeignKeys[cursor.getString(from)] =
+                    cursor.getString(target) to cursor.getString(onDelete)
+            }
+        }
+        assertEquals("production_batches" to "CASCADE", consumptionForeignKeys["batchId"])
+        assertEquals("products" to "RESTRICT", consumptionForeignKeys["productId"])
+
+        // CREATE TABLE/INDEX IF NOT EXISTS must be safe on a repeated migration.
+        GestionProDatabase.MIGRATION_19_20.migrate(db)
+        for ((table, expected) in expectedIndexes) {
+            val indexes = mutableListOf<String>()
+            db.query("PRAGMA index_list($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) indexes += cursor.getString(name)
+            }
+            for (index in expected) assertEquals(1, indexes.count { it == index })
+        }
+    }
+
+    @Test
     fun migrationTwentyToTwentyOneAddsAdditionalCostAndPreservesExistingProductionBatch() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE production_batches")
