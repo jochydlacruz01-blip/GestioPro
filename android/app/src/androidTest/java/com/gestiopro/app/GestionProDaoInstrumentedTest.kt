@@ -88,6 +88,68 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyThreeToTwentyFourCreatesOpeningBalancePaymentTables() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS customer_opening_balance_payments")
+        db.execSQL("DROP TABLE IF EXISTS supplier_opening_balance_payments")
+
+        GestionProDatabase.MIGRATION_23_24.migrate(db)
+
+        val expected = mapOf(
+            "customer_opening_balance_payments" to "customerId",
+            "supplier_opening_balance_payments" to "supplierId"
+        )
+        for ((table, ownerColumn) in expected) {
+            val columns = mutableMapOf<String, String?>()
+            db.query("PRAGMA table_info($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                val defaultValue = cursor.getColumnIndexOrThrow("dflt_value")
+                while (cursor.moveToNext()) {
+                    columns[cursor.getString(name)] =
+                        if (cursor.isNull(defaultValue)) null else cursor.getString(defaultValue)
+                }
+            }
+            assertTrue(columns.containsKey(ownerColumn))
+            assertEquals("'Sin clasificar'", columns["paymentMethod"])
+            assertTrue(columns.containsKey("externalReference"))
+
+            val indexes = mutableMapOf<String, Boolean>()
+            db.query("PRAGMA index_list($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                val unique = cursor.getColumnIndexOrThrow("unique")
+                while (cursor.moveToNext()) indexes[cursor.getString(name)] = cursor.getInt(unique) == 1
+            }
+            assertEquals(true, indexes["index_${table}_externalReference"])
+
+            var foreignKeyFound = false
+            db.query("PRAGMA foreign_key_list($table)").use { cursor ->
+                val from = cursor.getColumnIndexOrThrow("from")
+                val onDelete = cursor.getColumnIndexOrThrow("on_delete")
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(from) == ownerColumn) {
+                        foreignKeyFound = true
+                        assertEquals("RESTRICT", cursor.getString(onDelete))
+                    }
+                }
+            }
+            assertTrue(foreignKeyFound)
+        }
+
+        // Both CREATE TABLE and CREATE INDEX statements must tolerate a retry.
+        GestionProDatabase.MIGRATION_23_24.migrate(db)
+        for (table in expected.keys) {
+            var count = 0
+            db.query("PRAGMA index_list($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(name) == "index_${table}_externalReference") count++
+                }
+            }
+            assertEquals(1, count)
+        }
+    }
+
+    @Test
     fun migrationTwentyFourToTwentyFiveAddsUniqueReversalIndexes() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE customer_opening_balance_payments")
