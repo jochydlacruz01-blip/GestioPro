@@ -280,3 +280,13 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - **Brecha de aseguramiento identificada (P1-07):** `exportSchema = false` y en el árbol revisado no existe una suite de pruebas de migración Room; solo aparece una prueba de política de inicialización. Por ello, CI verde valida la versión actual, pero no demuestra por sí solo que bases reales de cada versión histórica migren correctamente ni que todos los esquemas SQL antiguos coincidan con el modelo Room 26.
 - No se cambió el esquema ni se alteraron datos: la revisión fue estática. Siguiente acción: preparar pruebas instrumentadas de migración desde versiones históricas representativas (incluyendo 1, 22, 23, 24 y 25), comprobar `PRAGMA foreign_key_check`, índices únicos y consultas críticas después de migrar, y habilitar exportación de esquemas Room con snapshots versionados antes de modificar la configuración de compilación.
 - Estado P1-07: **revisión estática realizada; pruebas de migración histórica pendientes**. No declarar migraciones históricas certificadas.
+
+
+### Lote de pruebas de migración Room 24→26 — 10/12/2026
+
+- Para cerrar parcialmente la brecha P1-07 se habilitó visibilidad interna (solo módulo) de las migraciones 24→25 y 25→26 para pruebas instrumentadas; no se cambió el SQL de producción ni la versión Room.
+- Nueva prueba `migrationTwentyFourToTwentyFiveAddsUniqueReversalIndexes`: construye tablas aisladas con el esquema previo, ejecuta la migración y verifica la columna `reversalOfPaymentId` y los índices únicos en pagos de saldos iniciales de clientes/proveedores.
+- Nueva prueba `migrationTwentyFiveToTwentySixCreatesProductSupplierIndex`: verifica que se cree el índice `products.supplierId` y que repetir la migración no duplique el índice.
+- Commits: acceso de prueba `1446b2fb0e524f75940c0df09de2949eff96783c`; pruebas `86635d224e782a87c224d8bd4eb3375fa1b138db`.
+- Estas pruebas cubren dos transiciones recientes, no toda la historia 1→26. Migraciones históricas anteriores y validación de datos reales siguen pendientes. No se tocaron bases de usuario ni datos reales.
+- CI de este lote: **pendiente** hasta ejecutar unit tests, Lint, APK Debug y Android 15 instrumented suite.
