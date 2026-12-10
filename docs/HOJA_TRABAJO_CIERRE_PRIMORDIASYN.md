@@ -264,3 +264,19 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - `android-instrumented-tests`: suite instrumentada ejecutada en emulador Android 15 y finalizada correctamente.
 - Por tanto, la regresión `openingStockCannotBeRegisteredRetroactivelyInAClosedMonth` queda validada por CI #904. Esto no sustituye la prueba física en el Xiaomi.
 - Rama de trabajo: `playstore-production`. No se publicó release ni se tocó `main`.
+
+
+### Resultado CI #904 y revisión estructural Room — 10/12/2026
+
+**CI #904**
+- Run `48571958273`: **SUCCESS** en `android-build` y `android-instrumented-tests`.
+- Pasaron unit tests, compilación de pruebas instrumentadas, Android Lint, APK Debug y suite instrumentada en emulador Android 15.
+- La regresión `openingStockCannotBeRegisteredRetroactivelyInAClosedMonth` queda validada por CI. La prueba física en Xiaomi sigue pendiente.
+
+**Esquema y migraciones Room (revisión estática)**
+- Base de datos en versión 26; se registran migraciones consecutivas 1→2 hasta 25→26 tanto en apertura normal como en migración de respaldo. No se observó un salto de versión sin ruta en el registro revisado.
+- Se revisaron las entidades y sus relaciones: ventas/detalles/pagos, compras/detalles/pagos, devoluciones y líneas, movimientos de inventario y producción/consumos declaran claves foráneas; las relaciones de cabecera/detalle usan CASCADE donde corresponde y las referencias de historial/producto/cliente/proveedor usan RESTRICT para proteger trazabilidad.
+- Se observaron índices de consulta y restricciones únicas para SKU/documentos, cierres por mes, referencias externas de pagos, reversión única y operationId de producción. La migración 25→26 crea el índice `products.supplierId` que requiere la entidad actual.
+- **Brecha de aseguramiento identificada (P1-07):** `exportSchema = false` y en el árbol revisado no existe una suite de pruebas de migración Room; solo aparece una prueba de política de inicialización. Por ello, CI verde valida la versión actual, pero no demuestra por sí solo que bases reales de cada versión histórica migren correctamente ni que todos los esquemas SQL antiguos coincidan con el modelo Room 26.
+- No se cambió el esquema ni se alteraron datos: la revisión fue estática. Siguiente acción: preparar pruebas instrumentadas de migración desde versiones históricas representativas (incluyendo 1, 22, 23, 24 y 25), comprobar `PRAGMA foreign_key_check`, índices únicos y consultas críticas después de migrar, y habilitar exportación de esquemas Room con snapshots versionados antes de modificar la configuración de compilación.
+- Estado P1-07: **revisión estática realizada; pruebas de migración histórica pendientes**. No declarar migraciones históricas certificadas.
