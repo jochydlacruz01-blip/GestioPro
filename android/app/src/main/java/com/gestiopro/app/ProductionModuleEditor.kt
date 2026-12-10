@@ -25,7 +25,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +43,25 @@ import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.launch
 
-private data class ProductionIngredientDraft(val productId: String, val quantityMilliUnits: Long)
+internal data class ProductionIngredientDraft(val productId: String, val quantityMilliUnits: Long)
+
+internal val productionIngredientDraftsSaver = listSaver<SnapshotStateList<ProductionIngredientDraft>, String>(
+    save = { drafts ->
+        drafts.flatMap { draft -> listOf(draft.productId, draft.quantityMilliUnits.toString()) }
+    },
+    restore = { saved ->
+        mutableStateListOf<ProductionIngredientDraft>().apply {
+            saved.chunked(2).forEach { pair ->
+                if (pair.size == 2) {
+                    val quantity = pair[1].toLongOrNull()
+                    if (pair[0].isNotBlank() && quantity != null && quantity > 0L) {
+                        add(ProductionIngredientDraft(pair[0], quantity))
+                    }
+                }
+            }
+        }
+    }
+)
 
 @Composable
 fun ProductionModuleEditor(
@@ -62,7 +82,7 @@ fun ProductionModuleEditor(
     var saving by remember { mutableStateOf(false) }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     val scope = rememberCoroutineScope()
-    val ingredients = remember { mutableStateListOf<ProductionIngredientDraft>() }
+    val ingredients = rememberSaveable(saver = productionIngredientDraftsSaver) { mutableStateListOf<ProductionIngredientDraft>() }
 
     val output = products.firstOrNull { it.id == outputProductId }
     val ingredientCost = calculateProductionIngredientCost(
