@@ -155,3 +155,14 @@ Revisado en el commit `879ea64cec9daf6e5701926028622b6a717c9ed6`:
 - Estado P0: revisión estática y cobertura automatizada favorables; no declarar P0-02/P0-05 cerrados hasta completar los escenarios restantes y la validación física.
 
 **Última actualización:** 2026-12-10. Rama `playstore-production`; commit `879ea64cec9daf6e5701926028622b6a717c9ed6`; CI #901 run `48565752901`, **SUCCESS**.
+
+
+### Cobertura adicional verificada para P0-03/P0-04
+
+En la suite instrumentada ya existente (mismo commit validado por CI #901) también se verificó:
+- Sobrepago de CxC: se rechaza un abono superior al saldo y el saldo/historial permanecen intactos (`openingStockSaleAndPaymentKeepInventoryAndReceivableInSync`).
+- Sobrepago de CxP: se rechaza un pago superior al saldo y el saldo/historial permanecen intactos (`supplierPaymentsUpdatePayableAndKeepPaymentHistory`).
+- Saldos iniciales de clientes/proveedores: pruebas de sobrepago, referencia duplicada, reversión y conciliación de estados de cuenta.
+- Referencias externas únicas en entidades Room para pagos de ventas, pagos de compras y abonos/pagos de saldos iniciales; las restricciones únicas respaldan la protección frente a reintentos concurrentes.
+
+**Clasificación:** cobertura automatizada favorable para validaciones de saldo y duplicados. Aún falta comprobar los flujos completos desde formularios/UI, recibos, fechas retroactivas y validación física; P0-03/P0-04 siguen abiertos hasta esa comprobación.
