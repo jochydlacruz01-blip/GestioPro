@@ -226,7 +226,12 @@ fun ProductionModuleEditor(
                     label = { Text("Notas del lote (opcional)") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error)
+                if (error != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("No se pudo completar el registro", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                        Text(error!!, color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 Button(
                     onClick = {
                         if (!saving) {
