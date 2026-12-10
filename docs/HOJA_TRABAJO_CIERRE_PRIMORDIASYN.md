@@ -221,3 +221,26 @@ Revisados `MainActivity.kt`, `ReportExport.kt` y `ReportExportTest.kt`:
 - P1-02 Costos/ganancias: **cálculos y regresiones cubiertos; falta cotejo de casos reales aislados y cierre físico**.
 - P1-03 Reportes: **generadores y paginación revisados; falta comparación de archivos PDF/CSV reales y prueba física**.
 - No se cambió lógica de negocio en este lote: la revisión no identificó un defecto concreto que justificara modificar cálculos ya cubiertos por regresiones sin primero reproducirlo.
+
+
+## Lote adicional — historial de producción y cierres mensuales
+
+### Producción propia (P1-05)
+
+- Hallazgo UI: al desactivar el módulo, la pantalla mostraba solo el aviso de módulo desactivado; los lotes seguían guardados en Room, pero el historial quedaba oculto.
+- Corrección en `MainActivity.kt`: cuando el módulo está desactivado, se mantiene bloqueada la captura de nuevos lotes, pero ahora se muestra el historial previamente guardado (producto, cantidad, costo unitario/total, modalidad, fecha y notas). No se borra ni modifica ningún lote.
+- Commit: `96523dd7b3ef63d5c5ac632d00a1b1cbb7077101`.
+- La persistencia/consumo de ingredientes, costo de receta, actualización del producto terminado y protección de reintento ya cuentan con prueba instrumentada `recipeProductionConsumesIngredientsAndAddsFinishedStockAtCalculatedCostAtomically`; la producción rápida y el costo promedio tienen prueba independiente.
+- CI #903, run `48569369421`, sobre el commit anterior: **en ejecución al momento de esta actualización**. No declarar la nueva UI validada hasta resultado verde.
+
+### Cierres mensuales (P1-04)
+
+Revisión de `closePeriod` y regresiones instrumentadas:
+- Solo permite cerrar meses terminados; valida formato del mes y fecha real de cierre, rechaza fechas malformadas, retroactivas dentro del mes y futuras.
+- El cierre captura ventas, cobros, CxC, compras, pagos, CxP, utilidad y flujo de caja exclusivamente efectivo; transferencias no inflan ni reducen el efectivo físico.
+- El cierre mensual es único por mes y se almacena como snapshot inmutable.
+- Los movimientos retroactivos (incluidos gastos y saldos iniciales) en un mes cerrado se rechazan; las anulaciones posteriores se registran en la fecha real de anulación sin reescribir el cierre histórico.
+- Hay pruebas instrumentadas para apertura/cambio/borrado de saldos iniciales en meses cerrados, flujo de caja sin transferencias, fecha de cierre inválida, gastos retroactivos, devoluciones a proveedor y anulación entre períodos.
+- Estado: revisión y cobertura automatizada favorables; falta validar UI/flujo físico y revisar que todas las rutas mutadoras apliquen `requireOpenPeriod`.
+
+**Última actualización de auditoría:** commit de código `96523dd7b3ef63d5c5ac632d00a1b1cbb7077101`; CI #903 `48569369421` en ejecución. Rama autorizada `playstore-production`.
