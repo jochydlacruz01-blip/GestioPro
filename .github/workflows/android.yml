@@ -42,6 +42,21 @@ jobs:
       - name: Compile instrumented tests without launching an emulator
         working-directory: android
         run: gradle :app:compileDebugAndroidTestKotlin
+      - name: Verify Room schema export
+        working-directory: android
+        run: |
+          set -euo pipefail
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/26.json"
+          test -s "$schema"
+          echo "Room schema v26 exported: $schema"
+      - name: Upload Room schema snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
