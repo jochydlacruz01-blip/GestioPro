@@ -3621,7 +3621,8 @@ class GestionProDaoInstrumentedTest {
             paidCents = 0L,
             balanceCents = totalCents,
             status = "open",
-            createdAt = timestamp
+            createdAt = timestamp,
+            dueAt = "2027-01-30"
         )
         fun line(id: String, totalCents: Long = 100_000L) = PurchaseLineEntity(
             id = "line-$id",
@@ -3709,6 +3710,13 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1, payments.size)
         assertEquals(50_000L, payments.single().amountCents)
         assertEquals("Efectivo", payments.single().paymentMethod)
+
+        // The supplier statement must reflect the same purchase debit and payment credit.
+        val statement = dao.supplierAccountStatement("supplier-partial-1000")
+        assertEquals(100_000L, statement.filter { it.operationType == "Compra" }.sumOf { it.debitCents })
+        assertEquals(50_000L, statement.filter { it.operationType == "Pago" }.sumOf { it.creditCents })
+        assertEquals(50_000L, statement.sumOf { it.debitCents - it.creditCents })
+        assertEquals("2027-01-30", saved.dueAt)
 
         assertEquals(20_000L, dao.findProduct("product-1")!!.stockMilliUnits)
         val movements = dao.stockMovementsForProduct("product-1").filter {
