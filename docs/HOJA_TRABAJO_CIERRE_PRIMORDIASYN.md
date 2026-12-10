@@ -484,3 +484,32 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - El Manifest usa `allowBackup=false`, `fullBackupContent=false`, `usesCleartextTraffic=false`; requiere revisar coherencia con el mecanismo de backup propio, reglas de extracción y declaración de datos antes de publicar.
 
 No se cambió applicationId, versionCode, targetSdk, firma ni configuración release en esta revisión. No se generó AAB firmado ni se publicó nada.
+
+
+## Actualización de requisitos Play Store — migración API 36 — 10/12/2026
+
+### CI #937 cerrado
+- Run `48643430279`, commit de código `1e3366cce91d26aec2a931a3b5719fdcdef8a311`: **SUCCESS** en ambos jobs.
+- `android-build`: unit tests, compilación instrumentada, Android Lint y APK Debug aprobados.
+- `android-instrumented-tests`: ejecución instrumentada en emulador Android 15 aprobada. La prueba de rollback de producción queda incluida en el conjunto ejecutado.
+
+### Cambios de configuración para el requisito API 36
+- Google Play exige desde el 31/08/2026 API 36 o superior para nuevas apps y actualizaciones (fuente oficial: https://support.google.com/googleplay/android-developer/answer/11926878?hl=es-PR).
+- Se actualizó `android/app/build.gradle.kts`: `compileSdk=36`, `targetSdk=36`. Se conservaron `applicationId=com.gestiopro.app`, `minSdk=26`, `versionCode=1`, `versionName=0.1.0`; no se tocaron datos ni firma.
+- Se actualizó Android Gradle Plugin a `8.11.1` y CI a Gradle `8.13`, manteniendo Kotlin `2.0.21` y KSP `2.0.21-1.0.28`. AGP 8.11 soporta API 36 y requiere Gradle 8.13 según la matriz oficial: https://developer.android.com/build/releases/about-agp.
+- CI migrada a emulador Android 16 / API 36. **Pendiente**: confirmar workflow posterior a estos cambios; no declarar migración validada hasta que ambos jobs terminen SUCCESS.
+- Commits de configuración: AGP `45532216b448c68d977dfc4e078d4b3ff7b69662`; SDK `59130ed99f7931bbbbe7b61bfafce6d8617c7632`; workflow `1086d6e847357229272e57f84ccd3f6a992faf1d`; documentación Android `19119e08a72994c9d897b304cc0eaadafe4a3910`.
+
+### Hallazgos de publicación todavía abiertos
+- No existe Gradle Wrapper versionado en `android/gradle/wrapper`; CI instala Gradle directamente. Revisar incorporación segura del wrapper para builds reproducibles locales/Android Studio.
+- El build aún no define un flujo release/AAB firmado verificable; no crear ni cambiar claves sin autorización del propietario.
+- Rama sin protección ni checks obligatorios; requiere decisión/configuración de administración del repositorio.
+- Privacidad y cumplimiento Play: completar política pública, formulario Data safety, clasificación de contenido, público objetivo, anuncios (si aplica), acceso/revisión de app, ficha de tienda y declaración de permisos según el comportamiento real.
+- API 36 requiere regresión de cambios de comportamiento Android 16, especialmente compatibilidad de UI/edge-to-edge, navegación, permisos, notificaciones y flujos de archivos/compartición. Validar en emulador API 36 y dispositivo físico.
+- El Manifest desactiva backup de Android y excluye explícitamente bases de datos, preferencias y archivos de extracción/transferencia. Esto parece coherente con el backup propio cifrado, pero falta revisar el flujo de exportación/restauración y explicar al usuario cómo recuperar datos al cambiar de dispositivo.
+
+### Estado de cierre
+- CI #937 Android 15: **APROBADO**.
+- Migración de configuración a API 36: **APLICADA, CI PENDIENTE**.
+- Aptitud para publicación: **NO APTO TODAVÍA** hasta CI API 36, validación física, AAB release, seguridad/privacidad y checklist Play Console.
+- Sin publicación, sin cambios en `main`, sin cambios de credenciales/firma ni datos reales.
