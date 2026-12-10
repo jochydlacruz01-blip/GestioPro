@@ -439,3 +439,14 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - CI #933, run `48635939562`, commit de código `54463c81e246a801ea789f0fd7c93dc9c9439a33`: primer intento falló en `android-instrumented-tests` por resolución del plugin KSP (`com.google.devtools.ksp:2.0.21-1.0.28` no encontrado en repositorios); `android-build` sí terminó SUCCESS. Se reejecutó únicamente el job instrumentado; segundo intento en curso al actualizar esta nota. No declarar CI aprobado hasta que finalice.
 - Siguiente revisión de código: validar errores de «Otros costos del lote» (el preview actualmente convierte silenciosamente un importe inválido en cero) y revisar inicialización de producto/ingrediente cuando la lista de productos se carga después de la primera composición. Después continuar con pruebas de atomicidad/rollback de producción.
 - Sin cambios en DAO, costos, inventario ni datos reales durante esta revisión. No se cambió de rama, no se tocó `main` y no se publicó release.
+
+## Seguimiento — producción propia: costos adicionales y carga diferida — 10/12/2026
+
+- Revisión del flujo confirmó que el inventario se carga de forma asíncrona en `GestionProApp`; el editor de producción puede componerse inicialmente con una lista vacía. Se agregó inicialización de producto terminado e ingrediente cuando llega la lista, únicamente si la selección estaba vacía, preservando selecciones ya realizadas.
+- Se corrigió la validación visual de «Otros costos del lote»: un importe inválido ya no queda presentado silenciosamente como RD$0.00 en el cálculo estimado; el campo muestra el error y el total estimado se oculta hasta corregirlo. La validación al guardar sigue activa.
+- Parser de dinero expuesto como `internal` para pruebas. Añadidas pruebas para coma decimal, dos decimales y rechazo de más de dos decimales.
+- Commits: implementación `40bdd2ca4c97cfdaf0e09d16224d5fefd0676390`; pruebas `9955e2514f78f4cf955a06693781d8993c9e3301`.
+- CI #933 run `48635939562`: compilación/unit tests/Lint/APK Debug SUCCESS; el primer intento instrumentado no pudo resolver KSP; reejecución en curso y luego cancelada por commits posteriores. CI #934 run `48641732256` quedó cancelado al llegar la actualización de pruebas. CI #935 run `48641738208`, sobre el commit de pruebas, quedó en cola al actualizar esta nota. **CI de los nuevos cambios pendiente**.
+- Hallazgo DAO: `registerProductionBatch` está anotado con `@Transaction` y realiza validaciones antes de escribir; luego inserta lote/consumos, descuenta ingredientes, actualiza stock/costo del producto terminado y registra movimientos. Falta una prueba instrumentada de fallo intermedio que demuestre rollback completo; no se ha alterado el DAO.
+- Validación del usuario: producción por receta y notas del lote ya funcionan según confirmación explícita; no equivale a certificación física integral ni a prueba de rollback.
+- Sin cambios en datos reales, `main` o publicación. Rama autorizada: `playstore-production`.
