@@ -84,6 +84,18 @@ fun ProductionModuleEditor(
     val scope = rememberCoroutineScope()
     val ingredients = rememberSaveable(saver = productionIngredientDraftsSaver) { mutableStateListOf<ProductionIngredientDraft>() }
 
+    // Products load asynchronously in the parent screen. If the editor first composes
+    // with an empty list, initialize the selectors when inventory data arrives.
+    LaunchedEffect(products) {
+        val activeProducts = products.filter { it.active }
+        if (outputProductId.isBlank()) {
+            outputProductId = activeProducts.firstOrNull()?.id.orEmpty()
+        }
+        if (ingredientProductId.isBlank()) {
+            ingredientProductId = activeProducts.firstOrNull { it.id != outputProductId }?.id.orEmpty()
+        }
+    }
+
     val output = products.firstOrNull { it.id == outputProductId }
     val ingredientCost = calculateProductionIngredientCost(
         ingredients.mapNotNull { line ->
@@ -207,18 +219,33 @@ fun ProductionModuleEditor(
                             TextButton(onClick = { ingredients.removeAt(index) }) { Text("Quitar") }
                         }
                     }
+                    val additionalCostError = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
+                        runCatching { parseProductionMoney(it) }.exceptionOrNull()?.message
+                    }
                     OutlinedTextField(
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
                         label = { Text("Otros costos del lote (RD$), opcional") },
-                        supportingText = { Text("Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.") },
+                        supportingText = {
+                            Text(
+                                additionalCostError ?: "Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.",
+                                color = if (additionalCostError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        isError = additionalCostError != null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() } ?: 0L
+                    val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
+                        runCatching { parseProductionMoney(it) }.getOrNull()
+                    }
                     Text("Costo calculado de ingredientes: RD$ ${"%.2f".format(ingredientCost / 100.0)}", fontWeight = FontWeight.SemiBold)
-                    Text("Costo total estimado: RD$ ${"%.2f".format((ingredientCost + extraCost) / 100.0)}", fontWeight = FontWeight.Bold)
+                    if (additionalCostError == null) {
+                        Text("Costo total estimado: RD$ ${"%.2f".format((ingredientCost + (extraCost ?: 0L)) / 100.0)}", fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("Corrige los otros costos para calcular el total estimado.", color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 OutlinedTextField(
                     value = notes,
@@ -304,7 +331,7 @@ internal fun parseProductionQuantity(value: String, fieldLabel: String = "cantid
     return parsed.movePointRight(3).longValueExact()
 }
 
-private fun parseProductionMoney(value: String): Long {
+internal fun parseProductionMoney(value: String): Long {
     val normalized = value.trim().replace(",", ".")
     require(normalized.matches(Regex("\\d+(?:\\.\\d{1,2})?"))) {
         "Escribe un importe válido con máximo 2 decimales, sin separadores de miles."
