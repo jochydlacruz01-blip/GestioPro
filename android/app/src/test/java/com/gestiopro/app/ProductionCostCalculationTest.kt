@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProductionCostCalculationTest {
@@ -41,4 +42,21 @@ class ProductionCostCalculationTest {
 
         assertEquals(24_690L, total)
     }
+
+    @Test
+    fun productionQuantityAcceptsCommaAndUpToThreeDecimals() {
+        assertEquals(1_250L, parseProductionQuantity("1,25", "cantidad fabricada"))
+        assertEquals(2_500L, parseProductionQuantity("2.500", "cantidad utilizada del ingrediente"))
+    }
+
+    @Test
+    fun invalidProductionQuantityNamesTheFieldThatMustBeCorrected() {
+        try {
+            parseProductionQuantity("1.2345", "cantidad fabricada")
+            throw AssertionError("Se esperaba una validación de cantidad")
+        } catch (failure: IllegalArgumentException) {
+            assertTrue(failure.message.orEmpty().contains("cantidad fabricada"))
+        }
+    }
 }
+
