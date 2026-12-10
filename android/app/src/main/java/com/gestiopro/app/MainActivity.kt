@@ -1308,9 +1308,9 @@ private fun GestionProApp(
                                 product.description.lowercase(Locale.ROOT).contains(normalizedProductFilter)
                         }
                         item {
-                            StockAdjustmentEditor(products.filter { it.active }) { productId, delta, reason ->
+                            StockAdjustmentEditor(products.filter { it.active }) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString())
+                                    database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
                                 }
                                 message = "Ajuste de inventario registrado."
                                 refresh++
@@ -3696,7 +3696,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     }
 }
 @Composable
-private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (String, Long, String) -> Unit) {
+private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (String, Long, String, String) -> Unit) {
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var increase by rememberSaveable { mutableStateOf(true) }
@@ -3731,7 +3732,8 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
                 try {
                     val value = BigDecimal(amount.trim().replace(",", ".")).setScale(3, RoundingMode.HALF_UP).movePointRight(3).longValueExact()
                     require(value > 0L) { "La cantidad debe ser mayor que cero." }
-                    save(selectedId, if (increase) value else -value, reason.trim())
+                    save(selectedId, if (increase) value else -value, reason.trim(), operationId)
+                    operationId = UUID.randomUUID().toString()
                     amount = ""
                     reason = ""
                 } catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
