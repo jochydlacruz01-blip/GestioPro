@@ -2051,10 +2051,10 @@ private fun GestionProApp(
                                 else "No hay saldo inicial registrado antes de la fecha final. Registra una apertura para calcular el efectivo disponible.")
                         }
                         item {
-                            CashOpeningBalanceEditor(cashOpeningHistory) { businessDate, amount, note ->
+                            CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
-                                        CashOpeningBalanceEntity(UUID.randomUUID().toString(), businessDate, cents(amount), note, LocalDateTime.now().toString())
+                                        CashOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
                                     )
                                 }
                                 message = "Saldo inicial de caja registrado; el historial conserva las aperturas anteriores."
@@ -2072,10 +2072,10 @@ private fun GestionProApp(
                             )
                         }
                         item {
-                            BankOpeningBalanceEditor(bankOpeningHistory) { businessDate, amount, note ->
+                            BankOpeningBalanceEditor(bankOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordBankOpeningBalance(
-                                        BankOpeningBalanceEntity(UUID.randomUUID().toString(), businessDate, cents(amount), note, LocalDateTime.now().toString())
+                                        BankOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
                                     )
                                 }
                                 message = "Saldo inicial bancario registrado; el historial conserva las aperturas anteriores."
@@ -2169,7 +2169,7 @@ private fun GestionProApp(
                             )
                         }
                         item {
-                            CashOpeningBalanceEditor(cashOpeningHistory) { businessDate, amount, note ->
+                            CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
@@ -2366,11 +2366,11 @@ private fun GestionProApp(
                     }
                     Section.EXPENSES -> {
                         item {
-                            ExpenseEditor { category, description, amount, method, note ->
+                            ExpenseEditor { operationId, category, description, amount, method, note ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
                                     database.gestionProDao().recordExpense(ExpenseEntity(
-                                        UUID.randomUUID().toString(), category, description, cents(amount),
+                                        operationId, category, description, cents(amount),
                                         now, method, note, now
                                     ))
                                 }
@@ -4248,9 +4248,10 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
 @Composable
 private fun CashOpeningBalanceEditor(
     history: List<CashOpeningBalanceEntity>,
-    save: suspend (String, String, String) -> Unit
+    save: suspend (String, String, String, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var businessDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -4274,7 +4275,8 @@ private fun CashOpeningBalanceEditor(
                 error = null
                 scope.launch {
                     try {
-                        save(businessDate, amount, note)
+                        save(operationId, businessDate, amount, note)
+                        operationId = UUID.randomUUID().toString()
                         amount = ""
                         note = ""
                     } catch (failure: Exception) {
@@ -4301,9 +4303,10 @@ private fun CashOpeningBalanceEditor(
 @Composable
 private fun BankOpeningBalanceEditor(
     history: List<BankOpeningBalanceEntity>,
-    save: suspend (String, String, String) -> Unit
+    save: suspend (String, String, String, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var businessDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
@@ -4327,7 +4330,8 @@ private fun BankOpeningBalanceEditor(
                 error = null
                 scope.launch {
                     try {
-                        save(businessDate, amount, note)
+                        save(operationId, businessDate, amount, note)
+                        operationId = UUID.randomUUID().toString()
                         amount = ""
                         note = ""
                     } catch (failure: Exception) {
@@ -4352,7 +4356,8 @@ private fun BankOpeningBalanceEditor(
 }
 
 @Composable
-private fun ExpenseEditor(save: suspend (String, String, String, String, String) -> Unit) {
+private fun ExpenseEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var category by rememberSaveable { mutableStateOf("Operativo") }
     var description by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
@@ -4386,7 +4391,8 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String)
             error = null
             scope.launch {
                 try {
-                    save(category, description, amount, method, note)
+                    save(operationId, category, description, amount, method, note)
+                    operationId = UUID.randomUUID().toString()
                     category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
                 } catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
