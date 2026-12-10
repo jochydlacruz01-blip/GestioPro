@@ -88,6 +88,53 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyOneToTwentyTwoAddsOpeningBalancesWithSafeDefaults() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("ALTER TABLE customers DROP COLUMN openingBalanceCents")
+        db.execSQL("ALTER TABLE customers DROP COLUMN openingBalanceAt")
+        db.execSQL("ALTER TABLE suppliers DROP COLUMN openingBalanceCents")
+        db.execSQL("ALTER TABLE suppliers DROP COLUMN openingBalanceAt")
+
+        val customerCountBefore = db.query("SELECT COUNT(*) FROM customers").use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+        val supplierCountBefore = db.query("SELECT COUNT(*) FROM suppliers").use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+
+        GestionProDatabase.MIGRATION_21_22.migrate(db)
+
+        for (table in listOf("customers", "suppliers")) {
+            val defaults = mutableMapOf<String, String?>()
+            db.query("PRAGMA table_info($table)").use { cursor ->
+                val name = cursor.getColumnIndexOrThrow("name")
+                val defaultValue = cursor.getColumnIndexOrThrow("dflt_value")
+                while (cursor.moveToNext()) {
+                    val column = cursor.getString(name)
+                    if (column == "openingBalanceCents" || column == "openingBalanceAt") {
+                        defaults[column] = if (cursor.isNull(defaultValue)) null else cursor.getString(defaultValue)
+                    }
+                }
+            }
+            assertEquals("0", defaults["openingBalanceCents"])
+            assertEquals(null, defaults["openingBalanceAt"])
+        }
+
+        val customerCountAfter = db.query("SELECT COUNT(*) FROM customers").use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+        val supplierCountAfter = db.query("SELECT COUNT(*) FROM suppliers").use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+        assertEquals(customerCountBefore, customerCountAfter)
+        assertEquals(supplierCountBefore, supplierCountAfter)
+    }
+
+    @Test
     fun migrationTwentyTwoToTwentyThreeCreatesBankOpeningBalanceAndIndex() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS bank_opening_balances")
