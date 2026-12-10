@@ -458,3 +458,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - El trigger existe únicamente en la base en memoria del test; no toca datos reales ni modifica el DAO.
 - CI #935 run `48641738208`: la compilación aún estaba en ejecución y el job instrumentado fue cancelado por una actualización posterior. No se declara aprobado.
 - El nuevo test quedó añadido; pendiente confirmar que el workflow correspondiente al commit `325cc5b` lo ejecute y termine SUCCESS. Si falla, inspeccionar logs y ajustar antes de darlo por cubierto.
+
+
+## Seguimiento — CI #936: fallo de compilación y corrección — 10/12/2026
+
+- CI #936, run `48641884108`, commit `325cc5be43a71b496a24e0c222785fd459ece9f4`: **FAILURE** en ambos jobs. La causa concreta fue `Unresolved reference 'LaunchedEffect'` en `ProductionModuleEditor.kt:89`; el import de Compose Runtime no estaba presente.
+- La suite Android 15 no llegó a ejecutar pruebas: falló durante `compileDebugKotlin`. No se considera fallo de la lógica de rollback ni aprobación de la prueba.
+- Corrección aplicada en `ProductionModuleEditor.kt`: se añadió el import explícito `androidx.compose.runtime.LaunchedEffect`. Commit: `1e3366cce91d26aec2a931a3b5719fdcdef8a311`, exclusivamente en `playstore-production`.
+- Estado de CI para el commit correctivo: **PENDIENTE**. Debe verificarse el workflow completo (unit tests, compilación instrumentada, Lint, APK Debug y ejecución Android 15) antes de cerrar este lote.
+- No se modificaron DAO, datos reales, configuración de firma ni `main`; no se publicó ninguna versión.
