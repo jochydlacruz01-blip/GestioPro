@@ -4986,6 +4986,58 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun recipeProductionRollsBackEveryWriteWhenFinishedStockUpdateFails() = runBlocking {
+        val timestamp = now()
+        val milk = product(10_000L).copy(
+            id = "production-rollback-milk", sku = "MILK-ROLLBACK",
+            name = "Leche rollback", costCents = 100L, updatedAt = timestamp
+        )
+        val iceCream = product(0L).copy(
+            id = "production-rollback-icecream", sku = "ICE-ROLLBACK",
+            name = "Helado rollback", costCents = 0L, updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(milk)
+        dao.createProductWithOpeningStock(iceCream)
+
+        // Force a failure only after the DAO has inserted the batch/consumptions
+        // and decremented the ingredient. The Room transaction must undo all of it.
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_finished_stock_update
+            BEFORE UPDATE OF stockMilliUnits ON products
+            WHEN NEW.id = 'production-rollback-icecream'
+            BEGIN
+                SELECT RAISE(ABORT, 'forced production output update failure');
+            END
+        """.trimIndent())
+
+        val batch = ProductionBatchEntity(
+            id = "production-rollback-batch",
+            operationId = "production-rollback-operation",
+            productId = iceCream.id,
+            quantityMilliUnits = 5_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            additionalCostCents = 0L,
+            mode = "recipe",
+            notes = "Prueba de rollback",
+            createdAt = timestamp
+        )
+        val ingredients = listOf(
+            ProductionConsumptionEntity("rollback-milk-line", batch.id, milk.id, 2_000L, 0L, 0L)
+        )
+
+        val failure = runCatching { dao.registerProductionBatch(batch, ingredients) }
+        assertTrue("La actualización forzada debe provocar un error.", failure.isFailure)
+        assertEquals("El ingrediente debe recuperar su existencia original.", 10_000L, dao.findProduct(milk.id)?.stockMilliUnits)
+        assertEquals("El producto terminado no debe recibir unidades.", 0L, dao.findProduct(iceCream.id)?.stockMilliUnits)
+        assertEquals("El costo del producto terminado no debe cambiar.", 0L, dao.findProduct(iceCream.id)?.costCents)
+        assertEquals("El lote debe revertirse.", 0, dao.productionBatchCount())
+        assertTrue("Los consumos deben revertirse.", dao.productionConsumptionsForBatch(batch.id).isEmpty())
+        assertTrue("No debe quedar movimiento parcial del lote.", dao.stockMovementsForProduct(milk.id).none { it.sourceId == batch.id })
+        assertTrue("No debe quedar movimiento de entrada parcial.", dao.stockMovementsForProduct(iceCream.id).none { it.sourceId == batch.id })
+    }
+
+    @Test
     fun productionBatchAppearsInPeriodReportWithoutAffectingCashOrBalances() = runBlocking {
         val timestamp = now()
         val iceCream = product(0L).copy(
