@@ -318,3 +318,12 @@ Revisión de `closePeriod` y regresiones instrumentadas:
 - Se comprobó el cierre del run `48580824212` (#908): ambos jobs terminaron **SUCCESS**. El test `migrationTwentyThreeToTwentyFourCreatesOpeningBalancePaymentTables` quedó aprobado en emulador Android 15.
 - Cobertura instrumentada aislada aprobada: Room 23→24, 24→25 y 25→26. No equivale todavía a migración end-to-end desde una copia real de una base antigua.
 - Próxima brecha técnica: construir fixtures representativos con datos previos y comprobar conservación de filas, relaciones, índices y `PRAGMA foreign_key_check`, además de evaluar exportación de esquemas.
+
+
+### Lote P1-07 — migración Room 22→23 — 10/12/2026
+
+- Se añadió `migrationTwentyTwoToTwentyThreeCreatesBankOpeningBalanceAndIndex`, que verifica la creación de `bank_opening_balances`, sus columnas y el índice compuesto `businessDate, createdAt`; también comprueba que la migración pueda repetirse sin duplicar el índice.
+- La migración 22→23 se expuso como `internal` solo para permitir su prueba instrumentada; no se modificó el SQL de producción.
+- Commits: `d2272ad19a2cfb30f9c98c77789b17d98d995138` (visibilidad) y `1ddc77493ec0a93736fbe539eb75ce72cd3163a2` (prueba).
+- CI #909, run `48582750932`, fue creado para el commit intermedio `d2272ad` y se observó en ejecución durante el registro; el commit final de pruebas es posterior. Verificar el run asociado al SHA `1ddc774` y su resultado antes de dar esta prueba por aprobada.
+- CI #908, run `48580824212`: **SUCCESS**; valida la prueba 23→24 y las pruebas 24→25 y 25→26.
