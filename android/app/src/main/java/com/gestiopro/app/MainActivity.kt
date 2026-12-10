@@ -3666,22 +3666,26 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 throw e
             } catch (e: Exception) {
                 val causes = generateSequence(e as Throwable?) { it.cause }.toList()
-                // Room/coroutine boundaries may wrap the DAO exception. Search the full
+                // Room/coroutine boundaries may wrap DAO exceptions. Search the full
                 // cause chain so the actionable transaction stage is not lost.
                 val purchaseFailure = causes.filterIsInstance<PurchaseSaveException>().firstOrNull()
-                val root = purchaseFailure?.cause ?: causes.last()
-                val stage = purchaseFailure?.stage ?: "UI_OR_VALIDATION"
-                // Keep the full exception and stack trace in Logcat; never log supplier,
+                val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
+                val transactionFailure = purchaseFailure ?: saleFailure
+                val root = transactionFailure?.cause ?: causes.last()
+                val stage = transactionFailure?.stage ?: "UI_OR_VALIDATION"
+                // Keep the full exception and stack trace in Logcat; never log customer,
                 // product, amount, or other business data.
                 Log.e(
-                    "PrimordiaSynPurchase",
-                    "Purchase save failed; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
+                    "PrimordiaSynTransaction",
+                    "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
                     e
                 )
-                error = if (purchaseFailure != null) {
-                    "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                } else {
-                    root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
+                error = when {
+                    saleFailure != null ->
+                        "No se pudo guardar la venta en la etapa ${saleFailure.stage}. ${root.message ?: root::class.java.simpleName}"
+                    purchaseFailure != null ->
+                        "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
+                    else -> root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
                 }
             } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
