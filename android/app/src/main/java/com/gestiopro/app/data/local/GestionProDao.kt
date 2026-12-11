@@ -1193,7 +1193,11 @@ abstract class GestionProDao {
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || CASE WHEN s.deliveryCents > 0 THEN ' · Delivery RD$ ' || printf('%.2f', s.deliveryCents / 100.0) ELSE '' END AS details,
                    (s.subtotalCents - s.discountCents + s.deliveryCents) AS amountCents,
-                   0 AS cashImpactCents,
+                   COALESCE((SELECT SUM(initialPay.amountCents) FROM payments initialPay
+                       WHERE initialPay.saleId = s.id
+                         AND initialPay.amountCents > 0
+                         AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
+                         AND LOWER(TRIM(initialPay.paymentMethod)) IN ('efectivo', 'cash')), 0) AS cashImpactCents,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM stock_movements cancel
                        WHERE cancel.sourceId = s.id AND cancel.movementType = 'SALE_CANCEL'
