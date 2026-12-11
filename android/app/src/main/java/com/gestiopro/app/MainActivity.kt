@@ -476,8 +476,7 @@ private fun GestionProApp(
                     transferBusy = true
                     try {
                         withContext(Dispatchers.IO) {
-                            val startDate = LocalDate.parse(selectedStartDate).toString()
-                            val endDate = LocalDate.parse(selectedEndDate).plusDays(1).toString()
+                            val (startDate, endDate) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
                             val dao = database.gestionProDao()
                             // Re-read both totals for the exact date range being exported.
                             // UI state may still contain the previous range while its reload is running.
@@ -520,9 +519,18 @@ private fun GestionProApp(
                                     "Saldo actual por pagar" to money(freshReport.payablesCents)
                                 )
                                 rows.forEach { (label, value) ->
-                                    summaryPage.canvas.drawText(label, 40f, y, paint)
-                                    summaryPage.canvas.drawText(value, 390f, y, paint)
-                                    y += 27f
+                                    val labelLines = wrapPdfReportText(label, 330f) { paint.measureText(it) }
+                                    val valueLines = wrapPdfReportText(value, 140f) { paint.measureText(it) }
+                                    val lineCount = maxOf(labelLines.size, valueLines.size, 1)
+                                    repeat(lineCount) { lineIndex ->
+                                        labelLines.getOrNull(lineIndex)?.let { line ->
+                                            summaryPage.canvas.drawText(line, 40f, y + lineIndex * 14f, paint)
+                                        }
+                                        valueLines.getOrNull(lineIndex)?.let { line ->
+                                            summaryPage.canvas.drawText(line, 555f - paint.measureText(line), y + lineIndex * 14f, paint)
+                                        }
+                                    }
+                                    y += lineCount * 14f + 10f
                                 }
                                 y += 18f
                                 paint.textSize = 9f
@@ -570,11 +578,10 @@ private fun GestionProApp(
                                     pageRows.forEach { operation ->
                                         paint.textSize = 9f
                                         ensureDetailSpace(30f)
-                                        detailCanvas.drawText(
-                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId.take(12)}",
-                                            40f, rowY, paint
+                                        drawWrappedText(
+                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId}"
                                         )
-                                        rowY += 14f
+                                        rowY += 2f
                                         drawWrappedText("${operation.counterparty} · ${operation.details}")
                                         rowY += 3f
                                         drawWrappedText(
@@ -618,8 +625,7 @@ private fun GestionProApp(
                     transferBusy = true
                     try {
                         withContext(Dispatchers.IO) {
-                            val start = LocalDate.parse(selectedStartDate).toString()
-                            val end = LocalDate.parse(selectedEndDate).plusDays(1).toString()
+                            val (start, end) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
                             val dao = database.gestionProDao()
                             // Re-read summary and detail for one identical date range.
                             val freshReport = dao.periodReport(start, end)
