@@ -3083,6 +3083,8 @@ private fun AccountStatementPanel(
                                 pendingReversal = null
                                 reversalReason = ""
                                 onChanged()
+                            } catch (failure: CancellationException) {
+                                throw failure
                             } catch (failure: Exception) {
                                 reversalError = failure.message ?: "No se pudo registrar la reversión."
                             } finally {
@@ -3328,6 +3330,8 @@ private fun SaleReturnEditor(
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución."
                     } finally {
@@ -3576,6 +3580,8 @@ private fun PurchaseReturnEditor(
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución al proveedor."
                     } finally {
