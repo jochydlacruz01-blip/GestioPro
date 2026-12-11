@@ -1,6 +1,7 @@
 package com.gestiopro.app.data.local
 
 import java.math.BigDecimal
+import java.time.LocalDate
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
 
@@ -35,28 +36,37 @@ fun saleInvoiceMessage(
     require(paidCents in 0L..totalCents) { "El importe pagado está fuera del total de la factura." }
     require(balanceCents == totalCents - paidCents) { "El saldo pendiente no coincide con total menos pagado." }
     return buildString {
-        append("FACTURA / RECIBO · ${businessName.ifBlank { "PrimordiaSyn" }}\\n")
-        if (ownerName.isNotBlank()) append("Atendido por: $ownerName\\n")
-        if (businessPhone.isNotBlank()) append("Tel.: $businessPhone\\n")
-        if (address.isNotBlank()) append("$address\\n")
-        if (taxId.isNotBlank()) append("RNC: $taxId\\n")
-        if (email.isNotBlank()) append("Correo: $email\\n")
-        if (businessWhatsapp.isNotBlank()) append("WhatsApp del negocio: $businessWhatsapp\\n")
-        append("\\nCliente: ${customerName.ifBlank { "Cliente" }}\\n")
-        append("Documento: ${saleReference.take(8)}\\nFecha: ${saleDate.take(10)}\\n")
-        if (detail.isNotBlank()) append("\\nDETALLE\\n$detail\\n")
-        append("\\nRESUMEN DE LA VENTA\\n")
-        append("Subtotal: ${money(subtotalCents)}\\n")
+        append("FACTURA / RECIBO · ${businessName.ifBlank { "PrimordiaSyn" }}\\n"\r\n")
+        if (ownerName.isNotBlank()) append("Atendido por: $ownerName\\n"\r\n")
+        if (businessPhone.isNotBlank()) append("Tel.: $businessPhone\\n"\r\n")
+        if (address.isNotBlank()) append("$address\\n"\r\n")
+        if (taxId.isNotBlank()) append("RNC: $taxId\\n"\r\n")
+        if (email.isNotBlank()) append("Correo: $email\\n"\r\n")
+        if (businessWhatsapp.isNotBlank()) append("WhatsApp del negocio: $businessWhatsapp\\n"\r\n")
+        append("\\nCliente: ${customerName.ifBlank { "Cliente" }}\\n"\r\n")
+        append("Documento: ${saleReference.take(8)}\\nFecha: ${saleDate.take(10)}\\n"\r\n")
+        if (detail.isNotBlank()) append("\\nDETALLE\\n$detail\\n"\r\n")
+        append("\\nRESUMEN DE LA VENTA\\n"\r\n")
+        append("Subtotal: ${money(subtotalCents)}\\n"\r\n")
         if (discountCents > 0L) {
-            append("Descuento aplicado: -${money(discountCents)}\\n")
-            append("Subtotal después del descuento: ${money(subtotalCents - discountCents)}\\n")
+            append("Descuento aplicado: -${money(discountCents)}\\n"\r\n")
+            append("Subtotal después del descuento: ${money(subtotalCents - discountCents)}\\n"\r\n")
         }
-        if (deliveryCents > 0L) append("Delivery: +${money(deliveryCents)}\\n")
-        append("TOTAL FINAL A PAGAR: ${money(totalCents)}\\n")
-        append("Pagado: ${money(paidCents)}\\nSaldo pendiente: ${money(balanceCents)}")
-        if (!dueDate.isNullOrBlank()) append("\\nVence: ${dueDate.take(10)}")
-        append("\\n\\nGracias por su compra.")
+        if (deliveryCents > 0L) append("Delivery: +${money(deliveryCents)}\\n"\r\n")
+        append("TOTAL FINAL A PAGAR: ${money(totalCents)}\\n"\r\n")
+        append("Pagado: ${money(paidCents)}\\nSaldo pendiente: ${money(balanceCents)}"\r\n")
+        if (!dueDate.isNullOrBlank()) append("\\nVence: ${dueDate.take(10)}"\r\n")
+        append("\\n\\nGracias por su compra."\r\n")
     }
+}
+
+
+/** Validates an inclusive user-selected date range and returns its half-open DAO range. */
+fun exclusiveReportDateRange(startInclusive: String, endInclusive: String): Pair<String, String> {
+    val start = LocalDate.parse(startInclusive)
+    val end = LocalDate.parse(endInclusive)
+    require(!end.isBefore(start)) { "La fecha final del reporte no puede ser anterior a la inicial." }
+    return start.toString() to end.plusDays(1).toString()
 }
 
 /** Returns whether a paged export must request another page. */
@@ -83,8 +93,8 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
         report.cashExpensesCents, report.cashSupplierRefundsCents
     )
     return buildString {
-        appendLine("Concepto,Período,Importe (DOP)")
-        appendLine("Ventas netas," + csvTextCell(month) + "," + amount(report.salesCents))
+        append("Concepto,Período,Importe (DOP)\r\n")
+        append("Ventas netas," + csvTextCell(month) + "," + amount(report.salesCents))
         appendLine("Cobros recibidos," + csvTextCell(month) + "," + amount(report.collectionsCents))
         appendLine("Compras netas (después de devoluciones)," + csvTextCell(month) + "," + amount(report.purchasesCents))
         appendLine("Pagos a proveedores," + csvTextCell(month) + "," + amount(report.supplierPaymentsCents))
@@ -111,7 +121,7 @@ fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
     return buildString {
         appendLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (DOP),Costo posterior (DOP)")
         rows.forEach { row ->
-            appendLine(listOf(
+            append(listOf(
                 row.createdAt, row.productName, row.sku, row.movementType, row.direction,
                 quantity(row.quantityMilliUnits), quantity(row.balanceBeforeMilliUnits),
                 quantity(row.balanceAfterMilliUnits), row.reference,
@@ -119,7 +129,7 @@ fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
                 row.costAfterCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
             ).mapIndexed { index, value ->
                 if (index in 0..4 || index == 8) csvTextCell(value) else csvCell(value)
-            }.joinToString(","))
+            }.joinToString(",") + "\r\n")
         }
     }
 }
