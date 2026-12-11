@@ -1627,3 +1627,17 @@ Rama: `playstore-production`. HEAD antes de esta actualización: `964db0c69b3559
 - No se tocaron main, datos reales ni respaldos reales. No se generó APK, no se firmó y no se publicó ningún artefacto.
 
 Rama: playstore-production. HEAD documentado: 6d11a254d9540f207333a564c2bdf891ea0acf4b.
+
+### Lote P0-01 — idempotencia de abonos a saldos iniciales (2026-12-11)
+
+- Se corrigieron registerCustomerOpeningBalancePayment y registerSupplierOpeningBalancePayment.
+- Con externalReference, ambos flujos consultan primero el registro existente y solo aceptan el reintento si coinciden cuenta, importe, fecha, nota normalizada y método de pago. Si la referencia corresponde a otro payload/cuenta, se rechaza; ya no se depende de que el índice único falle al final.
+- Un reintento idéntico devuelve PaymentValidation.Accepted con el saldo acumulado actual, sin insertar otro movimiento ni volver a alterar el saldo. La verificación ocurre antes de requireOpenPeriod para permitir reintentos técnicos legítimos después del cierre del período.
+- No se permite reintentar como operación vigente un abono que ya fue revertido.
+- Se añadió prueba instrumentada openingBalancePaymentsAreIdempotentAndExternalReferencesCannotBeReused, con clientes/proveedores sintéticos, que comprueba reintentos idénticos, payload diferente y reutilización entre cuentas.
+- Commits: 6cd529129f91d60e27b9ac5ba719f256237fdc87 (DAO), 9406d44ee59a365fb0da83321086cba8e3f097d6 (pruebas), 0b9fb288e020c43e2ada19b96df6950286614817 (reintento antes de validar período).
+- CI del commit 6d11a254d9540f207333a564c2bdf891ea0acf4b aprobó todos los trabajos, pero no contiene este lote. El CI del código nuevo se encuentra en ejecución; no declarar aprobado hasta que finalice.
+- Pendiente: validar reversión de abonos y reintentos de pagos de facturas, revisar transacciones/rollback de compras, ajustes y devoluciones. P0-01 y P0-02 permanecen abiertos.
+- Sin cambios en main, sin datos reales ni respaldos reales; sin APK release, firma ni publicación.
+
+HEAD de código documentado al cierre de este lote: 0b9fb288e020c43e2ada19b96df6950286614817.
