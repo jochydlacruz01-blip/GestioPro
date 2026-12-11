@@ -686,3 +686,11 @@ Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb274
 - Comprueba con datos sintéticos que una factura vencida ayer refleja 1 día de atraso; una factura que vence hoy, mañana o carece de fecha de vencimiento no se marca como vencida.
 - Cambio de pruebas en commit `59b4b389078829ad4a8f3ac011bc7a5656c17ad3`, rama `playstore-production`.
 - **Pendiente:** ejecutar CI y confirmar que la prueba se ejecuta en emulador. Esta adición no equivale a validación física ni cierra P0-03/P1-03. La revisión de abonos con fecha de corte y conciliación del CSV sigue pendiente.
+
+
+## Exportación CxC — estados CSV y resultado CI #970 (11-12-2026)
+
+- Se añadió prueba unitaria `receivablesCsvDistinguishesDueTodayFromFutureAndUndatedInvoices`: verifica que el CSV distinga `Vence hoy`, `Al día` y `Sin fecha de vencimiento`. Commit: `40e6dde163dc806401df0d7da0833b80302227b2`.
+- CI #970 (`48686223591`) terminó en **failure**, pero el fallo no fue una aserción ni compilación del código: el job instrumentado Android 16 se detuvo al descargar el paquete Android Emulator por `Error on ZipFile unknown archive`; el emulador nunca llegó a arrancar y Gradle `connectedDebugAndroidTest` no se ejecutó.
+- En ese mismo run, `android-build` y `android-16kb-runtime-tests` terminaron SUCCESS; el fallo instrumental queda clasificado como infraestructura/descarga SDK, no como prueba funcional aprobada o fallida.
+- El nuevo test unitario de CSV y el test instrumentado de límites de vencimiento quedan **pendientes de ejecución verificable** en una CI posterior. No se cierra conciliación ni P0-03/P1-03.
