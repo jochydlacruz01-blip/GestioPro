@@ -885,3 +885,12 @@ Rama revisada: `playstore-production`.
 - Contrastar el saldo del auxiliar con el estado de cuenta y los totales de Reportes usando fixtures sintéticos; verificar corte temporal, vencimiento y ausencia de doble contabilización.
 - Revisar después la conciliación caja/banco y los movimientos de inventario asociados a ventas, compras, devoluciones y producción.
 - No modificar saldos históricos ni introducir migraciones salvo que una carencia funcional demostrada lo haga imprescindible.
+
+
+### Hallazgo funcional CxC — reversión de abonos de facturas
+
+- La auditoría estática del DAO confirma que existe `registerPayment(...)` para abonos a facturas de venta y existe `reverseCustomerOpeningBalancePayment(...)` para saldos iniciales de clientes.
+- A diferencia de CxP (`reverseSupplierPayment(...)`), no se encontró un método equivalente para revertir un abono de factura de venta. Los únicos métodos de reversión de cobros encontrados corresponden a saldos iniciales. Por tanto, la reversión auditada de un abono de factura no está disponible de forma equivalente en el DAO actual.
+- Esto deja incompleto el ciclo de corrección contable de CxC: un cobro aplicado por error no debe editarse/eliminarse ni compensarse manualmente alterando el saldo; requiere un movimiento compensatorio trazable, con validación de período abierto, fecha, doble reversión, saldo y conciliación de caja/banco.
+- **Acción prioritaria siguiente:** revisar el modelo `PaymentEntity`, su esquema Room, historial/estado de cuenta, flujos de caja y reportes antes de decidir si se puede registrar reversión con campos existentes. No agregar migración ni alterar pagos históricos sin demostrar que es imprescindible. Implementar prueba instrumentada con datos sintéticos y ejecutar CI completo.
+- También se debe probar el impacto de la reversión en el auxiliar de CxC, estado de cuenta del cliente, dashboard, reporte del período y saldo de efectivo/transferencia. Hasta cerrar esto, CxC no se considera funcionalmente completo.
