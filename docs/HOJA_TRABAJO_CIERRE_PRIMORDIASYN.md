@@ -1611,3 +1611,19 @@ Rama: `playstore-production`. HEAD antes de esta actualización: `964db0c69b3559
 - Estado: **CORREGIDO; VALIDACIÓN CI PENDIENTE**. El código y la prueba se añadieron en `playstore-production`; todavía no se afirma compilación ni ejecución aprobada de esta nueva prueba. P0-01 permanece abierto hasta completar el resto de operaciones/reversiones pendientes y obtener CI verde sobre el cambio.
 - No se tocó `main`, no se alteraron datos ni respaldos reales, no se generó APK, no se firmó ni publicó ningún artefacto.
 
+### Lote P0-01 — validar el payload de las claves idempotentes (2026-12-11)
+
+- Se detectó que recordCashOpeningBalance, recordBankOpeningBalance, recordExpense y adjustStock devolvían éxito/no-op al encontrar una clave existente, sin verificar que la operación repetida tuviera los mismos datos.
+- Corrección en GestionProDao.kt:
+  - Aperturas de caja y banco consultan la fila por ID y solo aceptan el reintento si coinciden todos sus campos, normalizando únicamente la nota.
+  - Gastos comparan la entidad persistida con el payload normalizado completo; una clave reutilizada con importe, categoría, fecha, método u otros datos distintos se rechaza.
+  - Ajustes de inventario consultan el movimiento de ajuste por clave y validan producto, dirección, cantidad, motivo y fecha. Se rechaza Long.MIN_VALUE, cuyo valor absoluto no es representable como Long.
+  - El reintento exacto no vuelve a escribir ni altera saldos/stock. Las transacciones Room y las restricciones existentes siguen siendo la protección ante concurrencia.
+- Se añadió prueba instrumentada openingBalancesExpensesAndStockAdjustmentsRejectReusedOperationIdsWithDifferentPayloads, con datos sintéticos, para los cuatro flujos; verifica reintento idéntico y rechazo de payload diferente sin duplicar stock.
+- Commits en playstore-production: implementación efcd01b9f2c02a7eae4b927322837864f91dbc5c; corrección de tipo de retorno 14328c266895ee2621e28e8a11fba22a10fa2970; prueba instrumentada 6d11a254d9540f207333a564c2bdf891ea0acf4b.
+- Estado: CORRECCIÓN EN CÓDIGO; VALIDACIÓN PENDIENTE. Los runs automáticos observados para los dos commits intermedios aparecen cancelados; no se consideran evidencia de compilación ni de pruebas aprobadas. La prueba nueva aún debe ejecutarse en CI sobre el HEAD actual.
+- Pendientes P0-01: revisar idempotencia de operaciones de apertura de saldo de clientes/proveedores y alcance de externalReference; terminar revisión de anulaciones/reversiones y contratos de reintento. No se declara cerrado P0-01.
+- P0-02 atomicidad sigue abierto: falta completar pruebas de rollback para compra con pago inicial, ajustes de inventario y rutas restantes de devoluciones/reversiones.
+- No se tocaron main, datos reales ni respaldos reales. No se generó APK, no se firmó y no se publicó ningún artefacto.
+
+Rama: playstore-production. HEAD documentado: 6d11a254d9540f207333a564c2bdf891ea0acf4b.
