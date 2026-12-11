@@ -6216,6 +6216,80 @@ class GestionProDaoInstrumentedTest {
                 PurchaseReturnEntity("return-atomic-purchase-return", purchaseId, 2_500L, "credit", "Prueba atómica proveedor", timestamp),
                 listOf(PurchaseReturnLineEntity("return-atomic-purchase-return-line", "return-atomic-purchase-return", lineId, item.id, 500L, 2_500L))
             )
+    @Test
+    fun exactSaleAndSupplierReturnRetriesAreNoOpsAndChangedPayloadsAreRejected() = runBlocking {
+        val timestamp = now()
+
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val saleId = "sale-return-idempotency"
+        val sale = sale(saleId, 10_000L)
+        val saleLine = saleLine(saleId)
+        dao.createSaleWithLines(sale, listOf(saleLine))
+        val saleReturn = SaleReturnEntity(
+            "sale-return-idempotency-key", saleId, 5_000L, "credit", "Retry exacto", timestamp
+        )
+        val saleReturnLine = SaleReturnLineEntity(
+            "sale-return-idempotency-line", saleReturn.id, saleLine.id, "product-1",
+            500L, 5_000L, 2_500L, "restock"
+        )
+        dao.createSaleReturn(saleReturn, listOf(saleReturnLine))
+        val saleStockAfterFirstReturn = dao.findProduct("product-1")!!.stockMilliUnits
+        val saleBalanceAfterFirstReturn = dao.saleById(saleId)!!.balanceCents
+        val saleMovementCount = dao.stockMovementsForProduct("product-1").count { it.sourceId == saleReturn.id }
+
+        dao.createSaleReturn(saleReturn, listOf(saleReturnLine))
+        assertEquals(saleStockAfterFirstReturn, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(saleBalanceAfterFirstReturn, dao.saleById(saleId)!!.balanceCents)
+        assertEquals(saleMovementCount, dao.stockMovementsForProduct("product-1").count { it.sourceId == saleReturn.id })
+        val changedSaleReturn = runCatching {
+            dao.createSaleReturn(saleReturn.copy(amountCents = 4_999L), listOf(saleReturnLine.copy(amountCents = 4_999L)))
+        }
+        assertTrue("La misma clave no debe aceptar una devolución de venta distinta.", changedSaleReturn.isFailure)
+
+        val supplierProduct = product(stock = 0L).copy(
+            id = "supplier-return-idempotency-product",
+            sku = "SUPPLIER-RETURN-IDEMPOTENCY",
+            name = "Producto devolución idempotente",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(supplierProduct)
+        val purchaseId = "purchase-return-idempotency"
+        val purchaseLineId = "purchase-return-idempotency-line"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
+            listOf(PurchaseLineEntity(
+                purchaseLineId, purchaseId, supplierProduct.id, "Producto devolución idempotente",
+                1_000L, 10_000L, 10_000L
+            ))
+        )
+        val purchaseReturn = PurchaseReturnEntity(
+            "purchase-return-idempotency-key", purchaseId, 5_000L, "credit", "Retry exacto", timestamp
+        )
+        val purchaseReturnLine = PurchaseReturnLineEntity(
+            "purchase-return-idempotency-line", purchaseReturn.id, purchaseLineId,
+            supplierProduct.id, 500L, 5_000L
+        )
+        dao.createPurchaseReturn(purchaseReturn, listOf(purchaseReturnLine))
+        val supplierStockAfterFirstReturn = dao.findProduct(supplierProduct.id)!!.stockMilliUnits
+        val supplierBalanceAfterFirstReturn = dao.purchaseById(purchaseId)!!.balanceCents
+        val supplierMovementCount = dao.stockMovementsForProduct(supplierProduct.id).count {
+            it.sourceId == purchaseReturn.id
+        }
+
+        dao.createPurchaseReturn(purchaseReturn, listOf(purchaseReturnLine))
+        assertEquals(supplierStockAfterFirstReturn, dao.findProduct(supplierProduct.id)!!.stockMilliUnits)
+        assertEquals(supplierBalanceAfterFirstReturn, dao.purchaseById(purchaseId)!!.balanceCents)
+        assertEquals(supplierMovementCount, dao.stockMovementsForProduct(supplierProduct.id).count {
+            it.sourceId == purchaseReturn.id
+        })
+        val changedPurchaseReturn = runCatching {
+            dao.createPurchaseReturn(
+                purchaseReturn.copy(amountCents = 4_999L),
+                listOf(purchaseReturnLine.copy(amountCents = 4_999L))
+            )
+        }
+        assertTrue("La misma clave no debe aceptar una devolución a proveedor distinta.", changedPurchaseReturn.isFailure)
+    }
         }
         assertTrue("El trigger debe abortar la devolución al proveedor.", purchaseAttempt.isFailure)
         assertEquals(1_000L, dao.findProduct(item.id)!!.stockMilliUnits)
@@ -6381,79 +6455,6 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
         root.deleteRecursively()
     }
 
-    @Test
-    fun exactSaleAndSupplierReturnRetriesAreNoOpsAndChangedPayloadsAreRejected() = runBlocking {
-        val timestamp = now()
-
-        dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val saleId = "sale-return-idempotency"
-        val sale = sale(saleId, 10_000L)
-        val saleLine = saleLine(saleId)
-        dao.createSaleWithLines(sale, listOf(saleLine))
-        val saleReturn = SaleReturnEntity(
-            "sale-return-idempotency-key", saleId, 5_000L, "credit", "Retry exacto", timestamp
-        )
-        val saleReturnLine = SaleReturnLineEntity(
-            "sale-return-idempotency-line", saleReturn.id, saleLine.id, "product-1",
-            500L, 5_000L, 2_500L, "restock"
-        )
-        dao.createSaleReturn(saleReturn, listOf(saleReturnLine))
-        val saleStockAfterFirstReturn = dao.findProduct("product-1")!!.stockMilliUnits
-        val saleBalanceAfterFirstReturn = dao.saleById(saleId)!!.balanceCents
-        val saleMovementCount = dao.stockMovementsForProduct("product-1").count { it.sourceId == saleReturn.id }
-
-        dao.createSaleReturn(saleReturn, listOf(saleReturnLine))
-        assertEquals(saleStockAfterFirstReturn, dao.findProduct("product-1")!!.stockMilliUnits)
-        assertEquals(saleBalanceAfterFirstReturn, dao.saleById(saleId)!!.balanceCents)
-        assertEquals(saleMovementCount, dao.stockMovementsForProduct("product-1").count { it.sourceId == saleReturn.id })
-        val changedSaleReturn = runCatching {
-            dao.createSaleReturn(saleReturn.copy(amountCents = 4_999L), listOf(saleReturnLine.copy(amountCents = 4_999L)))
-        }
-        assertTrue("La misma clave no debe aceptar una devolución de venta distinta.", changedSaleReturn.isFailure)
-
-        val supplierProduct = product(stock = 0L).copy(
-            id = "supplier-return-idempotency-product",
-            sku = "SUPPLIER-RETURN-IDEMPOTENCY",
-            name = "Producto devolución idempotente",
-            updatedAt = timestamp
-        )
-        dao.createProductWithOpeningStock(supplierProduct)
-        val purchaseId = "purchase-return-idempotency"
-        val purchaseLineId = "purchase-return-idempotency-line"
-        dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
-            listOf(PurchaseLineEntity(
-                purchaseLineId, purchaseId, supplierProduct.id, "Producto devolución idempotente",
-                1_000L, 10_000L, 10_000L
-            ))
-        )
-        val purchaseReturn = PurchaseReturnEntity(
-            "purchase-return-idempotency-key", purchaseId, 5_000L, "credit", "Retry exacto", timestamp
-        )
-        val purchaseReturnLine = PurchaseReturnLineEntity(
-            "purchase-return-idempotency-line", purchaseReturn.id, purchaseLineId,
-            supplierProduct.id, 500L, 5_000L
-        )
-        dao.createPurchaseReturn(purchaseReturn, listOf(purchaseReturnLine))
-        val supplierStockAfterFirstReturn = dao.findProduct(supplierProduct.id)!!.stockMilliUnits
-        val supplierBalanceAfterFirstReturn = dao.purchaseById(purchaseId)!!.balanceCents
-        val supplierMovementCount = dao.stockMovementsForProduct(supplierProduct.id).count {
-            it.sourceId == purchaseReturn.id
-        }
-
-        dao.createPurchaseReturn(purchaseReturn, listOf(purchaseReturnLine))
-        assertEquals(supplierStockAfterFirstReturn, dao.findProduct(supplierProduct.id)!!.stockMilliUnits)
-        assertEquals(supplierBalanceAfterFirstReturn, dao.purchaseById(purchaseId)!!.balanceCents)
-        assertEquals(supplierMovementCount, dao.stockMovementsForProduct(supplierProduct.id).count {
-            it.sourceId == purchaseReturn.id
-        })
-        val changedPurchaseReturn = runCatching {
-            dao.createPurchaseReturn(
-                purchaseReturn.copy(amountCents = 4_999L),
-                listOf(purchaseReturnLine.copy(amountCents = 4_999L))
-            )
-        }
-        assertTrue("La misma clave no debe aceptar una devolución a proveedor distinta.", changedPurchaseReturn.isFailure)
-    }
 
 }
+
