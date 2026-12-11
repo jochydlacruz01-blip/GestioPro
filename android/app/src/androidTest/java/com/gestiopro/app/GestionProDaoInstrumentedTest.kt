@@ -4450,6 +4450,53 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1, dao.supplierPaymentsForPurchase("purchase-supplier-idempotent").size)
     }
 
+
+    @Test
+    fun reversingSalePaymentAppendsCompensatingEntryAndRestoresReceivable() = runBlocking {
+        val timestamp = now()
+        val customerId = "sale-payment-reversal-customer"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId, name = "Cliente reversión factura", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.createSaleWithLines(
+            sale("sale-payment-reversal", 10_000L).copy(customerId = customerId),
+            listOf(saleLine("sale-payment-reversal"))
+        )
+        val accepted = dao.registerPayment(
+            "sale-payment-reversal", 3_000L, timestamp, "Cobro transferencia",
+            externalReference = "sale-payment-reversal-original",
+            paymentMethod = "Transferencia"
+        )
+        assertTrue(accepted is PaymentValidation.Accepted)
+        val original = dao.paymentHistoryForSale("sale-payment-reversal").single()
+
+        assertTrue(dao.reverseSalePayment(
+            original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(),
+            "Cobro aplicado por error"
+        ))
+
+        val saleAfter = dao.saleById("sale-payment-reversal")!!
+        val history = dao.paymentHistoryForSale("sale-payment-reversal")
+        assertEquals(0L, saleAfter.paidCents)
+        assertEquals(10_000L, saleAfter.balanceCents)
+        assertEquals("open", saleAfter.status)
+        assertEquals(2, history.size)
+        assertEquals(3_000L, history.single { it.externalReference == "sale-payment-reversal-original" }.amountCents)
+        assertEquals(-3_000L, history.single { it.externalReference == "REVERSAL:${original.id}" }.amountCents)
+        assertEquals(0L, history.sumOf { it.amountCents })
+
+        val duplicate = runCatching {
+            dao.reverseSalePayment(
+                original.id, LocalDateTime.parse(timestamp).plusSeconds(2).toString(),
+                "Intento duplicado"
+            )
+        }
+        assertTrue("No se debe permitir revertir dos veces el mismo cobro.", duplicate.isFailure)
+        assertEquals(2, dao.paymentHistoryForSale("sale-payment-reversal").size)
+    }
+
     @Test
     fun duplicateExternalPaymentReferenceCannotApplyTheSameCollectionTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
