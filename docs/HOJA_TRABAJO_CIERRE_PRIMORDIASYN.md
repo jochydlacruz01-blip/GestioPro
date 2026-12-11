@@ -1465,3 +1465,24 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 ### CI #1054 — incorporación del job de seguridad
 - Run `48820882624`, commit de workflow `dc8c13371df07b4f58c8006fe17d7d7b7921e186`. Al documentar esta revisión, los cuatro jobs Android y el nuevo job `Publish resolved Gradle dependency graph` seguían `in_progress`; no atribuirles éxito ni fallo hasta que concluyan.
 - El job nuevo tiene `contents: write` aislado; los demás jobs mantienen `contents: read`. La revisión de pasos confirma que checkout y configuración de JDK terminaron correctamente y que la acción de envío del grafo estaba ejecutándose.
+
+
+## Continuación de auditoría — Dependency Graph y migraciones históricas (2026-12-11)
+
+### Dependency submission / CI #1054
+- Se recuperó el log completo del job `Publish resolved Gradle dependency graph` (job `150109072119`, run `48820882624`, commit del workflow `dc8c13371df07b4f58c8006fe17d7d7b7921e186`).
+- Gradle 8.13 resolvió el proyecto y generó `dependency-graph-reports/gestinpro_android-release-dependency-submission.json`; la generación del grafo terminó con `BUILD SUCCESSFUL` y el artefacto se subió correctamente (artifact ID `16541936141`).
+- La publicación a GitHub falló explícitamente porque **Dependency Graph está desactivado para el repositorio**. No es un error de resolución Gradle ni evidencia de permisos insuficientes del workflow. GitHub rechazó la API de submission por la configuración del repositorio.
+- No se marcará el job como exitoso con `continue-on-error`, ni se afirmará que Dependabot recibió el grafo. Acción requerida en GitHub: activar Settings → Advanced Security → Dependency graph (si la cuenta/plan y permisos del repositorio lo permiten), luego repetir el workflow y verificar recepción.
+- La advertencia de retención indica que el repositorio limita artifacts a 1 día; el workflow pidió 30 días. No afecta la resolución ni la generación del grafo, pero debe ajustarse al límite real si se quiere conservar el inventario como artefacto.
+
+### Esquemas y cobertura de migraciones Room
+- La rama `playstore-production` conserva actualmente únicamente snapshots Room `26.json` y `27.json` en `android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/`; no hay snapshots versionados 1–25 en esa carpeta.
+- `GestionProDatabase.kt` registra las 26 transiciones secuenciales 1→2 … 26→27. La prueba `productionAndBackupImportShareACompleteSequentialRoomMigrationChain` comprueba el registro, pero no ejecuta la cadena completa sobre un esquema v1 histórico.
+- La migración 1→2 crea tablas nuevas como suppliers/purchases/purchase_lines/supplier_payments/stock_movements/sales_returns, pero presupone tablas preexistentes como products y sales. Las migraciones 3→12 añaden columnas a tablas históricas; por ello, un fixture inventado sin fuente original podría validar un esquema incorrecto.
+- Las pruebas existentes reconstruyen subconjuntos de esquemas antiguos sobre una DB actual para probar migraciones específicas; esto no equivale a una base v1 original autenticada.
+- No se fabricó un fixture v1 ni se modificaron migraciones. Para cerrar la brecha se necesita recuperar una DB v1/v2 real de pruebas o el DDL exacto del release histórico correspondiente. Hasta entonces, la migración integral 1→27 permanece **pendiente por falta de fuente histórica verificable**.
+
+### Estado de rama y siguientes pasos
+- Se mantiene la rama `playstore-production`; no se tocó `main`, no se firmó ni publicó ningún artefacto.
+- Próximo lote: recuperar una fuente histórica v1 verificable (respaldo sintético antiguo o DDL versionado en commits/releases) y preparar test aislado de migración completa; en paralelo, solicitar activación del Dependency Graph en Settings del repositorio. No convertir ninguna de estas dos limitaciones en una aprobación ficticia.
