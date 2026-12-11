@@ -1673,3 +1673,23 @@ HEAD de código al documentar este lote: 03908ac343837db2a09aae021f301b880cebe33
 - Siguiente prioridad: completar la matriz de rollback/idempotencia restante (reversiones de pagos de factura, devoluciones y cancelaciones) y revisar sus pruebas existentes antes de añadir nuevas. Después actualizar esta hoja con evidencia exacta y ejecutar CI otra vez.
 
 HEAD de código validado: `71122a7b7b34fed3b6455aa2d87ef7974372a263`; CI run `48886904150`, **SUCCESS**.
+
+
+### Auditoría focalizada — reversión de pagos, devoluciones y reintentos de anulación (2026-12-11)
+
+- Se inspeccionaron directamente `reverseSalePayment` y `reverseSupplierPayment` en `GestionProDao.kt`.
+  - Ambas funciones son `@Transaction`.
+  - La referencia `REVERSAL:<paymentId>` identifica la reversión; un reintento con cuenta, importe negativo, fecha, nota/motivo y método coincidentes retorna éxito sin insertar ni actualizar otra vez.
+  - Una referencia existente con payload distinto se rechaza.
+  - Se valida que el pago original sea positivo, que la reversión no sea anterior al pago y que el saldo resultante no sea negativo.
+  - Pruebas presentes: `reversingSalePaymentAppendsCompensatingEntryAndRestoresReceivable`, cobertura de reversión de proveedor y `customerAndSupplierPaymentReversalsRollbackWhenCompensatingInsertFails`. La última induce fallos SQLite y verifica que el pago original y los saldos permanezcan intactos.
+- Se inspeccionaron `createSaleReturn` y `createPurchaseReturn`.
+  - Ambas son `@Transaction`; validan cantidades e importes acumulados contra líneas originales y aplican inventario, saldo y ledger dentro de la misma transacción.
+  - Pruebas presentes: `retryingSameSaleReturnOperationDoesNotDuplicateInventoryOrBalanceChanges`, `retryingSamePurchaseReturnOperationDoesNotDuplicateInventoryOrBalanceChanges`, `saleAndPurchaseReturnsRollbackStockAndBalancesWhenMovementInsertFails`, además de pruebas de devoluciones parciales, redondeo, stock y devoluciones múltiples.
+  - Hallazgo de contrato: actualmente el reintento con el mismo ID de devolución se rechaza por conflicto de clave, aunque la transacción protege contra duplicación. En UI, el `operationId` es `rememberSaveable` y solo se renueva tras éxito; los IDs de líneas se generan de nuevo al intentar guardar. Por tanto, un reintento después de una respuesta ambigua puede mostrar error aunque la primera devolución sí se haya confirmado. No se encontró evidencia de doble contabilización en esta ruta; es una deficiencia de respuesta idempotente, no un permiso para repetir el movimiento.
+  - Mejora propuesta para el siguiente lote: consultar la cabecera por ID antes de validar período/escribir; aceptar no-op solo si coinciden todos los campos de cabecera y el conjunto de líneas semánticas (línea original, producto, cantidad, importe, costo/condición cuando aplique), ignorando únicamente los UUID nuevos de las filas detalle. Rechazar cualquier payload distinto. Añadir tests exact-retry accepted + changed-payload rejected para venta y compra.
+- `cancelUnpaidSale` y `cancelUnpaidPurchase` están transaccionales. Sus reintentos actuales se rechazan al detectar estado cancelado; esto evita restaurar/descontar stock dos veces. Pruebas existentes cubren segunda anulación y el nuevo test `saleAndPurchaseCancellationRollbackStockAndStatusWhenLedgerInsertFails` cubre rollback de estado, stock y costo al fallar el movimiento de cancelación.
+- No se modificó código funcional en esta pasada: la mejora de devoluciones requiere implementar y probar el contrato descrito antes de cambiarlo. La ejecución CI #48886904150 aprobó el SHA de código `71122a7b7b34fed3b6455aa2d87ef7974372a263`; el commit documental posterior no cambia el código probado.
+- Prioridad siguiente: implementar idempotencia de devoluciones por payload semántico, añadir las cuatro pruebas de reintento exacto/mismatch y ejecutar CI completo. Mantener P0-01/P0-02 abiertos hasta aprobar el lote y revisar cualquier ruta restante no cubierta.
+
+Rama: `playstore-production`; HEAD documental previo: `0a71fd8906b32023b94c05c9641fb9fd87ed6cff`.
