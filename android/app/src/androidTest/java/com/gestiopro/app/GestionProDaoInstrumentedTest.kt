@@ -2211,6 +2211,24 @@ class GestionProDaoInstrumentedTest {
         assertEquals("El último saldo del libro debe coincidir con la existencia del producto.",
             persistedStock, expectedBalance)
         assertEquals(2_000L, persistedStock)
+
+        // The user-facing inventory report must expose every ledger entry exactly once
+        // and preserve the same running balances as the authoritative stock ledger.
+        val reportRows = dao.inventoryMovementsReport(
+            "2026-12-01T08:00:00", "2026-12-01T13:00:00", "product-1"
+        )
+        assertEquals(5, reportRows.size)
+        assertEquals(5, reportRows.map { it.movementId }.distinct().size)
+        assertEquals(movements.map { it.id }.toSet(), reportRows.map { it.movementId }.toSet())
+        assertEquals(persistedStock, reportRows.last().balanceAfterMilliUnits)
+        reportRows.forEachIndexed { index, row ->
+            if (index > 0) {
+                assertEquals(reportRows[index - 1].balanceAfterMilliUnits, row.balanceBeforeMilliUnits)
+            }
+        }
+        assertTrue(dao.inventoryMovementsReport(
+            "2026-12-01T13:00:00", "2026-12-01T14:00:00", "product-1"
+        ).isEmpty())
     }
 
     @Test
