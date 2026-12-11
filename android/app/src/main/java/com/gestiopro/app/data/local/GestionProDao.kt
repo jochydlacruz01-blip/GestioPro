@@ -1852,7 +1852,7 @@ abstract class GestionProDao {
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierPaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
-        require(original.amountCents > 0L && !original.externalReference.orEmpty().startsWith("REVERSAL:")) {
+        require(original.amountCents > 0L) {
             "Solo se puede revertir un pago original."
         }
         require(reversedAt >= original.paidAt) {
