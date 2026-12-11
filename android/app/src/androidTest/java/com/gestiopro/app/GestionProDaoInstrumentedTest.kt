@@ -1672,6 +1672,17 @@ class GestionProDaoInstrumentedTest {
         val timestamp = now()
         val today = LocalDate.now()
         dao.insertSale(sale("report-initial-cash", 10_000L).copy(createdAt = timestamp))
+        // Two product lines must remain one financial sale row, not multiply its total.
+        dao.insertSaleLines(listOf(
+            saleLine("report-initial-cash").copy(
+                id = "report-initial-cash-line-a", description = "Producto A",
+                unitPriceCents = 6_000L, lineTotalCents = 6_000L
+            ),
+            saleLine("report-initial-cash").copy(
+                id = "report-initial-cash-line-b", description = "Producto B",
+                unitPriceCents = 4_000L, lineTotalCents = 4_000L
+            )
+        ))
         assertTrue(dao.registerPayment(
             "report-initial-cash", 6_000L, timestamp, "Pago inicial", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -1684,6 +1695,10 @@ class GestionProDaoInstrumentedTest {
         )
         val saleRow = rows.single { it.operationType == "Venta" && it.referenceId == "report-initial-cash" }
         assertEquals(6_000L, saleRow.cashImpactCents)
+        assertEquals(10_000L, saleRow.amountCents)
+        assertTrue(saleRow.details.contains("Producto A"))
+        assertTrue(saleRow.details.contains("Producto B"))
+        assertEquals(1, rows.count { it.operationType == "Venta" && it.referenceId == "report-initial-cash" })
         // Initial collection is consolidated into the sale row; it must not
         // appear as a second "Cobro" row. Later collections remain independent rows.
         assertEquals(0, rows.count {
