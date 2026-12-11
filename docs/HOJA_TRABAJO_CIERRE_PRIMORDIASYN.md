@@ -1213,3 +1213,13 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Causa confirmada en el SQL de `bankMovementsBetween`: la anulación de un gasto bancario por transferencia genera una segunda fila compensatoria (`Anulación de gasto`). Por eso el escenario independiente que anula ese gasto contiene 6 filas. El escenario integrado anula un gasto en efectivo, que no debe entrar al banco, y contiene 5 filas.
 - Corregidas solo las expectativas de los dos tests, sin cambiar DAO ni lógica productiva. Commit: `37cc32d0ab63a3fda4335ac2a2b3ba9a8a6ebbf6`, rama `playstore-production`.
 - Nuevo CI pendiente. Mantener bloqueada la aceptación de conciliación hasta que ambos jobs instrumentados pasen.
+
+
+## Auditoría adicional de reportes — 11/12/2026
+
+- Hallazgo: el detalle paginado compartido por PDF y CSV consolidaba el pago inicial dentro de la fila de venta y ocultaba su fila de cobro independiente, pero asignaba `cashImpactCents = 0` a la venta. Por tanto, el detalle mostraba correctamente el total de la venta pero omitía el impacto en efectivo del pago inicial.
+- Corrección en `GestionProDao.periodTransactionsPage`: la fila de venta ahora suma únicamente los pagos iniciales positivos cuyo método es efectivo/cash. Los abonos posteriores continúan como operaciones separadas y las transferencias no se contabilizan como efectivo.
+- Prueba instrumentada añadida: `periodReportDetailIncludesInitialCashPaymentInSaleCashImpact`; verifica pago inicial en efectivo de RD$60.00 y abono posterior por transferencia de RD$10.00.
+- Commits: `5e6d68e` (corrección DAO), `8cec62c` (prueba instrumentada).
+- Estado CI: pendiente de ejecución tras estos commits.
+- Validación física PDF/CSV en Xiaomi 15 Pro: pendiente; no declarar completada hasta abrir los archivos exportados en el dispositivo.
