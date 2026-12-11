@@ -1295,3 +1295,16 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Próxima acción: rastrear los puntos de guardado en `MainActivity.kt` y confirmar que el feedback de éxito ocurre únicamente después de completar el DAO; añadir regresión solo si se demuestra una brecha.
 - Sin cambios de código en este bloque; rama `playstore-production`, sin datos reales, sin cambio de rama, sin tocar `main` ni publicar.
 
+
+
+### P0-02 — primer rastreo de confirmaciones UI (11-12-2026)
+
+- Se rastrearon los callbacks de guardado en `MainActivity.kt` para venta con pago inicial, compra con pago inicial, devolución de venta, devolución a proveedor y producción.
+- En los cinco flujos revisados, el mensaje de éxito y el incremento de `refresh` aparecen después de que termina la llamada suspendida al DAO en `Dispatchers.IO`; no se detectó un éxito anticipado antes de persistir.
+- Venta: `createSaleWithInitialPayment(...)` precede a “Venta registrada; inventario descontado”.
+- Compra: `createPurchaseWithInitialPayment(...)` precede a “Compra registrada; inventario incrementado”.
+- Devoluciones: `createSaleReturn(...)` / `createPurchaseReturn(...)` preceden a sus respectivos mensajes de confirmación.
+- Producción: `registerProductionBatch(...)` termina antes de asignar “Producción registrada”.
+- Límite: este rastreo confirma el orden de éxito, pero no demuestra por sí solo cómo cada editor conserva los campos, muestra el error y mantiene el mismo identificador de operación al reintentar. Esos callbacks y el manejo común de excepciones quedan como siguiente tramo de P0-02.
+- No se modificó código; no se justificaba un cambio productivo sin defecto demostrado.
+
