@@ -1486,3 +1486,16 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 ### Estado de rama y siguientes pasos
 - Se mantiene la rama `playstore-production`; no se tocó `main`, no se firmó ni publicó ningún artefacto.
 - Próximo lote: recuperar una fuente histórica v1 verificable (respaldo sintético antiguo o DDL versionado en commits/releases) y preparar test aislado de migración completa; en paralelo, solicitar activación del Dependency Graph en Settings del repositorio. No convertir ninguna de estas dos limitaciones en una aprobación ficticia.
+
+### Continuación — retención de artefactos y transacciones de inventario/cobros (2026-12-11)
+
+- Se ajustó `.github/workflows/android.yml` para que los artefactos de inventario de dependencias y el artefacto generado por Dependency Submission soliciten **1 día** de retención, coincidiendo con el límite observado en la configuración del repositorio. No se modificaron permisos globales ni se ocultó el fallo de publicación del grafo.
+- Commit de workflow: `2e9d7308f129d9b6ec86130166810596a587e0a7`. CI disparada por este cambio debe confirmar que el YAML y todos los jobs siguen correctos; todavía no atribuir resultado.
+- Revisión estática adicional de `GestionProDao.kt`:
+  - `createSaleWithLines` valida periodo, importes, cliente activo, snapshot de costo, cantidades agregadas por producto y stock disponible; descuenta stock y persiste venta/líneas/movimientos dentro de una transacción Room.
+  - `createPurchaseWithLines` valida el detalle y subtotal, agrupa cantidades, calcula costo promedio con `BigInteger`, y actualiza stock/costo y ledger dentro de una transacción. Conserva explícitamente la semántica de costo desconocido cuando el costo previo es cero.
+  - Las devoluciones a proveedor y de cliente validan pertenencia de líneas, cantidades acumuladas e importes proporcionales; la reposición de inventario en devoluciones de cliente depende de la condición `restock`.
+  - Las reversiones de cobros y pagos conservan la fila original y añaden una fila compensatoria negativa con referencia de reversión; actualizan el saldo asociado en la misma transacción.
+  - Los ajustes manuales de stock usan clave de operación para hacer idempotente un reintento.
+- Alcance de esta revisión: inspección estática de los bloques indicados; no se modificó lógica DAO ni se afirma una nueva validación ejecutada por pruebas. Continúan pendientes pruebas integradas de casos límite y validación física de reportes PDF/CSV, delivery y recibo WhatsApp con descuento en Xiaomi 15 Pro.
+- No se generó APK de release, no se firmó ni se publicó ningún artefacto y no se accedió a datos reales.
