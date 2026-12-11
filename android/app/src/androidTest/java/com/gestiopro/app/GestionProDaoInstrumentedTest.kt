@@ -4853,18 +4853,19 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun duplicateExternalPaymentReferenceCannotApplyTheSameCollectionTwice() = runBlocking {
+    fun invoicePaymentRetriesAreIdempotentAndRejectChangedPayloads() = runBlocking {
+        val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-idempotent", 10_000L), listOf(saleLine("sale-idempotent")))
 
         val first = dao.registerPayment(
-            "sale-idempotent", 2_500L, now(), "Cobro externo", externalReference = "gateway-payment-001"
+            "sale-idempotent", 2_500L, timestamp, "Cobro externo", externalReference = "gateway-payment-001"
         )
         val duplicate = dao.registerPayment(
-            "sale-idempotent", 2_500L, now(), "Cobro externo", externalReference = "gateway-payment-001"
+            "sale-idempotent", 2_500L, timestamp, "Cobro externo", externalReference = "gateway-payment-001"
         )
         val mismatch = runCatching {
-            dao.registerPayment("sale-idempotent", 2_600L, now(), "Cobro externo", externalReference = "gateway-payment-001")
+            dao.registerPayment("sale-idempotent", 2_600L, timestamp, "Cobro externo", externalReference = "gateway-payment-001")
         }
 
         assertTrue(first is PaymentValidation.Accepted)
