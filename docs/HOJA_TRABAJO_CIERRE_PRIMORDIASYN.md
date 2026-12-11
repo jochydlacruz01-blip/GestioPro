@@ -1148,3 +1148,21 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Se revisó la implementación de exportación CSV: ventas netas, cobros, compras netas, pagos a proveedores, reembolsos, gastos, flujo neto de efectivo, saldo inicial y efectivo disponible, utilidad estimada y saldos actuales CxC/CxP. También hay exportaciones específicas de movimientos de inventario, antigüedad de CxC y detalle de transacciones.
 - El cálculo de flujo físico de caja separa explícitamente efectivo de transferencias; el reporte bancario mantiene un ledger separado para transferencias. Esta separación debe mantenerse en cambios futuros.
 - La revisión estática no sustituye pruebas sintéticas de conciliación de caja/banco ni pruebas físicas de PDF/CSV. Pendiente contrastar un conjunto de fixtures con: cobro en efectivo, cobro por transferencia, abono a proveedor por ambos medios, gasto, anulación, devolución a cliente y reembolso de proveedor; comprobar que cada movimiento impacte únicamente el ledger correspondiente.
+
+
+### Conciliación P0 de caja/banco — contraste de cobertura existente (11-12-2026)
+
+- Se confirmó directamente por API que la rama sigue siendo `playstore-production`, HEAD `82205cb9ddc9eb402a0af9993718d57240bb0c19`. Es un commit documental cuyo padre es el commit de código `09f06051a1ab593eee777dbb34b0600b32dd4dec`; no hay cambios de código posteriores en esta rama.
+- CI #1022, run `48769535957`, corresponde al lote de recibo WhatsApp con descuento y terminó **SUCCESS**. Los cuatro jobs `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas` constan como `completed/success`.
+- Se inspeccionaron los DAO y la suite instrumentada actuales. Ya existe cobertura específica para:
+  - `periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses`: cobros y pagos de proveedor en efectivo/transferencia, gastos de ambos medios y clasificación de importes.
+  - `bankBalanceSeparatesTransferMovementsFromCash`: saldo inicial bancario, cobro y pago por transferencia, gasto, devolución al cliente, anulación de gasto y reembolso de proveedor; comprueba saldo bancario y que esas operaciones no se mezclen con el efectivo.
+  - `cashSupplierAdvanceAppearsAsCashOutflowAndSupplierPaymentMovement`: abono a proveedor en efectivo, nombre del proveedor y egreso de caja.
+  - `cashSaleInitialTransferIsVisibleInBankWithoutOpeningBalance`: pago inicial por transferencia visible en el libro bancario sin apertura previa.
+  - `saleRefundCashImpactUsesActualRefundPaymentMethod`: reembolso de venta clasificado por el medio real de devolución.
+  - `voidedCashExpenseLedgerReconcilesWithCashAvailable`: gasto anulado, saldo físico y suma del ledger.
+  - `crossPeriodSaleAndSupplierRefundsReconcileCashAndOpenBalances`: cierre de período, devoluciones de venta/proveedor en efectivo, CxC/CxP y saldo de caja reconciliado.
+  - `reversingOpeningBalancePaymentsReconcilesCashBankAndAccountLedgers`: reversiones de saldos iniciales y conciliación de caja, banco y cuentas.
+- La revisión de SQL confirma que el ledger bancario incluye cobros y abonos de clientes, pagos y reversiones a proveedores, gastos y anulaciones, reembolsos a clientes y reembolsos de proveedores, filtrados por transferencia. El detalle de transacciones asigna impacto de efectivo solo a métodos efectivo/cash; los movimientos por transferencia no inflan caja.
+- **Resultado de este bloque:** no se encontró una omisión concreta que justifique modificar DAO a ciegas. La cobertura automatizada existente es amplia y el lote de código más reciente está aprobado por CI. No se declara conciliación global cerrada: faltan una ejecución integrada adicional que cruce ambos ledgers en el mismo escenario y, sobre todo, la validación física aislada en Xiaomi 15 Pro. También siguen pendientes PDF/CSV físicos y WhatsApp con descuento/Delivery.
+- No se modificó código, no se ejecutaron pruebas con datos reales, no se cambió de rama, no se tocó `main`, no se firmó ni publicó ningún paquete.
