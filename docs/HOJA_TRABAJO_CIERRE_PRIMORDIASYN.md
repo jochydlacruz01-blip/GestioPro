@@ -1654,3 +1654,22 @@ HEAD de código documentado al cierre de este lote: 0b9fb288e020c43e2ada19b96df6
 - No se tocó main, no se usaron datos ni respaldos reales, no se generó APK release, no se firmó ni publicó.
 
 HEAD de código al documentar este lote: 03908ac343837db2a09aae021f301b880cebe330.
+
+
+### Cierre de validación CI — idempotencia y atomicidad (2026-12-11)
+
+- Rama: `playstore-production`.
+- Commit de código probado: `71122a7b7b34fed3b6455aa2d87ef7974372a263` — `Add rollback coverage for sale and purchase cancellations`.
+- CI run [48886904150](https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/48886904150): **SUCCESS**. SHA de ejecución coincide exactamente con el HEAD de la rama al verificarlo.
+- Jobs aprobados:
+  - `android-build`: unit tests, compilación de pruebas instrumentadas, verificación de esquema Room, Android Lint, APK Debug, alineación ZIP/ELF 16 KB, AAB release sin firma, validación Bundletool y manifiesto.
+  - `android-instrumented-tests`: ejecución instrumentada en emulador Android 16.
+  - `android-16kb-runtime-tests`: ejecución instrumentada en emulador Android 15 con páginas de memoria de 16 KB.
+  - `commit-room-schemas` y publicación del grafo de dependencias: completados correctamente.
+- El lote incluye la corrección del contrato de reintento de pagos exactos (el mismo payload y referencia debe ser aceptado como no-op, no rechazado) y cobertura de rollback para anulación de venta/compra cuando falla la inserción del movimiento de cancelación. La prueba de cancelación comprueba que stock/costo y estado del documento se conservan si falla el asiento.
+- La ejecución confirma automatización verde para el SHA citado. No equivale a validación física ni prueba por sí sola todos los casos pendientes enumerados en P0-01/P0-02.
+- Estado de prioridades: mantener P0-01 y P0-02 en **PARCIAL / en auditoría** hasta revisar todos los flujos de reversión/devolución y las rutas compuestas que no estén cubiertas por estas pruebas. P0-03/P0-04/P0-05 siguen parcialmente abiertos por conciliación/validación física. P1-03 sigue abierto: el duplicado de reporte comunicado no tiene causa reproducida.
+- Artefactos generados por CI son para revisión/pruebas internas; no se descargó ni instaló ningún APK en dispositivo, no se firmó, no se publicó y no se tocó producción ni respaldos reales.
+- Siguiente prioridad: completar la matriz de rollback/idempotencia restante (reversiones de pagos de factura, devoluciones y cancelaciones) y revisar sus pruebas existentes antes de añadir nuevas. Después actualizar esta hoja con evidencia exacta y ejecutar CI otra vez.
+
+HEAD de código validado: `71122a7b7b34fed3b6455aa2d87ef7974372a263`; CI run `48886904150`, **SUCCESS**.
