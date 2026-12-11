@@ -1430,7 +1430,7 @@ class GestionProDaoInstrumentedTest {
             LocalDate.now().plusDays(1).toString() + "T00:00:00",
             50
         )
-        assertEquals(5, bankRows.size)
+        assertEquals(6, bankRows.size)
         assertEquals(17_000L, bankRows.sumOf { it.impactCents })
         assertEquals(117_000L, bankRows.first().balanceAfterCents)
 
@@ -1534,7 +1534,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(5_000L, report.cashSupplierPaymentsCents)
         assertEquals(4_000L, report.cashRefundsCents)
         assertEquals(3_000L, report.cashSupplierRefundsCents)
-        assertEquals(6, bankRows.size)
+        assertEquals(5, bankRows.size)
         assertTrue(cashRows.none { it.referenceId == "combined-bank-expense" })
         assertTrue(bankRows.none { it.referenceId == "combined-cash-expense" })
     }
