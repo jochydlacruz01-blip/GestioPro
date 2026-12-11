@@ -1538,3 +1538,10 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Mantener P1-03 abierto y no declarar el reporte libre de duplicados hasta una regresión que reproduzca el escenario del usuario y pruebe la salida exacta.
 
 Última actualización: 2026-12-11. CI #1056 run 48847540430, intento 2, SUCCESS; commit probado a66e2fd8d383536dd231298939874f77fa581da1.
+
+### Trazabilidad adicional de paginación del reporte (2026-12-11)
+
+- Se inspeccionó directamente MainActivity.kt en la rama playstore-production. El PDF solicita periodTransactionsPage con límite 6, incrementa offset con pageRows.size y termina cuando la página trae menos de 6; el CSV usa límite 500, incrementa offset con page.size y termina con menos de 500. Ambos exportadores recorren una sola vez cada página y no concatenan la misma página en una segunda colección.
+- El flujo de caja vuelve a leer las páginas de periodTransactionsPage con límite 500 y agrega únicamente filas cuyo cashImpactCents no sea cero; los movimientos bancarios se consultan por separado desde bankMovementsBetween. Esta separación puede mostrar una operación en reportes distintos por diseño, pero no demuestra duplicación dentro de una misma tabla/listado.
+- En el código revisado no se encontró todavía una causa que explique el duplicado observado. La pantalla de reportes no expone en el fragmento inspeccionado una lista general de todas las transacciones; se debe continuar la búsqueda en los componentes que dibujan el resumen y las tablas, además de revisar el caso exacto que el usuario observó.
+- No se cambió lógica ni se añadió deduplicación. Incidencia P1-03 sigue abierta. Las pruebas CI #1056 no incluyen evidencia física de PDF/CSV abierto en Xiaomi 15 Pro.
