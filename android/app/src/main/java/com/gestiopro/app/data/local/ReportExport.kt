@@ -100,24 +100,24 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
     )
     return buildString {
         appendCsvLine("Concepto,Período,Importe (DOP)")
-        appendLine("Ventas netas," + csvTextCell(month) + "," + amount(report.salesCents))
-        appendLine("Cobros recibidos," + csvTextCell(month) + "," + amount(report.collectionsCents))
-        appendLine("Compras netas (después de devoluciones)," + csvTextCell(month) + "," + amount(report.purchasesCents))
-        appendLine("Pagos a proveedores," + csvTextCell(month) + "," + amount(report.supplierPaymentsCents))
-        appendLine("Reembolsos recibidos de proveedores," + csvTextCell(month) + "," + amount(report.supplierRefundsCents))
-        appendLine("Gastos operativos," + csvTextCell(month) + "," + amount(report.expensesCents))
-        appendLine("Reembolsos a clientes," + csvTextCell(month) + "," + amount(report.refundsCents))
+        appendCsvLine("Ventas netas," + csvTextCell(month) + "," + amount(report.salesCents))
+        appendCsvLine("Cobros recibidos," + csvTextCell(month) + "," + amount(report.collectionsCents))
+        appendCsvLine("Compras netas (después de devoluciones)," + csvTextCell(month) + "," + amount(report.purchasesCents))
+        appendCsvLine("Pagos a proveedores," + csvTextCell(month) + "," + amount(report.supplierPaymentsCents))
+        appendCsvLine("Reembolsos recibidos de proveedores," + csvTextCell(month) + "," + amount(report.supplierRefundsCents))
+        appendCsvLine("Gastos operativos," + csvTextCell(month) + "," + amount(report.expensesCents))
+        appendCsvLine("Reembolsos a clientes," + csvTextCell(month) + "," + amount(report.refundsCents))
         periodCashBreakdown(report).forEach { (label, cents) ->
-            appendLine(csvTextCell(label) + "," + csvTextCell(month) + "," + amount(cents))
+            appendCsvLine(csvTextCell(label) + "," + csvTextCell(month) + "," + amount(cents))
         }
-        appendLine("Flujo neto de caja," + csvTextCell(month) + "," + amount(cashNet))
-        appendLine("Saldo inicial de caja," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashOpeningBalanceCents) else csvCell("NO CONFIGURADO"))
-        appendLine("Efectivo disponible," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashAvailableCents) else csvCell("NO CONFIGURADO"))
-        appendLine("Utilidad bruta estimada," + csvTextCell(month) + "," + if (profit.profitReliable) amount(profit.grossProfitCents) else csvCell("NO DISPONIBLE"))
-        appendLine("Resultado después de gastos registrados," + csvTextCell(month) + "," + if (profit.profitReliable) amount(calculateOperatingResultCents(profit.grossProfitCents, report.expensesCents)) else csvCell("NO DISPONIBLE"))
-        appendLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
-        appendLine("Saldo actual por pagar,," + amount(report.payablesCents))
-        appendLine("Nota," + csvCell("Resultado después de gastos no incluye impuestos ni costos no registrados; utilidad no disponible si faltan costos históricos") + ",")
+        appendCsvLine("Flujo neto de caja," + csvTextCell(month) + "," + amount(cashNet))
+        appendCsvLine("Saldo inicial de caja," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashOpeningBalanceCents) else csvCell("NO CONFIGURADO"))
+        appendCsvLine("Efectivo disponible," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashAvailableCents) else csvCell("NO CONFIGURADO"))
+        appendCsvLine("Utilidad bruta estimada," + csvTextCell(month) + "," + if (profit.profitReliable) amount(profit.grossProfitCents) else csvCell("NO DISPONIBLE"))
+        appendCsvLine("Resultado después de gastos registrados," + csvTextCell(month) + "," + if (profit.profitReliable) amount(calculateOperatingResultCents(profit.grossProfitCents, report.expensesCents)) else csvCell("NO DISPONIBLE"))
+        appendCsvLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
+        appendCsvLine("Saldo actual por pagar,," + amount(report.payablesCents))
+        appendCsvLine("Nota," + csvCell("Resultado después de gastos no incluye impuestos ni costos no registrados; utilidad no disponible si faltan costos históricos") + ",")
     }
 }
 
@@ -125,9 +125,9 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
 fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
     fun quantity(milliUnits: Long) = BigDecimal.valueOf(milliUnits, 3).stripTrailingZeros().toPlainString()
     return buildString {
-        appendLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (DOP),Costo posterior (DOP)")
+        appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (DOP),Costo posterior (DOP)")
         rows.forEach { row ->
-            appendLine(listOf(
+            appendCsvLine(listOf(
                 row.createdAt, row.productName, row.sku, row.movementType, row.direction,
                 quantity(row.quantityMilliUnits), quantity(row.balanceBeforeMilliUnits),
                 quantity(row.balanceAfterMilliUnits), row.reference,
@@ -144,7 +144,7 @@ fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
 fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String): String {
     fun amount(cents: Long) = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
-        appendLine("Fecha de cálculo,Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total (DOP),Abonado (DOP),Saldo pendiente (DOP),Días de mora o antigüedad,Estado")
+        appendCsvLine("Fecha de cálculo,Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total (DOP),Abonado (DOP),Saldo pendiente (DOP),Días de mora o antigüedad,Estado")
         rows.forEach { row ->
             val status = when {
                 row.sourceType == "Saldo inicial" && row.overdueDays > 0 -> "Antigüedad"
@@ -154,7 +154,7 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String): S
                 row.dueDate.take(10) == calculatedAt -> "Vence hoy"
                 else -> "Al día"
             }
-            appendLine(listOf(
+            appendCsvLine(listOf(
                 calculatedAt, row.customerName, row.sourceType, row.saleId, row.saleDate,
                 row.dueDate ?: "", amount(row.totalCents), amount(row.paidCents),
                 amount(row.balanceCents), row.overdueDays.toString(), status
@@ -171,11 +171,11 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
     return buildString {
         if (includeHeader) {
             append("\r\n")
-            appendLine("Detalle de operaciones")
-            appendLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Saldo o ajuste de saldo (DOP),Estado")
+            appendCsvLine("Detalle de operaciones")
+            appendCsvLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Saldo o ajuste de saldo (DOP),Estado")
         }
         rows.forEach { row ->
-            appendLine(
+            appendCsvLine(
                 listOf(
                     row.occurredAt,
                     row.operationType,
