@@ -6089,6 +6089,36 @@ class GestionProDaoInstrumentedTest {
         }.isFailure)
     }
 
+    @Test
+    fun stockAdjustmentRollsBackStockWhenMovementInsertFails() = runBlocking {
+        val timestamp = now()
+        val item = product(stock = 4_000L).copy(
+            id = "adjustment-atomic-product", sku = "ADJUSTMENT-ATOMIC",
+            name = "Producto ajuste atómico", updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(item)
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_adjustment_movement_insert
+            BEFORE INSERT ON stock_movements
+            WHEN NEW.movementType = 'ADJUSTMENT'
+            BEGIN
+                SELECT RAISE(ABORT, 'forced adjustment movement insert failure');
+            END
+        """.trimIndent())
+
+        val attempt = runCatching {
+            dao.adjustStock(
+                item.id, 1_500L, "Conteo físico", timestamp, "adjustment-atomic-operation"
+            )
+        }
+        assertTrue("El trigger debe provocar el fallo de la operación.", attempt.isFailure)
+        assertEquals("El stock debe revertirse junto con el movimiento fallido.",
+            4_000L, dao.findProduct(item.id)!!.stockMilliUnits)
+        assertTrue(dao.stockMovementsForProduct(item.id).none {
+            it.movementType == "ADJUSTMENT" && it.sourceId == "adjustment-atomic-operation"
+        })
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
