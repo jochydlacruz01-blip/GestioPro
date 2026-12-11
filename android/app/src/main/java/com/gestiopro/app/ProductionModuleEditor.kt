@@ -305,6 +305,8 @@ fun ProductionModuleEditor(
                                     ingredients.clear()
                                     operationId = UUID.randomUUID().toString()
                                     error = null
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
                                 } catch (failure: Exception) {
                                     error = failure.message ?: "No se pudo registrar el lote."
                                 } finally {
