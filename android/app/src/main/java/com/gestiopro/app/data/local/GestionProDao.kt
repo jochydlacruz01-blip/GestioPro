@@ -269,8 +269,14 @@ abstract class GestionProDao {
     @Query("SELECT * FROM customer_opening_balance_payments WHERE id = :paymentId LIMIT 1")
     abstract suspend fun customerOpeningBalancePaymentById(paymentId: String): CustomerOpeningBalancePaymentEntity?
 
+    @Query("SELECT * FROM customer_opening_balance_payments WHERE externalReference = :externalReference LIMIT 1")
+    abstract suspend fun customerOpeningBalancePaymentByExternalReference(externalReference: String): CustomerOpeningBalancePaymentEntity?
+
     @Query("SELECT * FROM supplier_opening_balance_payments WHERE id = :paymentId LIMIT 1")
     abstract suspend fun supplierOpeningBalancePaymentById(paymentId: String): SupplierOpeningBalancePaymentEntity?
+
+    @Query("SELECT * FROM supplier_opening_balance_payments WHERE externalReference = :externalReference LIMIT 1")
+    abstract suspend fun supplierOpeningBalancePaymentByExternalReference(externalReference: String): SupplierOpeningBalancePaymentEntity?
 
     @Query("SELECT COUNT(*) FROM customer_opening_balance_payments WHERE reversalOfPaymentId = :paymentId")
     abstract suspend fun customerOpeningBalancePaymentReversalCount(paymentId: String): Int
@@ -352,9 +358,29 @@ abstract class GestionProDao {
         }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
-        require(externalReference.isNullOrBlank() ||
-            customerOpeningBalancePaymentHistory(customerId).none { it.externalReference == externalReference }
-        ) { "Este abono al saldo inicial ya fue registrado." }
+        if (!externalReference.isNullOrBlank()) {
+            val existing = customerOpeningBalancePaymentByExternalReference(externalReference)
+            if (existing != null) {
+                require(existing.customerId == customerId &&
+                    existing.amountCents == amountCents &&
+                    existing.paidAt == paidAt &&
+                    existing.note == note.trim() &&
+                    existing.paymentMethod == paymentMethod &&
+                    existing.reversalOfPaymentId == null
+                ) { "La referencia del abono ya existe con datos diferentes o pertenece a otra operación." }
+                require(customerOpeningBalancePaymentReversalCount(existing.id) == 0) {
+                    "Este abono ya fue revertido y no puede repetirse."
+                }
+                val paidNow = customerOpeningBalancePaymentsTotal(customerId)
+                val remainingNow = customer.openingBalanceCents - paidNow
+                require(remainingNow >= 0L) { "El saldo inicial del cliente presenta una inconsistencia." }
+                return PaymentValidation.Accepted(
+                    com.gestiopro.app.domain.PaymentResult(
+                        Cents(paidNow), Cents(remainingNow)
+                    )
+                )
+            }
+        }
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
         val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
@@ -384,9 +410,29 @@ abstract class GestionProDao {
         }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
-        require(externalReference.isNullOrBlank() ||
-            supplierOpeningBalancePaymentHistory(supplierId).none { it.externalReference == externalReference }
-        ) { "Este pago al saldo inicial ya fue registrado." }
+        if (!externalReference.isNullOrBlank()) {
+            val existing = supplierOpeningBalancePaymentByExternalReference(externalReference)
+            if (existing != null) {
+                require(existing.supplierId == supplierId &&
+                    existing.amountCents == amountCents &&
+                    existing.paidAt == paidAt &&
+                    existing.note == note.trim() &&
+                    existing.paymentMethod == paymentMethod &&
+                    existing.reversalOfPaymentId == null
+                ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                require(supplierOpeningBalancePaymentReversalCount(existing.id) == 0) {
+                    "Este pago ya fue revertido y no puede repetirse."
+                }
+                val paidNow = supplierOpeningBalancePaymentsTotal(supplierId)
+                val remainingNow = supplier.openingBalanceCents - paidNow
+                require(remainingNow >= 0L) { "El saldo inicial del proveedor presenta una inconsistencia." }
+                return PaymentValidation.Accepted(
+                    com.gestiopro.app.domain.PaymentResult(
+                        Cents(paidNow), Cents(remainingNow)
+                    )
+                )
+            }
+        }
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
         val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
