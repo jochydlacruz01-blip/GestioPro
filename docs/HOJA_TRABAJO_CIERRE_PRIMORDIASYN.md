@@ -1195,3 +1195,12 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Corregidas únicamente las expectativas del test: impacto bancario neto 3,000 y saldo final banco 203,000 (apertura 200,000 + neto 3,000). No se modificó la lógica productiva del ledger.
 - Commit de corrección: `8b86a037476bc8ae61ec5dd982a22609113844dc`, rama `playstore-production`.
 - CI del commit correctivo: pendiente de ejecución/resultado. No declarar aprobada la reconciliación hasta que ambos jobs instrumentados pasen.
+
+
+### Segunda corrección del test integrado caja/banco (11-12-2026)
+
+- CI `48786829024`: compilación Android y Room schemas SUCCESS; ambos jobs instrumentados fallaron en el mismo test por `expected:<6> but was:<5>`.
+- Causa: el test contaba seis movimientos bancarios, pero dos de los seis cobros/pagos de la fixture eran en efectivo y no deben aparecer en el ledger bancario. La fixture contiene exactamente cinco movimientos de transferencia: cobro cliente, pago proveedor, gasto, devolución cliente y reembolso proveedor.
+- Se corrigió únicamente el número esperado de filas de 6 a 5. Se conservan las aserciones de neto bancario +3,000 centavos y saldo final 203,000 centavos.
+- Commit correctivo: `baeaa83faa7c3f6e04e5732108eb5ac3f2e903c9`, rama `playstore-production`.
+- Nuevo CI del commit: pendiente. La lógica productiva no se modificó.
