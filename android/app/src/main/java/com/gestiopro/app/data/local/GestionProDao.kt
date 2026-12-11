@@ -2979,7 +2979,6 @@ abstract class GestionProDao {
 
     /** Manual stock correction with an idempotent operation key and an auditable ledger row. */
     @Transaction
-    @Transaction
     open suspend fun adjustStock(
         productId: String,
         deltaMilliUnits: Long,
