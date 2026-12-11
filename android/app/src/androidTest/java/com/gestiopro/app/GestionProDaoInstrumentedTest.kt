@@ -5899,7 +5899,7 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun retryingSameCustomerAndSupplierPaymentDoesNotApplyBalanceTwice() = runBlocking {
+    fun retryingSameCustomerAndSupplierPaymentIsIdempotent() = runBlocking {
         val timestamp = now()
         val saleId = "retry-customer-payment"
         dao.insertSale(sale(saleId, 10_000L))
@@ -5910,14 +5910,13 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(firstCustomerPayment is PaymentValidation.Accepted)
 
-        val duplicateCustomerPayment = runCatching {
-            dao.registerPayment(
-                saleId, 2_500L, timestamp, "Abono de prueba",
-                externalReference = "retry-customer-payment-operation",
-                paymentMethod = "Efectivo"
-            )
-        }
-        assertTrue(duplicateCustomerPayment.isFailure)
+        val duplicateCustomerPayment = dao.registerPayment(
+            saleId, 2_500L, timestamp, "Abono de prueba",
+            externalReference = "retry-customer-payment-operation",
+            paymentMethod = "Efectivo"
+        )
+        assertTrue("El reintento exacto del cobro debe devolver Accepted.",
+            duplicateCustomerPayment is PaymentValidation.Accepted)
         assertEquals(1, dao.paymentHistoryForSale(saleId).count {
             it.externalReference == "retry-customer-payment-operation"
         })
@@ -5937,14 +5936,13 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(firstSupplierPayment is PaymentValidation.Accepted)
 
-        val duplicateSupplierPayment = runCatching {
-            dao.registerSupplierPayment(
-                purchaseId, 3_000L, timestamp, "Pago de prueba",
-                externalReference = "retry-supplier-payment-operation",
-                paymentMethod = "Efectivo"
-            )
-        }
-        assertTrue(duplicateSupplierPayment.isFailure)
+        val duplicateSupplierPayment = dao.registerSupplierPayment(
+            purchaseId, 3_000L, timestamp, "Pago de prueba",
+            externalReference = "retry-supplier-payment-operation",
+            paymentMethod = "Efectivo"
+        )
+        assertTrue("El reintento exacto del pago al proveedor debe devolver Accepted.",
+            duplicateSupplierPayment is PaymentValidation.Accepted)
         assertEquals(1, dao.supplierPaymentsForPurchase(purchaseId).count {
             it.externalReference == "retry-supplier-payment-operation"
         })
