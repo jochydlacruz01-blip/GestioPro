@@ -1308,3 +1308,13 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Límite: este rastreo confirma el orden de éxito, pero no demuestra por sí solo cómo cada editor conserva los campos, muestra el error y mantiene el mismo identificador de operación al reintentar. Esos callbacks y el manejo común de excepciones quedan como siguiente tramo de P0-02.
 - No se modificó código; no se justificaba un cambio productivo sin defecto demostrado.
 
+
+
+## P0-02 — propagación correcta de cancelación en devoluciones y reversiones (11-12-2026)
+
+- En la revisión de callbacks suspendidos se encontró que los editores de devolución de venta, devolución a proveedor y reversión de estado de cuenta capturaban `Exception` de forma general, incluyendo `CancellationException`. Esto podía convertir la cancelación normal de una coroutine (por ejemplo, al abandonar el componente) en un error de negocio en UI.
+- Corrección mínima en `MainActivity.kt`: los tres callbacks ahora capturan y relanzan primero `CancellationException`; las excepciones de persistencia siguen mostrándose al usuario, el estado de los borradores/motivo solo se limpia tras éxito y `busy/reversing` se libera en `finally`.
+- No se cambiaron reglas de negocio, validaciones, consultas DAO, esquema Room, migraciones, datos reales, applicationId, firma ni versionado.
+- Commit de código: `7aebdeff9a3293a35f6f6456b439807fbaa5b3f5`, rama `playstore-production`.
+- CI #1047, run `48808018301`: en ejecución al registrar esta nota; android-build y ambas suites instrumentadas todavía no han concluido. No considerar el cambio aprobado hasta revisar todos los jobs.
+- La auditoría P0-02 sigue abierta: se continuará rastreando los demás callbacks de escritura suspendida para identificar capturas equivalentes y comprobar idempotencia/estado ante cancelación. No declarar cierre de P0-02 ni APK estable por este cambio aislado.
