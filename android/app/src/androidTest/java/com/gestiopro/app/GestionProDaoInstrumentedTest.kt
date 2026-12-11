@@ -832,6 +832,25 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentySixToTwentySevenAddsZeroDeliveryAndPreservesHistoricalTotals() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("ALTER TABLE sales DROP COLUMN deliveryCents")
+        db.execSQL("""INSERT INTO sales (
+            id, customerId, subtotalCents, discountCents, totalCents,
+            paidCents, balanceCents, status, createdAt, dueAt
+        ) VALUES ('legacy-delivery-sale', NULL, 10000, 1000, 9000, 0, 9000, 'open', '2026-12-01T10:00:00', NULL)""")
+
+        GestionProDatabase.MIGRATION_26_27.migrate(db)
+
+        db.query("SELECT deliveryCents, totalCents, balanceCents FROM sales WHERE id = 'legacy-delivery-sale'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0L, cursor.getLong(0))
+            assertEquals(9_000L, cursor.getLong(1))
+            assertEquals(9_000L, cursor.getLong(2))
+        }
+    }
+
+    @Test
     fun migrationTwentyFiveToTwentySixCreatesProductSupplierIndex() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE products")
@@ -2007,6 +2026,26 @@ class GestionProDaoInstrumentedTest {
         // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
         // Transfers 3,000 + 2,000 + 700 must not affect the cash closing.
         assertEquals(500L, closing.netCashFlowCents)
+    }
+
+    @Test
+    fun saleDeliveryChargeIsPersistedAndIncludedInReceivableTotal() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
+        val sale = sale("delivery-sale", 10_000L).copy(
+            discountCents = 1_000L,
+            deliveryCents = 500L,
+            totalCents = 9_500L,
+            balanceCents = 9_500L
+        )
+
+        dao.createSaleWithLines(sale, listOf(saleLine("delivery-sale")))
+
+        val saved = dao.findSale("delivery-sale")!!
+        assertEquals(500L, saved.deliveryCents)
+        assertEquals(9_500L, saved.totalCents)
+        assertEquals(9_500L, saved.balanceCents)
+        assertEquals(0L, saved.paidCents)
     }
 
     @Test
