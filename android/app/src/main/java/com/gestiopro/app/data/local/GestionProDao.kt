@@ -2071,7 +2071,8 @@ abstract class GestionProDao {
         requireOpenPeriod(sale.createdAt)
         require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
         require(sale.discountCents <= sale.subtotalCents)
-        require(sale.totalCents == sale.subtotalCents - sale.discountCents)
+        require(sale.deliveryCents >= 0L)
+        require(sale.totalCents == Math.addExact(sale.subtotalCents - sale.discountCents, sale.deliveryCents))
         require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
         require(sale.status == "open")
         sale.customerId?.let { customerId ->
