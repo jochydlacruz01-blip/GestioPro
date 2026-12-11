@@ -44,7 +44,7 @@ fun saleInvoiceMessage(
         if (email.isNotBlank()) append("Correo: $email\n")
         if (businessWhatsapp.isNotBlank()) append("WhatsApp del negocio: $businessWhatsapp\n")
         append("\nCliente: ${customerName.ifBlank { "Cliente" }}\n")
-        append("Documento: ${saleReference.take(8)}\nFecha: ${saleDate.take(10)}\n")
+        append("Referencia: $saleReference\nFecha: ${saleDate.take(10)}\n")
         if (detail.isNotBlank()) append("\nDETALLE\n$detail\n")
         append("\nRESUMEN DE LA VENTA\n")
         append("Subtotal: ${money(subtotalCents)}\n")
