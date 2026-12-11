@@ -5437,6 +5437,19 @@ class GestionProDaoInstrumentedTest {
         assertEquals("La venta y su anulación en el mismo mes deben neutralizarse.", 0L, report.salesCents)
         assertEquals("La compra y su anulación en el mismo mes deben neutralizarse.", 0L, report.purchasesCents)
         assertEquals("La utilidad debe quedar neutralizada en el mismo mes.", 0L, profit.grossProfitCents)
+        val reportRows = dao.periodTransactionsPage(start, end, 50, 0)
+        assertEquals(1, reportRows.count {
+            it.operationType == "Venta" && it.referenceId == "sale-same-period-cancel"
+        })
+        assertEquals(1, reportRows.count {
+            it.operationType == "Anulación de venta" && it.referenceId == "sale-same-period-cancel"
+        })
+        assertEquals(1, reportRows.count {
+            it.operationType == "Compra" && it.referenceId == "purchase-same-period-cancel"
+        })
+        assertEquals(1, reportRows.count {
+            it.operationType == "Anulación de compra" && it.referenceId == "purchase-same-period-cancel"
+        })
         assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
         assertEquals(0L, dao.findProduct(secondProduct.id)!!.stockMilliUnits)
     }
