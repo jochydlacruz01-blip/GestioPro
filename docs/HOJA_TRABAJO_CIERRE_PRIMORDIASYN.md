@@ -1184,4 +1184,4 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - CSV: incluye resumen mensual y detalle paginado (500 registros por página), con neutralización de fórmulas en columnas de texto. Se revisaron también los exportadores auxiliares de inventario, CxC y CxP.
 - La suite `ReportExportTest.kt` contiene pruebas de importes, desglose efectivo, CxC aging, inventario, paginación, comillas, caracteres y neutralización de fórmulas. No se encontró una omisión estática concreta que requiera modificar el exportador.
 - **Pendiente:** abrir los archivos PDF y CSV generados en un dispositivo real, revisar legibilidad, totales y filas completas; esta revisión de código no sustituye esa prueba.
-- La prueba integrada de caja/banco quedó en CI #? (run `48783209043`); al documentar este punto el workflow seguía en ejecución, sin fallos reportados todavía.
+- La prueba integrada de caja/banco quedó en el workflow run `48783209043`; al documentar este punto el workflow seguía en ejecución, sin fallos reportados todavía.
