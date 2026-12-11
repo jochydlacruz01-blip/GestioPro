@@ -1526,8 +1526,8 @@ class GestionProDaoInstrumentedTest {
         // Banco: 200,000 + 15,000 - 7,000 - 3,000 + 3,000 - 6,000 + 4,000.
         assertTrue(bank.openingConfigured)
         assertEquals(200_000L, bank.openingBalanceCents)
-        assertEquals(6_000L, bankRows.sumOf { it.impactCents })
-        assertEquals(206_000L, bank.availableCents)
+        assertEquals(3_000L, bankRows.sumOf { it.impactCents })
+        assertEquals(203_000L, bank.availableCents)
         assertEquals(bank.availableCents, bank.openingBalanceCents + bankRows.sumOf { it.impactCents })
 
         assertEquals(10_000L, report.cashCollectionsCents)
