@@ -1360,6 +1360,10 @@ abstract class GestionProDao {
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
+            WHERE NOT (
+                pay.reversalOfPaymentId IS NULL
+                AND LOWER(TRIM(COALESCE(pay.note, ''))) = 'pago inicial'
+            )
             WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
 
             UNION ALL
@@ -1422,9 +1426,26 @@ abstract class GestionProDao {
     @Query("""
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
-                   COALESCE(c.name, 'Cliente ocasional') AS counterparty, 'Venta registrada' AS details,
-                   s.totalCents AS amountCents, 0 AS cashImpactCents, 0 AS balanceImpactCents,
-                   s.status AS status
+                   COALESCE(c.name, 'Cliente ocasional') AS counterparty,
+                   CASE WHEN EXISTS (
+                       SELECT 1 FROM payments initialPay
+                       WHERE initialPay.saleId = s.id
+                         AND initialPay.reversalOfPaymentId IS NULL
+                         AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
+                   ) THEN 'Venta registrada · Pago inicial · ' || COALESCE((
+                       SELECT GROUP_CONCAT(DISTINCT initialPay.paymentMethod)
+                       FROM payments initialPay
+                       WHERE initialPay.saleId = s.id
+                         AND initialPay.reversalOfPaymentId IS NULL
+                         AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
+                   ), '') ELSE 'Venta registrada' END AS details,
+                   s.totalCents AS amountCents,
+                   COALESCE((SELECT SUM(initialPay.amountCents) FROM payments initialPay
+                       WHERE initialPay.saleId = s.id
+                         AND initialPay.reversalOfPaymentId IS NULL
+                         AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
+                         AND LOWER(TRIM(initialPay.paymentMethod)) IN ('efectivo', 'cash')), 0) AS cashImpactCents,
+                   0 AS balanceImpactCents, s.status AS status
             FROM sales s LEFT JOIN customers c ON c.id = s.customerId
             WHERE s.status != 'cancelled'
 
