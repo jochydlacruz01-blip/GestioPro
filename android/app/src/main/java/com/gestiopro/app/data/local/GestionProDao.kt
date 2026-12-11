@@ -2577,6 +2577,61 @@ abstract class GestionProDao {
     }
 
 
+    @Query("SELECT * FROM payments WHERE id = :paymentId LIMIT 1")
+    abstract suspend fun paymentById(paymentId: String): PaymentEntity?
+
+    @Query("SELECT COUNT(*) FROM payments WHERE externalReference = :reference")
+    abstract suspend fun paymentReferenceCount(reference: String): Int
+
+    /** Reverses a customer collection using a negative compensating ledger row. */
+    @Transaction
+    open suspend fun reverseSalePayment(
+        paymentId: String, reversedAt: String, reason: String
+    ): Boolean {
+        requireOpenPeriod(reversedAt)
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val original = paymentById(paymentId)
+            ?: throw IllegalArgumentException("No se encontró el cobro original.")
+        require(original.amountCents > 0L && !original.externalReference.orEmpty().startsWith("REVERSAL:")) {
+            "Solo se puede revertir un cobro original."
+        }
+        require(reversedAt >= original.paidAt) {
+            "La reversión no puede tener fecha anterior al cobro original."
+        }
+        val reversalReference = "REVERSAL:$paymentId"
+        require(paymentReferenceCount(reversalReference) == 0) {
+            "Este cobro ya fue revertido."
+        }
+        val sale = findSale(original.saleId)
+            ?: throw IllegalArgumentException("La venta asociada ya no existe.")
+        require(sale.status != "cancelled") {
+            "No se puede revertir un cobro de una venta anulada."
+        }
+        require(sale.paidCents >= original.amountCents) {
+            "El saldo aplicado no permite revertir este cobro."
+        }
+        val nextPaid = sale.paidCents - original.amountCents
+        val nextBalance = sale.totalCents - nextPaid
+        require(nextPaid >= 0L && nextBalance >= 0L) {
+            "La reversión produciría saldos inconsistentes."
+        }
+        insertPayment(PaymentEntity(
+            id = UUID.randomUUID().toString(),
+            saleId = original.saleId,
+            amountCents = -original.amountCents,
+            paidAt = reversedAt,
+            note = "REVERSIÓN de cobro ${original.id}: ${reason.trim()}",
+            externalReference = reversalReference,
+            paymentMethod = original.paymentMethod
+        ))
+        val nextStatus = if (nextPaid == 0L) "open" else if (nextBalance == 0L) "paid" else "partial"
+        check(updateSalePayment(original.saleId, nextPaid, nextBalance, nextStatus) == 1) {
+            "No se pudo actualizar el saldo de la venta tras la reversión."
+        }
+        return true
+    }
+
+
     @Query("SELECT * FROM sale_lines WHERE saleId = :saleId")
     abstract suspend fun saleLinesForSale(saleId: String): List<SaleLineEntity>
     @Query("SELECT * FROM sale_lines WHERE id = :lineId LIMIT 1")
