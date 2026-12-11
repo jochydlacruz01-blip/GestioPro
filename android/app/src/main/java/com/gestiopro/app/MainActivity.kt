@@ -1562,13 +1562,16 @@ private fun GestionProApp(
                     }
                     Section.SALES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { operationId, partyId, cart, discount, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
+                                val deliveryCents = cents(delivery)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
+                                require(deliveryCents >= 0L) { "El cargo de delivery no puede ser negativo." }
+                                val total = Math.addExact(subtotal - discountCents, deliveryCents)
                                 val now = LocalDateTime.now().toString()
-                                val sale = SaleEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
+                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
                                 val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
                                 withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Venta registrada; inventario descontado."
@@ -1617,6 +1620,7 @@ private fun GestionProApp(
                                                     if (sale.discountCents > 0L) {
                                                         append("Descuento aplicado: -${money(sale.discountCents)}\n")
                                                     }
+                                                    if (sale.deliveryCents > 0L) append("Delivery: +${money(sale.deliveryCents)}\n")
                                                     append("TOTAL FINAL A PAGAR: ${money(sale.totalCents)}\n")
                                                     append("Pagado: ${money(sale.paidCents)}\nSaldo pendiente: ${money(sale.balanceCents)}")
                                                     if (!sale.dueAt.isNullOrBlank()) append("\nVence: ${sale.dueAt.take(10)}")
@@ -1640,7 +1644,7 @@ private fun GestionProApp(
                     }
                     Section.PURCHASES -> {
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { operationId, partyId, cart, discount, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -3619,7 +3623,7 @@ internal fun appendDraftTransactionLine(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
@@ -3628,6 +3632,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var qtyText by rememberSaveable { mutableStateOf("1") }
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
+    var delivery by rememberSaveable { mutableStateOf("0") }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
     var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var creditMode by rememberSaveable { mutableStateOf(false) }
@@ -3718,8 +3723,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
         Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
+        if (isSale) {
+            Field("Cargo de delivery (RD$ · opcional)", delivery, { delivery = it }, KeyboardType.Decimal)
+            Text("Si el cliente recibe el producto por delivery, agrega aquí el cargo. Déjalo en 0 si no aplica.", color = Muted, fontSize = 12.sp)
+        }
         val occasionalSale = isSale && partyId.isBlank()
-        val totalPreview = (subtotal - runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)).coerceAtLeast(0L)
+        val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
+        val deliveryPreview = if (isSale) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
+        val totalPreview = Math.addExact(subtotal - discountPreview, deliveryPreview)
         if (occasionalSale) {
             Text(
                 "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
@@ -3791,7 +3802,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             busy = true; error = null
             scope.launch { try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
-                val total = subtotal - off
+                val deliveryAmount = if (isSale) cents(delivery) else 0L
+                require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
+                val total = Math.addExact(subtotal - off, deliveryAmount)
                 val initial = when {
                     occasionalSale || !creditMode -> total
                     else -> cents(initialPayment)
@@ -3803,9 +3816,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
                 require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
                 val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
-                save(operationId, partyId.ifBlank { null }, cart, discount, paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                discount = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                discount = "0"; delivery = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
             } catch (e: CancellationException) {
                 throw e
