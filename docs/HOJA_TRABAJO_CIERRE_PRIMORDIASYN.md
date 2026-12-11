@@ -727,3 +727,19 @@ Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb274
 - Resultado: regresión de atomicidad añadida y CI global aprobada. No cierra toda la matriz P0 ni la validación física de devoluciones, caja/banco y reportes.
 
 **Última actualización:** 2026-12-11. CI #972 run `48689296323`, SUCCESS.
+
+
+## Revisión de configuración y privacidad — 2026-12-11
+
+Rama revisada: `playstore-production`.
+
+- Configuración Android observada en `android/app/build.gradle.kts`: `applicationId=com.gestiopro.app`, `minSdk=26`, `compileSdk=36`, `targetSdk=36`, `versionCode=1`, `versionName=0.1.0`. El build Debug agrega el sufijo `.sandbox`, evitando instalar la compilación de pruebas encima de la aplicación de producción.
+- Manifest fuente: etiqueta PrimordiaSyn, `allowBackup=false`, `usesCleartextTraffic=false`, Activity principal exportada como launcher y FileProvider no exportado con concesión temporal de URI. No declara permisos Android explícitos. La aprobación CI del Manifest combinado Release y su allowlist sigue siendo la evidencia de Release disponible.
+- `data_extraction_rules.xml` excluye root, bases de datos, preferencias y archivos tanto de cloud backup como de device transfer. Esto es coherente con el respaldo manual cifrado y evita confiar la copia de datos comerciales al backup automático de Android.
+- Perfil del negocio (`BusinessProfile.kt`) guarda nombre comercial, propietario, teléfono, WhatsApp, dirección, correo e identificación fiscal en preferencias privadas de la app, no en SQLCipher. Es almacenamiento privado del sandbox Android, pero no tiene cifrado de campo propio. Debe permanecer explícito en Data safety y en la política; cualquier migración a almacenamiento cifrado requiere diseñar y probar lectura/migración de datos existentes y restauración de respaldos, por lo que no se cambia a ciegas.
+- El código de respaldo confirma cifrado portátil AES-256-GCM con PBKDF2-HMAC-SHA256 y 600.000 iteraciones; el formato antiguo SQLite plano se admite por compatibilidad. La restauración de esos respaldos ya fue confirmada físicamente por el usuario; la compatibilidad debe seguir protegida por pruebas de regresión.
+- Dependencias directas de producción observadas: AndroidX/Compose, Room, SQLCipher y AndroidX SQLite; no se declararon SDK directos de anuncios/analítica en el archivo Gradle revisado. **El inventario transitivo de Release y la prueba de tráfico siguen pendientes**, por lo que no se declara ausencia total de transmisión o recopilación.
+- `versionCode=1` no se modifica sin conocer el historial de publicación en Play Console. Si ya existió una versión publicada con ese código, habrá que incrementarlo antes de cargar una actualización.
+- No se encontraron en este lote datos que permitan completar titular legal, correo público de privacidad/soporte, domicilio/jurisdicción ni URL HTTPS de política. Son bloqueos externos que no deben inventarse.
+
+**Conclusión de este lote:** configuración base y flujos de almacenamiento revisados; no se detectó motivo para cambiar el código de forma preventiva. Continúan abiertos el inventario transitivo, tráfico Release, Data safety, política pública, datos legales del titular, protección de rama, firma de Release y validaciones físicas/funcionales restantes.
