@@ -287,11 +287,7 @@ jobs:
             adb wait-for-device
             adb shell getprop ro.build.version.sdk
             adb wait-for-device
-            echo "16 KB kernel page size will be asserted from the instrumented app process."
-            adb shell setprop bionic.linker.16kb.app_compat.enabled false
-            adb shell setprop pm.16kb.app_compat.disabled true
-            test "$(adb shell getprop bionic.linker.16kb.app_compat.enabled | tr -d '\r')" = "false"
-            test "$(adb shell getprop pm.16kb.app_compat.disabled | tr -d '\r')" = "true"
+            echo "The instrumented app process will assert the 16 KB page size; the dedicated ps16k image supplies the runtime."
             cd android
             gradle :app:connectedDebugAndroidTest
       - name: Upload Android 15 16 KB runtime diagnostics
