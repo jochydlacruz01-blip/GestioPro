@@ -964,3 +964,14 @@ Rama revisada: `playstore-production`.
 - Auditar dependencias/SDKs, flujos de datos, exportación/compartición de archivos, almacenamiento de credenciales y controles de sesión para preparar una declaración Data safety verificable.
 - Confirmar si existe una pantalla/enlace de privacidad dentro de la aplicación; sigue abierto el bloqueo de política pública y datos legales verificados del desarrollador.
 - No crear política con datos de contacto inventados ni declarar prácticas de terceros sin evidencia de dependencias y comportamiento.
+
+
+### Auditoría de autenticación y almacenamiento local — revisión estática
+
+- `MainActivity` bloquea el acceso hasta confirmar el bloqueo seguro del dispositivo mediante `BiometricPrompt` (biometría o credencial del dispositivo). La sesión se conserva en cambios de configuración y durante el selector externo; un reinicio real del proceso vuelve a iniciar bloqueada. La actividad de autenticación no está exportada.
+- Esta protección depende de la seguridad configurada en Android; no equivale a cuentas independientes, roles comerciales ni licencia remota por usuario/dispositivo.
+- La base Room está protegida con SQLCipher; su clave aleatoria se envuelve con AES-GCM mediante una clave de Android Keystore. El flujo de migración cifra una copia verificada y conserva ruta de recuperación ante interrupciones.
+- Los respaldos portátiles usan AES-GCM autenticado y PBKDF2-HMAC-SHA256 (600.000 iteraciones); el formato heredado SQLite sin cifrar se admite explícitamente para recuperar respaldos antiguos. Mantener esta compatibilidad documentada y no tratar esos archivos heredados como respaldos nuevos seguros.
+- La configuración Gradle inspeccionada declara dependencias directas de AndroidX/Compose/Room, SQLCipher y pruebas; no se observó SDK directo de publicidad/analítica ni permiso `INTERNET` en el manifiesto principal. Completar inventario de dependencias transitivas y manifiesto fusionado antes de Data safety.
+- La aplicación no tiene actualmente evidencia de un servicio/backend de licencias. Por tanto, no se debe prometer demostración temporal revocable en línea ni implementar validación remota como si ya existiera infraestructura. Esa función requeriría definir y aprobar un backend, tratamiento de datos, conectividad y costos.
+- Sin cambios de código ni permisos en esta revisión. La política pública, el enlace de privacidad dentro de la app y Data safety siguen bloqueando la publicación; requieren información verificada del desarrollador y revisión completa de los flujos de datos.
