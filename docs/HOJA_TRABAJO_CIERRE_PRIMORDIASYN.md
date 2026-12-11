@@ -1516,3 +1516,25 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - En CI #1055, Gradle resolvió correctamente el grafo Release y produjo el artefacto de inventario; la acción de GitHub falló únicamente al intentar publicar el snapshot porque el repositorio tiene Dependency Graph desactivado.
 - Se ajustó el job `release-dependency-submission` para que ese envío sea `continue-on-error: true` mientras la configuración del repositorio siga desactivada. El intento y el error quedan visibles en el log; no se presenta el snapshot como publicado ni se bloquea el resto de la validación Android por una capacidad de configuración externa.
 - Cambio en workflow commit: `a66e2fd8d383536dd231298939874f77fa581da1`. El nuevo workflow queda pendiente de CI; no se declara validado hasta revisar el siguiente run.
+
+
+### Verificación final de CI #1056 — reintento Android 15 aprobado (2026-12-11)
+
+- Run 48847540430, intento 2, commit probado a66e2fd8d383536dd231298939874f77fa581da1: SUCCESS global.
+- Jobs android-build, android-instrumented-tests, android-16kb-runtime-tests, Publish resolved Gradle dependency graph y commit-room-schemas: SUCCESS.
+- Android 15 google_apis_ps16k: 167 pruebas ejecutadas, 0 fallidas y 0 omitidas. El intento anterior del mismo run había sufrido una caída del proceso del emulador; el reintento completó la suite. Se conserva el fallo inicial como antecedente.
+- Android 16 instrumentadas aprobadas; build/Lint, APK Debug, AAB Release sin firma, verificaciones 16 KB y snapshots Room aprobados.
+- Artefactos: APK Debug ID 16556464245; AAB unsigned ID 16557497744; inventario de dependencias ID 16555279088; reportes unitarios ID 16555214026. No son una release firmada ni validación física.
+- El job Dependency Graph finalizó SUCCESS en el reintento y el JSON se archivó como artefacto 16556552253. Generar/archivar el JSON no equivale a un análisis SCA/CVE completo ni demuestra por sí solo que GitHub esté mostrando alertas.
+- commit-room-schemas finalizó SUCCESS. La rama permanece playstore-production; commit documental más reciente consultado: 8f153d7a8aa6db8a7a6bcdf63c7cbfd39c540144.
+- No se firmó ni publicó ningún APK/AAB y no se tocaron datos reales.
+
+### Seguimiento de incidencia: venta duplicada en reporte
+
+- Se revisó el flujo de exportación PDF/CSV y el listado de operaciones financieras en MainActivity.kt, junto con periodTransactionsPage y sus pruebas instrumentadas en GestionProDaoInstrumentedTest.kt.
+- El test periodReportDetailIncludesInitialCashPaymentInSaleCashImpact comprueba que una venta con varias líneas se presenta una sola vez y que el pago inicial queda consolidado en la fila de venta; los abonos posteriores aparecen por separado. Otras pruebas comprueban una fila de venta y una fila de anulación cuando ambas operaciones realmente existen.
+- La exportación PDF pagina el detalle con offset acumulado por cantidad de filas; CSV también pagina por offset. En el código inspeccionado no se encontró una segunda inserción explícita de cada fila en esos bucles.
+- Incidencia no cerrada: esta revisión no reproduce la pantalla/archivo que el usuario reportó y no demuestra que el duplicado visual haya desaparecido. No se aplicó deduplicación global, porque podría ocultar operaciones legítimas. Se requiere identificar si la duplicación está en el reporte visible, historial, PDF o CSV y reproducirla con fixture sintético antes de modificar.
+- Mantener P1-03 abierto y no declarar el reporte libre de duplicados hasta una regresión que reproduzca el escenario del usuario y pruebe la salida exacta.
+
+Última actualización: 2026-12-11. CI #1056 run 48847540430, intento 2, SUCCESS; commit probado a66e2fd8d383536dd231298939874f77fa581da1.
