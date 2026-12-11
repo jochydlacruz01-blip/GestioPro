@@ -1204,3 +1204,12 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Se corrigió únicamente el número esperado de filas de 6 a 5. Se conservan las aserciones de neto bancario +3,000 centavos y saldo final 203,000 centavos.
 - Commit correctivo: `baeaa83faa7c3f6e04e5732108eb5ac3f2e903c9`, rama `playstore-production`.
 - Nuevo CI del commit: pendiente. La lógica productiva no se modificó.
+
+
+### Tercera corrección de expectativas del ledger bancario — 11-12-2026
+
+- CI run `48788596704` terminó con `android-build` y `commit-room-schemas` en SUCCESS, pero fallaron las dos suites instrumentadas (Android 16 y Android 15 16 KB).
+- Los logs mostraron dos expectativas intercambiadas: el test integrado esperaba 6 filas y recibió 5; el test `bankBalanceSeparatesTransferMovementsFromCash` esperaba 5 y recibió 6.
+- Causa confirmada en el SQL de `bankMovementsBetween`: la anulación de un gasto bancario por transferencia genera una segunda fila compensatoria (`Anulación de gasto`). Por eso el escenario independiente que anula ese gasto contiene 6 filas. El escenario integrado anula un gasto en efectivo, que no debe entrar al banco, y contiene 5 filas.
+- Corregidas solo las expectativas de los dos tests, sin cambiar DAO ni lógica productiva. Commit: `37cc32d0ab63a3fda4335ac2a2b3ba9a8a6ebbf6`, rama `playstore-production`.
+- Nuevo CI pendiente. Mantener bloqueada la aceptación de conciliación hasta que ambos jobs instrumentados pasen.
