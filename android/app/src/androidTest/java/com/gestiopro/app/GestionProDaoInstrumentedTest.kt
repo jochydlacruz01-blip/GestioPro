@@ -1684,11 +1684,15 @@ class GestionProDaoInstrumentedTest {
         )
         val saleRow = rows.single { it.operationType == "Venta" && it.referenceId == "report-initial-cash" }
         assertEquals(6_000L, saleRow.cashImpactCents)
-        assertEquals(1, rows.count { it.operationType == "Cobro" && it.referenceId == "report-initial-cash" })
-        assertEquals(1_000L, rows.single {
-            it.operationType == "Cobro" && it.referenceId != "report-initial-cash" &&
-                it.details.contains("Abono posterior")
-        }.amountCents)
+        // Initial collection is consolidated into the sale row; it must not
+        // appear as a second "Cobro" row. Later collections remain independent rows.
+        assertEquals(0, rows.count {
+            it.operationType == "Cobro" && it.details.substringBefore(" · ") == "Pago inicial"
+        })
+        val laterCollection = rows.single {
+            it.operationType == "Cobro" && it.details.contains("Abono posterior")
+        }
+        assertEquals(1_000L, laterCollection.amountCents)
     }
 
     @Test
