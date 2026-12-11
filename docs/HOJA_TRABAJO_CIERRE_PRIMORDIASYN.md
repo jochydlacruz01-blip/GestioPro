@@ -743,3 +743,22 @@ Rama revisada: `playstore-production`.
 - No se encontraron en este lote datos que permitan completar titular legal, correo público de privacidad/soporte, domicilio/jurisdicción ni URL HTTPS de política. Son bloqueos externos que no deben inventarse.
 
 **Conclusión de este lote:** configuración base y flujos de almacenamiento revisados; no se detectó motivo para cambiar el código de forma preventiva. Continúan abiertos el inventario transitivo, tráfico Release, Data safety, política pública, datos legales del titular, protección de rama, firma de Release y validaciones físicas/funcionales restantes.
+
+## Corrección de idempotencia — apertura de caja desde Reportes (2026-12-11)
+
+- En la revisión de ambas pantallas de flujo de efectivo se encontró que la apertura de caja de la sección **Reportes** recibía `operationId`, pero construía `CashOpeningBalanceEntity` con un UUID nuevo. Eso anulaba la protección de reintentos del DAO en esa ruta y podía crear aperturas duplicadas si se repetía el guardado después de un resultado incierto.
+- Se corrigió `MainActivity.kt` para reutilizar el identificador estable `operationId`, igual que la pantalla de Flujo de efectivo y la apertura bancaria.
+- El DAO ya tiene la prueba instrumentada `retryingSameOpeningBalancesAndExpenseDoesNotCreateDuplicates`, que verifica que repetir una misma referencia de apertura de caja/banco no inserte duplicados. La corrección de UI debe pasar CI antes de marcarse como cerrada.
+- Commit de código: `5158c96c6ff096c16e29111f4cc8da6830abf4d7`, rama `playstore-production`.
+- Estado: **CORREGIDO EN CÓDIGO / CI PENDIENTE**. No se ha hecho prueba física de esta ruta. Mantener P0-01 abierto hasta CI y prueba aislada de flujo de caja.
+
+## Auditoría funcional-financiera — verificación de rutas existentes (2026-12-11)
+
+- Se revisaron entidades, DAO, pantallas y pruebas de saldos iniciales, CxC, CxP, pagos/abonos, caja/banco, inventario y producción.
+- Los saldos iniciales de clientes y proveedores tienen pagos separados, validación de sobrepago, fecha mínima, idempotencia, historial, estado de cuenta y reversión compensatoria. Los reportes descuentan abonos/reversiones y clasifican efectivo frente a transferencia.
+- CxC incluye facturas y saldos iniciales en el auxiliar de antigüedad; la prueba cubre vencimiento ayer/hoy/mañana y fecha ausente. El CSV también distingue esos estados.
+- CxP mantiene facturas y saldo inicial por separado, pagos trazables, estados de cuenta y totales de período. No se encontró una función simétrica `payablesAging` con días vencidos para proveedores; la lista de compras pendientes se ordena por fecha de vencimiento. Registrar como mejora funcional a decidir, no como defecto de saldo.
+- Inventario cuenta con libro de movimientos y pruebas de conciliación entre existencias y movimientos, devoluciones, anulaciones, ajustes y rollback multiproducto.
+- Producción por receta y rápida registra consumos, costo ponderado y entradas de producto terminado en transacción; pruebas cubren costo, reintento y rollback. El usuario ya confirmó físicamente que producción por receta y notas libres funcionan.
+- CI #972 ejecutó 158 instrumentadas en Android 15 16 KB (0 fallos, 0 omitidas) y 159 en Android 16 (0 fallos, 1 omitida: el test específico de tamaño de página, reservado al emulador Android 15 16 KB).
+- Esta revisión no demuestra conciliación física ni exportaciones CSV/PDF probadas en el teléfono. P0-01/P0-02/P0-03/P0-04/P0-05 y PHY-08 siguen abiertos hasta ejecutar CI sobre el commit de corrección y las pruebas controladas pendientes.
