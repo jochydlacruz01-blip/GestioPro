@@ -762,3 +762,30 @@ Rama revisada: `playstore-production`.
 - Producción por receta y rápida registra consumos, costo ponderado y entradas de producto terminado en transacción; pruebas cubren costo, reintento y rollback. El usuario ya confirmó físicamente que producción por receta y notas libres funcionan.
 - CI #972 ejecutó 158 instrumentadas en Android 15 16 KB (0 fallos, 0 omitidas) y 159 en Android 16 (0 fallos, 1 omitida: el test específico de tamaño de página, reservado al emulador Android 15 16 KB).
 - Esta revisión no demuestra conciliación física ni exportaciones CSV/PDF probadas en el teléfono. P0-01/P0-02/P0-03/P0-04/P0-05 y PHY-08 siguen abiertos hasta ejecutar CI sobre el commit de corrección y las pruebas controladas pendientes.
+
+## Actualización de continuidad — CI #973 y siguiente lote (2026-12-11)
+
+- Rama actual confirmada: `playstore-production`.
+- HEAD actual al revisar: `368ab4dc3018a621ffa8bee0c2cab1bf570a93f7` (commit documental: “Record cash opening idempotency fix and financial audit”).
+- CI #973 / run `48691548069`: **SUCCESS global** sobre el commit de código `5158c96c6ff096c16e29111f4cc8da6830abf4d7`. Los cuatro jobs terminaron SUCCESS: `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas`.
+- El job de build completó unit tests, compilación de instrumentadas, verificación de esquema Room, Android Lint, APK Debug, AAB Release unsigned, auditoría de permisos del Manifest combinado y validación Bundletool/alineación 16 KB. Los jobs instrumentados Android 16 y Android 15 16 KB finalizaron SUCCESS.
+- Con esto, la corrección de idempotencia de apertura de caja desde Reportes queda **CORREGIDA + CI**. Sigue pendiente la comprobación física aislada de esa ruta y la conciliación final de caja.
+- La rama continúa sin protección configurada (`protected=false`); la activación de reglas/branch protection requiere permisos administrativos del repositorio. No se cambia en este lote.
+- La referencia de la hoja anterior a CI #972/commit `351b552` se conserva como evidencia histórica; el estado más reciente es CI #973/commit `5158c96` y HEAD documental `368ab4d`.
+
+### Hallazgo concreto pendiente — auxiliar de antigüedad de CxP
+
+- El DAO ya expone `ReceivableAgingRow` y `receivablesAging(today)`, y la pantalla Reportes carga/exporta el auxiliar de CxC.
+- Para proveedores existe `openPayables()` y estado de cuenta individual, pero no se encontró una estructura ni consulta equivalente `PayableAgingRow` / `payablesAging(today)` con días vencidos y saldo pendiente por proveedor.
+- Trabajo siguiente: crear auxiliar simétrico de CxP que incluya facturas pendientes y saldos iniciales, pagos/reversiones aplicados, fecha de vencimiento, días vencidos y proveedor; añadir exportación CSV y pruebas para vencido/hoy/futuro/sin fecha, abonos parciales y saldos iniciales. No alterar saldos contables ni el cálculo de caja/banco.
+- Clasificación: mejora funcional P1-03; aún no implementada ni probada.
+
+### Mejora aprobada para diseño — cargos adicionales opcionales en ventas
+
+- Requisito confirmado por el usuario: sección completamente opcional y desactivada por defecto. Si no se activa, la venta se registra exactamente como hoy, sin cargos automáticos ni campos obligatorios adicionales.
+- Si se activa, permitir uno o varios conceptos e importes (por ejemplo Delivery, transporte, empaque u otro), visibles en el detalle y total de factura.
+- Los cargos no son líneas de producto, no descuentan inventario y no alteran costo/ganancia bruta de los productos. Deben participar correctamente en total facturado, pagos y CxC, y quedar separados en reportes.
+- Se requiere migración Room no destructiva, respaldo/restauración, anulaciones y política explícita de reembolso; no implementar mediante productos ficticios ni `sale_lines`.
+- Estado: **REQUISITO DEFINIDO / NO IMPLEMENTADO**. Se ejecutará después de cerrar el auxiliar de CxP y con pruebas de migración, cobro, CxC, anulación y devolución.
+
+**Última actualización de esta hoja:** 2026-12-11. Rama `playstore-production`; CI #973 run `48691548069` SUCCESS sobre `5158c96c6ff096c16e29111f4cc8da6830abf4d7`; HEAD documental `368ab4dc3018a621ffa8bee0c2cab1bf570a93f7`.
