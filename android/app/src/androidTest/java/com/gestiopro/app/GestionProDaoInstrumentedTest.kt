@@ -6262,6 +6262,43 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_500L, dao.purchaseById(purchaseId)!!.balanceCents)
         assertEquals(1, dao.supplierPaymentsForPurchase(purchaseId).size)
     }
+    @Test
+    fun saleAndPurchaseCancellationRollbackStockAndStatusWhenLedgerInsertFails() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val saleId = "cancel-atomic-sale"
+        dao.createSaleWithLines(sale(saleId, 10_000L), listOf(saleLine(saleId)))
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_sale_cancel_movement BEFORE INSERT ON stock_movements
+            WHEN NEW.movementType = 'SALE_CANCEL'
+            BEGIN SELECT RAISE(ABORT, 'forced sale cancellation ledger failure'); END
+        """.trimIndent())
+        val saleAttempt = runCatching { dao.cancelUnpaidSale(saleId, timestamp) }
+        assertTrue("El fallo del asiento debe abortar la anulación de venta.", saleAttempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals("open", dao.saleById(saleId)!!.status)
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "SALE_CANCEL" && it.sourceId == saleId })
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_sale_cancel_movement")
+
+        val purchaseId = "cancel-atomic-purchase"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity("cancel-atomic-purchase-line", purchaseId, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
+        )
+        val stockBeforeCancellation = dao.findProduct("product-1")!!.stockMilliUnits
+        val costBeforeCancellation = dao.findProduct("product-1")!!.costCents
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_purchase_cancel_movement BEFORE INSERT ON stock_movements
+            WHEN NEW.movementType = 'PURCHASE_CANCEL'
+            BEGIN SELECT RAISE(ABORT, 'forced purchase cancellation ledger failure'); END
+        """.trimIndent())
+        val purchaseAttempt = runCatching { dao.cancelUnpaidPurchase(purchaseId, timestamp) }
+        assertTrue("El fallo del asiento debe abortar la anulación de compra.", purchaseAttempt.isFailure)
+        assertEquals(stockBeforeCancellation, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(costBeforeCancellation, dao.findProduct("product-1")!!.costCents)
+        assertEquals("open", dao.purchaseById(purchaseId)!!.status)
+        assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "PURCHASE_CANCEL" && it.sourceId == purchaseId })
+    }
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
