@@ -594,11 +594,11 @@ class RestoreRecoveryInstrumentedTest {
                 migrated.rawQuery(
                     "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_products_supplierId'", null
                 ).use { cursor ->
-                    assertTrue("La migración v25 -> v26 debe restaurar el índice esperado.", cursor.moveToFirst())
+                    assertTrue("La migración desde v25 debe restaurar el índice esperado.", cursor.moveToFirst())
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(26, cursor.getInt(0))
+                    assertEquals(27, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()
