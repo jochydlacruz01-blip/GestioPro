@@ -5579,6 +5579,46 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productionOperationIdCannotBeReusedWithDifferentInput() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(5_000L).copy(
+            id = "production-conflict-ingredient", sku = "PRODUCTION-CONFLICT-ING",
+            name = "Ingrediente conflicto", costCents = 100L, updatedAt = timestamp
+        )
+        val output = product(0L).copy(
+            id = "production-conflict-output", sku = "PRODUCTION-CONFLICT-OUT",
+            name = "Producto conflicto", costCents = 0L, updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+        dao.createProductWithOpeningStock(output)
+        val batch = ProductionBatchEntity(
+            id = "production-conflict-batch",
+            operationId = "production-conflict-operation",
+            productId = output.id,
+            quantityMilliUnits = 5_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            additionalCostCents = 0L,
+            mode = "recipe",
+            notes = "Entrada original",
+            createdAt = timestamp
+        )
+        val lines = listOf(
+            ProductionConsumptionEntity("production-conflict-line", batch.id, ingredient.id, 1_000L, 0L, 0L)
+        )
+        dao.registerProductionBatch(batch, lines)
+
+        val conflictingRetry = runCatching {
+            dao.registerProductionBatch(batch.copy(quantityMilliUnits = 6_000L), lines)
+        }
+        assertTrue("La misma clave no puede confirmar una producción con cantidad diferente.", conflictingRetry.isFailure)
+        assertEquals(4_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
+        assertEquals(5_000L, dao.findProduct(output.id)!!.stockMilliUnits)
+        assertEquals(1, dao.productionBatchesPage(20, 0).count { it.operationId == batch.operationId })
+        assertEquals(1, dao.productionConsumptionsForBatch(batch.id).size)
+    }
+
+    @Test
     fun recipeProductionRollsBackEveryWriteWhenFinishedStockUpdateFails() = runBlocking {
         val timestamp = now()
         val milk = product(10_000L).copy(
