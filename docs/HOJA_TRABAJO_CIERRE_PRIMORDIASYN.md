@@ -706,3 +706,11 @@ Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb274
 - Revisión estática adicional de `GestionProDao.kt`: el libro bancario incluye cobros y abonos de saldos iniciales de clientes, pagos a proveedores y abonos a saldos iniciales de proveedores, gastos/anulaciones y devoluciones; separa movimientos por transferencia y calcula saldo acumulado. El libro de caja/operaciones incluye abonos y pagos de saldos iniciales con impacto efectivo solo cuando el método es efectivo. La pantalla carga ambos libros por páginas y limpia datos del período anterior antes de recargar.
 - Esta revisión confirma presencia de rutas SQL/UI, **no** conciliación física de movimientos reales ni verificación de CSV/PDF en dispositivo. P0-05, P1-03 y PHY-08 permanecen abiertos hasta pruebas controladas.
 - Siguiente lote: auditar idempotencia y atomicidad de las operaciones restantes (P0-01/P0-02), con foco en reversos de ventas/devoluciones y pagos iniciales; agregar pruebas de rollback solo donde la cobertura actual no lo demuestre.
+
+
+## Prueba adicional de atomicidad — devolución a proveedor (2026-12-10)
+
+- Commit de prueba: `351b55292a710bf15ee6e6d2034f913197892faa` en `playstore-production`.
+- Se agregó `supplierReturnStockFailureRollsBackEarlierProductAndLedgerChanges` a `GestionProDaoInstrumentedTest.kt`.
+- Escenario sintético: una devolución a proveedor intenta descontar inventario de dos productos; el primer producto tiene existencias y el segundo no. La prueba exige que la transacción revierta el primer descuento y su movimiento, mantenga el total/saldo de la compra y no inserte la devolución.
+- La prueba está **añadida pero pendiente de CI**; no se considera aprobada hasta que Android instrumented tests la ejecuten y pasen.
