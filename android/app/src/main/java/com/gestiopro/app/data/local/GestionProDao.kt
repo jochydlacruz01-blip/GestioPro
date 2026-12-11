@@ -141,6 +141,19 @@ data class ReceivableAgingRow(
     val sourceType: String = "Factura"
 )
 
+data class PayableAgingRow(
+    val purchaseId: String,
+    val supplierId: String?,
+    val supplierName: String,
+    val purchaseDate: String,
+    val dueDate: String?,
+    val totalCents: Long,
+    val paidCents: Long,
+    val balanceCents: Long,
+    val overdueDays: Int,
+    val sourceType: String = "Factura"
+)
+
 data class DashboardSummary(
     val salesTodayCents: Long,
     val receivablesCents: Long,
@@ -1755,6 +1768,64 @@ abstract class GestionProDao {
                  dueDate ASC, customerName COLLATE NOCASE, saleDate ASC
     """)
     abstract suspend fun receivablesAging(today: String): List<ReceivableAgingRow>
+
+    /**
+     * Supplier payable aging from the existing purchase/payment ledgers.
+     * Payment rows are summed through the requested cutoff; negative compensating
+     * entries therefore reverse prior payments without rewriting historical rows.
+     * Opening balances use their own dated payment ledger.
+     */
+    @Query("""
+        SELECT * FROM (
+            SELECT p.id AS purchaseId, p.supplierId AS supplierId,
+                   COALESCE(s.name, 'Proveedor no asignado') AS supplierName,
+                   p.createdAt AS purchaseDate, p.dueAt AS dueDate,
+                   p.totalCents AS totalCents,
+                   COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                       WHERE pay.purchaseId = p.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS paidCents,
+                   p.totalCents - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                       WHERE pay.purchaseId = p.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS balanceCents,
+                   CASE WHEN p.dueAt IS NOT NULL AND substr(p.dueAt, 1, 10) < :today
+                        THEN CAST(julianday(:today) - julianday(substr(p.dueAt, 1, 10)) AS INTEGER)
+                        ELSE 0 END AS overdueDays,
+                   'Factura' AS sourceType
+            FROM purchases p
+            LEFT JOIN suppliers s ON s.id = p.supplierId
+            WHERE p.status != 'cancelled'
+              AND p.totalCents > COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                  WHERE pay.purchaseId = p.id
+                    AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+
+            UNION ALL
+
+            SELECT 'OPENING-' || s.id AS purchaseId, s.id AS supplierId, s.name AS supplierName,
+                   COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) AS purchaseDate,
+                   COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) AS dueDate,
+                   s.openingBalanceCents AS totalCents,
+                   COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
+                       WHERE pay.supplierId = s.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS paidCents,
+                   s.openingBalanceCents - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
+                       WHERE pay.supplierId = s.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS balanceCents,
+                   CASE WHEN COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) < :today
+                        THEN CAST(julianday(:today) - julianday(COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10))) AS INTEGER)
+                        ELSE 0 END AS overdueDays,
+                   'Saldo inicial' AS sourceType
+            FROM suppliers s
+            WHERE s.openingBalanceCents > COALESCE((SELECT SUM(pay.amountCents)
+                FROM supplier_opening_balance_payments pay
+                WHERE pay.supplierId = s.id
+                  AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+        )
+        ORDER BY CASE WHEN sourceType = 'Saldo inicial' THEN 0
+                      WHEN dueDate IS NULL THEN 2
+                      WHEN substr(dueDate, 1, 10) >= :today THEN 1 ELSE 0 END,
+                 dueDate ASC, supplierName COLLATE NOCASE, purchaseDate ASC
+    """)
+    abstract suspend fun payablesAging(today: String): List<PayableAgingRow>
 
     @Query("SELECT * FROM purchases WHERE balanceCents > 0 AND status != 'cancelled' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt ASC, createdAt DESC")
     abstract suspend fun openPayables(): List<PurchaseEntity>
