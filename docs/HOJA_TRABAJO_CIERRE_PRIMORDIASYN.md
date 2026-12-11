@@ -1342,3 +1342,13 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Esta aprobación cierra la validación automatizada de este lote; **no cierra la auditoría completa ni autoriza declarar la APK estable**. Siguen pendientes la revisión completa de operaciones de escritura/idempotencia, la cobertura de migraciones históricas reales con fixtures Room, la auditoría de dependencias y seguridad, y las pruebas físicas de exportaciones y flujos de negocio.
 - La revisión de `DatabaseTransfer.restore()` confirma que el respaldo se descifra y extrae en archivos temporales, se migra/valida antes de reemplazar la base activa, se crea rollback de DB/fotos/perfil y se usa marcador durable de commit para recuperación. La prueba instrumentada `RestoreRecoveryInstrumentedTest` cubre interrupciones antes/después de instalar la base, restauración comprometida, PIN incorrecto, payload SQLite inválido y limpieza de temporales. No se modificó esta ruta porque en esta inspección no se demostró un defecto nuevo.
 - Próximo tramo: terminar rastreo de callbacks suspendidos y claves de idempotencia; ampliar pruebas de migración Room con bases históricas sintéticas y comprobar que ninguna ruta de restore instala payloads no autenticados o incompletos.
+
+
+## Siguiente hallazgo P0-02 — cancelación en callbacks de escritura restantes (11-12-2026)
+
+- Con CI #1050 aprobado, se amplió el rastreo de `MainActivity.kt` a callbacks `launch` que ejecutan escrituras suspendidas.
+- Se localizaron capturas genéricas `catch (Exception)` todavía presentes en operaciones de escritura, entre ellas archivar/reactivar clientes, productos y proveedores; anular ventas/compras y gastos; guardar/editar clientes, productos y proveedores; registrar ajustes de inventario, pagos/abonos, saldos iniciales y gastos.
+- En estos puntos una `CancellationException` podría convertirse en error visible y, según el callback, limpiar el diálogo/estado de edición aunque la coroutine se haya cancelado. No se afirma que la transacción DAO quede parcialmente aplicada: eso depende de su límite transaccional y se revisará por separado.
+- No se aplicó una sustitución masiva automática: el archivo contiene también capturas síncronas y de lectura, por lo que cada callback debe corregirse con contexto para no alterar manejo legítimo de errores ni el comportamiento de reintento.
+- La corrección previa de devoluciones y reversión de estado de cuenta sigue intacta. Próximo paso inmediato: corregir por grupos los callbacks de escritura suspendida, preservar formularios/diálogos ante cancelación y añadir regresiones donde el estado del editor sea comprobable; después ejecutar CI completo.
+- Estado: **ABIERTO; no aprobar APK**.
