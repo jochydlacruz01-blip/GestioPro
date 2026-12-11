@@ -1641,3 +1641,16 @@ Rama: playstore-production. HEAD documentado: 6d11a254d9540f207333a564c2bdf891ea
 - Sin cambios en main, sin datos reales ni respaldos reales; sin APK release, firma ni publicación.
 
 HEAD de código documentado al cierre de este lote: 0b9fb288e020c43e2ada19b96df6950286614817.
+
+### Lote P0-02 — pruebas de rollback para inventario y compra con abono inicial (2026-12-11)
+
+- Se añadieron pruebas instrumentadas con triggers SQLite de fallo controlado y datos sintéticos:
+  - stockAdjustmentRollsBackStockWhenMovementInsertFails verifica que el ajuste no deje stock modificado si falla la inserción del movimiento de auditoría. La inspección confirmó que adjustStock ya estaba anotado con @Transaction; se conserva una sola anotación y se prueba el contrato real.
+  - purchaseWithInitialPaymentRollsBackPurchaseInventoryAndLedgerWhenPaymentInsertFails fuerza un fallo al insertar el pago inicial y comprueba que no queden compra, stock recibido, movimiento de compra ni pago parcial.
+- P0-01 recibió además el lote de idempotencia para abonos de saldos iniciales de clientes/proveedores; sus pruebas cubren repetición exacta y rechazo de referencias reutilizadas con payload/cuenta diferentes.
+- El CI aprobado 48880201458 corresponde al commit 6d11a254d9540f207333a564c2bdf891ea0acf4b y valida el lote anterior de aperturas/gastos/ajustes. No valida estos cambios posteriores.
+- El run 48882051279, sobre el commit 03908ac343837db2a09aae021f301b880cebe330, está pendiente de ejecución; no se afirma aprobación de los nuevos tests.
+- P0-02 sigue abierto hasta validar el run nuevo y completar pruebas de rollback de devoluciones, reversiones y demás escrituras compuestas. P0-01 sigue abierto hasta cerrar pagos de facturas, reversiones y conciliación.
+- No se tocó main, no se usaron datos ni respaldos reales, no se generó APK release, no se firmó ni publicó.
+
+HEAD de código al documentar este lote: 03908ac343837db2a09aae021f301b880cebe330.
