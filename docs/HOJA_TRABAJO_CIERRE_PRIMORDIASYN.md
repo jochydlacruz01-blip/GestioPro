@@ -1166,3 +1166,12 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - La revisión de SQL confirma que el ledger bancario incluye cobros y abonos de clientes, pagos y reversiones a proveedores, gastos y anulaciones, reembolsos a clientes y reembolsos de proveedores, filtrados por transferencia. El detalle de transacciones asigna impacto de efectivo solo a métodos efectivo/cash; los movimientos por transferencia no inflan caja.
 - **Resultado de este bloque:** no se encontró una omisión concreta que justifique modificar DAO a ciegas. La cobertura automatizada existente es amplia y el lote de código más reciente está aprobado por CI. No se declara conciliación global cerrada: faltan una ejecución integrada adicional que cruce ambos ledgers en el mismo escenario y, sobre todo, la validación física aislada en Xiaomi 15 Pro. También siguen pendientes PDF/CSV físicos y WhatsApp con descuento/Delivery.
 - No se modificó código, no se ejecutaron pruebas con datos reales, no se cambió de rama, no se tocó `main`, no se firmó ni publicó ningún paquete.
+
+
+### Prueba integrada de conciliación caja + banco (11-12-2026)
+
+- Se añadió a `GestionProDaoInstrumentedTest.kt` el caso `cashAndBankLedgersReconcileTogetherAcrossMixedMovementsAndVoids`, commit `1967cac6b134a305e3fee8895a677541faaab786`.
+- Escenario totalmente sintético: apertura de caja RD$1,000.00 y banco RD$2,000.00; cobros mixtos, abonos a proveedor mixtos, un gasto en efectivo anulado, un gasto por transferencia, devoluciones a cliente y reembolsos de proveedor por ambos medios.
+- Aserciones esperadas: caja termina en RD$1,040.00 (variación +RD$40.00); banco termina en RD$2,060.00 (variación +RD$60.00). Se verifica que el gasto en efectivo no aparezca en el libro bancario y que el gasto por transferencia no afecte el ledger de caja, además de las sumas por tipo de operación del informe.
+- **Estado:** prueba añadida al repositorio, pero todavía no hay ejecución CI asociada visible para este commit; no afirmar que compila o pasa hasta obtener el resultado del workflow. Si falla, corregir a partir del log real.
+- No se usaron datos reales ni se cambió de rama; no se generó ni firmó APK/AAB de release.
