@@ -988,3 +988,12 @@ Rama revisada: `playstore-production`.
 - `product_photo_paths.xml` limita el acceso del proveedor a fotos privadas del producto. El flujo de respaldo/restore contiene manejo de temporales y recuperación ante interrupciones; se mantiene como revisión de código, no como nueva prueba física.
 - Pendientes que permanecen abiertos: obtener e inspeccionar manifiesto fusionado y árbol completo de dependencias resueltas desde CI; completar matriz por categoría de datos, destino y finalidad; localizar/implementar enlace de política de privacidad dentro de la app y política pública con datos legales verificados. No se inventan identidad legal, contacto ni URL.
 - Sin cambios de código, permisos, esquema Room, datos reales, firma ni publicación en este lote. Esta nota es documentación de revisión estática y no una certificación Data safety ni aprobación Play Store.
+
+
+### Resultado del control CI sobre el manifiesto fusionado de release
+
+- Se inspeccionó el paso `Audit merged release manifest permissions` del workflow `.github/workflows/android.yml`.
+- CI #998 (run `48702628810`) ejecutó `lintRelease` y `bundleRelease` y completó satisfactoriamente la auditoría del manifiesto fusionado de release.
+- La lista permitida exacta comprobada por el workflow es: `android.permission.USE_BIOMETRIC`, `android.permission.USE_FINGERPRINT` y `com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. El propio control documenta que corresponden a compatibilidad de BiometricPrompt y permiso de receptor AndroidX protegido por firma.
+- No se encontró permiso `INTERNET` en esa lista de permisos fusionados; la revisión de código también localizó compartición iniciada por el usuario con WhatsApp mediante enlace `wa.me` y `ACTION_SEND`. Esto no debe confundirse con que PrimordiaSyn recolecte o transmita datos en segundo plano.
+- Límite: el workflow verifica el conjunto de permisos, no genera un inventario completo de dependencias transitivas ni una declaración Data safety. Esos dos puntos siguen pendientes antes de completar la ficha de privacidad.
