@@ -1134,3 +1134,17 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Confirmó expresamente que desea mostrar **joch ydlacruz01@gmail.com** como correo público de contacto.
 - Esta configuración queda registrada para preparar la ficha; no se ha accedido ni modificado Play Console. Google puede mostrar también los datos legales verificados que correspondan a una cuenta personal, por lo que el nombre público no sustituye la identidad legal exigida por Google.
 - Antes de completar el perfil, verificar que el nombre legal introducido por el titular coincide exactamente con la documentación aceptada por Google. No inferir ni alterar el nombre legal.
+
+
+### Recibo de venta por WhatsApp con descuento — 11-12-2026
+
+- Se añadió al mensaje la línea **“Subtotal después del descuento”**, calculada como `subtotalCents - discountCents`, inmediatamente después del importe del descuento. Se conserva la línea separada de delivery y el total final existente.
+- Commit: `09f06051a1ab593eee777dbb34b0600b32dd4dec`.
+- CI #1022, run `48769535957`, terminó **SUCCESS**: android-build, pruebas instrumentadas, runtime 16 KB y Room schemas.
+- Pendiente: prueba física de una venta con descuento y revisión del mensaje recibido en WhatsApp en Xiaomi 15 Pro. No afirmar todavía validación visual en dispositivo.
+
+### Revisión de consistencia de reportes — siguiente bloque
+
+- Se revisó la implementación de exportación CSV: ventas netas, cobros, compras netas, pagos a proveedores, reembolsos, gastos, flujo neto de efectivo, saldo inicial y efectivo disponible, utilidad estimada y saldos actuales CxC/CxP. También hay exportaciones específicas de movimientos de inventario, antigüedad de CxC y detalle de transacciones.
+- El cálculo de flujo físico de caja separa explícitamente efectivo de transferencias; el reporte bancario mantiene un ledger separado para transferencias. Esta separación debe mantenerse en cambios futuros.
+- La revisión estática no sustituye pruebas sintéticas de conciliación de caja/banco ni pruebas físicas de PDF/CSV. Pendiente contrastar un conjunto de fixtures con: cobro en efectivo, cobro por transferencia, abono a proveedor por ambos medios, gasto, anulación, devolución a cliente y reembolso de proveedor; comprobar que cada movimiento impacte únicamente el ledger correspondiente.
