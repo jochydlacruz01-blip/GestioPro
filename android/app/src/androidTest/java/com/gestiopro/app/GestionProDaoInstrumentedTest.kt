@@ -6119,6 +6119,51 @@ class GestionProDaoInstrumentedTest {
         })
     }
 
+    @Test
+    fun purchaseWithInitialPaymentRollsBackPurchaseInventoryAndLedgerWhenPaymentInsertFails() = runBlocking {
+        val timestamp = now()
+        val item = product(stock = 0L).copy(
+            id = "purchase-atomic-product", sku = "PURCHASE-ATOMIC",
+            name = "Producto compra atómica", updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(item)
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_initial_supplier_payment
+            BEFORE INSERT ON supplier_payments
+            BEGIN
+                SELECT RAISE(ABORT, 'forced supplier payment insert failure');
+            END
+        """.trimIndent())
+
+        val purchaseId = "purchase-atomic-initial-payment"
+        val attempt = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                PurchaseEntity(
+                    id = purchaseId, supplierId = null, subtotalCents = 10_000L,
+                    discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
+                    balanceCents = 10_000L, status = "open", createdAt = timestamp
+                ),
+                listOf(PurchaseLineEntity(
+                    id = "purchase-atomic-line", purchaseId = purchaseId,
+                    productId = item.id, productName = item.name,
+                    quantityMilliUnits = 1_000L, unitCostCents = 10_000L,
+                    lineTotalCents = 10_000L
+                )),
+                initialPaymentCents = 2_500L,
+                paidAt = timestamp,
+                paymentMethod = "Efectivo"
+            )
+        }
+
+        assertTrue("El trigger debe provocar el fallo al insertar el abono.", attempt.isFailure)
+        assertEquals(null, dao.purchaseById(purchaseId))
+        assertEquals(0L, dao.findProduct(item.id)!!.stockMilliUnits)
+        assertTrue(dao.stockMovementsForProduct(item.id).none {
+            it.movementType == "PURCHASE" && it.sourceId == purchaseId
+        })
+        assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
