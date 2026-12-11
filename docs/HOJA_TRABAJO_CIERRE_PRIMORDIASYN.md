@@ -822,3 +822,15 @@ Rama revisada: `playstore-production`.
 - No se han tocado datos reales, firmado ni publicado artefactos.
 
 **Estado de esta revisión:** ejecución CI #973 verificada; cobertura automatizada financiera inspeccionada; hallazgo de CxP definido; implementación del auxiliar de CxP pendiente.
+
+
+## Implementación inicial — auxiliar de antigüedad de CxP (2026-12-11)
+
+- Se añadió `PayableAgingRow` y `GestionProDao.payablesAging(today)` en el DAO, calculando desde las tablas existentes `purchases`, `supplier_payments`, `suppliers` y `supplier_opening_balance_payments`.
+- El auxiliar incluye facturas pendientes por proveedor y saldos iniciales; calcula abonos netos con corte a la fecha solicitada, incluyendo apuntes compensatorios negativos/reversiones sin editar ni borrar los registros originales. Los pagos posteriores a la fecha de corte no reducen el saldo de ese corte.
+- Incluye fecha de compra, vencimiento, total, abonado, saldo, días de atraso, proveedor y tipo de registro. Vencimiento hoy no es atraso; fecha futura no es atraso; facturas sin `dueAt` quedan explícitamente sin fecha. El saldo inicial toma `openingBalanceAt` y, si no existe, la fecha de creación del proveedor, de forma equivalente al auxiliar CxC.
+- Se integró la carga del auxiliar en Reportes, agrupación por proveedor, resumen de cartera vencida y exportación CSV. No se añadió entidad, columna, tabla ni migración Room. No se escriben ni recalculan saldos históricos.
+- Commits de implementación en `playstore-production`: DAO/modelo `a35248a88f9a36adada43320d0a8223406657516`; pantalla y CSV `5a790515bfb9aa670d83ff90c4a647871903ef13`; carga en Reportes `95c5fe84f69a6f0e3d144f7eef0b1284c5282418`; prueba instrumentada `41d3eaa83a039011b18af8419debeb463b25de5b`.
+- La nueva prueba `payablesAgingIncludesSupplierInvoicesOpeningBalancesAndDatedReversals` cubre factura vencida con abono parcial y reversión, pago posterior al corte, vencimiento hoy/mañana, factura sin vencimiento y saldo inicial con abono y reversión compensatoria.
+- **Estado:** implementación escrita y prueba agregada; **CI/compilación todavía pendientes**. No se declara aprobada hasta ejecutar build y suite instrumentada. La exportación CSV está integrada en la pantalla; su archivo todavía requiere prueba de ejecución en dispositivo.
+- **Sin migración Room. Sin modificación de saldos históricos. Sin acceso a datos reales. Sin firma ni publicación.**
