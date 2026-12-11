@@ -2922,7 +2922,7 @@ abstract class GestionProDao {
         SELECT COUNT(*) FROM stock_movements
         WHERE movementType = 'ADJUSTMENT' AND sourceId = :operationId
     """)
-    abstract suspend fun adjustmentOperationCount(operationId: String)
+    abstract suspend fun adjustmentOperationCount(operationId: String): Int
 
     @Query("""
         SELECT * FROM stock_movements
