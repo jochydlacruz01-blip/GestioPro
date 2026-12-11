@@ -131,13 +131,13 @@ class ReportExportTest {
             PeriodReport(12345L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
             PeriodProfit(0L, true)
         )
-        assertTrue(reportCsv.startsWith("Concepto,Período,Importe (DOP)\\r\\n"))
-        assertTrue(reportCsv.contains("Ventas netas,\\"2026-12\\",123.45\\r\\n"))
-        assertTrue(reportCsv.endsWith("\\r\\n"))
+        assertTrue(reportCsv.startsWith("Concepto,Período,Importe (DOP)\r\n"))
+        assertTrue(reportCsv.contains("Ventas netas,\"2026-12\",123.45\r\n"))
+        assertTrue(reportCsv.endsWith("\r\n"))
 
         val detailCsv = reportTransactionsCsv(emptyList())
         assertTrue(detailCsv.contains("Fecha,Tipo,Referencia"))
-        assertTrue(detailCsv.endsWith("\\r\\n"))
+        assertTrue(detailCsv.endsWith("\r\n"))
     }
 
     @Test
