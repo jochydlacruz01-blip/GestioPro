@@ -789,3 +789,36 @@ Rama revisada: `playstore-production`.
 - Estado: **REQUISITO DEFINIDO / NO IMPLEMENTADO**. Se ejecutará después de cerrar el auxiliar de CxP y con pruebas de migración, cobro, CxC, anulación y devolución.
 
 **Última actualización de esta hoja:** 2026-12-11. Rama `playstore-production`; CI #973 run `48691548069` SUCCESS sobre `5158c96c6ff096c16e29111f4cc8da6830abf4d7`; HEAD documental `368ab4dc3018a621ffa8bee0c2cab1bf570a93f7`.
+
+## Comprobación de ejecución y matriz financiera — revisión adicional (2026-12-11)
+
+### Ejecución CI #973 comprobada directamente en GitHub Actions
+
+- Run `48691548069`: estado `completed`, conclusión `success`, rama `playstore-production`, SHA probado `5158c96c6ff096c16e29111f4cc8da6830abf4d7`.
+- Jobs consultados individualmente: `android-build` SUCCESS, `android-instrumented-tests` SUCCESS, `android-16kb-runtime-tests` SUCCESS y `commit-room-schemas` SUCCESS. No hay jobs fallidos ni cancelados en el último intento.
+- La rama después avanzó por documentación, no por cambios funcionales: HEAD `d7b260c80ce2ec9e18f4cc310946e3098464fe5d`. No se debe confundir HEAD documental con el SHA de código ejecutado en CI.
+
+### Auditoría de cobertura automatizada revisada en el código de pruebas
+
+- **Saldos iniciales:** pruebas de alta/edición/limpieza, bloqueo en períodos cerrados, historial, límites de sobrepago, fechas, reversión compensatoria y reintentos idempotentes.
+- **CxC:** facturas y saldo inicial, abonos, antigüedad con vencido/hoy/futuro y ausencia de fecha, saldo de dashboard y reportes al cierre del período.
+- **CxP:** facturas y saldo inicial, pagos parciales, historial, abonos/reversiones, devoluciones, anticipos a proveedores y conciliación con el flujo de caja.
+- **Caja y banco:** separación efectivo/transferencia/no clasificado, apertura de caja/banco, saldo disponible, alias históricos de efectivo, reversos y exclusión de transferencias del efectivo físico.
+- **Inventario:** conciliación libro-stock, movimientos paginados, venta/compra, ajustes, devoluciones, cancelaciones, costo promedio, idempotencia y rollback multiproducto.
+- **Producción:** producción por receta y rápida, consumo de ingredientes, entrada de producto terminado, costo promedio, atomicidad/rollback y neutralidad en caja/CxC/CxP.
+- Las pruebas citadas existen en `GestionProDaoInstrumentedTest.kt` y la suite instrumentada de CI #973 terminó SUCCESS. Esto demuestra ejecución de la suite en los emuladores configurados; no equivale a validación física de cada caso ni demuestra por sí solo todos los importes en el dispositivo real.
+
+### Hallazgo funcional que permanece abierto
+
+- CxC ya tiene auxiliar de antigüedad en DAO y pantalla de Reportes.
+- CxP todavía no tiene auxiliar equivalente por proveedor: faltan filas con saldo, fecha de compra/vencimiento, abonos, días vencidos y estado de saldo inicial. `openPayables()` solo lista facturas pendientes y no sustituye un auxiliar consolidado.
+- Próximo cambio funcional propuesto: añadir `PayableAgingRow` y `payablesAging(today)`, con filas de facturas pendientes y saldos iniciales, excluir pagos posteriores a la fecha de corte, descontar abonos/reversiones según el ledger, mostrar proveedor/fecha/días vencidos y exportar CSV. Debe tener pruebas sintéticas para vencido/hoy/futuro/sin fecha, abonos parciales, reversión, saldo inicial y proveedor sin saldo. No requiere migración Room porque se calcula desde tablas existentes.
+- No se ha modificado código funcional en esta revisión; se registra como siguiente lote para evitar afirmar una corrección antes de implementarla y pasar CI.
+
+### Validación física y límites
+
+- Las confirmaciones previas del usuario sobre backup/restauración, WhatsApp, rotación, producción por receta/notas libres y venta mixta se mantienen como evidencia reportada por usuario, con sus límites ya documentados.
+- La prueba física de caja desde Reportes, conciliación integral de efectivo/transferencias, exportaciones y matriz completa de CxP siguen pendientes de confirmación en dispositivo.
+- No se han tocado datos reales, firmado ni publicado artefactos.
+
+**Estado de esta revisión:** ejecución CI #973 verificada; cobertura automatizada financiera inspeccionada; hallazgo de CxP definido; implementación del auxiliar de CxP pendiente.
