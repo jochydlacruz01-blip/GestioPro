@@ -85,6 +85,12 @@ fun periodCashBreakdown(report: PeriodReport): List<Pair<String, Long>> = listOf
     "Reembolsos de proveedores en efectivo" to report.cashSupplierRefundsCents
 )
 
+
+private fun StringBuilder.appendCsvLine(value: String) {
+    append(value)
+    append("\r\n")
+}
+
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
 fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
@@ -93,7 +99,7 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
         report.cashExpensesCents, report.cashSupplierRefundsCents
     )
     return buildString {
-        appendLine("Concepto,Período,Importe (DOP)")
+        appendCsvLine("Concepto,Período,Importe (DOP)")
         appendLine("Ventas netas," + csvTextCell(month) + "," + amount(report.salesCents))
         appendLine("Cobros recibidos," + csvTextCell(month) + "," + amount(report.collectionsCents))
         appendLine("Compras netas (después de devoluciones)," + csvTextCell(month) + "," + amount(report.purchasesCents))
@@ -164,7 +170,7 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
         if (includeHeader) {
-            appendLine()
+            append("\r\n")
             appendLine("Detalle de operaciones")
             appendLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Saldo o ajuste de saldo (DOP),Estado")
         }
