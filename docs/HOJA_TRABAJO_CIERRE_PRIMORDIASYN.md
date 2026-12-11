@@ -1083,7 +1083,7 @@ Rama revisada: `playstore-production`.
 - Corregido el filtro de `periodTransactionsPage`: ahora combina el rango de fechas y la exclusión del pago inicial en una sola cláusula `WHERE`.
 - Corregida la identificación del pago inicial en `recentBusinessActivities`: usa el importe positivo y la nota normalizada `Pago inicial`; no consulta una columna inexistente. Los abonos posteriores y las reversiones negativas permanecen visibles.
 - Commit: `28c58eff8a74f3ed4973dc73f7fa7b5a50517019`.
-- CI #1021, run `48768004593`, estaba en ejecución al documentar este cambio. No declarar aprobada la corrección hasta que terminen build, pruebas unitarias, instrumentadas y runtime 16 KB.
+- CI #1021, run `48768004593`, terminó **SUCCESS** sobre el commit `28c58eff8a74f3ed4973dc73f7fa7b5a50517019`. Los cuatro jobs `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas` finalizaron correctamente. Queda aprobada la corrección por CI; la comprobación visual en Xiaomi 15 Pro sigue pendiente.
 - El fallo de CI #1020 también quedó explicado por los mismos errores SQL; el cambio de permisos mínimos del workflow no fue la causa técnica de la compilación.
 
 ### Preparación de ficha de Google Play — borrador técnico
@@ -1120,7 +1120,17 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 
 ### Bloqueos que requieren datos o acciones del titular
 
-- Identidad legal exacta del desarrollador y correo público de contacto/privacidad para la política y la ficha.
+- Identidad legal verificada ante Google: debe coincidir exactamente con los documentos y el perfil personal de Play Console. El usuario indicó el nombre `Isaíasdr`; pendiente confirmar que sea la forma legal aceptada por Google.
+- Perfil público previsto y confirmado por el usuario: nombre de desarrollador **PrimordiaSyn** y correo público de contacto **joch ydlacruz01@gmail.com**. Hacerlo visible en Google Play es una decisión explícita del titular; no implica que el correo se haya configurado ya en Play Console.
 - URL pública definitiva de la política: requiere contenido aprobado y alojamiento HTTPS accesible mundialmente, sin inicio de sesión.
 - Acceso del titular a Play Console para completar declaraciones de anuncios, audiencia, clasificación IARC y cargar ficha/activos.
 - Prueba física pendiente de Delivery (activación/desactivación, totales, CxC, cobro en efectivo/transferencia, WhatsApp y exportaciones) y regresiones restantes en Xiaomi 15 Pro. No se declara superada por pruebas CI.
+
+
+### Confirmación del perfil público de desarrollador — 11-12-2026
+
+- El titular confirmó que la cuenta de Google Play será de tipo **personal**.
+- Confirmó como marca/nombre público de desarrollador **PrimordiaSyn**.
+- Confirmó expresamente que desea mostrar **joch ydlacruz01@gmail.com** como correo público de contacto.
+- Esta configuración queda registrada para preparar la ficha; no se ha accedido ni modificado Play Console. Google puede mostrar también los datos legales verificados que correspondan a una cuenta personal, por lo que el nombre público no sustituye la identidad legal exigida por Google.
+- Antes de completar el perfil, verificar que el nombre legal introducido por el titular coincide exactamente con la documentación aceptada por Google. No inferir ni alterar el nombre legal.
