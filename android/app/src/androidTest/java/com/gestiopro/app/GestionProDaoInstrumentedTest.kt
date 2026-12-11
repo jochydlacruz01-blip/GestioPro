@@ -1220,20 +1220,29 @@ class GestionProDaoInstrumentedTest {
             )
         }.isFailure)
 
+        val customerOpeningPayment = dao.customerOpeningBalancePaymentHistory("opening-customer").single()
         assertTrue(dao.reverseCustomerOpeningBalancePayment(
-            dao.customerOpeningBalancePaymentHistory("opening-customer").single().id,
-            timestamp, "Abono aplicado por error"
+            customerOpeningPayment.id, timestamp, "Abono aplicado por error"
         ))
+        assertTrue("El reintento exacto de reversión debe ser idempotente.", dao.reverseCustomerOpeningBalancePayment(
+            customerOpeningPayment.id, timestamp, "Abono aplicado por error"
+        ))
+        assertTrue(runCatching {
+            dao.reverseCustomerOpeningBalancePayment(customerOpeningPayment.id, timestamp, "Motivo diferente")
+        }.isFailure)
         val supplierPayments = dao.supplierOpeningBalancePaymentHistory("opening-supplier")
             .filter { it.reversalOfPaymentId == null }
-        assertTrue(dao.reverseSupplierOpeningBalancePayment(
-            supplierPayments.single { it.paymentMethod == "Efectivo" }.id,
-            timestamp, "Pago duplicado en efectivo"
+        val cashOpeningPayment = supplierPayments.single { it.paymentMethod == "Efectivo" }
+        val transferOpeningPayment = supplierPayments.single { it.paymentMethod == "Transferencia" }
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(cashOpeningPayment.id, timestamp, "Pago duplicado en efectivo"))
+        assertTrue("El reintento exacto del pago revertido debe ser idempotente.", dao.reverseSupplierOpeningBalancePayment(
+            cashOpeningPayment.id, timestamp, "Pago duplicado en efectivo"
         ))
-        assertTrue(dao.reverseSupplierOpeningBalancePayment(
-            supplierPayments.single { it.paymentMethod == "Transferencia" }.id,
-            timestamp, "Transferencia duplicada"
-        ))
+        assertTrue(runCatching {
+            dao.reverseSupplierOpeningBalancePayment(cashOpeningPayment.id, timestamp, "Motivo diferente")
+        }.isFailure)
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(transferOpeningPayment.id, timestamp, "Transferencia duplicada"))
+        assertTrue(dao.reverseSupplierOpeningBalancePayment(transferOpeningPayment.id, timestamp, "Transferencia duplicada"))
         assertTrue(runCatching {
             dao.reverseCustomerOpeningBalancePayment(
                 dao.customerOpeningBalancePaymentHistory("opening-customer")
