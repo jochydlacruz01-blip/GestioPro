@@ -870,3 +870,18 @@ Rama revisada: `playstore-production`.
 - Commit: `1f1b88253e28b86f01304a7027bc5a5be4c22736`. **Pendiente CI de este commit**; no se considera cerrado hasta que compile y pase regresión.
 - La revisión estática confirma SQLCipher con clave envuelta por AES-GCM/Android Keystore, respaldo portable autenticado AES-GCM + PBKDF2, exclusión de Android Auto Backup y ausencia de permisos en el manifiesto principal. No sustituye pruebas físicas de PIN incorrecto, archivo alterado, pérdida de clave, interrupción y recuperación.
 - No se cambia la política de bloqueo de sesión: el estado autenticado se conserva al pasar a segundo plano normal y se vuelve a bloquear tras recreación real del proceso, comportamiento que debe seguir cubierto por prueba física.
+
+
+### CI #980 — cierre de ajuste de seguridad (2026-12-11)
+
+- Run `48696888339` (#980), asociado al commit de seguridad `1f1b88253e28b86f01304a7027bc5a5be4c22736`: **SUCCESS global**.
+- Jobs completados correctamente: `android-instrumented-tests` (`149686267338`), `android-build` (`149686267602`), `android-16kb-runtime-tests` (`149686267628`) y `commit-room-schemas` (`149689349249`).
+- El cambio de mensaje de error del respaldo queda **compilado y cubierto por CI**. Esto no sustituye la prueba física de fallos de almacenamiento/restauración en Xiaomi 15 Pro.
+- La rama de trabajo sigue siendo exclusivamente `playstore-production`; no se ha firmado ni publicado ningún artefacto.
+
+### Siguiente bloque de auditoría — CxC y conciliación
+
+- Continuar revisión de antigüedad de CxC, abonos, reversiones, saldos iniciales y efecto de anulaciones/devoluciones sobre el auxiliar y estado de cuenta.
+- Contrastar el saldo del auxiliar con el estado de cuenta y los totales de Reportes usando fixtures sintéticos; verificar corte temporal, vencimiento y ausencia de doble contabilización.
+- Revisar después la conciliación caja/banco y los movimientos de inventario asociados a ventas, compras, devoluciones y producción.
+- No modificar saldos históricos ni introducir migraciones salvo que una carencia funcional demostrada lo haga imprescindible.
