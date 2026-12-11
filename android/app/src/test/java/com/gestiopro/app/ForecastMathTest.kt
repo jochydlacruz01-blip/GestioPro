@@ -41,6 +41,17 @@ class ForecastMathTest {
     }
 
     @Test
+    fun inventoryAlertThresholdRespondsToConfiguredLeadAndSafetyDays() {
+        // 90 units sold in 90 days = 1 unit/day.
+        // 7 lead days + 7 safety days means alert at 14 units.
+        assertEquals(true, isBelowReorderPoint(90_000L, 14_000L, 7, 7))
+        // Reducing safety days lowers the reorder point to 7 units.
+        assertEquals(false, isBelowReorderPoint(90_000L, 14_000L, 7, 0))
+        // Increasing lead time raises the threshold to 21 units.
+        assertEquals(true, isBelowReorderPoint(90_000L, 14_000L, 14, 7))
+    }
+
+    @Test
     fun requiresAtLeastThreeMonths() {
         assertNull(forecastNextMonth(listOf(10_000L, 12_000L)))
     }
