@@ -57,7 +57,7 @@ jobs:
           name: primordiasyn-room-schemas
           path: android/app/schemas/
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 1
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -83,7 +83,7 @@ jobs:
           name: primordiasyn-release-dependency-inventory
           path: android/app/build/reports/primordiasyn-release-runtime-dependencies.txt
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 1
       - name: Assemble debug APK
         if: always()
         working-directory: android
@@ -366,4 +366,4 @@ jobs:
           build-root-directory: android
           gradle-version: "8.13"
           dependency-graph: generate-submit-and-upload
-          artifact-retention-days: 30
+          artifact-retention-days: 1
