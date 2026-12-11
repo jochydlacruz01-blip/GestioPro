@@ -173,6 +173,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM production_batches ORDER BY createdAt DESC, rowid DESC LIMIT :limit OFFSET :offset")
     abstract suspend fun productionBatchesPage(limit: Int, offset: Int): List<ProductionBatchEntity>
 
+    @Query("SELECT * FROM production_batches WHERE operationId = :operationId LIMIT 1")
+    abstract suspend fun productionBatchByOperationId(operationId: String): ProductionBatchEntity?
+
     @Query("SELECT COUNT(*) FROM production_batches")
     abstract suspend fun productionBatchCount(): Int
 
@@ -2945,8 +2948,17 @@ abstract class GestionProDao {
         batch: ProductionBatchEntity,
         consumptions: List<ProductionConsumptionEntity>
     ) {
-        requireOpenPeriod(batch.createdAt)
         require(batch.id.isNotBlank() && batch.operationId.isNotBlank()) { "La referencia de producción es obligatoria." }
+        // A retry of a successfully committed production must be a no-op. The unique
+        // operationId index remains the final guard against concurrent duplicate inserts.
+        val previousBatch = productionBatchByOperationId(batch.operationId)
+        if (previousBatch != null) {
+            require(previousBatch.id == batch.id) {
+                "La referencia de esta operación ya pertenece a otro lote de producción."
+            }
+            return
+        }
+        requireOpenPeriod(batch.createdAt)
         require(batch.quantityMilliUnits > 0L) { "La cantidad producida debe ser mayor que cero." }
         require(batch.createdAt.isNotBlank()) { "La fecha de producción es obligatoria." }
         require(batch.mode == "quick" || batch.mode == "recipe") { "El tipo de producción no es válido." }
