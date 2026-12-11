@@ -416,6 +416,9 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM cash_opening_balances WHERE id = :operationId")
     abstract suspend fun cashOpeningBalanceOperationCount(operationId: String): Int
 
+    @Query("SELECT * FROM cash_opening_balances WHERE id = :operationId LIMIT 1")
+    abstract suspend fun cashOpeningBalanceById(operationId: String): CashOpeningBalanceEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCashOpeningBalance(balance: CashOpeningBalanceEntity)
 
@@ -433,13 +436,23 @@ abstract class GestionProDao {
         require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
         require(balance.createdAt.isNotBlank()) { "La fecha de registro es obligatoria." }
         require(balance.id.isNotBlank()) { "El identificador de la apertura de caja es obligatorio." }
-        if (cashOpeningBalanceOperationCount(balance.id) > 0) return
+        val normalized = balance.copy(note = balance.note.trim())
+        val existing = cashOpeningBalanceById(balance.id)
+        if (existing != null) {
+            require(existing == normalized) {
+                "La referencia de apertura de caja ya existe con datos diferentes."
+            }
+            return
+        }
         requireOpenPeriod(balance.businessDate + "T00:00:00")
-        insertCashOpeningBalance(balance.copy(note = balance.note.trim()))
+        insertCashOpeningBalance(normalized)
     }
 
     @Query("SELECT COUNT(*) FROM bank_opening_balances WHERE id = :operationId")
     abstract suspend fun bankOpeningBalanceOperationCount(operationId: String): Int
+
+    @Query("SELECT * FROM bank_opening_balances WHERE id = :operationId LIMIT 1")
+    abstract suspend fun bankOpeningBalanceById(operationId: String): BankOpeningBalanceEntity?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankOpeningBalance(balance: BankOpeningBalanceEntity)
@@ -458,9 +471,16 @@ abstract class GestionProDao {
         require(balance.amountCents >= 0L) { "El saldo inicial bancario no puede ser negativo." }
         require(balance.createdAt.isNotBlank()) { "La fecha de registro es obligatoria." }
         require(balance.id.isNotBlank()) { "El identificador de la apertura bancaria es obligatorio." }
-        if (bankOpeningBalanceOperationCount(balance.id) > 0) return
+        val normalized = balance.copy(note = balance.note.trim())
+        val existing = bankOpeningBalanceById(balance.id)
+        if (existing != null) {
+            require(existing == normalized) {
+                "La referencia de apertura bancaria ya existe con datos diferentes."
+            }
+            return
+        }
         requireOpenPeriod(balance.businessDate + "T00:00:00")
-        insertBankOpeningBalance(balance.copy(note = balance.note.trim()))
+        insertBankOpeningBalance(normalized)
     }
 
     @Query("SELECT COUNT(*) FROM expenses WHERE id = :operationId")
@@ -797,7 +817,6 @@ abstract class GestionProDao {
 
     @Transaction
     open suspend fun recordExpense(expense: ExpenseEntity) {
-        requireOpenPeriod(expense.occurredAt)
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
@@ -805,14 +824,22 @@ abstract class GestionProDao {
             "Selecciona un método de pago válido para el gasto."
         }
         require(expense.id.isNotBlank()) { "El identificador del gasto es obligatorio." }
-        if (expenseOperationCount(expense.id) > 0) return
         require(expense.occurredAt.isNotBlank() && expense.createdAt.isNotBlank())
-        insertExpense(expense.copy(
+        val normalized = expense.copy(
             category = expense.category.trim(),
             description = expense.description.trim(),
             paymentMethod = expense.paymentMethod.trim(),
             note = expense.note.trim()
-        ))
+        )
+        val existing = expenseById(expense.id)
+        if (existing != null) {
+            require(existing == normalized) {
+                "La referencia del gasto ya existe con datos diferentes."
+            }
+            return
+        }
+        requireOpenPeriod(expense.occurredAt)
+        insertExpense(normalized)
     }
 
     @Query("""
@@ -2895,7 +2922,14 @@ abstract class GestionProDao {
         SELECT COUNT(*) FROM stock_movements
         WHERE movementType = 'ADJUSTMENT' AND sourceId = :operationId
     """)
-    abstract suspend fun adjustmentOperationCount(operationId: String): Int
+    abstract suspend fun adjustmentOperationCount(operationId: String)
+
+    @Query("""
+        SELECT * FROM stock_movements
+        WHERE movementType = 'ADJUSTMENT' AND sourceId = :operationId
+        ORDER BY createdAt ASC, id ASC
+    """)
+    abstract suspend fun adjustmentMovementsByOperationId(operationId: String): List<StockMovementEntity>
 
     /** Manual stock correction with an idempotent operation key and an auditable ledger row. */
     @Transaction
@@ -2907,11 +2941,26 @@ abstract class GestionProDao {
         operationId: String
     ) {
         require(operationId.isNotBlank()) { "La referencia del ajuste es obligatoria." }
-        if (adjustmentOperationCount(operationId) > 0) return
-        requireOpenPeriod(occurredAt)
-        require(deltaMilliUnits != 0L) { "Indica una cantidad distinta de cero." }
+        require(deltaMilliUnits != 0L && deltaMilliUnits != Long.MIN_VALUE) {
+            "Indica una cantidad válida distinta de cero."
+        }
         require(reason.isNotBlank()) { "Indica el motivo del ajuste." }
         require(occurredAt.isNotBlank()) { "La fecha del ajuste es obligatoria." }
+        val existing = adjustmentMovementsByOperationId(operationId)
+        if (existing.isNotEmpty()) {
+            val expectedDirection = if (deltaMilliUnits > 0L) "IN" else "OUT"
+            require(existing.size == 1 &&
+                existing.single().productId == productId &&
+                existing.single().direction == expectedDirection &&
+                existing.single().quantityMilliUnits == kotlin.math.abs(deltaMilliUnits) &&
+                existing.single().reference == reason.trim() &&
+                existing.single().createdAt == occurredAt
+            ) {
+                "La referencia del ajuste ya existe con datos diferentes."
+            }
+            return
+        }
+        requireOpenPeriod(occurredAt)
         val product = findProduct(productId)
             ?: throw IllegalArgumentException("El producto no existe.")
         require(product.active) { "No se puede ajustar un producto inactivo." }
