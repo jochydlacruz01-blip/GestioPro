@@ -1545,3 +1545,14 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - El flujo de caja vuelve a leer las páginas de periodTransactionsPage con límite 500 y agrega únicamente filas cuyo cashImpactCents no sea cero; los movimientos bancarios se consultan por separado desde bankMovementsBetween. Esta separación puede mostrar una operación en reportes distintos por diseño, pero no demuestra duplicación dentro de una misma tabla/listado.
 - En el código revisado no se encontró todavía una causa que explique el duplicado observado. La pantalla de reportes no expone en el fragmento inspeccionado una lista general de todas las transacciones; se debe continuar la búsqueda en los componentes que dibujan el resumen y las tablas, además de revisar el caso exacto que el usuario observó.
 - No se cambió lógica ni se añadió deduplicación. Incidencia P1-03 sigue abierta. Las pruebas CI #1056 no incluyen evidencia física de PDF/CSV abierto en Xiaomi 15 Pro.
+
+
+### Continuación — inspección de renderizado y agregados financieros del reporte (2026-12-11)
+
+- Se verificó la pantalla Compose de las secciones Flujo de efectivo y Reportes. Los listados de caja y banco se alimentan desde estados separados; los resultados se asignan reemplazando la lista (cashTransactions = loadedLedgers.first, bankTransactions = loadedLedgers.second), no se acumulan mediante append entre recomposiciones. El reporte visible presenta métricas agregadas y auxiliares de inventario/CxC/CxP; no dibuja en ese bloque una segunda tabla general de ventas.
+- Los auxiliares de inventario, CxC y CxP se cargan con un único LaunchedEffect por rango/sección y se asignan como listas nuevas. No se observó concatenación repetida en el renderizado revisado. Los listados de caja/banco se limitan visualmente a los últimos 50 movimientos; esto es una limitación de presentación explícita, no una duplicación.
+- Se inspeccionó periodReport: los totales se calculan con subconsultas agregadas independientes para ventas, cobros, compras, pagos, gastos y devoluciones; no hay joins de líneas de venta que multipliquen el importe por cada artículo. El detalle por período se agrupa por identificador de operación en su consulta separada. No apareció una causa demostrable del duplicado reportado.
+- Resultado: P1-03 continúa abierta. No se aplicó DISTINCT, deduplicación global ni cambios especulativos que pudieran ocultar operaciones válidas. Hace falta reproducir el caso exacto con fixture sintético o inspeccionar el archivo/salida concreta antes de corregir.
+- No se modificó código funcional ni se generó APK. La revisión fue estática; no equivale a una prueba ejecutada ni a validación física.
+
+Última revisión documental: rama playstore-production, HEAD consultado 5928ca2fd7cb585508192c1e83c701e195817716.
