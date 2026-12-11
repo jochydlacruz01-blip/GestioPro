@@ -6,10 +6,10 @@
 
 ## Estado de referencia
 
-- Último commit de código revisado: `b8dbf649605a6022d1f4bd9bc51412ee5b6b567f`.
-- CI #889 (run `48535211507`, commit `b8dbf649`): **APROBADO** — unit tests, compilación instrumentada, Android Lint, APK Debug e instrumentadas Android 15.
+- Último commit revisado: `69450a994eb66dd0eb2741ba1610c226cd6d2e4b` (`playstore-production`).
+- CI #969 (run `48684382676`, commit `69450a9`): **APROBADO** — unit tests, compilación instrumentada, Room schema, Lint, APK Debug, AAB unsigned, alineación 16 KB y pruebas instrumentadas Android 16 + Android 15 16 KB.
 - CI #887 (run `48507337240`, commit `8b46be5a`): **APROBADO** — build, pruebas unitarias, instrumentadas Android 15, Lint y APK Debug.
-- CI más reciente (run `48528224028`, commit `2ebbde281ae7a44f611c82e1a80f397d7e45b038`): **APROBADO** — todas las etapas, incluidas instrumentadas Android 15, Lint, pruebas unitarias y APK Debug.
+- El job Android 15 `google_apis_ps16k` ejecutó `PageSizeRuntimeInstrumentedTest.applicationProcessRunsWithSixteenKilobyteKernelPages`: **PASSED**; la app midió 16.384 bytes desde su propio proceso.
 - Artefactos CI más reciente: APK Debug (`gestiopro-android-debug`), reportes unitarios y diagnósticos Android 15. El artefacto pertenece al commit indicado; el hash interno del APK aún debe registrarse por separado.
 - No equivale a certificación física completa ni a aprobación de publicación.
 - Restricciones: no cambiar de rama, no tocar `main`, no publicar en Play Store, no borrar datos/respaldos ni sustituir la app de producción sin respaldo verificado y autorización específica.
@@ -107,7 +107,7 @@ PrimordiaSyn no se declara terminado hasta que:
 - producción y respaldos permanezcan intactos;
 - la hoja y la documentación describan exactamente el estado real.
 
-**Última actualización:** 2026-12-10 (UTC). Código de referencia `b8dbf649605a6022d1f4bd9bc51412ee5b6b567f`; CI #889 run `48535211507` aprobada.
+**Última actualización:** 2026-12-11 (UTC). Código de referencia `69450a994eb66dd0eb2741ba1610c226cd6d2e4b`; CI #969 run `48684382676` aprobada.
 
 ## Lote de idempotencia: aperturas de caja/banco y gastos — validado por CI
 
@@ -651,3 +651,16 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Se descarta el método de lectura actual de `/proc/self/auxv`. No se debe sustituir por un valor fijo ni relajar el control. Próxima corrección: medir `getpagesize()/sysconf(_SC_PAGESIZE)` desde el propio proceso instrumentado de PrimordiaSyn en el emulador 16 KB, o usar un mecanismo Android documentado que informe el tamaño real del proceso; luego desactivar compatibilidad y ejecutar la suite instrumentada.
 - Commit probado conserva los controles estáticos del APK/AAB y el AAB unsigned; no está firmado ni es publicable. No se tocó `main`, no se modificaron datos reales ni credenciales.
 - Estado de cierre: build y pruebas Android 16 aprobados en este commit; runtime 16 KB sigue **PENDIENTE**. La CI global no está verde.
+
+
+## Seguimiento CI #969 — runtime Android 15 de 16 KB aprobado (11-12-2026)
+
+- Rama: `playstore-production`; commit: `69450a994eb66dd0eb2741ba1610c226cd6d2e4b` (`Give Android 15 16 KB emulator enough memory for instrumentation`).
+- Run #969, ID `48684382676`: **SUCCESS global**. Jobs `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas`: **SUCCESS**.
+- El job de build aprobó pruebas unitarias, compilación de instrumentadas, exportación Room, Android Lint, APK Debug, ZIP/ELF alignment 16 KB, lintRelease, AAB Release sin firma, allowlist del Manifest y validación Bundletool 1.18.3 con `PAGE_ALIGNMENT_16K`.
+- La suite instrumentada Android 15 16 KB produjo XML con **156 pruebas, 0 fallos, 0 errores y 0 omitidas**. Incluye el test `PageSizeRuntimeInstrumentedTest.applicationProcessRunsWithSixteenKilobyteKernelPages`: **PASSED**, que verifica 16.384 bytes desde el proceso instrumentado de PrimordiaSyn.
+- Android 16 instrumentadas: **SUCCESS**. Pruebas de fotos, recuperación/restauración y formularios también figuran aprobadas en el diagnóstico de Android 15.
+- El emulador requirió aumentar memoria a 4096 MB tras el OOM de #968. La causa de #968 fue presión de memoria del emulador, no un fallo confirmado de migración Room. El ajuste está en `.github/workflows/android.yml`.
+- Artefacto AAB de este run: `primordiasyn-unsigned-release-aab`, ID `16474176468`, ZIP SHA-256 `8ebffd21150f821c6dd4a2cb8dc79e563d44d68ab90b6df357ae569f3133ba5f`. Es un AAB **sin firma**, para revisión; no es publicable ni se ha subido a Play Console. El hash indicado es del ZIP del artefacto, no del AAB interno.
+- Se corrige la interpretación anterior de #968: el test histórico v8 quedó interrumpido por el proceso terminado por lowmemorykiller; no se observó una excepción de migración. En #969 la suite completa pasa.
+- Estado: se cierra el bloqueo de CI runtime 16 KB en este commit. Esto no cierra la auditoría funcional completa, las validaciones físicas pendientes, privacidad/listing ni configuración de firma. No se tocó `main`, no se publicaron builds y no se accedió a datos reales.
