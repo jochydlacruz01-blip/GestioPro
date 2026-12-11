@@ -3633,6 +3633,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
     var delivery by rememberSaveable { mutableStateOf("0") }
+    var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
     var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var creditMode by rememberSaveable { mutableStateOf(false) }
@@ -3724,12 +3725,22 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
         Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
         if (isSale) {
-            Field("Cargo de delivery (RD$ · opcional)", delivery, { delivery = it }, KeyboardType.Decimal)
-            Text("Si el cliente recibe el producto por delivery, agrega aquí el cargo. Déjalo en 0 si no aplica.", color = Muted, fontSize = 12.sp)
+            FilterChip(
+                selected = deliveryEnabled,
+                onClick = {
+                    deliveryEnabled = !deliveryEnabled
+                    if (!deliveryEnabled) delivery = "0"
+                },
+                label = { Text("Venta con delivery") }
+            )
+            if (deliveryEnabled) {
+                Field("Cargo de delivery (RD$)", delivery, { delivery = it }, KeyboardType.Decimal)
+                Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
+            }
         }
         val occasionalSale = isSale && partyId.isBlank()
         val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
-        val deliveryPreview = if (isSale) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
+        val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
         val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
         if (isSale && deliveryPreview > 0L) {
             Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
@@ -3805,7 +3816,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             busy = true; error = null
             scope.launch { try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
-                val deliveryAmount = if (isSale) cents(delivery) else 0L
+                val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
                 require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
                 val total = Math.addExact(subtotal - off, deliveryAmount)
                 val initial = when {
@@ -3819,9 +3830,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
                 require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
                 val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
-                save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                discount = "0"; delivery = "0"; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
             } catch (e: CancellationException) {
                 throw e
