@@ -4494,6 +4494,18 @@ class GestionProDaoInstrumentedTest {
         val aging = dao.receivablesAging(LocalDate.now().toString())
         assertEquals(10_000L, aging.single { it.saleId == "sale-payment-reversal" }.balanceCents)
 
+        val reportEnd = LocalDateTime.parse(timestamp).plusMinutes(1).toString()
+        val bankBalance = dao.bankBalanceAt(reportEnd)
+        assertEquals(0L, bankBalance.availableCents)
+        val bankRows = dao.bankMovementsBetween(
+            "0001-01-01T00:00:00", reportEnd, limit = 20, offset = 0
+        )
+        val salePaymentRows = bankRows.filter {
+            it.referenceId == original.id || it.operationType.contains("Reversión", ignoreCase = true)
+        }
+        assertEquals(2, salePaymentRows.size)
+        assertEquals(0L, salePaymentRows.sumOf { it.impactCents })
+
         val duplicate = runCatching {
             dao.reverseSalePayment(
                 original.id, LocalDateTime.parse(timestamp).plusSeconds(2).toString(),
