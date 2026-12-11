@@ -1401,3 +1401,24 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 ### Estado de salida
 - CI #1052 sigue siendo la última suite completa aprobada sobre código funcional; el commit posterior de documentación no altera el código Android.
 - APK Debug y AAB sin firma no son aptos para el uso real solicitado. La firma exclusiva PrimordiaSyn y la validación de instalación limpia/backup/restore se mantienen bloqueadas hasta cerrar auditoría y pruebas físicas.
+
+
+## Continuación QA de reportes y auditoría de dependencias — 2026-12-11
+
+### Corrección de la prueba de detalle de cobros
+- La prueba `periodReportDetailIncludesInitialCashPaymentInSaleCashImpact` falló inicialmente en CI #1028 (run `48792763305`): la aserción intentaba identificar una fila de cobro posterior usando una referencia que no correspondía al ID de pago. El fallo era del fixture/aserción, no evidencia de que el DAO hubiera perdido el abono.
+- Se corrigió el test en el commit `61aca406a37357d4ebe52301d66c319744707e67`: comprueba que el pago inicial efectivo se consolida en la fila de venta y que el abono posterior aparece como fila independiente con su descripción e importe. La prueba mantiene la creación del producto padre y las claves foráneas activas.
+- La rama actual contiene el test corregido. CI #1053, run `48817875318`, SHA `0b8d6a1f25635dc42764e2571327b1fc5d8aa12a`, terminó SUCCESS en los cuatro jobs: build/unit/lint/AAB unsigned, instrumentadas Android 16, runtime Android 15 16 KB y snapshots Room. La ejecución incluye el test corregido; la anterior #1028 queda registrada como fallo histórico, no se borra.
+- CI #1027 (run `48792754022`) fue cancelada y no cuenta como aprobación.
+
+### Inventario resuelto de dependencias release
+- CI #1053 generó y archivó el artefacto `primordiasyn-release-dependency-inventory`, con el árbol Gradle de `releaseRuntimeClasspath` (56 KB de texto). Se confirmó que el inventario incluye el grafo transitivo resuelto y permite distinguir versiones solicitadas de versiones finalmente seleccionadas.
+- Entre las versiones seleccionadas en el runtime aparecen Compose 1.10.1, Activity 1.10.0, Core 1.16.0, Lifecycle 2.9.4, Kotlin 2.0.21 y coroutines 1.9.0. El bloque de persistencia sigue en Room 2.6.1 + AndroidX SQLite 2.4.0 + SQLCipher Android 4.16.0.
+- Hallazgo de compatibilidad: no actualizar Room/SQLite/SQLCipher por separado. El issue público `sqlcipher/sqlcipher-android#81` documenta un choque de API al combinar Room 2.8.4 con SQLCipher que no implementaba `beginTransactionReadOnly()`. No demuestra un fallo en la combinación actual, pero justifica mantener Room 2.6.1 hasta probar una matriz compatible completa, incluyendo cifrado, migraciones y restauración.
+- El inventario Gradle no es un SBOM firmado ni un análisis SCA/CVE. No se ejecutó todavía un escáner de vulnerabilidades; por tanto, el estado CVE de las dependencias transitivas sigue **no verificado**. No afirmar que el proyecto está libre de vulnerabilidades.
+- No se actualizaron dependencias ni se alteró el almacenamiento cifrado en este bloque.
+
+### Estado de salida actualizado
+- La regresión de detalle de reportes está cubierta por el test corregido y la suite completa verde de CI #1053. La revisión estática de PDF/CSV y cálculos sigue completada en el alcance documentado; queda pendiente abrir los archivos exportados en el Xiaomi 15 Pro.
+- La APK sigue **NO APROBADA para uso real**: el AAB de CI es unsigned y el APK generado es Debug. No se generó release firmada, no se tocaron datos reales y no se publicó nada.
+- Siguiente foco técnico: ejecutar SCA/CVE sobre el grafo runtime archivado y revisar el acoplamiento Room/SQLite/SQLCipher antes de cualquier actualización; después continuar la matriz de migraciones históricas sintéticas y las pruebas físicas de exportación.
