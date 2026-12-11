@@ -3730,7 +3730,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         val occasionalSale = isSale && partyId.isBlank()
         val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
         val deliveryPreview = if (isSale) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
-        val totalPreview = Math.addExact(subtotal - discountPreview, deliveryPreview)
+        val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
+        if (isSale && deliveryPreview > 0L) {
+            Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
+        }
         if (occasionalSale) {
             Text(
                 "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
