@@ -678,3 +678,11 @@ Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb274
 - Próximo trabajo: revisar la matriz de pruebas de fechas límite (vencimiento hoy/ayer, abonos el mismo día y posteriores, saldo inicial sin fecha, reversión), verificar el contenido CSV y contrastar totales del auxiliar con estados de cuenta. Mantener P0-03/P1-03 abiertos hasta completar pruebas y evidencia física.
 
 **Estado:** integración estática revisada; sin cambio de código en este subbloque porque no apareció un defecto reproducible que justificara modificar lógica financiera.
+
+
+## Regresión CxC — límites de vencimiento (11-12-2026)
+
+- Se añadió a `GestionProDaoInstrumentedTest` la prueba `receivablesAgingTreatsDueTodayAsCurrentAndYesterdayAsOneDayOverdue`.
+- Comprueba con datos sintéticos que una factura vencida ayer refleja 1 día de atraso; una factura que vence hoy, mañana o carece de fecha de vencimiento no se marca como vencida.
+- Cambio de pruebas en commit `59b4b389078829ad4a8f3ac011bc7a5656c17ad3`, rama `playstore-production`.
+- **Pendiente:** ejecutar CI y confirmar que la prueba se ejecuta en emulador. Esta adición no equivale a validación física ni cierra P0-03/P1-03. La revisión de abonos con fecha de corte y conciliación del CSV sigue pendiente.
