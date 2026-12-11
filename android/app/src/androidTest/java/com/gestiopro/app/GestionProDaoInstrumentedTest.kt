@@ -1672,6 +1672,9 @@ class GestionProDaoInstrumentedTest {
         val timestamp = now()
         val today = LocalDate.now()
         dao.insertSale(sale("report-initial-cash", 10_000L).copy(createdAt = timestamp))
+        // SaleLineEntity.productId is a real FK: create its parent product fixture
+        // before inserting either line. Keep the stock ledger and FK checks enabled.
+        dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
         // Two product lines must remain one financial sale row, not multiply its total.
         dao.insertSaleLines(listOf(
             saleLine("report-initial-cash").copy(
