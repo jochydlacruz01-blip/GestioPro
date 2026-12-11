@@ -1668,6 +1668,30 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun periodReportDetailIncludesInitialCashPaymentInSaleCashImpact() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        dao.insertSale(sale("report-initial-cash", 10_000L).copy(createdAt = timestamp))
+        assertTrue(dao.registerPayment(
+            "report-initial-cash", 6_000L, timestamp, "Pago inicial", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment(
+            "report-initial-cash", 1_000L, timestamp, "Abono posterior", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+
+        val rows = dao.periodTransactionsPage(
+            today.toString(), today.plusDays(1).toString(), 100, 0
+        )
+        val saleRow = rows.single { it.operationType == "Venta" && it.referenceId == "report-initial-cash" }
+        assertEquals(6_000L, saleRow.cashImpactCents)
+        assertEquals(1, rows.count { it.operationType == "Cobro" && it.referenceId == "report-initial-cash" })
+        assertEquals(1_000L, rows.single {
+            it.operationType == "Cobro" && it.referenceId != "report-initial-cash" &&
+                it.details.contains("Abono posterior")
+        }.amountCents)
+    }
+
+    @Test
     fun cashSupplierAdvanceAppearsAsCashOutflowAndSupplierPaymentMovement() = runBlocking {
         val timestamp = now()
         val today = LocalDate.now()
