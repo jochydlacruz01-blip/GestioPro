@@ -1643,7 +1643,11 @@ abstract class GestionProDao {
                   WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
               ))
             UNION ALL
-            SELECT pay.paidAt, 'Pago', pay.id, pay.note, 0, pay.amountCents
+            SELECT pay.paidAt,
+                   CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago' ELSE 'Pago' END,
+                   pay.id, pay.note,
+                   CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
+                   CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             WHERE p.supplierId = :supplierId
@@ -1839,6 +1843,14 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM supplier_payments WHERE id = :paymentId LIMIT 1")
     abstract suspend fun supplierPaymentById(paymentId: String): SupplierPaymentEntity?
+
+    @Query("""
+        SELECT pay.* FROM supplier_payments pay
+        INNER JOIN purchases p ON p.id = pay.purchaseId
+        WHERE p.supplierId = :supplierId
+        ORDER BY pay.paidAt, pay.id
+    """)
+    abstract suspend fun allSupplierPaymentsForSupplier(supplierId: String): List<SupplierPaymentEntity>
 
     @Query("SELECT COUNT(*) FROM supplier_payments WHERE externalReference = :reference")
     abstract suspend fun supplierPaymentReferenceCount(reference: String): Int
