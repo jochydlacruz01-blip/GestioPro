@@ -16,7 +16,7 @@ Este documento registra hechos observados en el código y las verificaciones pen
 - La aplicación puede abrir WhatsApp o WhatsApp Business mediante una acción iniciada por el usuario para compartir recibos/mensajes o fotos de productos. El contenido enviado queda sujeto a los servicios y políticas del proveedor externo.
 - La autenticación biométrica/credencial del dispositivo se solicita mediante Android BiometricPrompt; la aplicación no recibe ni almacena huellas ni plantillas biométricas.
 - El Manifest fuente no declara permisos Android. Falta confirmar el Manifest combinado de Release después de incorporar las dependencias.
-- Las dependencias directas declaradas son AndroidX/Jetpack Compose, Room, KSP y SQLCipher. No se observan SDKs directos de anuncios, analítica o atribución en `android/app/build.gradle.kts`; falta revisar el árbol transitivo final.
+- Las dependencias directas declaradas incluyen AndroidX/Jetpack Compose, Room, KSP, SQLCipher y Google Play Billing Library 9.2.1 para preparar suscripciones. Billing se comunica con Google Play para consultar ofertas y procesar compras; la verificación de licencias debe completarse en un backend seguro. No se observan SDKs directos de anuncios, analítica o atribución en `android/app/build.gradle.kts`; falta revisar el árbol transitivo final.
 
 ## 2. Datos que el producto trata localmente
 
@@ -64,3 +64,8 @@ No se ha identificado un backend propio en los archivos revisados. No declarar t
 ## 6. Regla de publicación
 
 No marcar la sección Seguridad de los datos como completada ni publicar una URL de política de privacidad ficticia. Las declaraciones deben coincidir con el AAB Release y con todos los SDKs incluidos en él.
+
+
+## 7. Cambio en preparación para suscripciones (2026-12-11)
+
+Se incorporó la dependencia Google Play Billing Library 9.2.1 y una clase de transporte `PlayBillingGateway`. Esta clase consulta el producto y las compras existentes, permite iniciar el flujo de compra con el `offerToken` vigente y entrega callbacks de compra. No concede acceso premium ni reconoce compras por sí sola. Los tokens deben validarse en el backend antes de habilitar funciones de pago. El Manifest combinado y el inventario de dependencias deben volver a auditarse después de integrar el flujo completo.
