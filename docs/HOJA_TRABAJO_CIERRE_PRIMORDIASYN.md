@@ -931,3 +931,20 @@ Rama revisada: `playstore-production`.
 - Ampliar la prueba de reversión de pago a proveedor para verificar por separado efectivo y transferencia, incluyendo caja, saldo bancario y movimientos visibles.
 - Confirmar el tratamiento de reversión de pagos en reportes financieros y cortes por fecha.
 - Mantener datos sintéticos; no ejecutar pruebas sobre el libro real del usuario.
+
+
+### CI #997 — conciliación CxP en caja y banco (2026-12-11)
+
+- Run `48701716463`, commit probado `9c5b40dfd19d03cc6ee41d33700a40ab1c5b16ff`: **SUCCESS global**.
+- Jobs aprobados: `android-instrumented-tests` (`149702708652`), `android-build` (`149702709085`), `android-16kb-runtime-tests` (`149702709091`) y `commit-room-schemas` (`149704918847`).
+- La consulta de movimientos bancarios ahora etiqueta claramente los asientos negativos como `Reversión de pago a proveedor` y conserva el impacto compensatorio correcto.
+- La prueba instrumentada verifica que reversar un pago por transferencia restaura el saldo bancario y deja dos movimientos con impacto neto cero; también comprueba que reversar un pago en efectivo restaura el total de pagos a proveedor y el efectivo disponible. Se mantienen las comprobaciones de CxP/antigüedad.
+- El workflow también compiló el AAB de release **sin firmar** y validó manifiesto/permisos y alineación 16 KB; el artefacto se genera solo para revisión. No se firmó ni subió a Play Console.
+- Sin migraciones Room ni uso de datos reales. La rama de trabajo sigue siendo `playstore-production`.
+
+### Siguiente bloque — auditoría de reportes e inventario
+
+- Revisar de extremo a extremo que ventas, compras, devoluciones, ajustes y producción creen exactamente un movimiento de inventario y que las reversiones/anulaciones compensen sin borrar historial.
+- Conciliar cantidades y costo de inventario con kardex, existencias, reportes de entrada/salida y costo de ventas usando fixtures sintéticos.
+- Contrastar los reportes de caja, banco, ventas, cobros CxC, pagos CxP y ganancias por rangos de fechas, incluidos límites de día/mes y asientos compensatorios.
+- No declarar cierre funcional hasta completar CI y pruebas físicas pendientes; no generar ni publicar release firmado sin autorización expresa.
