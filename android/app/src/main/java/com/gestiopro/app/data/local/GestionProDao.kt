@@ -2064,6 +2064,12 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM sales_returns WHERE saleId = :saleId")
     abstract suspend fun saleReturnCount(saleId: String): Int
 
+    @Query("SELECT * FROM sales_returns WHERE id = :returnId LIMIT 1")
+    abstract suspend fun saleReturnById(returnId: String): SaleReturnEntity?
+
+    @Query("SELECT * FROM sale_return_lines WHERE returnId = :returnId ORDER BY id")
+    abstract suspend fun saleReturnLinesById(returnId: String): List<SaleReturnLineEntity>
+
     @Query("SELECT * FROM sales_returns WHERE saleId = :saleId ORDER BY createdAt DESC")
     abstract suspend fun saleReturnsForSale(saleId: String): List<SaleReturnEntity>
 
@@ -2099,6 +2105,12 @@ abstract class GestionProDao {
 
     @Query("SELECT COUNT(*) FROM purchase_returns WHERE purchaseId = :purchaseId")
     abstract suspend fun purchaseReturnCount(purchaseId: String): Int
+
+    @Query("SELECT * FROM purchase_returns WHERE id = :returnId LIMIT 1")
+    abstract suspend fun purchaseReturnById(returnId: String): PurchaseReturnEntity?
+
+    @Query("SELECT * FROM purchase_return_lines WHERE returnId = :returnId ORDER BY id")
+    abstract suspend fun purchaseReturnLinesById(returnId: String): List<PurchaseReturnLineEntity>
 
     @Query("SELECT * FROM purchase_returns WHERE purchaseId = :purchaseId ORDER BY createdAt DESC")
     abstract suspend fun purchaseReturnsForPurchase(purchaseId: String): List<PurchaseReturnEntity>
@@ -2466,6 +2478,14 @@ abstract class GestionProDao {
         purchaseReturn: PurchaseReturnEntity,
         lines: List<PurchaseReturnLineEntity>
     ) {
+        val normalizedReturn = purchaseReturn.copy(reason = purchaseReturn.reason.trim())
+        val existingReturn = purchaseReturnById(purchaseReturn.id)
+        if (existingReturn != null) {
+            require(existingReturn == normalizedReturn &&
+                purchaseReturnLinesById(purchaseReturn.id) == lines.sortedBy { it.id }
+            ) { "El identificador de devolución al proveedor ya existe con datos diferentes." }
+            return
+        }
         requireOpenPeriod(purchaseReturn.createdAt)
         require(purchaseReturn.amountCents > 0L && lines.isNotEmpty())
         require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
@@ -2881,6 +2901,14 @@ abstract class GestionProDao {
     /** Atomically registers a return. settlement is "credit" or "refund". */
     @Transaction
     open suspend fun createSaleReturn(saleReturn: SaleReturnEntity, lines: List<SaleReturnLineEntity>) {
+        val normalizedReturn = saleReturn.copy(reason = saleReturn.reason.trim())
+        val existingReturn = saleReturnById(saleReturn.id)
+        if (existingReturn != null) {
+            require(existingReturn == normalizedReturn &&
+                saleReturnLinesById(saleReturn.id) == lines.sortedBy { it.id }
+            ) { "El identificador de devolución de venta ya existe con datos diferentes." }
+            return
+        }
         requireOpenPeriod(saleReturn.createdAt)
         require(saleReturn.amountCents > 0 && lines.isNotEmpty())
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
