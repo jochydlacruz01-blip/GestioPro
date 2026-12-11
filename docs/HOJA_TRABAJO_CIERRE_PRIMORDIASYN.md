@@ -948,3 +948,19 @@ Rama revisada: `playstore-production`.
 - Conciliar cantidades y costo de inventario con kardex, existencias, reportes de entrada/salida y costo de ventas usando fixtures sintéticos.
 - Contrastar los reportes de caja, banco, ventas, cobros CxC, pagos CxP y ganancias por rangos de fechas, incluidos límites de día/mes y asientos compensatorios.
 - No declarar cierre funcional hasta completar CI y pruebas físicas pendientes; no generar ni publicar release firmado sin autorización expresa.
+
+
+### CI #998 — conciliación de kardex y compatibilidad Android (2026-12-11)
+
+- Run `48702628810`, commit probado `20715bc3f832dee27ad3a6fbda8c925134d356d5`: **SUCCESS global**.
+- Jobs aprobados: `android-instrumented-tests` (`149705745214`), `android-16kb-runtime-tests` (`149705745441`), `android-build` (`149705745673`) y `commit-room-schemas` (job completado correctamente).
+- La prueba de kardex contrasta el reporte de movimientos con el conjunto de asientos persistidos, comprueba identificadores únicos, continuidad de saldos y coincidencia del saldo final con la existencia del producto.
+- La inspección de DAO y pruebas instrumentadas confirma cobertura existente para devoluciones de ventas y compras: topes por cantidad/importe acumulado, costo histórico, existencias disponibles, transacciones atómicas, reversión de saldos, reembolsos en efectivo/transferencia, corte entre períodos y prevención de duplicados. Se reutiliza esa cobertura; no se duplican pruebas sin una brecha demostrada.
+- El manifiesto principal mantiene `allowBackup=false`, `usesCleartextTraffic=false`, sin permisos Android declarados y con `FileProvider` no exportado y concesión temporal de URI. Esto no sustituye la revisión de SDKs/dependencias ni el formulario Data safety.
+- No se cambió el esquema Room ni se usaron datos reales. Rama `playstore-production`; sin firma ni publicación.
+
+### Próxima fase — revisión de privacidad y superficie de seguridad
+
+- Auditar dependencias/SDKs, flujos de datos, exportación/compartición de archivos, almacenamiento de credenciales y controles de sesión para preparar una declaración Data safety verificable.
+- Confirmar si existe una pantalla/enlace de privacidad dentro de la aplicación; sigue abierto el bloqueo de política pública y datos legales verificados del desarrollador.
+- No crear política con datos de contacto inventados ni declarar prácticas de terceros sin evidencia de dependencias y comportamiento.
