@@ -862,3 +862,11 @@ Rama revisada: `playstore-production`.
 - La hoja maestra anterior conserva tareas funcionales P0/P1/P2. No se declara PrimordiaSyn lista para producción ni para Play Store hasta cerrar esas tareas y obtener validación física y de Play Console.
 
 **Restricciones preservadas:** solo `playstore-production`; `main` intacta; sin migración innecesaria por CxP; sin manipular datos reales ni respaldos reales; sin firma, subida ni publicación.
+
+
+### Seguridad — diagnóstico de respaldo
+
+- En `DatabaseEncryption`, el error de ATTACH DATABASE podía propagar a la interfaz rutas privadas, métricas de almacenamiento y hasta 6.000 caracteres de stack trace. Se cambió el mensaje visible por uno genérico que confirma que el original permanece intacto; el detalle técnico queda únicamente en Logcat para diagnóstico local.
+- Commit: `1f1b88253e28b86f01304a7027bc5a5be4c22736`. **Pendiente CI de este commit**; no se considera cerrado hasta que compile y pase regresión.
+- La revisión estática confirma SQLCipher con clave envuelta por AES-GCM/Android Keystore, respaldo portable autenticado AES-GCM + PBKDF2, exclusión de Android Auto Backup y ausencia de permisos en el manifiesto principal. No sustituye pruebas físicas de PIN incorrecto, archivo alterado, pérdida de clave, interrupción y recuperación.
+- No se cambia la política de bloqueo de sesión: el estado autenticado se conserva al pasar a segundo plano normal y se vuelve a bloquear tras recreación real del proceso, comportamiento que debe seguir cubierto por prueba física.
