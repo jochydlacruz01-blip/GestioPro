@@ -1185,3 +1185,13 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - La suite `ReportExportTest.kt` contiene pruebas de importes, desglose efectivo, CxC aging, inventario, paginación, comillas, caracteres y neutralización de fórmulas. No se encontró una omisión estática concreta que requiera modificar el exportador.
 - **Pendiente:** abrir los archivos PDF y CSV generados en un dispositivo real, revisar legibilidad, totales y filas completas; esta revisión de código no sustituye esa prueba.
 - La prueba integrada de caja/banco quedó en el workflow run `48783209043`; al documentar este punto el workflow seguía en ejecución, sin fallos reportados todavía.
+
+
+### CI caja/banco: corrección de expectativa del fixture (11-12-2026)
+
+- Run anterior `48783209043`: `android-build` y `commit-room-schemas` SUCCESS; `android-instrumented-tests` y `android-16kb-runtime-tests` FAILURE por el mismo test integrado `cashAndBankLedgersReconcileTogetherAcrossMixedMovementsAndVoids`.
+- Causa confirmada en el log: el test esperaba un impacto bancario neto de RD$60.00 (6,000 centavos), pero el ledger calculó RD$30.00 (3,000 centavos). No era un fallo de compilación ni un error de ejecución SQL.
+- Revisión aritmética del escenario sintético: transferencia cobrada 15,000 - pago proveedor 7,000 - gasto transferencia 3,000 - devolución a cliente 6,000 + reembolso proveedor 4,000 = **3,000 centavos**. La anulación del gasto de efectivo no pertenece al banco.
+- Corregidas únicamente las expectativas del test: impacto bancario neto 3,000 y saldo final banco 203,000 (apertura 200,000 + neto 3,000). No se modificó la lógica productiva del ledger.
+- Commit de corrección: `8b86a037476bc8ae61ec5dd982a22609113844dc`, rama `playstore-production`.
+- CI del commit correctivo: pendiente de ejecución/resultado. No declarar aprobada la reconciliación hasta que ambos jobs instrumentados pasen.
