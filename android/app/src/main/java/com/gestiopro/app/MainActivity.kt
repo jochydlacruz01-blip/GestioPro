@@ -1629,6 +1629,7 @@ private fun GestionProApp(
                                                     append("Subtotal: ${money(sale.subtotalCents)}\n")
                                                     if (sale.discountCents > 0L) {
                                                         append("Descuento aplicado: -${money(sale.discountCents)}\n")
+                                                        append("Subtotal después del descuento: ${money(sale.subtotalCents - sale.discountCents)}\n")
                                                     }
                                                     if (sale.deliveryCents > 0L) append("Delivery: +${money(sale.deliveryCents)}\n")
                                                     append("TOTAL FINAL A PAGAR: ${money(sale.totalCents)}\n")
