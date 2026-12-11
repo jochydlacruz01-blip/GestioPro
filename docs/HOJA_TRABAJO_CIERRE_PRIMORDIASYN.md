@@ -1028,3 +1028,16 @@ Rama revisada: `playstore-production`.
 - Se añadió prueba unitaria para verificar que el umbral de alerta responde a cambios en plazo de entrega y días de seguridad. La actualización de la demanda se realiza junto con la carga/recarga de datos de la pantalla.
 - Estas son alertas visibles dentro del dashboard e inventario; no se afirma que existan notificaciones push o avisos del sistema Android.
 - Validación automatizada pendiente junto con CI #1012/run `48709064680`; confirmar que compilación, pruebas unitarias e instrumentadas pasan. Después revisar en dispositivo que la alerta cambie al vender, comprar y registrar devoluciones.
+
+
+### Conciliación de Delivery en reportes y CxC — 2026-12-11
+
+- CI #1014 aprobó la corrección anterior de restauración Room v27: pruebas instrumentadas Android 16, Android 15/16 KB, build, unit tests, Lint, manifiesto y AAB sin firmar.
+- La auditoría de extremo a extremo detectó que el cargo Delivery se guardaba en la venta, pero faltaba en algunos agregados históricos y auxiliares.
+- Corregido en `GestionProDao.kt`: ventas netas de Reportes, cancelaciones, ventas mensuales, CxC del período, antigüedad, estado de cuenta del cliente, movimientos detallados de Reportes y KPI de ventas del día ahora usan `subtotal - descuento + delivery`.
+- El detalle del movimiento de venta identifica el cargo como concepto separado. Las cancelaciones revierten el total completo de la factura, incluido Delivery.
+- Se conserva deliberadamente el cálculo de utilidad bruta basado en líneas de producto y costo histórico: el cargo de Delivery no se convierte en ingreso de producto ni altera el margen bruto de los artículos.
+- Prueba instrumentada ampliada para verificar factura de RD$95.00 (subtotal RD$100.00, descuento RD$10.00, Delivery RD$5.00), Reportes, CxC, antigüedad, estado de cuenta, ventas mensuales, KPI diario, detalle del movimiento y utilidad bruta sin inflar por Delivery.
+- Commits: conciliación DAO `bbef55e69b0fc20114596fc76d2cc6af86637338`; prueba de conciliación `c7765cbd2a9dfc9d8794261c0587264b07e7a156`.
+- CI #1015 corresponde al commit DAO y CI #1016 al commit con prueba ampliada; ambos deben revisarse antes de declarar este bloque aprobado. No declarar validación física.
+- Pendiente: verificar la conciliación de Delivery en caja/banco y recibo WhatsApp en Xiaomi 15 Pro con una venta sintética; comparar también exportación PDF/CSV. No usar datos reales.
