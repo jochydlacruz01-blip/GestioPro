@@ -12,6 +12,7 @@ import com.gestiopro.app.data.local.monthlyReportCsv
 import com.gestiopro.app.data.local.periodCashBreakdown
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.wrapPdfReportText
+import com.gestiopro.app.data.local.exclusiveReportDateRange
 import java.math.BigDecimal
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -104,6 +105,38 @@ class ReportExportTest {
         assertTrue(hasMoreReportPages(500, 500))
         assertTrue(!hasMoreReportPages(1, 500))
         assertTrue(!hasMoreReportPages(0, 500))
+    }
+
+
+    @Test
+    fun reportDateRangeIsInclusiveForUserAndExclusiveForDao() {
+        assertEquals(
+            "2026-12-01" to "2027-01-01",
+            exclusiveReportDateRange("2026-12-01", "2026-12-31")
+        )
+        assertEquals(
+            "2026-12-11" to "2026-12-12",
+            exclusiveReportDateRange("2026-12-11", "2026-12-11")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            exclusiveReportDateRange("2026-12-12", "2026-12-11")
+        }
+    }
+
+    @Test
+    fun csvExportsUseRfc4180CrLfRecordsAndKeepNumericPrecision() {
+        val reportCsv = monthlyReportCsv(
+            "2026-12",
+            PeriodReport(12345L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+            PeriodProfit(0L, true)
+        )
+        assertTrue(reportCsv.startsWith("Concepto,Período,Importe (DOP)\\r\\n"))
+        assertTrue(reportCsv.contains("Ventas netas,\\"2026-12\\",123.45\\r\\n"))
+        assertTrue(reportCsv.endsWith("\\r\\n"))
+
+        val detailCsv = reportTransactionsCsv(emptyList())
+        assertTrue(detailCsv.contains("Fecha,Tipo,Referencia"))
+        assertTrue(detailCsv.endsWith("\\r\\n"))
     }
 
     @Test
