@@ -2941,9 +2941,12 @@ private fun AccountStatementPanel(
         try {
             val result = withContext(Dispatchers.IO) {
                 if (customerId != null) {
-                    dao.customerAccountStatement(customerId) to
+                    dao.customerAccountStatement(customerId) to (
                         dao.customerOpeningBalancePaymentHistory(customerId)
-                            .mapNotNull { it.reversalOfPaymentId }.toSet()
+                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
+                        dao.allPaymentsForCustomer(customerId)
+                            .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
+                    )
                 } else if (supplierId != null) {
                     dao.supplierAccountStatement(supplierId) to
                         dao.supplierOpeningBalancePaymentHistory(supplierId)
@@ -2986,7 +2989,8 @@ private fun AccountStatementPanel(
                                 "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
                                 "\nSaldo: " + money(balance)
                         )
-                        if (row.operationType == "Abono saldo inicial" && !reversedPaymentIds.contains(row.referenceId)) {
+                        if ((row.operationType == "Abono saldo inicial" || row.operationType == "Abono") &&
+                            !reversedPaymentIds.contains(row.referenceId)) {
                             TextButton(onClick = {
                                 pendingReversal = row
                                 reversalReason = ""
@@ -3029,7 +3033,11 @@ private fun AccountStatementPanel(
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    if (customerId != null) {
+                                    if (customerId != null && row.operationType == "Abono") {
+                                        dao.reverseSalePayment(
+                                            row.referenceId, LocalDateTime.now().toString(), reversalReason
+                                        )
+                                    } else if (customerId != null) {
                                         dao.reverseCustomerOpeningBalancePayment(
                                             row.referenceId, LocalDateTime.now().toString(), reversalReason
                                         )
