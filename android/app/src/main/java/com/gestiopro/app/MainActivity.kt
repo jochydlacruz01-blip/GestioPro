@@ -265,6 +265,7 @@ private fun GestionProApp(
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
+    var payablesAgingRows by remember { mutableStateOf(emptyList<PayableAgingRow>()) }
     var reportAuxiliariesLoading by remember { mutableStateOf(false) }
     var editingCustomerId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingSupplierId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -713,6 +714,36 @@ private fun GestionProApp(
                     failure = null
                 } catch (error: Exception) {
                     failure = "No se pudo exportar CxC: " + (error.message ?: "error de escritura")
+                } finally {
+                    transferBusy = false
+                }
+            }
+        }
+    }
+
+    val payablesCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        onExternalPickerFinished()
+        if (uri != null) {
+            val calculatedAt = LocalDate.now().toString()
+            transferScope.launch {
+                transferBusy = true
+                try {
+                    val rows = withContext(Dispatchers.IO) {
+                        val freshRows = database.gestionProDao().payablesAging(calculatedAt)
+                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                            it.write(payablesAgingCsv(freshRows, calculatedAt))
+                        } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
+                        freshRows
+                    }
+                    payablesAgingRows = rows
+                    message = if (rows.isEmpty()) {
+                        "El auxiliar de CxP se generó; no hay registros pendientes de pago."
+                    } else {
+                        "Auxiliar de cuentas por pagar exportado correctamente (" + rows.size + " registros)."
+                    }
+                    failure = null
+                } catch (error: Exception) {
+                    failure = "No se pudo exportar CxP: " + (error.message ?: "error de escritura")
                 } finally {
                     transferBusy = false
                 }
@@ -2355,6 +2386,48 @@ private fun GestionProApp(
                             }
                         }
 
+                        item {
+                            Text("Auxiliar de cuentas por pagar (CxP)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 12.sp)
+                        }
+                        item {
+                            val outstanding = payablesAgingRows.sumOf { it.balanceCents }
+                            val overdue = payablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            PanelCard(
+                                "Resumen de cuentas por pagar",
+                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
+                            )
+                        }
+                        if (!reportAuxiliariesLoading && payablesAgingRows.isEmpty()) item {
+                            PanelCard("Cuentas por pagar al día", "No hay registros con saldo pendiente.")
+                        }
+                        payablesAgingRows.groupBy { it.supplierId ?: "unassigned:${it.purchaseId}" }.values.forEach { supplierRows ->
+                            item {
+                                PanelCard(
+                                    supplierRows.first().supplierName,
+                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents })} · Registros: ${supplierRows.size}"
+                                )
+                            }
+                            items(supplierRows, key = { it.purchaseId }) { row ->
+                                val opening = row.sourceType == "Saldo inicial"
+                                val status = when {
+                                    opening && row.overdueDays > 0 -> "ANTIGÜEDAD: ${row.overdueDays} días"
+                                    opening -> "Saldo inicial reciente"
+                                    row.dueDate == null -> "Sin fecha de vencimiento"
+                                    row.overdueDays > 0 -> "EN MORA: ${row.overdueDays} días"
+                                    row.dueDate.take(10) == LocalDate.now().toString() -> "Vence hoy"
+                                    else -> "Al día"
+                                }
+                                PanelCard(
+                                    (if (opening) "Saldo inicial" else "Compra ${row.purchaseId.take(10)}") + " · " + status,
+                                    (if (opening) "Fecha del saldo inicial: " else "Compra: ") + row.purchaseDate.take(10) +
+                                        (if (opening) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
+                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                )
+                            }
+                        }
+
                         item { Text("Historial de cierres", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
                         items(closingHistory, key = { it.id }) { closing ->
@@ -2391,6 +2464,15 @@ private fun GestionProApp(
                                     enabled = !transferBusy && !reportAuxiliariesLoading,
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Exportar auxiliar de CxC (CSV)") }
+                                OutlinedButton(
+                                    onClick = {
+                                        onExternalPickerStarted()
+                                        try { payablesCsvLauncher.launch("PrimordiaSyn-auxiliar-CxP-" + LocalDate.now() + ".csv") }
+                                        catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxP." }
+                                    },
+                                    enabled = !transferBusy && !reportAuxiliariesLoading,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Exportar auxiliar de CxP (CSV)") }
                             }
                         }
                     }
@@ -5009,3 +5091,25 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
     }
 }
 
+
+private fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String): String {
+    fun cell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+    val header = listOf("Fecha de cálculo", "Proveedor", "Tipo", "Referencia", "Fecha", "Vencimiento", "Total", "Abonado neto", "Saldo pendiente", "Días de atraso", "Estado")
+    val body = rows.map { row ->
+        val status = when {
+            row.dueDate == null -> "Sin fecha de vencimiento"
+            row.overdueDays > 0 -> "Vencido"
+            row.dueDate.take(10) == calculatedAt -> "Vence hoy"
+            else -> "Al día"
+        }
+        listOf(
+            calculatedAt, row.supplierName, row.sourceType, row.purchaseId,
+            row.purchaseDate.take(10), row.dueDate?.take(10) ?: "",
+            BigDecimal.valueOf(row.totalCents, 2).toPlainString(),
+            BigDecimal.valueOf(row.paidCents, 2).toPlainString(),
+            BigDecimal.valueOf(row.balanceCents, 2).toPlainString(),
+            row.overdueDays.toString(), status
+        )
+    }
+    return (listOf(header) + body).joinToString("\n") { line -> line.joinToString(",") { cell(it) } } + "\n"
+}
