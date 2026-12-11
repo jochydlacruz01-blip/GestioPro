@@ -1368,3 +1368,10 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - `commit-room-schemas`: SUCCESS.
 - `android-16kb-runtime-tests` Android 15: FAILURE en el paso de ejecución instrumentada. Los diagnósticos quedaron como artifact `gestiopro-android16-instrumentation-diagnostics`; la causa concreta aún debe inspeccionarse antes de atribuirla a código o infraestructura.
 - Resultado global: FAILURE. No considerar CI aprobado ni APK estable. La compilación exitosa sí confirma que los cambios de MainActivity compilan y que los unit tests pasaron.
+
+
+### P0-02 — editor de producción
+- Commit: `63b43d8cc7e428f500c183c1c4c5dcf585ce3c23`.
+- El registro de lote ejecuta una escritura suspendida mediante `onSave`; ahora repropaga `CancellationException` en vez de mostrarla como error funcional. El borrador y sus ingredientes solo se limpian después del guardado exitoso.
+- El otro `catch(Exception)` del archivo pertenece a validación síncrona de entrada y no requiere tratamiento de cancelación.
+- Pendiente: CI completa y continuar revisión de otros puntos suspendidos.
