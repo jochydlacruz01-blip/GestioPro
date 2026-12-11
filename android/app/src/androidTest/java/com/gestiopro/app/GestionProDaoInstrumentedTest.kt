@@ -3329,9 +3329,8 @@ class GestionProDaoInstrumentedTest {
         )
 
         dao.createSaleReturn(header, lines)
-        assertTrue("El reintento con la misma clave debe rechazarse.", runCatching {
-            dao.createSaleReturn(header, lines)
-        }.isFailure)
+        // Un reintento idéntico es idempotente: debe aceptarse como no-op.
+        dao.createSaleReturn(header, lines)
 
         assertEquals(1, dao.saleReturnCount(saleId))
         assertEquals(1, dao.saleReturnLinesForReturn(header.id).size)
@@ -3363,9 +3362,8 @@ class GestionProDaoInstrumentedTest {
         )
 
         dao.createPurchaseReturn(header, lines)
-        assertTrue("El reintento con la misma clave debe rechazarse.", runCatching {
-            dao.createPurchaseReturn(header, lines)
-        }.isFailure)
+        // Un reintento idéntico es idempotente: debe aceptarse como no-op.
+        dao.createPurchaseReturn(header, lines)
 
         assertEquals(1, dao.purchaseReturnCount(purchaseId))
         assertEquals(500L, dao.findProduct("product-1")!!.stockMilliUnits)
