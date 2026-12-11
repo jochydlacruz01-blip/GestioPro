@@ -2481,9 +2481,13 @@ abstract class GestionProDao {
         val normalizedReturn = purchaseReturn.copy(reason = purchaseReturn.reason.trim())
         val existingReturn = purchaseReturnById(purchaseReturn.id)
         if (existingReturn != null) {
-            require(existingReturn == normalizedReturn &&
-                purchaseReturnLinesById(purchaseReturn.id) == lines.sortedBy { it.id }
-            ) { "El identificador de devolución al proveedor ya existe con datos diferentes." }
+            val persistedLines = purchaseReturnLinesById(purchaseReturn.id)
+                .sortedBy { it.purchaseLineId }
+                .map { it.copy(id = "") }
+            val requestedLines = lines.sortedBy { it.purchaseLineId }.map { it.copy(id = "") }
+            require(existingReturn == normalizedReturn && persistedLines == requestedLines) {
+                "El identificador de devolución al proveedor ya existe con datos diferentes."
+            }
             return
         }
         requireOpenPeriod(purchaseReturn.createdAt)
@@ -2904,9 +2908,13 @@ abstract class GestionProDao {
         val normalizedReturn = saleReturn.copy(reason = saleReturn.reason.trim())
         val existingReturn = saleReturnById(saleReturn.id)
         if (existingReturn != null) {
-            require(existingReturn == normalizedReturn &&
-                saleReturnLinesById(saleReturn.id) == lines.sortedBy { it.id }
-            ) { "El identificador de devolución de venta ya existe con datos diferentes." }
+            val persistedLines = saleReturnLinesById(saleReturn.id)
+                .sortedBy { it.saleLineId }
+                .map { it.copy(id = "") }
+            val requestedLines = lines.sortedBy { it.saleLineId }.map { it.copy(id = "") }
+            require(existingReturn == normalizedReturn && persistedLines == requestedLines) {
+                "El identificador de devolución de venta ya existe con datos diferentes."
+            }
             return
         }
         requireOpenPeriod(saleReturn.createdAt)

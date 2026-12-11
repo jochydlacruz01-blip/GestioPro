@@ -1748,14 +1748,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().saleReturnsForSale(saleId)
                                     }
                                 },
-                                save = { operationId, sale, drafts, reason, settlement, paymentMethod ->
+                                save = { operationId, createdAt, sale, drafts, reason, settlement, paymentMethod ->
                                     val id = operationId
-                                    val now = LocalDateTime.now().toString()
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
-                                    val ret = SaleReturnEntity(id, sale.id, total, settlement, reason, now, paymentMethod)
+                                    val ret = SaleReturnEntity(id, sale.id, total, settlement, reason, createdAt, paymentMethod)
                                     val returnLines = drafts.map { draft ->
                                         SaleReturnLineEntity(
-                                            UUID.randomUUID().toString(), id, draft.line.id, draft.line.productId,
+                                            UUID.nameUUIDFromBytes("$id:${draft.line.id}".toByteArray(Charsets.UTF_8)).toString(), id, draft.line.id, draft.line.productId,
                                             draft.quantityMilliUnits, draft.amountCents,
                                             com.gestiopro.app.domain.calculateLineTotalCents(draft.quantityMilliUnits, draft.line.unitCostCents),
                                             draft.condition
@@ -1791,14 +1790,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
-                                save = { operationId, purchase, drafts, reason, settlement, paymentMethod ->
+                                save = { operationId, createdAt, purchase, drafts, reason, settlement, paymentMethod ->
                                     val id = operationId
-                                    val now = LocalDateTime.now().toString()
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
-                                    val header = PurchaseReturnEntity(id, purchase.id, total, settlement, reason, now, paymentMethod)
+                                    val header = PurchaseReturnEntity(id, purchase.id, total, settlement, reason, createdAt, paymentMethod)
                                     val returnLines = drafts.map { draft ->
                                         PurchaseReturnLineEntity(
-                                            UUID.randomUUID().toString(), id, draft.line.id,
+                                            UUID.nameUUIDFromBytes("$id:${draft.line.id}".toByteArray(Charsets.UTF_8)).toString(), id, draft.line.id,
                                             draft.line.productId, draft.quantityMilliUnits, draft.amountCents
                                         )
                                     }
@@ -3177,10 +3175,11 @@ private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
-    save: suspend (String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
+    save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var operationCreatedAt by rememberSaveable { mutableStateOf(LocalDateTime.now().toString()) }
     var initializedSaleId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<SaleReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<SaleReturnEntity>()) }
@@ -3234,6 +3233,8 @@ private fun SaleReturnEditor(
         }
         if (initializedSaleId != saleId) {
             initializedSaleId = saleId
+            operationId = UUID.randomUUID().toString()
+            operationCreatedAt = LocalDateTime.now().toString()
             selectedLineId = ""
             drafts = emptyList()
             qty = "1"
@@ -3378,10 +3379,11 @@ catch (e: Exception) {
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, operationCreatedAt, sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
+                        operationCreatedAt = LocalDateTime.now().toString()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -3434,10 +3436,11 @@ private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
-    save: suspend (String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
+    save: suspend (String, String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var operationCreatedAt by rememberSaveable { mutableStateOf(LocalDateTime.now().toString()) }
     var initializedPurchaseId by rememberSaveable { mutableStateOf("") }
     var options by remember { mutableStateOf(emptyList<PurchaseReturnOption>()) }
     var history by remember { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
@@ -3495,6 +3498,8 @@ private fun PurchaseReturnEditor(
         }
         if (initializedPurchaseId != purchaseId) {
             initializedPurchaseId = purchaseId
+            operationId = UUID.randomUUID().toString()
+            operationCreatedAt = LocalDateTime.now().toString()
             selectedLineId = ""
             drafts = emptyList()
             qty = "1"
@@ -3630,10 +3635,11 @@ catch (e: Exception) {
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, operationCreatedAt, purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
+                        operationCreatedAt = LocalDateTime.now().toString()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }

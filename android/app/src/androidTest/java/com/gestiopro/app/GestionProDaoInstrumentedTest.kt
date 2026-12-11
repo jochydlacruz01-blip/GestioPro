@@ -6356,7 +6356,7 @@ class GestionProDaoInstrumentedTest {
         val saleBalanceAfterFirstReturn = dao.saleById(saleId)!!.balanceCents
         val saleMovementCount = dao.stockMovementsForProduct("product-1").count { it.sourceId == saleReturn.id }
 
-        dao.createSaleReturn(saleReturn, listOf(saleReturnLine))
+        dao.createSaleReturn(saleReturn, listOf(saleReturnLine.copy(id = "sale-return-retry-new-row-id")))
         assertEquals(saleStockAfterFirstReturn, dao.findProduct("product-1")!!.stockMilliUnits)
         assertEquals(saleBalanceAfterFirstReturn, dao.saleById(saleId)!!.balanceCents)
         assertEquals(saleMovementCount, dao.stockMovementsForProduct("product-1").count { it.sourceId == saleReturn.id })
@@ -6395,7 +6395,7 @@ class GestionProDaoInstrumentedTest {
             it.sourceId == purchaseReturn.id
         }
 
-        dao.createPurchaseReturn(purchaseReturn, listOf(purchaseReturnLine))
+        dao.createPurchaseReturn(purchaseReturn, listOf(purchaseReturnLine.copy(id = "purchase-return-retry-new-row-id")))
         assertEquals(supplierStockAfterFirstReturn, dao.findProduct(supplierProduct.id)!!.stockMilliUnits)
         assertEquals(supplierBalanceAfterFirstReturn, dao.purchaseById(purchaseId)!!.balanceCents)
         assertEquals(supplierMovementCount, dao.stockMovementsForProduct(supplierProduct.id).count {
