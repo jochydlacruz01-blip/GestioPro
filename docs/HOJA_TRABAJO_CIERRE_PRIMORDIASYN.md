@@ -1318,3 +1318,14 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Commit de código: `7aebdeff9a3293a35f6f6456b439807fbaa5b3f5`, rama `playstore-production`.
 - CI #1047, run `48808018301`: en ejecución al registrar esta nota; android-build y ambas suites instrumentadas todavía no han concluido. No considerar el cambio aprobado hasta revisar todos los jobs.
 - La auditoría P0-02 sigue abierta: se continuará rastreando los demás callbacks de escritura suspendida para identificar capturas equivalentes y comprobar idempotencia/estado ante cancelación. No declarar cierre de P0-02 ni APK estable por este cambio aislado.
+
+
+## Hallazgo P0 — migración Room 26→27 ausente en el arranque normal (11-12-2026)
+
+- La inspección de `GestionProDatabase.getInstance()` detectó que la migración `MIGRATION_26_27` (cargo delivery) estaba registrada en `migrateBackupFile()`, pero omitida en el builder de la base de datos normal cifrada. Una instalación existente con esquema v26 podía fallar al abrir tras actualizar a la versión de esquema 27 por ausencia de ruta de migración. Es un bloqueo P0 de actualización y no se debe instalar una release sobre datos reales hasta validar la corrección.
+- Corrección: se registró 26→27 en el arranque normal. Después se eliminó el riesgo de divergencia: `registeredMigrations()` proporciona la misma cadena secuencial 1→27 tanto al arranque normal como a la importación de respaldos.
+- Regresión añadida: `productionAndBackupImportShareACompleteSequentialRoomMigrationChain`, que exige los 26 enlaces consecutivos de la cadena Room.
+- Se mantiene la migración 26→27 no destructiva: añade `deliveryCents` con default 0 y conserva total/saldo históricos. No se usa fallback destructivo ni se borran datos.
+- Commits: `b8a5f87f9c553fe2c33a52b0ad991c746c664607` (registro de migración); `fa795d73cc4f738a56608f82e1f0b3d1e49be43a` (cadena compartida); `244b36e7ae487d20eb3cb69dbcd82f950863df2b` (regresión).
+- CI #1047, run `48808018301`, fue cancelada por commits correctivos posteriores; no cuenta como aprobación. CI #1050, run `48808470162`, está pendiente/en ejecución para el commit de regresión. No declarar aprobado hasta que build, unit tests, Room schema y ambos grupos instrumentados terminen SUCCESS.
+- Este hallazgo demuestra por qué la APK sigue bloqueada. Próximo paso: validar CI #1050 y continuar auditoría completa de rutas de actualización/restauración con fixtures sintéticos, incluidas migraciones desde versiones anteriores.
