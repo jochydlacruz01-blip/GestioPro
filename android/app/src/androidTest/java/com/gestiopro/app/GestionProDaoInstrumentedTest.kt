@@ -4229,6 +4229,65 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierReturnStockFailureRollsBackEarlierProductAndLedgerChanges() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(
+            product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
+        )
+        val purchaseId = "purchase-return-stock-rollback"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp
+            ),
+            listOf(
+                PurchaseLineEntity(
+                    "purchase-return-stock-line-1", purchaseId, "product-1",
+                    "Producto de prueba", 1_000L, 5_000L, 5_000L
+                ),
+                PurchaseLineEntity(
+                    "purchase-return-stock-line-2", purchaseId, "product-2",
+                    "Segundo producto", 1_000L, 5_000L, 5_000L
+                )
+            )
+        )
+        // The first product can be returned, but the second has no remaining stock.
+        dao.adjustStock("product-2", -1_000L, "Consumo previo de prueba", timestamp, "supplier-return-deplete-second")
+
+        val attempt = runCatching {
+            dao.createPurchaseReturn(
+                PurchaseReturnEntity(
+                    "supplier-return-stock-rollback", purchaseId, 5_000L,
+                    "credit", "Prueba de reversión atómica", timestamp
+                ),
+                listOf(
+                    PurchaseReturnLineEntity(
+                        "supplier-return-stock-line-1", "supplier-return-stock-rollback",
+                        "purchase-return-stock-line-1", "product-1", 500L, 2_500L
+                    ),
+                    PurchaseReturnLineEntity(
+                        "supplier-return-stock-line-2", "supplier-return-stock-rollback",
+                        "purchase-return-stock-line-2", "product-2", 500L, 2_500L
+                    )
+                )
+            )
+        }
+
+        assertTrue("La devolución debe fallar porque el segundo producto no tiene existencias.", attempt.isFailure)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct("product-2")!!.stockMilliUnits)
+        assertEquals(10_000L, dao.purchaseById(purchaseId)!!.totalCents)
+        assertEquals(10_000L, dao.purchaseById(purchaseId)!!.balanceCents)
+        assertEquals(0, dao.purchaseReturnCount(purchaseId))
+        assertTrue(dao.stockMovementsForProduct("product-1").none {
+            it.movementType == "PURCHASE_RETURN" && it.sourceId == "supplier-return-stock-rollback"
+        })
+        assertTrue(dao.stockMovementsForProduct("product-2").none {
+            it.movementType == "PURCHASE_RETURN" && it.sourceId == "supplier-return-stock-rollback"
+        })
+    }
+
+    @Test
     fun duplicateSaleOperationIdCannotApplyInventoryTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         val saleId = "sale-operation-idempotent"
