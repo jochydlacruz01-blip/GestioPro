@@ -42,6 +42,19 @@ class GestionProDaoInstrumentedTest {
         ).allowMainThreadQueries().build()
     }
 
+    @Test
+    fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
+        val migrations = GestionProDatabase.registeredMigrations()
+            .associateBy { it.startVersion to it.endVersion }
+        assertEquals(26, migrations.size)
+        for (version in 1 until 27) {
+            assertTrue(
+                "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
+                migrations.containsKey(version to (version + 1))
+            )
+        }
+    }
+
     @After
     fun tearDown() {
         database.close()
