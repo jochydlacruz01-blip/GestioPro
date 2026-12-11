@@ -4501,7 +4501,7 @@ class GestionProDaoInstrumentedTest {
             "0001-01-01T00:00:00", reportEnd, limit = 20, offset = 0
         )
         val salePaymentRows = bankRows.filter {
-            it.referenceId == original.id || it.operationType.contains("Reversión", ignoreCase = true)
+            it.referenceId == original.id || it.details.contains("REVERSIÓN", ignoreCase = true)
         }
         assertEquals(2, salePaymentRows.size)
         assertEquals(0L, salePaymentRows.sumOf { it.impactCents })
