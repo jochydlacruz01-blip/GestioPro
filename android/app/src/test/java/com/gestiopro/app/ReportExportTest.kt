@@ -42,7 +42,7 @@ class ReportExportTest {
         )
         assertTrue(message.contains("FACTURA / RECIBO · Negocio QA"))
         assertTrue(message.contains("Cliente: Cliente QA"))
-        assertTrue(message.contains("Documento: SALE-123"))
+        assertTrue(message.contains("Referencia: SALE-123456789"))
         assertTrue(message.contains("Fecha: 2026-12-11"))
         assertTrue(message.contains("Descuento aplicado: -RD$ 10.00"))
         assertTrue(message.contains("Subtotal después del descuento: RD$ 90.00"))
