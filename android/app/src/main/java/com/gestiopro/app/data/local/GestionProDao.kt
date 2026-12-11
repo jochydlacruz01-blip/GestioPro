@@ -281,18 +281,35 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM customer_opening_balance_payments WHERE reversalOfPaymentId = :paymentId")
     abstract suspend fun customerOpeningBalancePaymentReversalCount(paymentId: String): Int
 
+    @Query("SELECT * FROM customer_opening_balance_payments WHERE reversalOfPaymentId = :paymentId LIMIT 1")
+    abstract suspend fun customerOpeningBalancePaymentReversalByPaymentId(paymentId: String): CustomerOpeningBalancePaymentEntity?
+
     @Query("SELECT COUNT(*) FROM supplier_opening_balance_payments WHERE reversalOfPaymentId = :paymentId")
     abstract suspend fun supplierOpeningBalancePaymentReversalCount(paymentId: String): Int
+
+    @Query("SELECT * FROM supplier_opening_balance_payments WHERE reversalOfPaymentId = :paymentId LIMIT 1")
+    abstract suspend fun supplierOpeningBalancePaymentReversalByPaymentId(paymentId: String): SupplierOpeningBalancePaymentEntity?
 
     /** Appends one negative compensating entry; the original receipt is never edited or deleted. */
     @Transaction
     open suspend fun reverseCustomerOpeningBalancePayment(
         paymentId: String, reversedAt: String, reason: String
     ): Boolean {
-        requireOpenPeriod(reversedAt)
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = customerOpeningBalancePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el abono original.")
+        val existingReversal = customerOpeningBalancePaymentReversalByPaymentId(paymentId)
+        if (existingReversal != null) {
+            require(existingReversal.customerId == original.customerId &&
+                existingReversal.amountCents == -original.amountCents &&
+                existingReversal.paidAt == reversedAt &&
+                existingReversal.note == "REVERSIÓN de abono ${original.id}: ${reason.trim()}" &&
+                existingReversal.externalReference == "REVERSAL:${original.id}" &&
+                existingReversal.paymentMethod == original.paymentMethod
+            ) { "La reversión del abono ya existe con datos diferentes." }
+            return true
+        }
+        requireOpenPeriod(reversedAt)
         require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
             "Solo se puede revertir un abono original, no una reversión."
         }
@@ -320,10 +337,21 @@ abstract class GestionProDao {
     open suspend fun reverseSupplierOpeningBalancePayment(
         paymentId: String, reversedAt: String, reason: String
     ): Boolean {
-        requireOpenPeriod(reversedAt)
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierOpeningBalancePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
+        val existingReversal = supplierOpeningBalancePaymentReversalByPaymentId(paymentId)
+        if (existingReversal != null) {
+            require(existingReversal.supplierId == original.supplierId &&
+                existingReversal.amountCents == -original.amountCents &&
+                existingReversal.paidAt == reversedAt &&
+                existingReversal.note == "REVERSIÓN de pago ${original.id}: ${reason.trim()}" &&
+                existingReversal.externalReference == "REVERSAL:${original.id}" &&
+                existingReversal.paymentMethod == original.paymentMethod
+            ) { "La reversión del pago ya existe con datos diferentes." }
+            return true
+        }
+        requireOpenPeriod(reversedAt)
         require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
             "Solo se puede revertir un pago original, no una reversión."
         }
