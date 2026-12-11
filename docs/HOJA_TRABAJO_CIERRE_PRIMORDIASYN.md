@@ -1440,3 +1440,14 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Referencias: https://www.zetetic.net/blog/2026/05/12/sqlcipher-4.16.0-release/ y https://www.zetetic.net/blog/page3/
 - Decisión: conservar por ahora el conjunto que pasó CI (#1053); cualquier cambio de SQLCipher, Room o SQLite debe hacerse coordinadamente, validando apertura cifrada, backup/restore, cadena de migraciones 1→27, WAL y pruebas en Android 15/16 antes de aprobarlo.
 
+
+
+## Publicación del grafo Gradle a GitHub Security — 2026-12-11
+
+- Se agregó a `.github/workflows/android.yml` el job independiente `release-dependency-submission`, limitado a la rama `playstore-production` y a eventos distintos de pull request.
+- El job usa JDK 17, Gradle 8.13 y `gradle/actions/dependency-submission@v6.4.1`; genera, envía y archiva el grafo de dependencias Gradle resueltas del proyecto Android. La versión v6.4.1 incorpora una corrección de seguridad de la propia acción de Dependency Submission.
+- El permiso `contents: write` está limitado a ese job. Los jobs de build, instrumentación, pruebas y lint conservan el permiso global `contents: read`; no se amplió el token de compilación.
+- Referencias de diseño: documentación oficial de Gradle sobre Dependency Submission y GitHub Dependency Graph; documentación de GitHub sobre Dependabot y Dependency Review.
+- Commit de workflow: `dc8c13371df07b4f58c8006fe17d7d7b7921e186`.
+- **Ejecución pendiente:** el cambio se escribió mediante GitHub App/API, por lo que no apareció una nueva ejecución push automática en la consulta de Actions. El workflow ya admite `workflow_dispatch`; debe ejecutarse manualmente desde Actions sobre `playstore-production` para confirmar que la generación y el envío del grafo funcionan con la configuración de seguridad del repositorio. No afirmar que Dependabot ya está recibiendo el grafo ni que el análisis CVE terminó.
+- Si la ejecución falla por permisos o porque Dependency Graph/Dependabot Alerts están deshabilitados, registrar el error exacto y resolver la configuración del repositorio; no elevar permisos de otros jobs ni relajar el control de CI.
