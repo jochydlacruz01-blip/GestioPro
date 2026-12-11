@@ -414,7 +414,20 @@ abstract class GestionProDatabase : RoomDatabase() {
         /** Adds an optional delivery charge to existing sales without changing historical totals. */
         internal val MIGRATION_26_27 = object : Migration(26, 27) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE sales ADD COLUMN deliveryCents INTEGER NOT NULL DEFAULT 0")
+                // Some legacy restore paths may already contain this column while
+                // retaining an older user_version. Make the migration safe to replay.
+                val hasDeliveryColumn = db.query("PRAGMA table_info(sales)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    require(nameIndex >= 0) { "No se pudo inspeccionar la tabla de ventas." }
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (cursor.getString(nameIndex) == "deliveryCents") found = true
+                    }
+                    found
+                }
+                if (!hasDeliveryColumn) {
+                    db.execSQL("ALTER TABLE sales ADD COLUMN deliveryCents INTEGER NOT NULL DEFAULT 0")
+                }
             }
         }
 
