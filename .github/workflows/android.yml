@@ -47,9 +47,9 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/26.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/27.json"
           test -s "$schema"
-          echo "Room schema v26 exported: $schema"
+          echo "Room schema v27 exported: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -322,7 +322,7 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          test -s android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/26.json
+          test -s android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/27.json
           git add android/app/schemas/
           if git diff --cached --quiet; then
             echo "Room schema snapshots are already up to date."
