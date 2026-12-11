@@ -13,6 +13,7 @@ import com.gestiopro.app.data.local.periodCashBreakdown
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.wrapPdfReportText
 import com.gestiopro.app.data.local.exclusiveReportDateRange
+import com.gestiopro.app.data.local.saleInvoiceMessage
 import java.math.BigDecimal
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
