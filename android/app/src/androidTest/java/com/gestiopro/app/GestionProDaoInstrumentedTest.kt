@@ -1547,6 +1547,27 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun recentActivitiesCombinesInitialSalePaymentButKeepsLaterCollectionsSeparate() = runBlocking {
+        val timestamp = now()
+        dao.insertSale(sale("activity-initial-payment", 10_000L).copy(createdAt = timestamp))
+        assertTrue(dao.registerPayment(
+            "activity-initial-payment", 6_000L, timestamp, "Pago inicial", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment(
+            "activity-initial-payment", 1_000L, timestamp, "Abono posterior", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+
+        val activities = dao.recentBusinessActivities(10)
+        val saleActivity = activities.single { it.operationType == "Venta" }
+        assertTrue(saleActivity.details.contains("Pago inicial"))
+        assertTrue(saleActivity.details.contains("Efectivo"))
+        assertEquals(6_000L, saleActivity.cashImpactCents)
+        assertEquals(1, activities.count { it.operationType == "Cobro / abono" })
+        assertEquals("Abono posterior", activities.single { it.operationType == "Cobro / abono" }.details.substringBefore(" · "))
+        assertEquals(2, activities.size)
+    }
+
+    @Test
     fun cashSupplierAdvanceAppearsAsCashOutflowAndSupplierPaymentMovement() = runBlocking {
         val timestamp = now()
         val today = LocalDate.now()
