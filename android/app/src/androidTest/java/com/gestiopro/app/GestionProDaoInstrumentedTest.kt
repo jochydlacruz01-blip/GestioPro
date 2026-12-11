@@ -841,6 +841,8 @@ class GestionProDaoInstrumentedTest {
         ) VALUES ('legacy-delivery-sale', NULL, 10000, 1000, 9000, 0, 9000, 'open', '2026-12-01T10:00:00', NULL)""")
 
         GestionProDatabase.MIGRATION_26_27.migrate(db)
+        // Re-running the migration is safe when a restore path already added the column.
+        GestionProDatabase.MIGRATION_26_27.migrate(db)
 
         db.query("SELECT deliveryCents, totalCents, balanceCents FROM sales WHERE id = 'legacy-delivery-sale'").use { cursor ->
             assertTrue(cursor.moveToFirst())
