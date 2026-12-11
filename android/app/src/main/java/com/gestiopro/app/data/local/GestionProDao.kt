@@ -352,7 +352,6 @@ abstract class GestionProDao {
         customerId: String, amountCents: Long, paidAt: String, note: String,
         externalReference: String? = null, paymentMethod: String = "Efectivo"
     ): PaymentValidation {
-        requireOpenPeriod(paidAt)
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de cobro debe ser Efectivo o Transferencia."
         }
@@ -381,6 +380,7 @@ abstract class GestionProDao {
                 )
             }
         }
+        requireOpenPeriod(paidAt)
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
         val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
@@ -404,7 +404,6 @@ abstract class GestionProDao {
         supplierId: String, amountCents: Long, paidAt: String, note: String,
         externalReference: String? = null, paymentMethod: String = "Efectivo"
     ): PaymentValidation {
-        requireOpenPeriod(paidAt)
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de pago debe ser Efectivo o Transferencia."
         }
@@ -433,6 +432,7 @@ abstract class GestionProDao {
                 )
             }
         }
+        requireOpenPeriod(paidAt)
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
         val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
