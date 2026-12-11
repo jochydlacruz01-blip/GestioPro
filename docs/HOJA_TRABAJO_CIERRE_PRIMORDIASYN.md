@@ -1329,3 +1329,16 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Commits: `b8a5f87f9c553fe2c33a52b0ad991c746c664607` (registro de migración); `fa795d73cc4f738a56608f82e1f0b3d1e49be43a` (cadena compartida); `244b36e7ae487d20eb3cb69dbcd82f950863df2b` (regresión).
 - CI #1047, run `48808018301`, fue cancelada por commits correctivos posteriores; no cuenta como aprobación. CI #1050, run `48808470162`, está pendiente/en ejecución para el commit de regresión. No declarar aprobado hasta que build, unit tests, Room schema y ambos grupos instrumentados terminen SUCCESS.
 - Este hallazgo demuestra por qué la APK sigue bloqueada. Próximo paso: validar CI #1050 y continuar auditoría completa de rutas de actualización/restauración con fixtures sintéticos, incluidas migraciones desde versiones anteriores.
+
+
+
+## Validación CI #1050 — cadena Room y compilación de release (11-12-2026)
+
+- Resultado final: **SUCCESS global** para el commit `244b36e7ae487d20eb3cb69dbcd82f950863df2b`, rama `playstore-production`, run `48808470162`.
+- Jobs aprobados: `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas`.
+- El job de compilación ejecutó correctamente pruebas unitarias, compilación instrumentada, verificación de esquema Room, Android Lint, ensamblado APK Debug, verificación de ZIP/ELF de 16 KB, construcción del AAB unsigned y validación Bundletool/alineación 16 KB.
+- Las suites instrumentadas de Android 16 y Android 15 con páginas de 16 KB finalizaron SUCCESS. La cadena compartida de migraciones 1→27 quedó incluida en el commit validado.
+- Artefactos de este run: `gestiopro-android-debug` (24,011,267 bytes), `primordiasyn-unsigned-release-aab` (16,986,263 bytes), reportes unitarios, snapshots Room y diagnósticos de ambos emuladores. Los artefactos son evidencia de CI, no una APK firmada ni autorización para uso con datos reales.
+- Esta aprobación cierra la validación automatizada de este lote; **no cierra la auditoría completa ni autoriza declarar la APK estable**. Siguen pendientes la revisión completa de operaciones de escritura/idempotencia, la cobertura de migraciones históricas reales con fixtures Room, la auditoría de dependencias y seguridad, y las pruebas físicas de exportaciones y flujos de negocio.
+- La revisión de `DatabaseTransfer.restore()` confirma que el respaldo se descifra y extrae en archivos temporales, se migra/valida antes de reemplazar la base activa, se crea rollback de DB/fotos/perfil y se usa marcador durable de commit para recuperación. La prueba instrumentada `RestoreRecoveryInstrumentedTest` cubre interrupciones antes/después de instalar la base, restauración comprometida, PIN incorrecto, payload SQLite inválido y limpieza de temporales. No se modificó esta ruta porque en esta inspección no se demostró un defecto nuevo.
+- Próximo tramo: terminar rastreo de callbacks suspendidos y claves de idempotencia; ampliar pruebas de migración Room con bases históricas sintéticas y comprobar que ninguna ruta de restore instala payloads no autenticados o incompletos.
