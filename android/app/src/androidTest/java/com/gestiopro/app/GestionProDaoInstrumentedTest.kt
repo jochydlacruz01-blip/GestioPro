@@ -5959,6 +5959,60 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.stockMovementsForProduct(retroactiveProduct.id).isEmpty())
     }
 
+    @Test
+    fun openingBalancesExpensesAndStockAdjustmentsRejectReusedOperationIdsWithDifferentPayloads() = runBlocking {
+        val timestamp = now()
+        val businessDate = LocalDate.now().toString()
+
+        val cashOpening = CashOpeningBalanceEntity(
+            id = "idempotency-cash-opening", businessDate = businessDate,
+            amountCents = 12_000L, note = "Apertura", createdAt = timestamp
+        )
+        dao.recordCashOpeningBalance(cashOpening)
+        dao.recordCashOpeningBalance(cashOpening)
+        assertEquals(1, dao.cashOpeningBalancesForDate(businessDate).count { it.id == cashOpening.id })
+        assertTrue(runCatching {
+            dao.recordCashOpeningBalance(cashOpening.copy(amountCents = 13_000L))
+        }.isFailure)
+
+        val bankOpening = BankOpeningBalanceEntity(
+            id = "idempotency-bank-opening", businessDate = businessDate,
+            amountCents = 22_000L, note = "Banco", createdAt = timestamp
+        )
+        dao.recordBankOpeningBalance(bankOpening)
+        dao.recordBankOpeningBalance(bankOpening)
+        assertEquals(1, dao.bankOpeningBalancesForDate(businessDate).count { it.id == bankOpening.id })
+        assertTrue(runCatching {
+            dao.recordBankOpeningBalance(bankOpening.copy(note = "Otra apertura"))
+        }.isFailure)
+
+        val expense = ExpenseEntity(
+            id = "idempotency-expense", category = "Transporte", description = "Entrega",
+            amountCents = 1_500L, occurredAt = timestamp, paymentMethod = "Efectivo",
+            note = "Ruta", createdAt = timestamp
+        )
+        dao.recordExpense(expense)
+        dao.recordExpense(expense)
+        assertEquals(1, dao.expensesBetween(
+            businessDate + "T00:00:00", LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        ).count { it.id == expense.id })
+        assertTrue(runCatching {
+            dao.recordExpense(expense.copy(amountCents = 1_600L))
+        }.isFailure)
+
+        dao.createProductWithOpeningStock(product(stock = 5_000L).copy(updatedAt = timestamp))
+        dao.adjustStock("product-1", 1_000L, "Conteo físico", timestamp, "idempotency-adjustment")
+        dao.adjustStock("product-1", 1_000L, "Conteo físico", timestamp, "idempotency-adjustment")
+        assertEquals(6_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(1, dao.stockMovementsForProduct("product-1").count {
+            it.movementType == "ADJUSTMENT" && it.sourceId == "idempotency-adjustment"
+        })
+        assertTrue(runCatching {
+            dao.adjustStock("product-1", 2_000L, "Conteo físico", timestamp, "idempotency-adjustment")
+        }.isFailure)
+        assertEquals(6_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
