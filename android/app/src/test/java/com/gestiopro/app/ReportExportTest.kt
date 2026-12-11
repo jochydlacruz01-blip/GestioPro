@@ -13,9 +13,105 @@ import com.gestiopro.app.data.local.periodCashBreakdown
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.wrapPdfReportText
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ReportExportTest {
+
+    @Test
+    fun saleInvoiceMessageIncludesDiscountDeliveryPaymentBalanceDateAndReference() {
+        val message = saleInvoiceMessage(
+            businessName = "Negocio QA",
+            ownerName = "Operador",
+            customerName = "Cliente QA",
+            saleReference = "SALE-123456789",
+            saleDate = "2026-12-11T09:30:00",
+            detail = "Producto A: 2 × RD$ 50.00 = RD$ 100.00",
+            subtotalCents = 10_000L,
+            discountCents = 1_000L,
+            deliveryCents = 500L,
+            totalCents = 9_500L,
+            paidCents = 4_000L,
+            balanceCents = 5_500L,
+            dueDate = "2026-12-20",
+            money = { cents -> "RD$ " + BigDecimal.valueOf(cents, 2).toPlainString() }
+        )
+        assertTrue(message.contains("FACTURA / RECIBO · Negocio QA"))
+        assertTrue(message.contains("Cliente: Cliente QA"))
+        assertTrue(message.contains("Documento: SALE-123"))
+        assertTrue(message.contains("Fecha: 2026-12-11"))
+        assertTrue(message.contains("Descuento aplicado: -RD$ 10.00"))
+        assertTrue(message.contains("Subtotal después del descuento: RD$ 90.00"))
+        assertTrue(message.contains("Delivery: +RD$ 5.00"))
+        assertTrue(message.contains("TOTAL FINAL A PAGAR: RD$ 95.00"))
+        assertTrue(message.contains("Pagado: RD$ 40.00"))
+        assertTrue(message.contains("Saldo pendiente: RD$ 55.00"))
+        assertTrue(message.contains("Vence: 2026-12-20"))
+        assertTrue(message.contains("Producto A"))
+    }
+
+    @Test
+    fun saleInvoiceMessageSupportsFullPaymentWithoutDiscountOrDelivery() {
+        val message = saleInvoiceMessage(
+            businessName = "",
+            customerName = "",
+            saleReference = "SALE-00000001",
+            saleDate = "2026-12-11",
+            subtotalCents = 12_345L,
+            discountCents = 0L,
+            deliveryCents = 0L,
+            totalCents = 12_345L,
+            paidCents = 12_345L,
+            balanceCents = 0L,
+            money = { cents -> "RD$ " + BigDecimal.valueOf(cents, 2).toPlainString() }
+        )
+        assertTrue(message.contains("FACTURA / RECIBO · PrimordiaSyn"))
+        assertTrue(message.contains("Cliente: Cliente"))
+        assertTrue(message.contains("Subtotal: RD$ 123.45"))
+        assertTrue(!message.contains("Descuento aplicado"))
+        assertTrue(!message.contains("Delivery:"))
+        assertTrue(message.contains("Pagado: RD$ 123.45"))
+        assertTrue(message.contains("Saldo pendiente: RD$ 0.00"))
+    }
+
+    @Test
+    fun saleInvoiceMessageRejectsInconsistentTotalsAndInvalidCharges() {
+        val base = mapOf(
+            "businessName" to "QA", "customerName" to "Cliente",
+            "saleReference" to "SALE-1", "saleDate" to "2026-12-11",
+            "subtotalCents" to 10_000L, "discountCents" to 1_000L,
+            "deliveryCents" to 500L, "totalCents" to 9_500L,
+            "paidCents" to 0L, "balanceCents" to 9_500L
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            saleInvoiceMessage("QA", customerName = "Cliente", saleReference = "SALE-1",
+                saleDate = "2026-12-11", subtotalCents = 10_000L, discountCents = 10_001L,
+                deliveryCents = 0L, totalCents = 0L, paidCents = 0L, balanceCents = 0L,
+                money = { it.toString() })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            saleInvoiceMessage("QA", customerName = "Cliente", saleReference = "SALE-1",
+                saleDate = "2026-12-11", subtotalCents = 10_000L, discountCents = 0L,
+                deliveryCents = -1L, totalCents = 9_999L, paidCents = 0L, balanceCents = 9_999L,
+                money = { it.toString() })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            saleInvoiceMessage("QA", customerName = "Cliente", saleReference = "SALE-1",
+                saleDate = "2026-12-11", subtotalCents = 10_000L, discountCents = 0L,
+                deliveryCents = 500L, totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
+                money = { it.toString() })
+        }
+    }
+
+    @Test
+    fun csvPaginationBoundaryRequestsNextPageOnlyAtExactlyFiveHundredRows() {
+        assertTrue(!hasMoreReportPages(499, 500))
+        assertTrue(hasMoreReportPages(500, 500))
+        assertTrue(!hasMoreReportPages(1, 500))
+        assertTrue(!hasMoreReportPages(0, 500))
+    }
+
     @Test
     fun inventoryCsvExportsAuditedBalancesAndNeutralizesTextFormulas() {
         val csv = inventoryMovementsCsv(listOf(
