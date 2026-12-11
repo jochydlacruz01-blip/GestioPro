@@ -1951,6 +1951,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM supplier_payments WHERE id = :paymentId LIMIT 1")
     abstract suspend fun supplierPaymentById(paymentId: String): SupplierPaymentEntity?
 
+    @Query("SELECT * FROM supplier_payments WHERE externalReference = :reference LIMIT 1")
+    abstract suspend fun supplierPaymentByExternalReference(reference: String): SupplierPaymentEntity?
+
     @Query("""
         SELECT pay.* FROM supplier_payments pay
         INNER JOIN purchases p ON p.id = pay.purchaseId
@@ -1967,17 +1970,27 @@ abstract class GestionProDao {
     open suspend fun reverseSupplierPayment(
         paymentId: String, reversedAt: String, reason: String
     ): Boolean {
-        requireOpenPeriod(reversedAt)
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierPaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
+        val reversalReference = "REVERSAL:$paymentId"
+        val existingReversal = supplierPaymentByExternalReference(reversalReference)
+        if (existingReversal != null) {
+            require(existingReversal.purchaseId == original.purchaseId &&
+                existingReversal.amountCents == -original.amountCents &&
+                existingReversal.paidAt == reversedAt &&
+                existingReversal.note == "REVERSIÓN de pago ${original.id}: ${reason.trim()}" &&
+                existingReversal.paymentMethod == original.paymentMethod
+            ) { "La reversión ya existe con datos diferentes." }
+            return true
+        }
+        requireOpenPeriod(reversedAt)
         require(original.amountCents > 0L && !original.externalReference.orEmpty().startsWith("REVERSAL:")) {
             "Solo se puede revertir un pago original."
         }
         require(reversedAt >= original.paidAt) {
             "La reversión no puede tener fecha anterior al pago original."
         }
-        val reversalReference = "REVERSAL:$paymentId"
         require(supplierPaymentReferenceCount(reversalReference) == 0) {
             "Este pago ya fue revertido."
         }
@@ -2630,14 +2643,27 @@ abstract class GestionProDao {
     ): PaymentValidation {
         var stage = "VALIDATE_SUPPLIER_PAYMENT"
         try {
-        requireOpenPeriod(paidAt)
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de pago debe ser Efectivo, Transferencia o Sin clasificar." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
-        require(externalReference.isNullOrBlank() ||
-            supplierPaymentsForPurchase(purchaseId).none { it.externalReference == externalReference }
-        ) { "Este pago al proveedor ya fue registrado." }
+        if (!externalReference.isNullOrBlank()) {
+            val existing = supplierPaymentByExternalReference(externalReference)
+            if (existing != null) {
+                require(existing.purchaseId == purchaseId && existing.amountCents == amountCents &&
+                    existing.paidAt == paidAt && existing.note == note.trim() &&
+                    existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
+                    !existing.externalReference.orEmpty().startsWith("REVERSAL:")
+                ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
+                    "Este pago ya fue revertido y no puede repetirse."
+                }
+                return PaymentValidation.Accepted(
+                    com.gestiopro.app.domain.PaymentResult(Cents(purchase.paidCents), Cents(purchase.balanceCents))
+                )
+            }
+        }
+        requireOpenPeriod(paidAt)
         val validation = applyPayment(
             total = Cents(purchase.totalCents),
             alreadyPaid = Cents(purchase.paidCents),
@@ -2678,14 +2704,27 @@ abstract class GestionProDao {
         externalReference: String? = null,
         paymentMethod: String = "Sin clasificar"
     ): PaymentValidation {
-        requireOpenPeriod(paidAt)
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
-        require(externalReference.isNullOrBlank() ||
-            paymentHistoryForSale(saleId).none { it.externalReference == externalReference }
-        ) { "Este abono ya fue registrado." }
+        if (!externalReference.isNullOrBlank()) {
+            val existing = paymentByExternalReference(externalReference)
+            if (existing != null) {
+                require(existing.saleId == saleId && existing.amountCents == amountCents &&
+                    existing.paidAt == paidAt && existing.note == note.trim() &&
+                    existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
+                    !existing.externalReference.orEmpty().startsWith("REVERSAL:")
+                ) { "La referencia del cobro ya existe con datos diferentes o pertenece a otra operación." }
+                require(paymentReferenceCount("REVERSAL:${existing.id}") == 0) {
+                    "Este cobro ya fue revertido y no puede repetirse."
+                }
+                return PaymentValidation.Accepted(
+                    com.gestiopro.app.domain.PaymentResult(Cents(sale.paidCents), Cents(sale.balanceCents))
+                )
+            }
+        }
+        requireOpenPeriod(paidAt)
         val validation = applyPayment(
             total = Cents(sale.totalCents),
             alreadyPaid = Cents(sale.paidCents),
@@ -2712,6 +2751,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM payments WHERE id = :paymentId LIMIT 1")
     abstract suspend fun paymentById(paymentId: String): PaymentEntity?
 
+    @Query("SELECT * FROM payments WHERE externalReference = :reference LIMIT 1")
+    abstract suspend fun paymentByExternalReference(reference: String): PaymentEntity?
+
     @Query("SELECT COUNT(*) FROM payments WHERE externalReference = :reference")
     abstract suspend fun paymentReferenceCount(reference: String): Int
 
@@ -2720,17 +2762,27 @@ abstract class GestionProDao {
     open suspend fun reverseSalePayment(
         paymentId: String, reversedAt: String, reason: String
     ): Boolean {
-        requireOpenPeriod(reversedAt)
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = paymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el cobro original.")
+        val reversalReference = "REVERSAL:$paymentId"
+        val existingReversal = paymentByExternalReference(reversalReference)
+        if (existingReversal != null) {
+            require(existingReversal.saleId == original.saleId &&
+                existingReversal.amountCents == -original.amountCents &&
+                existingReversal.paidAt == reversedAt &&
+                existingReversal.note == "REVERSIÓN de cobro ${original.id}: ${reason.trim()}" &&
+                existingReversal.paymentMethod == original.paymentMethod
+            ) { "La reversión ya existe con datos diferentes." }
+            return true
+        }
+        requireOpenPeriod(reversedAt)
         require(original.amountCents > 0L) {
             "Solo se puede revertir un cobro original."
         }
         require(reversedAt >= original.paidAt) {
             "La reversión no puede tener fecha anterior al cobro original."
         }
-        val reversalReference = "REVERSAL:$paymentId"
         require(paymentReferenceCount(reversalReference) == 0) {
             "Este cobro ya fue revertido."
         }
