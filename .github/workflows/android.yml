@@ -288,6 +288,7 @@ jobs:
             adb shell getprop ro.build.version.sdk
             adb wait-for-device
             echo "The instrumented app process will assert the 16 KB page size; the dedicated ps16k image supplies the runtime."
+            cd android
             gradle :app:connectedDebugAndroidTest
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
