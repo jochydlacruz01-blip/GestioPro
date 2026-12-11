@@ -1041,3 +1041,14 @@ Rama revisada: `playstore-production`.
 - Commits: conciliación DAO `bbef55e69b0fc20114596fc76d2cc6af86637338`; prueba de conciliación `c7765cbd2a9dfc9d8794261c0587264b07e7a156`.
 - CI #1015 corresponde al commit DAO y CI #1016 al commit con prueba ampliada; ambos deben revisarse antes de declarar este bloque aprobado. No declarar validación física.
 - Pendiente: verificar la conciliación de Delivery en caja/banco y recibo WhatsApp en Xiaomi 15 Pro con una venta sintética; comparar también exportación PDF/CSV. No usar datos reales.
+
+### Conciliación Delivery — resultado CI #1016 y auditoría de exportaciones (11-12-2026)
+
+- CI #1016, run `48721507455`, sobre el commit de pruebas `c7765cbd2a9dfc9d8794261c0587264b07e7a156`: **SUCCESS**. Aprobados los jobs Android 16 instrumentado, Android 15 con páginas de 16 KB, build/unit tests, Lint, manifiesto fusionado, AAB sin firmar y validación Bundletool/16 KB. CI #1015 fue cancelado al ser sustituido por #1016; no se considera un fallo funcional.
+- La rama consultada sigue siendo `playstore-production`; su HEAD observado fue `edc8445ce9bee9fbe59f5aed28208d8c590eb192`. No se cambió de rama ni se modificó `main`.
+- Revisión estática de exportación: el PDF vuelve a consultar `periodReport`, `periodProfit` y `periodTransactionsPage` para el mismo rango; el CSV hace lo mismo y pagina el detalle. Como el DAO ya incluye `deliveryCents` en ventas netas y movimientos, el importe y el detalle de Delivery deben aparecer en el detalle exportado. El resumen PDF/CSV utiliza el agregado `salesCents`, que también incluye Delivery.
+- Revisión estática de caja: `periodReport` separa cobros recibidos de ventas facturadas y clasifica los cobros por efectivo, transferencia y no clasificado. Por diseño, el Delivery facturado no se suma directamente a caja/banco; solo entra al registrarse un pago. Los reembolsos se clasifican aparte por medio de pago.
+- **Pendiente de evidencia:** prueba controlada con datos sintéticos que registre una venta con Delivery y cobro en efectivo, otra con transferencia y una devolución/reembolso; contrastar saldo de caja/banco, detalle, PDF y CSV. La inspección del código no equivale a generar/abrir archivos en el Xiaomi 15 Pro.
+- **Pendiente físico:** validar en Xiaomi 15 Pro el control Delivery activado/desactivado, total, CxC, cobro, recibo WhatsApp y exportaciones. No usar datos reales ni instalar un APK antiguo.
+- La reversión/devolución de artículos valida cantidades e importes contra líneas de producto; no se ha implementado ni confirmado una devolución independiente del cargo de Delivery. No ofrecer esa capacidad como existente.
+- El CI aprobó un AAB **sin firmar** para revisión automatizada; no se firmó ni publicó ningún paquete.
