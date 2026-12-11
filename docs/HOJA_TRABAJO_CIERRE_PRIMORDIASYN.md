@@ -1264,3 +1264,15 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - La prueba instrumentada periodReportDetailIncludesInitialCashPaymentInSaleCashImpact insertaba SaleLineEntity con productId=`product-1` sin crear el producto padre. Se agregó el fixture mediante createProductWithOpeningStock antes de insertar las líneas. No se desactivaron claves foráneas ni validaciones Room; se conserva la comprobación de una sola fila de venta, total, detalle de ambas líneas, impacto de caja y abonos.
 - Cambios aplicados exclusivamente en `playstore-production`; no se tocaron datos reales, esquema/migraciones, firma, versionado, main ni publicación.
 - Commits de corrección: `5b3185916b525b2ad996b5cdaf25ad1ca81b678b` (aserciones CSV) y `66c32d88c6afcd37b66130374c4470c74e4a454e` (fixture FK). El CI posterior debe determinar la aceptación; hasta entonces, commit no aprobado.
+
+
+## Resultado de correcciones CI #1044 — 2026-12-11
+
+- CI #1046, run `48801222608`, asociada al commit de código `66c32d88c6afcd37b66130374c4470c74e4a454e`: **SUCCESS**.
+- Jobs completados correctamente: `android-build` (incluye unit tests, compilación instrumentada, Room schema, Lint, APK Debug, verificaciones 16 KB, AAB unsigned y auditoría de manifest); `android-instrumented-tests` (emulador Android 16); `android-16kb-runtime-tests` (emulador Android 15 con páginas de 16 KB); `commit-room-schemas`.
+- Las dos correcciones quedan verificadas: aserciones CSV con comillas/CRLF reales y fixture de producto padre para respetar la FK de `SaleLineEntity`. No se desactivó ninguna validación.
+- La aprobación aplica al commit probado y a los jobs enumerados; no equivale a cierre global de reportes ni a validación física de PDF/CSV en Xiaomi 15 Pro.
+- Los cambios siguen en `playstore-production`; no se modificó `main`, no se tocaron datos reales, no se firmó ni publicó release.
+- Siguiente bloque de auditoría: continuar P0-02 (atomicidad y rollback de operaciones compuestas) con inspección de DAO y pruebas de fallo inducido antes de modificar lógica.
+
+**Estado:** lote de correcciones CI #1044 **CORREGIDO + CI APROBADA**. CI #1046 run `48801222608`, commit `66c32d88c6afcd37b66130374c4470c74e4a454e`.
