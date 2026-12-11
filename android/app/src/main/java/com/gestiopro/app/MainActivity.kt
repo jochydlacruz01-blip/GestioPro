@@ -1614,29 +1614,27 @@ private fun GestionProApp(
                                             try {
                                                 val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
                                                 val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
-                                                val invoice = buildString {
-                                                    append("FACTURA / RECIBO · ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}\n")
-                                                    if (businessProfile.ownerName.isNotBlank()) append("Atendido por: ${businessProfile.ownerName}\n")
-                                                    if (businessProfile.phone.isNotBlank()) append("Tel.: ${businessProfile.phone}\n")
-                                                    if (businessProfile.address.isNotBlank()) append("${businessProfile.address}\n")
-                                                    if (businessProfile.taxId.isNotBlank()) append("RNC: ${businessProfile.taxId}\n")
-                                                    if (businessProfile.email.isNotBlank()) append("Correo: ${businessProfile.email}\n")
-                                                    if (businessProfile.whatsapp.isNotBlank()) append("WhatsApp del negocio: ${businessProfile.whatsapp}\n")
-                                                    append("\nCliente: ${saleCustomer?.name ?: "Cliente"}\n")
-                                                    append("Documento: ${sale.id.take(8)}\nFecha: ${sale.createdAt.take(10)}\n")
-                                                    if (detail.isNotBlank()) append("\nDETALLE\n${detail}\n")
-                                                    append("\nRESUMEN DE LA VENTA\n")
-                                                    append("Subtotal: ${money(sale.subtotalCents)}\n")
-                                                    if (sale.discountCents > 0L) {
-                                                        append("Descuento aplicado: -${money(sale.discountCents)}\n")
-                                                        append("Subtotal después del descuento: ${money(sale.subtotalCents - sale.discountCents)}\n")
-                                                    }
-                                                    if (sale.deliveryCents > 0L) append("Delivery: +${money(sale.deliveryCents)}\n")
-                                                    append("TOTAL FINAL A PAGAR: ${money(sale.totalCents)}\n")
-                                                    append("Pagado: ${money(sale.paidCents)}\nSaldo pendiente: ${money(sale.balanceCents)}")
-                                                    if (!sale.dueAt.isNullOrBlank()) append("\nVence: ${sale.dueAt.take(10)}")
-                                                    append("\n\nGracias por su compra.")
-                                                }
+                                                val invoice = saleInvoiceMessage(
+                                                    businessName = businessProfile.businessName,
+                                                    ownerName = businessProfile.ownerName,
+                                                    businessPhone = businessProfile.phone,
+                                                    address = businessProfile.address,
+                                                    taxId = businessProfile.taxId,
+                                                    email = businessProfile.email,
+                                                    businessWhatsapp = businessProfile.whatsapp,
+                                                    customerName = saleCustomer?.name ?: "Cliente",
+                                                    saleReference = sale.id,
+                                                    saleDate = sale.createdAt,
+                                                    detail = detail,
+                                                    subtotalCents = sale.subtotalCents,
+                                                    discountCents = sale.discountCents,
+                                                    deliveryCents = sale.deliveryCents,
+                                                    totalCents = sale.totalCents,
+                                                    paidCents = sale.paidCents,
+                                                    balanceCents = sale.balanceCents,
+                                                    dueDate = sale.dueAt,
+                                                    money = ::money
+                                                )
                                                 val phone = saleCustomer?.phone.orEmpty()
                                                 // For occasional sales, an empty phone opens Android's
                                                 // share sheet so WhatsApp can be selected manually.
