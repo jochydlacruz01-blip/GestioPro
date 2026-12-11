@@ -664,3 +664,17 @@ No se cambió applicationId, versionCode, targetSdk, firma ni configuración rel
 - Artefacto AAB de este run: `primordiasyn-unsigned-release-aab`, ID `16474176468`, ZIP SHA-256 `8ebffd21150f821c6dd4a2cb8dc79e563d44d68ab90b6df357ae569f3133ba5f`. Es un AAB **sin firma**, para revisión; no es publicable ni se ha subido a Play Console. El hash indicado es del ZIP del artefacto, no del AAB interno.
 - Se corrige la interpretación anterior de #968: el test histórico v8 quedó interrumpido por el proceso terminado por lowmemorykiller; no se observó una excepción de migración. En #969 la suite completa pasa.
 - Estado: se cierra el bloqueo de CI runtime 16 KB en este commit. Esto no cierra la auditoría funcional completa, las validaciones físicas pendientes, privacidad/listing ni configuración de firma. No se tocó `main`, no se publicaron builds y no se accedió a datos reales.
+
+
+## Auditoría de integración de estados de cuenta y auxiliares CxC/inventario — revisión estática (11-12-2026)
+
+Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb2741ba1610c226cd6d2e4b`:
+
+- La pantalla de estado de cuenta carga `customerAccountStatement` / `supplierAccountStatement`; consulta también el historial de abonos/pagos de saldo inicial para reconocer reversiones. La UI muestra cargos, abonos/créditos y saldo acumulado, e informa que saldos iniciales y sus abonos se presentan separados de facturas.
+- El DAO `receivablesAging(today)` combina facturas abiertas y saldos iniciales de clientes, descuenta los abonos de saldo inicial registrados hasta el final del día consultado y calcula días vencidos usando la fecha de vencimiento. Existe una prueba instrumentada que comprueba saldo inicial, pagos acumulados y días de atraso.
+- El auxiliar de inventario consulta `inventoryMovementsReport` por rango semiabierto de fechas y genera CSV; el filtro opcional por producto y la ordenación cronológica están implementados en DAO.
+- La pantalla de reportes vuelve a consultar los datos al exportar, limpia resultados previos al cambiar el rango y comunica explícitamente cuando el auxiliar no contiene movimientos o CxC no tiene registros pendientes.
+- No se identificó en esta pasada una omisión evidente entre estas llamadas UI y DAO. Esto es revisión estática; no demuestra que el usuario haya probado los archivos CSV ni la conciliación completa en dispositivo físico.
+- Próximo trabajo: revisar la matriz de pruebas de fechas límite (vencimiento hoy/ayer, abonos el mismo día y posteriores, saldo inicial sin fecha, reversión), verificar el contenido CSV y contrastar totales del auxiliar con estados de cuenta. Mantener P0-03/P1-03 abiertos hasta completar pruebas y evidencia física.
+
+**Estado:** integración estática revisada; sin cambio de código en este subbloque porque no apareció un defecto reproducible que justificara modificar lógica financiera.
