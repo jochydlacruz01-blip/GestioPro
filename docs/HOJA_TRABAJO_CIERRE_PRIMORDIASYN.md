@@ -1359,3 +1359,12 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Se añadió un bloque previo `catch (CancellationException) { throw ... }` antes de los manejadores genéricos `Exception` en los callbacks de MainActivity (70 capturas genéricas revisadas/actualizadas), evitando convertir cancelaciones de corrutinas en errores visibles y evitando continuar flujos de reintento tras cancelación.
 - Los formularios mantienen sus valores porque la limpieza continúa únicamente después de que `save(...) ` retorna correctamente; al cancelarse, la excepción se propaga y el bloque `finally` libera el estado ocupado cuando el composable sigue activo.
 - Estado: corrección enviada; pendiente ejecutar y revisar CI completo y tests de regresión. No aprobar APK hasta CI verde y auditoría de los demás archivos/callbacks.
+
+
+### CI #1051 — corrección de cancelación MainActivity
+- Run: `48811367194`, commit probado: `0e2406a6d131f241a48715c1c8f0fb6d5210f8db`.
+- `android-build`: SUCCESS (unit tests, compilación, lint, APK debug, AAB unsigned, manifiesto y validaciones 16 KB).
+- `android-instrumented-tests` Android 16: SUCCESS.
+- `commit-room-schemas`: SUCCESS.
+- `android-16kb-runtime-tests` Android 15: FAILURE en el paso de ejecución instrumentada. Los diagnósticos quedaron como artifact `gestiopro-android16-instrumentation-diagnostics`; la causa concreta aún debe inspeccionarse antes de atribuirla a código o infraestructura.
+- Resultado global: FAILURE. No considerar CI aprobado ni APK estable. La compilación exitosa sí confirma que los cambios de MainActivity compilan y que los unit tests pasaron.
