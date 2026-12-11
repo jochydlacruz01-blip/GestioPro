@@ -1595,3 +1595,19 @@ Rama: `playstore-production`. HEAD verificado antes de esta actualización: `89b
 - Próxima corrección condicionada: si el requisito es ofrecer descuentos por producto en catálogos, primero debe definirse y auditarse el modelo funcional completo (precio normal, precio promocional, vigencia y cálculo) antes de cambiar Room/UI/migraciones. No aplicar un porcentaje o importe arbitrario a los precios actuales.
 
 Rama: `playstore-production`. HEAD antes de esta actualización: `964db0c69b355942bbbe30e820b0b563d090fd18`.
+
+
+### Lote P0-01 — reintento idempotente de producción propia (2026-12-11)
+
+- Hallazgo reproducible por inspección: `registerProductionBatch` ya tenía un índice único sobre `production_batches.operationId`, lo que impedía persistir dos lotes con la misma clave, pero no consultaba la operación existente antes de ejecutar validaciones y escrituras. Un reintento de una producción ya confirmada terminaba en conflicto de clave primaria/índice y podía mostrarse como error al usuario, aunque la primera transacción hubiera quedado aplicada. No se debe confundir prevención de duplicación con una respuesta idempotente de éxito.
+- Corrección: se añadió `productionBatchByOperationId`. Si la clave ya existe con el mismo ID de lote, `registerProductionBatch` retorna sin volver a consumir ingredientes, aumentar stock terminado, recalcular costo ni insertar movimientos. Si la clave pertenece a otro lote, rechaza explícitamente la colisión. El índice único existente se conserva como última protección frente a inserciones concurrentes.
+- Prueba de regresión añadida: `retryingSameProductionBatchOperationDoesNotDuplicateFinishedStockOrCost`. Ejecuta dos veces el mismo lote rápido sintético y comprueba stock final, costo promedio, un solo lote y un solo movimiento de producción.
+- Archivos modificados:
+  - `android/app/src/main/java/com/gestiopro/app/data/local/GestionProDao.kt`
+  - `android/app/src/androidTest/java/com/gestiopro/app/GestionProDaoInstrumentedTest.kt`
+- Commits:
+  - Implementación: `65aebc943afcfed08c69ec31e31adbe10a38cb58`
+  - Prueba: `c8027096e454f100006f2f5afdfc710de25e67a0`
+- Estado: **CORREGIDO; VALIDACIÓN CI PENDIENTE**. El código y la prueba se añadieron en `playstore-production`; todavía no se afirma compilación ni ejecución aprobada de esta nueva prueba. P0-01 permanece abierto hasta completar el resto de operaciones/reversiones pendientes y obtener CI verde sobre el cambio.
+- No se tocó `main`, no se alteraron datos ni respaldos reales, no se generó APK, no se firmó ni publicó ningún artefacto.
+
