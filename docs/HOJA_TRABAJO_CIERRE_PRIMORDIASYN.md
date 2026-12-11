@@ -714,3 +714,16 @@ Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb274
 - Se agregó `supplierReturnStockFailureRollsBackEarlierProductAndLedgerChanges` a `GestionProDaoInstrumentedTest.kt`.
 - Escenario sintético: una devolución a proveedor intenta descontar inventario de dos productos; el primer producto tiene existencias y el segundo no. La prueba exige que la transacción revierta el primer descuento y su movimiento, mantenga el total/saldo de la compra y no inserte la devolución.
 - La prueba está **añadida pero pendiente de CI**; no se considera aprobada hasta que Android instrumented tests la ejecuten y pasen.
+
+
+## Resultado CI #972 — atomicidad de devolución a proveedor (2026-12-11)
+
+- Rama de ejecución: `playstore-production`; commit de código probado: `351b55292a710bf15ee6e6d2034f913197892faa`.
+- CI #972 / run `48689296323`: **SUCCESS global**. Jobs `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas`: SUCCESS.
+- Android 15 16 KB ejecutó 158 pruebas instrumentadas: **0 fallos, 0 omitidas**. Android 16 ejecutó 159 pruebas: **0 fallos, 1 omitida**; la omitida es la comprobación específica de tamaño de página 16 KB, que corresponde al entorno Android 15 dedicado. Build, unit tests, Lint, APK Debug, AAB Release unsigned, allowlist de Manifest, Bundletool 1.18.3 y validación `PAGE_ALIGNMENT_16K`: SUCCESS.
+- La nueva regresión `supplierReturnStockFailureRollsBackEarlierProductAndLedgerChanges` está incluida en el código del commit probado y la suite instrumentada completó sin fallos. Los logs resumidos de Actions no publican el nombre de cada test individual; por ello se registra como suite aprobada sobre el commit que contiene la prueba, no como informe XML individual por método.
+- Artefacto AAB generado únicamente para revisión: unsigned, no firmado y no publicable. No se subió a Play Console.
+- La rama avanzó después del run por el commit documental `56a8cd1072bec3354bf91b796e8f85e3395f5ddc`; el código probado sigue siendo `351b552...`. La rama continúa sin protección (`protected=false`).
+- Resultado: regresión de atomicidad añadida y CI global aprobada. No cierra toda la matriz P0 ni la validación física de devoluciones, caja/banco y reportes.
+
+**Última actualización:** 2026-12-11. CI #972 run `48689296323`, SUCCESS.
