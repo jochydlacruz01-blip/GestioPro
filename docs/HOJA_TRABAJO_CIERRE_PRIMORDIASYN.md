@@ -997,3 +997,13 @@ Rama revisada: `playstore-production`.
 - La lista permitida exacta comprobada por el workflow es: `android.permission.USE_BIOMETRIC`, `android.permission.USE_FINGERPRINT` y `com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. El propio control documenta que corresponden a compatibilidad de BiometricPrompt y permiso de receptor AndroidX protegido por firma.
 - No se encontró permiso `INTERNET` en esa lista de permisos fusionados; la revisión de código también localizó compartición iniciada por el usuario con WhatsApp mediante enlace `wa.me` y `ACTION_SEND`. Esto no debe confundirse con que PrimordiaSyn recolecte o transmita datos en segundo plano.
 - Límite: el workflow verifica el conjunto de permisos, no genera un inventario completo de dependencias transitivas ni una declaración Data safety. Esos dos puntos siguen pendientes antes de completar la ficha de privacidad.
+
+
+### Corrección del recibo de venta compartido por WhatsApp
+
+- Detectada una omisión de presentación: el mensaje de factura/recibo mostraba el importe total guardado, pero no desglosaba subtotal y descuento; por ello el cliente no podía identificar con claridad cuánto debía pagar después del descuento.
+- En `MainActivity.kt`, el resumen del mensaje ahora muestra subtotal, descuento aplicado como importe negativo cuando existe, **TOTAL FINAL A PAGAR** usando `sale.totalCents`, pagado y saldo pendiente.
+- La modificación es exclusivamente de presentación del recibo. No cambia `SaleEntity`, el cálculo de descuento, los movimientos de inventario, pagos, caja, ganancias ni CxC.
+- Commit: `a32fac496796b5331e2eeb9977b304db65590143`.
+- CI #999 run `48706060876`: iniciado para este commit; resultado pendiente al registrar esta nota.
+- Pendiente validación física en Xiaomi 15 Pro: crear una venta con descuento, enviar factura por WhatsApp y confirmar que el cliente vea el subtotal, descuento y total final correctos. No se declara validada físicamente todavía.
