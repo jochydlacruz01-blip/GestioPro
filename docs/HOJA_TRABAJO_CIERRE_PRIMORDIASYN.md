@@ -1256,3 +1256,11 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Verificación física posterior (no bloqueante y fuera de esta autorización): abrir PDF/CSV en el Xiaomi 15 Pro y revisar el contenido/renderizado físico; comprobar que WhatsApp abre y permite enviar el texto generado. Ninguna corrección digital depende de estas comprobaciones.
 
 **Estado:** correcciones de código y pruebas digitales aplicadas en playstore-production. No se cambió applicationId, firma, versionado ni datos reales; no se publicó ni se generó release firmado.
+
+## Correcciones CI #1044 — 2026-12-11
+
+- Diagnóstico confirmado en run 48797957581: compilación de producción correcta, pero ReportExportTest.kt no compilaba por comillas escapadas de forma incorrecta y por comparar los dos caracteres literales `\\r\\n` en vez de CRLF real.
+- Se corrigieron las cuatro aserciones CSV para validar `\r\n` real y el campo entrecomillado RFC-4180 `"2026-12"`.
+- La prueba instrumentada periodReportDetailIncludesInitialCashPaymentInSaleCashImpact insertaba SaleLineEntity con productId=`product-1` sin crear el producto padre. Se agregó el fixture mediante createProductWithOpeningStock antes de insertar las líneas. No se desactivaron claves foráneas ni validaciones Room; se conserva la comprobación de una sola fila de venta, total, detalle de ambas líneas, impacto de caja y abonos.
+- Cambios aplicados exclusivamente en `playstore-production`; no se tocaron datos reales, esquema/migraciones, firma, versionado, main ni publicación.
+- Commits de corrección: `5b3185916b525b2ad996b5cdaf25ad1ca81b678b` (aserciones CSV) y `66c32d88c6afcd37b66130374c4470c74e4a454e` (fixture FK). El CI posterior debe determinar la aceptación; hasta entonces, commit no aprobado.
