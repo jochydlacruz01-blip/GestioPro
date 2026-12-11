@@ -1568,3 +1568,15 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - No se modificó lógica funcional ni se ejecutó una nueva suite CI en este paso. Los nombres de pruebas citados son cobertura ya presente en el repositorio, no resultados de una ejecución nueva. No se generó APK, no se firmó ni publicó ningún artefacto y no se tocaron datos reales.
 
 Última actualización: rama playstore-production, commit base consultado c806aec6098af82908e45e17ec7a9d6273216014.
+
+
+### Continuación — verificación profunda de libros y cartera (2026-12-11, segunda pasada)
+
+- Se verificó la construcción del mayor bancario: apertura bancaria más cobros/abonos por transferencia, menos pagos a proveedores y gastos, más anulaciones de gastos y reembolsos recibidos, menos devoluciones reembolsadas a clientes. Los movimientos de reversión de pagos conservan el método original y generan el impacto opuesto al asiento original.
+- Se comprobó que el saldo corriente de banco se calcula desde la última apertura anterior al corte y suma los movimientos desde esa fecha; el historial calcula el saldo acumulado con orden estable por fecha, tipo y referencia, y pagina después de calcular el saldo. No se encontró doble contabilización en esta ruta estática.
+- Se revisaron las consultas de antigüedad CxC/CxP. Las facturas usan su fecha de vencimiento para días de mora; los saldos iniciales se presentan como partidas separadas y sus pagos/reversiones se suman desde sus libros propios. Las reversiones negativas compensan el pago y restauran el saldo pendiente. Los pagos a proveedores y cobros de clientes se insertan y actualizan junto con sus saldos dentro de transacciones Room.
+- Se revisaron devoluciones a proveedor: devolución a crédito reduce la deuda pendiente; reembolso real reduce el total y el importe pagado sin alterar indebidamente el saldo pendiente, y afecta el método de pago indicado. No se demostró una discrepancia adicional en este tramo.
+- Limitación: esta es una segunda inspección estática del código y pruebas existentes. No se ejecutó CI ni instrumentadas nuevas durante esta pasada; por tanto no se registra como una nueva aprobación. Se mantienen P0-03, P0-04 y P0-05 parcialmente abiertos hasta terminar todos los casos y su validación física.
+- Sin cambios funcionales, sin alteración de datos/respaldos reales, sin APK nueva, sin firma y sin publicación.
+
+Rama: `playstore-production`. HEAD verificado antes de esta actualización: `89bbef94fc667bb7033cb8a3acf614349b883837`.
