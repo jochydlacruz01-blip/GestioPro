@@ -1431,3 +1431,12 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Referencia del advisory: https://security.snyk.io/package/maven/org.jetbrains.kotlin%3Akotlin-stdlib/2.0.21
 - No se cambió Kotlin en este bloque. La actualización debe coordinar Kotlin Gradle Plugin, KSP y Compose Compiler, y pasar CI completa antes de adoptarse; no actualizar solo la biblioteca runtime.
 
+
+
+### Compatibilidad exacta SQLCipher / Room / AndroidX SQLite
+- Se inspeccionó `android/app/build.gradle.kts`: SQLCipher se declara como `net.zetetic:sqlcipher-android:4.16.0@aar` y AndroidX SQLite se fija explícitamente en `2.4.0`, junto con Room `2.6.1`. El sufijo `@aar` hace que no se incorporen automáticamente las dependencias transitivas declaradas en el POM; por eso el grafo runtime muestra la combinación SQLite 2.4.0.
+- El POM publicado en Maven Central para SQLCipher 4.16.0 declara SQLite 2.6.2 como dependencia runtime. Esto no prueba por sí solo incompatibilidad con la combinación fijada en el proyecto: la combinación actual sí pasó las suites instrumentadas de CI #1053. Sin embargo, la diferencia POM/AAR y el pin explícito deben mantenerse visibles en cualquier actualización.
+- SQLCipher 4.16.0 incorpora la corrección de seguridad publicada en 4.15.0 para el bypass del modo defensivo en `sqlcipher_export` y actualiza su base SQLite a 3.53.1. No se encontró evidencia de que la app use directamente `sqlcipher_export`; la actualización de 4.16 ya contiene la corrección del proveedor.
+- Referencias: https://www.zetetic.net/blog/2026/05/12/sqlcipher-4.16.0-release/ y https://www.zetetic.net/blog/page3/
+- Decisión: conservar por ahora el conjunto que pasó CI (#1053); cualquier cambio de SQLCipher, Room o SQLite debe hacerse coordinadamente, validando apertura cifrada, backup/restore, cadena de migraciones 1→27, WAL y pruebas en Android 15/16 antes de aprobarlo.
+
