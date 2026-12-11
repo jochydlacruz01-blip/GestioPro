@@ -1452,7 +1452,12 @@ private fun GestionProApp(
                         else if (visibleProducts.isEmpty()) item { PanelCard("Sin coincidencias", "No hay productos que coincidan con «$productFilter». Prueba con otro nombre o SKU.") }
                         items(visibleProducts, key = { it.id }) { p ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nStock: " + quantity(p.stockMilliUnits) + (if (isOutOfStock(p.stockMilliUnits)) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
+                                val soldLast90Days = productDemand.firstOrNull { it.productId == p.id }?.soldMilliUnits ?: 0L
+                                val productOutOfStock = isOutOfStock(p.stockMilliUnits)
+                                val productLowStock = !productOutOfStock && isBelowReorderPoint(
+                                    soldLast90Days, p.stockMilliUnits, p.leadTimeDays, p.safetyStockDays
+                                )
+                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
                                 if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
                                     Row(
                                         Modifier.fillMaxWidth(),
@@ -1464,6 +1469,11 @@ private fun GestionProApp(
                                     }
                                 } else {
                                     PanelCard(p.name, productDetails)
+                                }
+                                if (productOutOfStock) {
+                                    Text("AGOTADO · Reposición necesaria", color = Red, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                } else if (productLowStock) {
+                                    Text("STOCK BAJO · Alcanzó el punto de pedido", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
