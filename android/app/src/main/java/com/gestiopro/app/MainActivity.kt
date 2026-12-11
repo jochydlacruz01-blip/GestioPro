@@ -772,6 +772,7 @@ private fun GestionProApp(
         bankTransactions = emptyList()
         inventoryReportRows = emptyList()
         receivablesAgingRows = emptyList()
+        payablesAgingRows = emptyList()
         try {
             val selectedReportStart = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
             val selectedReportEnd = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
@@ -859,22 +860,28 @@ private fun GestionProApp(
             if (start == null || end == null || end.isBefore(start) || end.isAfter(LocalDate.now())) {
                 inventoryReportRows = emptyList()
                 receivablesAgingRows = emptyList()
+                payablesAgingRows = emptyList()
                 reportAuxiliariesLoading = false
             } else {
                 reportAuxiliariesLoading = true
                 try {
                     val dao = database.gestionProDao()
                     val loaded = withContext(Dispatchers.IO) {
-                        dao.inventoryMovementsReport(
-                            start.toString() + "T00:00:00",
-                            end.plusDays(1).toString() + "T00:00:00"
-                        ) to dao.receivablesAging(LocalDate.now().toString())
+                        Triple(
+                            dao.inventoryMovementsReport(
+                                start.toString() + "T00:00:00",
+                                end.plusDays(1).toString() + "T00:00:00"
+                            ),
+                            dao.receivablesAging(LocalDate.now().toString()),
+                            dao.payablesAging(LocalDate.now().toString())
+                        )
                     }
                     inventoryReportRows = loaded.first
                     receivablesAgingRows = loaded.second
+                    payablesAgingRows = loaded.third
                     failure = null
                 } catch (error: Exception) {
-                    failure = error.message ?: "No se pudieron cargar los auxiliares de inventario y cuentas por cobrar."
+                    failure = error.message ?: "No se pudieron cargar los auxiliares de inventario, CxC y CxP."
                 } finally {
                     reportAuxiliariesLoading = false
                 }
