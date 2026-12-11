@@ -1052,3 +1052,13 @@ Rama revisada: `playstore-production`.
 - **Pendiente físico:** validar en Xiaomi 15 Pro el control Delivery activado/desactivado, total, CxC, cobro, recibo WhatsApp y exportaciones. No usar datos reales ni instalar un APK antiguo.
 - La reversión/devolución de artículos valida cantidades e importes contra líneas de producto; no se ha implementado ni confirmado una devolución independiente del cargo de Delivery. No ofrecer esa capacidad como existente.
 - El CI aprobó un AAB **sin firmar** para revisión automatizada; no se firmó ni publicó ningún paquete.
+
+### Corrección de actividades duplicadas en ventas de contado (11-12-2026)
+
+- Evidencia del usuario: en "Últimas actividades", una venta de cliente ocasional aparecía como dos filas con el mismo importe y minuto: `Venta` y `Cobro / abono` con nota `Pago inicial`. No eran dos ventas almacenadas: la consulta mostraba por separado la factura y el cobro inicial.
+- DAO corregido en `recentBusinessActivities`: el cobro original marcado `Pago inicial` se integra visualmente en la fila `Venta`, mostrando método de pago y entrada de efectivo cuando corresponde. Se conserva el evento separado para abonos posteriores y reversiones.
+- Prueba instrumentada añadida: `recentActivitiesCombinesInitialSalePaymentButKeepsLaterCollectionsSeparate`, cubre pago inicial en efectivo y abono posterior por transferencia.
+- Commit DAO: `342b1145cb163f036d33bac3b33ef7e70f5e43ca`.
+- Commit de prueba: `f8033d9d3e4af137315fa5713fcfe569d3990206`.
+- CI #1017 (`48724258413`) fue sustituido/cancelado por la ejecución del commit de prueba; CI #1018 (`48724263104`) estaba pendiente al registrar esta nota. No declarar la corrección aprobada hasta que #1018 finalice correctamente.
+- El cambio afecta únicamente a la presentación de "Últimas actividades"; no elimina ni altera pagos, facturas, CxC, caja, bancos o reportes financieros.
