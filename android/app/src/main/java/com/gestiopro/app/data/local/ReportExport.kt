@@ -4,6 +4,61 @@ import java.math.BigDecimal
 import com.gestiopro.app.domain.calculateNetCashFlowCents
 import com.gestiopro.app.domain.calculateOperatingResultCents
 
+
+/** Builds the complete sale receipt text independently of Android/WhatsApp intents. */
+fun saleInvoiceMessage(
+    businessName: String,
+    ownerName: String = "",
+    businessPhone: String = "",
+    address: String = "",
+    taxId: String = "",
+    email: String = "",
+    businessWhatsapp: String = "",
+    customerName: String,
+    saleReference: String,
+    saleDate: String,
+    detail: String = "",
+    subtotalCents: Long,
+    discountCents: Long,
+    deliveryCents: Long,
+    totalCents: Long,
+    paidCents: Long,
+    balanceCents: Long,
+    dueDate: String? = null,
+    money: (Long) -> String
+): String {
+    require(subtotalCents >= 0L) { "El subtotal no puede ser negativo." }
+    require(discountCents in 0L..subtotalCents) { "El descuento debe estar entre cero y el subtotal." }
+    require(deliveryCents >= 0L) { "El delivery no puede ser negativo." }
+    val expectedTotal = Math.addExact(subtotalCents - discountCents, deliveryCents)
+    require(totalCents == expectedTotal) { "El total de la factura no coincide con subtotal, descuento y delivery." }
+    require(paidCents in 0L..totalCents) { "El importe pagado está fuera del total de la factura." }
+    require(balanceCents == totalCents - paidCents) { "El saldo pendiente no coincide con total menos pagado." }
+    return buildString {
+        append("FACTURA / RECIBO · ${businessName.ifBlank { "PrimordiaSyn" }}\\n")
+        if (ownerName.isNotBlank()) append("Atendido por: $ownerName\\n")
+        if (businessPhone.isNotBlank()) append("Tel.: $businessPhone\\n")
+        if (address.isNotBlank()) append("$address\\n")
+        if (taxId.isNotBlank()) append("RNC: $taxId\\n")
+        if (email.isNotBlank()) append("Correo: $email\\n")
+        if (businessWhatsapp.isNotBlank()) append("WhatsApp del negocio: $businessWhatsapp\\n")
+        append("\\nCliente: ${customerName.ifBlank { "Cliente" }}\\n")
+        append("Documento: ${saleReference.take(8)}\\nFecha: ${saleDate.take(10)}\\n")
+        if (detail.isNotBlank()) append("\\nDETALLE\\n$detail\\n")
+        append("\\nRESUMEN DE LA VENTA\\n")
+        append("Subtotal: ${money(subtotalCents)}\\n")
+        if (discountCents > 0L) {
+            append("Descuento aplicado: -${money(discountCents)}\\n")
+            append("Subtotal después del descuento: ${money(subtotalCents - discountCents)}\\n")
+        }
+        if (deliveryCents > 0L) append("Delivery: +${money(deliveryCents)}\\n")
+        append("TOTAL FINAL A PAGAR: ${money(totalCents)}\\n")
+        append("Pagado: ${money(paidCents)}\\nSaldo pendiente: ${money(balanceCents)}")
+        if (!dueDate.isNullOrBlank()) append("\\nVence: ${dueDate.take(10)}")
+        append("\\n\\nGracias por su compra.")
+    }
+}
+
 /** Returns whether a paged export must request another page. */
 fun hasMoreReportPages(pageSize: Int, requestedPageSize: Int): Boolean {
     require(requestedPageSize > 0) { "El tamaño de página debe ser mayor que cero." }
