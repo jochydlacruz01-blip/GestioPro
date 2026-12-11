@@ -725,7 +725,7 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
+            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents + deliveryCents) AS amountCents
             FROM sales s
             WHERE s.status != 'cancelled' OR EXISTS (
                 SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
@@ -735,7 +735,7 @@ abstract class GestionProDao {
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM sales_returns
             UNION ALL
-            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents)
+            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents + s.deliveryCents)
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
             INNER JOIN sales s ON s.id = sm.sourceId
@@ -871,13 +871,13 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0) FROM sales s
+          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0) FROM sales s
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
                 AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                   WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
 )
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
-            - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0)
+            - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                   WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
                 INNER JOIN sales s ON s.id = sm.sourceId
@@ -904,7 +904,7 @@ abstract class GestionProDao {
               WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive)) AS expensesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(
-              (s.subtotalCents - s.discountCents)
+              (s.subtotalCents - s.discountCents + s.deliveryCents)
               - COALESCE((SELECT SUM(p.amountCents) FROM payments p
                   WHERE p.saleId = s.id AND p.paidAt < :endExclusive), 0)
               - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
@@ -1191,15 +1191,15 @@ abstract class GestionProDao {
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
-                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') AS details,
-                   (s.subtotalCents - s.discountCents) AS amountCents,
+                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || CASE WHEN s.deliveryCents > 0 THEN ' · Delivery RD$ ' || printf('%.2f', s.deliveryCents / 100.0) ELSE '' END AS details,
+                   (s.subtotalCents - s.discountCents + s.deliveryCents) AS amountCents,
                    0 AS cashImpactCents,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM stock_movements cancel
                        WHERE cancel.sourceId = s.id AND cancel.movementType = 'SALE_CANCEL'
                          AND cancel.createdAt < :endExclusive
                    ) THEN 0 ELSE
-                       (s.subtotalCents - s.discountCents)
+                       (s.subtotalCents - s.discountCents + s.deliveryCents)
                        - COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
                            WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0)
                        - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
@@ -1211,7 +1211,7 @@ abstract class GestionProDao {
                        WHERE cancel.sourceId = s.id AND cancel.movementType = 'SALE_CANCEL'
                          AND cancel.createdAt < :endExclusive
                    ) THEN 'cancelled'
-                   WHEN ((s.subtotalCents - s.discountCents)
+                   WHEN ((s.subtotalCents - s.discountCents + s.deliveryCents)
                        - COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
                            WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0)
                        - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
@@ -1290,7 +1290,7 @@ abstract class GestionProDao {
             SELECT cancel.createdAt, 'Anulación de venta', s.id,
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
-                   -(s.subtotalCents - s.discountCents), 0, 0, 'anulado'
+                   -(s.subtotalCents - s.discountCents + s.deliveryCents), 0, 0, 'anulado'
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
                 FROM stock_movements WHERE movementType = 'SALE_CANCEL'
@@ -1519,7 +1519,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT cancel.cancelledAt, 'Anulación de venta', s.id, COALESCE(c.name, 'Cliente ocasional'),
-                   'Factura anulada', -(s.subtotalCents - s.discountCents), 0, 0, 'anulado'
+                   'Factura anulada', -(s.subtotalCents - s.discountCents + s.deliveryCents), 0, 0, 'anulado'
             FROM (
                 SELECT sourceId, MIN(createdAt) AS cancelledAt
                 FROM stock_movements WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId
@@ -1578,7 +1578,7 @@ abstract class GestionProDao {
             UNION ALL
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    'Factura de venta' AS description,
-                   (s.subtotalCents - s.discountCents) AS debitCents, 0 AS creditCents
+                   (s.subtotalCents - s.discountCents + s.deliveryCents) AS debitCents, 0 AS creditCents
             FROM sales s
             WHERE s.customerId = :customerId
               AND (s.status != 'cancelled' OR EXISTS (
@@ -1601,7 +1601,7 @@ abstract class GestionProDao {
             WHERE s.customerId = :customerId AND ret.settlement = 'credit'
             UNION ALL
             SELECT cancel.cancelledAt, 'Anulación de venta', s.id, 'Anulación de factura',
-                   0, (s.subtotalCents - s.discountCents)
+                   0, (s.subtotalCents - s.discountCents + s.deliveryCents)
             FROM (
                 SELECT sourceId, MIN(createdAt) AS cancelledAt
                 FROM stock_movements WHERE movementType = 'SALE_CANCEL'
@@ -2032,7 +2032,7 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
-            ((SELECT COALESCE(SUM(subtotalCents - discountCents), 0) FROM sales s
+            ((SELECT COALESCE(SUM(subtotalCents - discountCents + deliveryCents), 0) FROM sales s
              WHERE substr(s.createdAt, 1, 10) = :localDate
                AND (s.status != 'cancelled' OR EXISTS (
                    SELECT 1 FROM stock_movements sm
@@ -2040,7 +2040,7 @@ abstract class GestionProDao {
                )))
              - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
                 WHERE substr(createdAt, 1, 10) = :localDate)
-             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents), 0)
+             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS cancelledAt
                       FROM stock_movements
                       WHERE movementType = 'SALE_CANCEL'
