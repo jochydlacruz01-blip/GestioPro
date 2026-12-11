@@ -6013,6 +6013,82 @@ class GestionProDaoInstrumentedTest {
         assertEquals(6_000L, dao.findProduct("product-1")!!.stockMilliUnits)
     }
 
+    @Test
+    fun openingBalancePaymentsAreIdempotentAndExternalReferencesCannotBeReused() = runBlocking {
+        val timestamp = now()
+        val businessDate = timestamp.take(10)
+        val customer = CustomerEntity(
+            id = "idem-opening-customer", name = "Cliente idempotencia",
+            createdAt = timestamp, openingBalanceCents = 10_000L,
+            openingBalanceAt = businessDate
+        )
+        val otherCustomer = CustomerEntity(
+            id = "idem-opening-customer-other", name = "Otro cliente",
+            createdAt = timestamp, openingBalanceCents = 10_000L,
+            openingBalanceAt = businessDate
+        )
+        val supplier = SupplierEntity(
+            id = "idem-opening-supplier", name = "Proveedor idempotencia",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 10_000L, openingBalanceAt = businessDate
+        )
+        val otherSupplier = SupplierEntity(
+            id = "idem-opening-supplier-other", name = "Otro proveedor",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 10_000L, openingBalanceAt = businessDate
+        )
+        dao.insertCustomer(customer)
+        dao.insertCustomer(otherCustomer)
+        dao.insertSupplier(supplier)
+        dao.insertSupplier(otherSupplier)
+
+        val customerFirst = dao.registerCustomerOpeningBalancePayment(
+            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+        )
+        val customerRetry = dao.registerCustomerOpeningBalancePayment(
+            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+        )
+        assertTrue(customerFirst is PaymentValidation.Accepted)
+        assertTrue(customerRetry is PaymentValidation.Accepted)
+        assertEquals(2_500L, dao.customerOpeningBalancePaymentsTotal(customer.id))
+        assertEquals(1, dao.customerOpeningBalancePaymentHistory(customer.id).count {
+            it.externalReference == "customer-opening-retry"
+        })
+        assertTrue(runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                customer.id, 3_000L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                otherCustomer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+            )
+        }.isFailure)
+
+        val supplierFirst = dao.registerSupplierOpeningBalancePayment(
+            supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+        )
+        val supplierRetry = dao.registerSupplierOpeningBalancePayment(
+            supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+        )
+        assertTrue(supplierFirst is PaymentValidation.Accepted)
+        assertTrue(supplierRetry is PaymentValidation.Accepted)
+        assertEquals(3_500L, dao.supplierOpeningBalancePaymentsTotal(supplier.id))
+        assertEquals(1, dao.supplierOpeningBalancePaymentHistory(supplier.id).count {
+            it.externalReference == "supplier-opening-retry"
+        })
+        assertTrue(runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                supplier.id, 4_000L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+            )
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                otherSupplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+            )
+        }.isFailure)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
