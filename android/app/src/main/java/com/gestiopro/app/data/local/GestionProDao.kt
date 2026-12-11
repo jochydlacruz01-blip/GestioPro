@@ -1465,6 +1465,10 @@ abstract class GestionProDao {
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
+            WHERE NOT (
+                pay.amountCents > 0
+                AND LOWER(TRIM(COALESCE(pay.note, ''))) = 'pago inicial'
+            )
 
             UNION ALL
 
