@@ -1075,3 +1075,52 @@ Rama revisada: `playstore-production`.
 - La revisión de dependencias directas no encontró SDK de anuncios/analítica ni cliente HTTP explícito; esto no basta para afirmar que no existen transferencias en dependencias transitivas. El manifiesto fusionado del release y el grafo runtime completo deben volver a revisarse antes de llenar Data safety.
 - No hay permiso INTERNET en el manifiesto principal observado; los mensajes WhatsApp se lanzan mediante intents/URL externa y requieren declarar con precisión el comportamiento en privacidad y Data safety. No asumir que WhatsApp es un SDK integrado.
 - No se cambió applicationId, firma, versión, target SDK ni se generó/publicó un paquete firmado. No se tocaron datos reales ni backups reales.
+
+
+### Corrección SQL de actividades recientes — 11-12-2026
+
+- Recuperados los logs de CI #1019/#1020: la compilación fallaba por dos errores de SQL en `GestionProDao.kt`: doble `WHERE` en `periodTransactionsPage` y referencias a `payments.reversalOfPaymentId`, columna que no existe en `PaymentEntity`.
+- Corregido el filtro de `periodTransactionsPage`: ahora combina el rango de fechas y la exclusión del pago inicial en una sola cláusula `WHERE`.
+- Corregida la identificación del pago inicial en `recentBusinessActivities`: usa el importe positivo y la nota normalizada `Pago inicial`; no consulta una columna inexistente. Los abonos posteriores y las reversiones negativas permanecen visibles.
+- Commit: `28c58eff8a74f3ed4973dc73f7fa7b5a50517019`.
+- CI #1021, run `48768004593`, estaba en ejecución al documentar este cambio. No declarar aprobada la corrección hasta que terminen build, pruebas unitarias, instrumentadas y runtime 16 KB.
+- El fallo de CI #1020 también quedó explicado por los mismos errores SQL; el cambio de permisos mínimos del workflow no fue la causa técnica de la compilación.
+
+### Preparación de ficha de Google Play — borrador técnico
+
+**Nombre propuesto:** PrimordiaSyn.
+
+**Descripción breve propuesta:** Gestiona ventas, compras, inventario, cobros, pagos y reportes de tu negocio desde un solo lugar.
+
+**Descripción completa propuesta:**
+
+PrimordiaSyn ayuda a organizar las operaciones diarias de pequeños negocios desde un dispositivo Android.
+
+Funciones principales:
+- Registra ventas y compras, con detalle de productos, descuentos y cargos de delivery.
+- Controla existencias, movimientos de inventario y alertas de reposición.
+- Consulta cuentas por cobrar y por pagar, saldos pendientes, vencimientos, abonos y reversiones.
+- Revisa ingresos, cobros, gastos, pagos a proveedores y movimientos de caja y banco.
+- Consulta reportes de ventas, compras, ganancias e inventario y exporta información en formatos disponibles dentro de la aplicación.
+- Envía recibos y mensajes mediante WhatsApp cuando el usuario elige esa acción.
+- Crea y restaura copias de seguridad cifradas iniciadas por el usuario.
+- Protege el acceso mediante la autenticación biométrica o credencial configurada en el dispositivo.
+- Incluye herramientas opcionales para registrar producción propia.
+
+La disponibilidad de determinadas funciones depende de la configuración y los datos introducidos por el usuario. El usuario es responsable de verificar sus registros, respaldos y obligaciones contables o fiscales.
+
+**Pendiente antes de aprobar el texto:** confirmar que la descripción coincide con la versión final probada; revisar límites de caracteres y traducciones en Play Console. No afirmar sincronización en nube, facturación fiscal electrónica, integración bancaria automática ni funciones no implementadas.
+
+### Revisión preliminar de iconografía y activos
+
+- El manifiesto usa `@mipmap/ic_launcher` y el adaptive icon actual reutiliza un vector de tienda/mostrador genérico; no comunica claramente la identidad PrimordiaSyn.
+- Hay icono de launcher vectorial, pero no se ha verificado que exista el icono de alta resolución independiente exigido para la ficha de Play ni el gráfico de funciones de 1024×500.
+- No se deben fabricar capturas promocionales que aparenten ser pantallas reales. Las capturas finales deben tomarse de la versión candidata validada en dispositivo y mostrar las funciones reales sin datos personales ni comerciales.
+- La clasificación de contenido se obtiene completando el cuestionario IARC de Play Console; no se debe asignar una clasificación manual sin contestarlo. Audiencia objetivo y anuncios también requieren declaración veraz en Play Console.
+
+### Bloqueos que requieren datos o acciones del titular
+
+- Identidad legal exacta del desarrollador y correo público de contacto/privacidad para la política y la ficha.
+- URL pública definitiva de la política: requiere contenido aprobado y alojamiento HTTPS accesible mundialmente, sin inicio de sesión.
+- Acceso del titular a Play Console para completar declaraciones de anuncios, audiencia, clasificación IARC y cargar ficha/activos.
+- Prueba física pendiente de Delivery (activación/desactivación, totales, CxC, cobro en efectivo/transferencia, WhatsApp y exportaciones) y regresiones restantes en Xiaomi 15 Pro. No se declara superada por pruebas CI.
