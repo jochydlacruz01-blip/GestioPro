@@ -2203,7 +2203,7 @@ private fun GestionProApp(
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
-                                            UUID.randomUUID().toString(),
+                                            operationId,
                                             businessDate,
                                             cents(amount),
                                             note,
