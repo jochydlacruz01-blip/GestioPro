@@ -1440,6 +1440,106 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun cashAndBankLedgersReconcileTogetherAcrossMixedMovementsAndVoids() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        val start = today.toString()
+        val end = today.plusDays(1).toString()
+        val startAt = start + "T00:00:00"
+        val endAt = end + "T00:00:00"
+
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "combined-cash-opening", businessDate = today.minusDays(1).toString(),
+            amountCents = 100_000L, note = "Caja inicial sintética", createdAt = timestamp
+        ))
+        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
+            id = "combined-bank-opening", businessDate = today.minusDays(1).toString(),
+            amountCents = 200_000L, note = "Banco inicial sintético", createdAt = timestamp
+        ))
+
+        dao.insertSale(sale("combined-sale", 50_000L).copy(createdAt = timestamp))
+        assertTrue(dao.registerPayment(
+            "combined-sale", 10_000L, timestamp, "Cobro efectivo", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment(
+            "combined-sale", 15_000L, timestamp, "Cobro transferencia", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+
+        dao.insertPurchase(PurchaseEntity(
+            id = "combined-purchase", supplierId = null,
+            subtotalCents = 30_000L, discountCents = 0L, totalCents = 30_000L,
+            paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            "combined-purchase", 5_000L, timestamp, "Abono efectivo", paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment(
+            "combined-purchase", 7_000L, timestamp, "Abono transferencia", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+
+        dao.insertExpense(ExpenseEntity(
+            id = "combined-cash-expense", category = "Prueba", description = "Gasto efectivo anulado",
+            amountCents = 2_000L, occurredAt = timestamp, paymentMethod = "Efectivo",
+            note = "", createdAt = timestamp
+        ))
+        dao.insertExpense(ExpenseEntity(
+            id = "combined-bank-expense", category = "Prueba", description = "Gasto transferencia",
+            amountCents = 3_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
+            note = "", createdAt = timestamp
+        ))
+        dao.voidExpense("combined-cash-expense", "Anulación sintética", timestamp)
+
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "combined-sale-refund-cash", saleId = "combined-sale",
+            amountCents = 4_000L, settlement = "refund", reason = "Devolución efectivo",
+            createdAt = timestamp, paymentMethod = "Efectivo"
+        ))
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "combined-sale-refund-bank", saleId = "combined-sale",
+            amountCents = 6_000L, settlement = "refund", reason = "Devolución transferencia",
+            createdAt = timestamp, paymentMethod = "Transferencia"
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "combined-supplier-refund-cash", purchaseId = "combined-purchase",
+            amountCents = 3_000L, settlement = "refund", reason = "Reembolso efectivo",
+            createdAt = timestamp, paymentMethod = "Efectivo"
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "combined-supplier-refund-bank", purchaseId = "combined-purchase",
+            amountCents = 4_000L, settlement = "refund", reason = "Reembolso transferencia",
+            createdAt = timestamp, paymentMethod = "Transferencia"
+        ))
+
+        val report = dao.periodReport(start, end)
+        val cashRows = dao.periodTransactionsPage(startAt, endAt, 100, 0)
+            .filter { it.cashImpactCents != 0L }
+        val bank = dao.bankBalanceAt(end)
+        val bankRows = dao.bankMovementsBetween(startAt, endAt, 100, 0)
+
+        // Caja: 100,000 + 10,000 - 5,000 - 2,000 + 2,000 - 4,000 + 3,000.
+        assertEquals(4_000L, cashRows.sumOf { it.cashImpactCents })
+        assertEquals(100_000L, report.cashOpeningBalanceCents)
+        assertEquals(104_000L, report.cashAvailableCents)
+        assertEquals(report.cashAvailableCents,
+            report.cashOpeningBalanceCents + cashRows.sumOf { it.cashImpactCents })
+
+        // Banco: 200,000 + 15,000 - 7,000 - 3,000 + 3,000 - 6,000 + 4,000.
+        assertTrue(bank.openingConfigured)
+        assertEquals(200_000L, bank.openingBalanceCents)
+        assertEquals(6_000L, bankRows.sumOf { it.impactCents })
+        assertEquals(206_000L, bank.availableCents)
+        assertEquals(bank.availableCents, bank.openingBalanceCents + bankRows.sumOf { it.impactCents })
+
+        assertEquals(10_000L, report.cashCollectionsCents)
+        assertEquals(5_000L, report.cashSupplierPaymentsCents)
+        assertEquals(4_000L, report.cashRefundsCents)
+        assertEquals(3_000L, report.cashSupplierRefundsCents)
+        assertEquals(6, bankRows.size)
+        assertTrue(cashRows.none { it.referenceId == "combined-bank-expense" })
+        assertTrue(bankRows.none { it.referenceId == "combined-cash-expense" })
+    }
+
+    @Test
     fun bankMovementHistoryCanBeReadAcrossPagesWithoutOmittingRows() = runBlocking {
         val start = LocalDate.now().toString() + "T00:00:00"
         val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
