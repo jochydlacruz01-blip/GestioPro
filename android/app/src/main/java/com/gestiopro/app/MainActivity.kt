@@ -2948,9 +2948,12 @@ private fun AccountStatementPanel(
                             .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
                     )
                 } else if (supplierId != null) {
-                    dao.supplierAccountStatement(supplierId) to
+                    dao.supplierAccountStatement(supplierId) to (
                         dao.supplierOpeningBalancePaymentHistory(supplierId)
-                            .mapNotNull { it.reversalOfPaymentId }.toSet()
+                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
+                        dao.allSupplierPaymentsForSupplier(supplierId)
+                            .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
+                    )
                 } else emptyList<AccountStatementRow>() to emptySet()
             }
             rows = result.first
@@ -2989,7 +2992,8 @@ private fun AccountStatementPanel(
                                 "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
                                 "\nSaldo: " + money(balance)
                         )
-                        if ((row.operationType == "Abono saldo inicial" || row.operationType == "Abono") &&
+                        if ((row.operationType == "Abono saldo inicial" || row.operationType == "Abono" ||
+                                (supplierId != null && row.operationType == "Pago")) &&
                             !reversedPaymentIds.contains(row.referenceId)) {
                             TextButton(onClick = {
                                 pendingReversal = row
@@ -3039,6 +3043,10 @@ private fun AccountStatementPanel(
                                         )
                                     } else if (customerId != null) {
                                         dao.reverseCustomerOpeningBalancePayment(
+                                            row.referenceId, LocalDateTime.now().toString(), reversalReason
+                                        )
+                                    } else if (supplierId != null && row.operationType == "Pago") {
+                                        dao.reverseSupplierPayment(
                                             row.referenceId, LocalDateTime.now().toString(), reversalReason
                                         )
                                     } else if (supplierId != null) {
