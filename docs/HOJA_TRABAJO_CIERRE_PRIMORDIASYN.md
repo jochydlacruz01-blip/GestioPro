@@ -1062,3 +1062,16 @@ Rama revisada: `playstore-production`.
 - Commit de prueba: `f8033d9d3e4af137315fa5713fcfe569d3990206`.
 - CI #1017 (`48724258413`) fue sustituido/cancelado por la ejecución del commit de prueba; CI #1018 (`48724263104`) estaba pendiente al registrar esta nota. No declarar la corrección aprobada hasta que #1018 finalice correctamente.
 - El cambio afecta únicamente a la presentación de "Últimas actividades"; no elimina ni altera pagos, facturas, CxC, caja, bancos o reportes financieros.
+
+
+### Auditoría de preparación para Google Play — 11-12-2026
+
+- Se revisó configuración Android en android/app/build.gradle.kts: applicationId=com.gestiopro.app, minSdk=26, targetSdk=36, versionCode=1, versionName=0.1.0; no se modificaron identidad, firma ni versiones.
+- El manifiesto principal mantiene allowBackup=false, usesCleartextTraffic=false, sin permisos Android declarados directamente y con FileProvider no exportado, concesión temporal de URI y rutas limitadas a files/product_images/.
+- Las reglas Android de extracción excluyen root, bases de datos, preferencias y archivos tanto de cloud backup como de device transfer. Los respaldos portátiles siguen siendo un flujo iniciado por el usuario y cifrado por la aplicación; no confundir con Auto Backup del sistema.
+- El workflow Android tenía permiso global contents: write, aunque solo el job que publica snapshots Room necesita escritura. Se redujo el permiso predeterminado a contents: read; el job commit-room-schemas conserva su permiso explícito contents: write. Commit de mínimo privilegio: cefdb0e35b30d891c88af2cd62ef5db25d5e5db2.
+- CI #1019 (run 48766872828, commit cded00a6f6d64ba673f0cae2e890b0d02ae96485) terminó FAILURE en build/unit tests y ambos jobs instrumentados. Los logs no estuvieron disponibles mediante la descarga de GitHub durante esta revisión; no atribuir causa raíz sin recuperar los reportes/artifacts. La corrección de actividades duplicadas permanece NO APROBADA.
+- Bloqueantes Play Store no resueltos: definir y publicar URL de política de privacidad accesible públicamente; completar la sección Data safety con inventario final de SDKs/dependencias transitivas y flujos de datos; confirmar identidad/contacto legal del desarrollador; completar ficha, clasificación de contenido, audiencia/target age, declaraciones de anuncios y capturas/icono. No inventar datos legales ni marcar declaraciones de consola sin confirmación.
+- La revisión de dependencias directas no encontró SDK de anuncios/analítica ni cliente HTTP explícito; esto no basta para afirmar que no existen transferencias en dependencias transitivas. El manifiesto fusionado del release y el grafo runtime completo deben volver a revisarse antes de llenar Data safety.
+- No hay permiso INTERNET en el manifiesto principal observado; los mensajes WhatsApp se lanzan mediante intents/URL externa y requieren declarar con precisión el comportamiento en privacidad y Data safety. No asumir que WhatsApp es un SDK integrado.
+- No se cambió applicationId, firma, versión, target SDK ni se generó/publicó un paquete firmado. No se tocaron datos reales ni backups reales.
