@@ -5694,6 +5694,41 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun retryingSameProductionBatchOperationDoesNotDuplicateFinishedStockOrCost() = runBlocking {
+        val timestamp = now()
+        val finished = product(5_000L).copy(
+            id = "production-retry-finished",
+            sku = "PROD-RETRY",
+            name = "Producto terminado",
+            costCents = 100L,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(finished)
+        val batch = ProductionBatchEntity(
+            id = "production-retry-batch",
+            operationId = "production-retry-operation",
+            productId = finished.id,
+            quantityMilliUnits = 5_000L,
+            totalCostCents = 1_000L,
+            unitCostCents = 0L,
+            mode = "quick",
+            notes = "Reintento controlado",
+            createdAt = timestamp
+        )
+
+        dao.registerProductionBatch(batch, emptyList())
+        dao.registerProductionBatch(batch, emptyList())
+
+        val saved = dao.findProduct(finished.id)!!
+        assertEquals(10_000L, saved.stockMilliUnits)
+        assertEquals(150L, saved.costCents)
+        assertEquals(1, dao.productionBatchCount())
+        assertEquals(1, dao.stockMovementsForProduct(finished.id).count {
+            it.movementType == "PRODUCTION" && it.sourceId == batch.id
+        })
+    }
+
+    @Test
     fun partialSaleWithInitialPaymentIsAtomicAndRetryDoesNotDuplicateRows() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
