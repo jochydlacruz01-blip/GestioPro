@@ -887,10 +887,18 @@ Rama revisada: `playstore-production`.
 - No modificar saldos históricos ni introducir migraciones salvo que una carencia funcional demostrada lo haga imprescindible.
 
 
-### Hallazgo funcional CxC — reversión de abonos de facturas
+### CxC — implementación de reversión de abonos de facturas (validación CI pendiente)
 
-- La auditoría estática del DAO confirma que existe `registerPayment(...)` para abonos a facturas de venta y existe `reverseCustomerOpeningBalancePayment(...)` para saldos iniciales de clientes.
-- A diferencia de CxP (`reverseSupplierPayment(...)`), no se encontró un método equivalente para revertir un abono de factura de venta. Los únicos métodos de reversión de cobros encontrados corresponden a saldos iniciales. Por tanto, la reversión auditada de un abono de factura no está disponible de forma equivalente en el DAO actual.
-- Esto deja incompleto el ciclo de corrección contable de CxC: un cobro aplicado por error no debe editarse/eliminarse ni compensarse manualmente alterando el saldo; requiere un movimiento compensatorio trazable, con validación de período abierto, fecha, doble reversión, saldo y conciliación de caja/banco.
-- **Acción prioritaria siguiente:** revisar el modelo `PaymentEntity`, su esquema Room, historial/estado de cuenta, flujos de caja y reportes antes de decidir si se puede registrar reversión con campos existentes. No agregar migración ni alterar pagos históricos sin demostrar que es imprescindible. Implementar prueba instrumentada con datos sintéticos y ejecutar CI completo.
-- También se debe probar el impacto de la reversión en el auxiliar de CxC, estado de cuenta del cliente, dashboard, reporte del período y saldo de efectivo/transferencia. Hasta cerrar esto, CxC no se considera funcionalmente completo.
+- Se implementó `reverseSalePayment(...)` en el DAO como movimiento compensatorio negativo; no se modifica ni elimina el cobro original y no se agrega tabla ni migración Room.
+- La operación valida período abierto, motivo obligatorio, cobro original positivo, fecha no anterior al original, ausencia de reversión previa, venta existente/no anulada y saldo suficiente. Actualiza saldo pagado, deuda y estado de factura dentro de transacción.
+- El estado de cuenta de cliente ahora diferencia `Abono` de `Reversión de abono`, reflejando débito/ crédito compensatorio. Se habilitó la acción desde la pantalla de estado de cuenta y se impide usar un movimiento negativo como recibo de WhatsApp.
+- Se agregó prueba instrumentada `reversingSalePaymentAppendsCompensatingEntryAndRestoresReceivable`: comprueba conservación del cobro original, asiento compensatorio, saldo de factura, auxiliar CxC, aging, prevención de doble reversión y conciliación de saldo/movimientos bancarios con transferencia.
+- La prueba y los cambios están en `playstore-production`; último commit de prueba `20f9816e65bf18f82fc2cec2873a09ee24618b65`. **CI #990 / run `48698601024` aparece pendiente** al momento de esta actualización; no afirmar compilación ni tests aprobados hasta obtener resultado final.
+- Pendiente tras CI: revisar comportamiento con efectivo además de transferencia, reversiones en período distinto, ventas anuladas y reporte mensual; ejecutar prueba física en Xiaomi 15 Pro antes de cerrar CxC.
+
+
+### Conciliación financiera — revisión de reversión CxC
+
+- La consulta de caja y el saldo bancario calculan el flujo sumando los importes del ledger de pagos; el asiento compensatorio negativo reduce el saldo de la misma vía de pago. Se añadió aserción instrumentada específica para transferencia (saldo bancario neto cero tras cobro y reversión).
+- La vista de movimientos bancarios no usa un tipo de operación específico para reversión de cobros, pero conserva el detalle de la nota del asiento compensatorio; la prueba localiza ese movimiento por el detalle y comprueba impacto neto cero. Revisar posteriormente si conviene etiquetarlo explícitamente en la UI sin alterar el modelo persistido.
+- No se tocaron saldos reales, datos de usuarios, historial ni esquemas Room.
