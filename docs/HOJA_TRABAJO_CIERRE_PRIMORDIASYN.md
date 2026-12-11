@@ -1556,3 +1556,15 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - No se modificó código funcional ni se generó APK. La revisión fue estática; no equivale a una prueba ejecutada ni a validación física.
 
 Última revisión documental: rama playstore-production, HEAD consultado 5928ca2fd7cb585508192c1e83c701e195817716.
+
+
+### Continuación — conciliación de caja/banco, abonos y cartera; revisión WhatsApp (2026-12-11)
+
+- Se contrastaron `periodReport`, `bankBalanceAt`, `bankMovementsBetween` y `periodTransactionsPage`. Los impactos de caja se asignan a cobros/pagos/gastos/devoluciones clasificados como efectivo; las transferencias se contabilizan por separado en el mayor bancario. Los abonos iniciales de cliente/proveedor también están incluidos en ambos libros según su método.
+- Los pagos a proveedores generan salida negativa en caja o banco; una reversión compensatoria negativa invierte ese impacto. Los abonos de saldo inicial de proveedor usan su tabla y libro separados. Las devoluciones a crédito reducen la deuda; los reembolsos reales afectan el medio de pago indicado. Los pagos con tarjeta no se mezclan con transferencias bancarias.
+- Cobertura instrumentada ya presente en la rama: `cashAndBankLedgersReconcileTogetherAcrossMixedMovementsAndVoids`, `bankBalanceSeparatesTransferMovementsFromCash`, `bankMovementHistoryCanBeReadAcrossPagesWithoutOmittingRows`, `reversingSupplierInvoicePaymentAppearsAsDebitAndRestoresPayableAging`, `reversingOpeningBalancePaymentsReconcilesCashBankAndAccountLedgers`, `crossPeriodSaleAndSupplierRefundsReconcileCashAndOpenBalances`, `periodReportCalculatesReceivablesAndPayablesAsOfPeriodEnd`, `saleDeliveryChargeIsPersistedAndIncludedInReceivableTotal` y `retryingSameSupplierPaymentOperationDoesNotDuplicatePaymentOrPayableBalance`.
+- La revisión de `receivablesAging` y `payablesAging` confirma que las facturas muestran vencimiento y días de mora; los saldos iniciales tienen su propio historial de abonos; los importes pendientes se calculan con pagos acumulados y reversos compensatorios. Los estados de venta/compra y las devoluciones a crédito se reflejan en los saldos persistidos y en los estados de cuenta. No se identificó en esta inspección una discrepancia nueva demostrable que justifique cambiar los cálculos.
+- WhatsApp: `saleInvoiceMessage` valida que total = subtotal − descuento + delivery, valida pagado/saldo y presenta descuento aplicado, subtotal después del descuento y TOTAL FINAL A PAGAR. El mensaje de cobro presenta total, abonos y saldo; el recibo de abono presenta el importe recibido y el saldo. Esto es inspección estática de código, no prueba de envío/visualización en WhatsApp; se mantiene pendiente confirmar el importe final mostrado en el Xiaomi 15 Pro.
+- No se modificó lógica funcional ni se ejecutó una nueva suite CI en este paso. Los nombres de pruebas citados son cobertura ya presente en el repositorio, no resultados de una ejecución nueva. No se generó APK, no se firmó ni publicó ningún artefacto y no se tocaron datos reales.
+
+Última actualización: rama playstore-production, commit base consultado c806aec6098af82908e45e17ec7a9d6273216014.
