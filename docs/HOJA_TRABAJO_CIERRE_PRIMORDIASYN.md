@@ -1580,3 +1580,18 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Sin cambios funcionales, sin alteración de datos/respaldos reales, sin APK nueva, sin firma y sin publicación.
 
 Rama: `playstore-production`. HEAD verificado antes de esta actualización: `89bbef94fc667bb7033cb8a3acf614349b883837`.
+
+
+
+### Continuación — auditoría de mensajes WhatsApp, descuentos y recibos (2026-12-11)
+
+- Se inspeccionó el flujo real de factura desde el historial de ventas: carga las líneas de la venta y entrega a `saleInvoiceMessage` el subtotal, descuento, delivery, total, pagado, saldo y vencimiento persistidos.
+- `saleInvoiceMessage` valida importes no negativos, descuento dentro del subtotal, total exacto = subtotal − descuento + delivery, pagado dentro del total y saldo = total − pagado. El texto muestra el descuento como importe, el subtotal posterior al descuento y el TOTAL FINAL A PAGAR; delivery se suma una sola vez. Hay pruebas unitarias para venta con descuento y delivery, pago parcial, pago completo sin descuento y rechazo de importes inconsistentes. La prueba unitaria está en el repositorio; no se ejecutó en esta pasada.
+- El recordatorio de cobro presenta total de venta, abonos recibidos y saldo pendiente; no recalcula el descuento por separado, porque usa el total final persistido de la venta. El recibo del último abono filtra importes positivos y excluye referencias de reversión; muestra importe recibido, total de venta y saldo pendiente actual de la venta.
+- El envío de una factura de venta ocasional sin teléfono usa el selector Android para compartir y permite elegir WhatsApp manualmente. Con teléfono, normaliza números dominicanos de diez dígitos con +1 y conserva códigos internacionales; hay pruebas unitarias para ambos casos y para longitudes inválidas. El manejador construye un enlace wa.me con el mensaje codificado; la apertura real depende de las aplicaciones disponibles en el dispositivo.
+- Hallazgo funcional delimitado: los dos generadores de catálogo (catálogo desde clientes y recordatorio de catálogo desde CxC) muestran únicamente `product.priceCents`. `ProductEntity` no contiene un campo de descuento/precio promocional ni se encontró en estos mensajes una regla de descuento por producto. Por tanto, el catálogo no puede mostrar un precio rebajado ni el ahorro sin introducir primero una función de descuento por producto; no se debe inventar un descuento ni derivarlo del costo. Esto es distinto del descuento aplicado a una venta, que sí aparece correctamente en la factura.
+- La inspección no reproduce el fallo físico previamente reportado al compartir un recibo de venta contado ocasional. La ruta de factura permite share sheet sin teléfono, pero no se ha confirmado el envío/visualización desde Xiaomi 15 Pro ni que WhatsApp esté instalado/configurado. Se mantiene pendiente la validación física del selector, la factura y el recibo de abono.
+- No se modificó lógica funcional ni se añadieron pruebas en esta pasada; revisión estática únicamente. No se ejecutó CI, no se generó APK, no se firmó ni publicó ningún artefacto y no se tocaron datos reales.
+- Próxima corrección condicionada: si el requisito es ofrecer descuentos por producto en catálogos, primero debe definirse y auditarse el modelo funcional completo (precio normal, precio promocional, vigencia y cálculo) antes de cambiar Room/UI/migraciones. No aplicar un porcentaje o importe arbitrario a los precios actuales.
+
+Rama: `playstore-production`. HEAD antes de esta actualización: `964db0c69b355942bbbe30e820b0b563d090fd18`.
