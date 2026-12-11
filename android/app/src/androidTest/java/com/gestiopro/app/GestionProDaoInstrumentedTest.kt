@@ -1570,6 +1570,87 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun payablesAgingIncludesSupplierInvoicesOpeningBalancesAndDatedReversals() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = today.toString() + "T10:00:00"
+        dao.insertSupplier(SupplierEntity(
+            id = "payables-aging-supplier", name = "Proveedor auxiliar", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = today.minusDays(3).toString()
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "payables-aging-overdue", supplierId = "payables-aging-supplier",
+            subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+            paidCents = 0L, balanceCents = 10_000L, status = "open",
+            createdAt = today.minusDays(8).toString() + "T10:00:00",
+            dueAt = today.minusDays(1).toString()
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "payables-aging-today", supplierId = "payables-aging-supplier",
+            subtotalCents = 2_000L, discountCents = 0L, totalCents = 2_000L,
+            paidCents = 0L, balanceCents = 2_000L, status = "open",
+            createdAt = timestamp, dueAt = today.toString()
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "payables-aging-future", supplierId = "payables-aging-supplier",
+            subtotalCents = 3_000L, discountCents = 0L, totalCents = 3_000L,
+            paidCents = 0L, balanceCents = 3_000L, status = "open",
+            createdAt = timestamp, dueAt = today.plusDays(1).toString()
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "payables-aging-undated", supplierId = "payables-aging-supplier",
+            subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
+            paidCents = 0L, balanceCents = 4_000L, status = "open", createdAt = timestamp
+        ))
+        dao.insertSupplierPayment(SupplierPaymentEntity(
+            id = "payables-aging-payment", purchaseId = "payables-aging-overdue",
+            amountCents = 2_000L, paidAt = today.minusDays(1).toString() + "T12:00:00",
+            note = "Abono parcial", externalReference = "payables-aging-payment-ref",
+            paymentMethod = "Efectivo"
+        ))
+        dao.insertSupplierPayment(SupplierPaymentEntity(
+            id = "payables-aging-reversal", purchaseId = "payables-aging-overdue",
+            amountCents = -500L, paidAt = timestamp, note = "Reversión compensatoria",
+            externalReference = "payables-aging-reversal-ref", paymentMethod = "Efectivo"
+        ))
+        dao.insertSupplierPayment(SupplierPaymentEntity(
+            id = "payables-aging-future-payment", purchaseId = "payables-aging-overdue",
+            amountCents = 1_000L, paidAt = today.plusDays(1).toString() + "T09:00:00",
+            note = "Pago futuro fuera de corte", externalReference = "payables-aging-future-ref",
+            paymentMethod = "Efectivo"
+        ))
+        dao.insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
+            id = "payables-aging-opening-payment", supplierId = "payables-aging-supplier",
+            amountCents = 2_000L, paidAt = timestamp, note = "Abono inicial",
+            externalReference = "payables-aging-opening-ref", paymentMethod = "Transferencia"
+        ))
+        dao.insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
+            id = "payables-aging-opening-reversal", supplierId = "payables-aging-supplier",
+            amountCents = -2_000L, paidAt = timestamp, note = "Reversión",
+            externalReference = "payables-aging-opening-reversal-ref",
+            paymentMethod = "Transferencia", reversalOfPaymentId = "payables-aging-opening-payment"
+        ))
+
+        val rows = dao.payablesAging(today.toString()).associateBy { it.purchaseId }
+        val overdue = rows.getValue("payables-aging-overdue")
+        assertEquals("Proveedor auxiliar", overdue.supplierName)
+        assertEquals(1, overdue.overdueDays)
+        assertEquals(10_000L, overdue.totalCents)
+        assertEquals(1_500L, overdue.paidCents)
+        assertEquals(8_500L, overdue.balanceCents)
+        assertEquals(0, rows.getValue("payables-aging-today").overdueDays)
+        assertEquals(0, rows.getValue("payables-aging-future").overdueDays)
+        assertEquals(null, rows.getValue("payables-aging-undated").dueDate)
+        val opening = rows.getValue("OPENING-payables-aging-supplier")
+        assertEquals("Saldo inicial", opening.sourceType)
+        assertEquals(5_000L, opening.totalCents)
+        assertEquals(0L, opening.paidCents)
+        assertEquals(5_000L, opening.balanceCents)
+        assertEquals(3, opening.overdueDays)
+        assertFalse(rows.containsKey("cancelled-or-settled"))
+    }
+
+    @Test
     fun openingBalancesCanBeUpdatedAndClearedWithoutRemovingAccountHistory() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
