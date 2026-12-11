@@ -139,7 +139,8 @@ class MainActivity : ComponentActivity() {
                                 ProductPhotoSharing.recoverInterruptedRestore(applicationContext)
                                 GestionProDatabase.getInstance(applicationContext)
                             }
-                        } catch (failure: Exception) {
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                             database = null
                             databaseLoadError = failure.message ?: "No se pudo preparar el almacenamiento cifrado."
                         }
@@ -333,7 +334,8 @@ private fun GestionProApp(
         if (businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
             try {
                 productionBatches = withContext(Dispatchers.IO) { database.gestionProDao().productionBatchesPage(30, 0) }
-            } catch (error: Exception) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                 failure = error.message ?: "No se pudo cargar el historial de producción."
             }
         }
@@ -364,7 +366,8 @@ private fun GestionProApp(
                 productPhotoRevision++
                 message = "Fotografía del producto guardada."
                 failure = null
-            } catch (error: Exception) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                 failure = error.message ?: "No se pudo guardar la fotografía."
             }
         }
@@ -408,7 +411,8 @@ private fun GestionProApp(
                 }
                 backupReloadNotice = "Respaldo cifrado guardado y verificado correctamente. Se comprobó que contiene una base de datos íntegra. Conserva el PIN: no se puede recuperar si lo pierdes."
                 failure = null
-            } catch (error: Exception) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                 backupReloadNotice = "No se pudo crear la copia: " + (error.message ?: "error de almacenamiento")
                 backupReloadIsError = true
             } finally {
@@ -440,7 +444,8 @@ private fun GestionProApp(
                     false,
                     true
                 )
-            } catch (error: Exception) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                 val details = buildString {
                     append(error.message ?: "contraseña incorrecta o archivo inválido")
                     error.suppressed.forEach { suppressed ->
@@ -602,7 +607,8 @@ private fun GestionProApp(
                         }
                         message = "Reporte PDF con resumen y detalle completo exportado correctamente."
                         failure = null
-                    } catch (error: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                         failure = "No se pudo exportar el PDF: " + (error.message ?: "error de escritura")
                     } finally {
                         transferBusy = false
@@ -649,7 +655,8 @@ private fun GestionProApp(
                         }
                         message = "Reporte CSV con resumen y detalle de operaciones exportado correctamente."
                         failure = null
-                    } catch (error: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                         failure = "No se pudo exportar el reporte: " + (error.message ?: "error de escritura")
                     } finally {
                         transferBusy = false
@@ -689,7 +696,8 @@ private fun GestionProApp(
                         "Auxiliar de inventario exportado correctamente (" + rows.size + " movimientos)."
                     }
                     failure = null
-                } catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     failure = "No se pudo exportar inventario: " + (error.message ?: "error de escritura")
                 } finally {
                     transferBusy = false
@@ -718,7 +726,8 @@ private fun GestionProApp(
                         "Auxiliar de cuentas por cobrar exportado correctamente (" + rows.size + " registros)."
                     }
                     failure = null
-                } catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     failure = "No se pudo exportar CxC: " + (error.message ?: "error de escritura")
                 } finally {
                     transferBusy = false
@@ -748,7 +757,8 @@ private fun GestionProApp(
                         "Auxiliar de cuentas por pagar exportado correctamente (" + rows.size + " registros)."
                     }
                     failure = null
-                } catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     failure = "No se pudo exportar CxP: " + (error.message ?: "error de escritura")
                 } finally {
                     transferBusy = false
@@ -765,7 +775,8 @@ private fun GestionProApp(
             }
             stockMovementHistory = pageResult.first
             stockMovementTotal = pageResult.second
-        } catch (error: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de movimientos."
         }
     }
@@ -837,7 +848,8 @@ private fun GestionProApp(
             monthlySalesHistory = withContext(Dispatchers.IO) { dao.monthlySalesTotals() }
             monthlyPurchaseHistory = withContext(Dispatchers.IO) { dao.monthlyPurchaseTotals() }
             failure = null
-        } catch (e: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
             failure = e.message ?: "No se pudieron cargar los datos."
         }
     }
@@ -854,7 +866,8 @@ private fun GestionProApp(
             bankOpeningHistory = loadedOpeningHistory.second
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
-        } catch (error: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
         }
     }
@@ -886,7 +899,8 @@ private fun GestionProApp(
                     receivablesAgingRows = loaded.second
                     payablesAgingRows = loaded.third
                     failure = null
-                } catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     failure = error.message ?: "No se pudieron cargar los auxiliares de inventario, CxC y CxP."
                 } finally {
                     reportAuxiliariesLoading = false
@@ -932,7 +946,8 @@ private fun GestionProApp(
             }
             cashTransactions = loadedLedgers.first
             bankTransactions = loadedLedgers.second
-        } catch (error: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
             failure = error.message ?: "No se pudieron cargar los movimientos de efectivo y banco."
             cashTransactions = emptyList()
             bankTransactions = emptyList()
@@ -949,7 +964,8 @@ private fun GestionProApp(
             }
             sales = result.first
             salesTotal = result.second
-        } catch (error: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de ventas."
         }
     }
@@ -964,7 +980,8 @@ private fun GestionProApp(
             }
             purchases = result.first
             purchasesTotal = result.second
-        } catch (error: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de compras."
         }
     }
@@ -1260,7 +1277,8 @@ private fun GestionProApp(
                                     }
                                     message = "Cliente guardado."
                                     refresh++
-                                } catch (e: Exception) {
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                                     message = if (e.message.orEmpty().contains("UNIQUE", true)) "El documento ya existe." else "No se pudo guardar. Verifica los datos."
                                     throw e
                                 }
@@ -1293,7 +1311,8 @@ private fun GestionProApp(
                                                 }
                                                 openWhatsAppMessage(context, c.phone, greeting)
                                                 failure = null
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         }
                                     ) { Text("Presentación del negocio") }
                                     TextButton(
@@ -1322,7 +1341,8 @@ private fun GestionProApp(
                                                 }
                                                 openWhatsAppMessage(context, c.phone, catalogMessage)
                                                 failure = null
-                                            } catch (error: Exception) {
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                                                 failure = error.message ?: "No se pudo preparar el catálogo para WhatsApp."
                                             }
                                         }
@@ -1333,7 +1353,8 @@ private fun GestionProApp(
                                                 withContext(Dispatchers.IO) { database.gestionProDao().setCustomerActive(c.id, !c.active) }
                                                 message = if (c.active) "Cliente archivado; su historial se conserva." else "Cliente reactivado."
                                                 refresh++
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el cliente." }
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el cliente." }
                                         }
                                     }) { Text(if (c.active) "Archivar" else "Reactivar") }
                                 }
@@ -1432,7 +1453,8 @@ private fun GestionProApp(
                                     }
                                     message = "Producto guardado con su descripción" + if (imageUri != null) " e imagen de referencia." else "."
                                     refresh++
-                                } catch (e: Exception) {
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                                     withContext(Dispatchers.IO) {
                                         // Roll back the product-owned copy, but retain a camera
                                         // capture so the user can retry saving this same form.
@@ -1489,7 +1511,8 @@ private fun GestionProApp(
                                             onExternalPickerStarted()
                                             try {
                                                 productPhotoPicker.launch("image/*")
-                                            } catch (error: Exception) {
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                                                 onExternalPickerFinished()
                                                 pendingProductPhotoId = null
                                                 failure = error.message ?: "No se pudo abrir el selector de fotografías."
@@ -1503,7 +1526,8 @@ private fun GestionProApp(
                                                 try {
                                                     ProductPhotoSharing.shareToWhatsAppStatus(context, p.id, p.name)
                                                     failure = null
-                                                } catch (error: Exception) {
+                                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
                                             }
@@ -1514,7 +1538,8 @@ private fun GestionProApp(
                                                     withContext(Dispatchers.IO) { database.gestionProDao().setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
                                                     message = if (p.active) "Producto archivado; se conserva su historial." else "Producto reactivado."
                                                     refresh++
-                                                } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el producto." }
+                                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el producto." }
                                             }
                                         }) { Text(if (p.active) "Archivar" else "Reactivar") }
                                     }
@@ -1566,7 +1591,8 @@ private fun GestionProApp(
                                                 withContext(Dispatchers.IO) { database.gestionProDao().setSupplierActive(supplier.id, !supplier.active) }
                                                 message = if (supplier.active) "Proveedor archivado; su historial se conserva." else "Proveedor reactivado."
                                                 refresh++
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
                                         }
                                     }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
                                 }
@@ -1646,7 +1672,8 @@ private fun GestionProApp(
                                                 // share sheet so WhatsApp can be selected manually.
                                                 openWhatsAppMessage(context, phone, invoice)
                                                 failure = null
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
                                         }
                                     }) { Text("Enviar factura por WhatsApp") }
                                 }
@@ -1824,7 +1851,8 @@ private fun GestionProApp(
                                                                                 database.gestionProDao().productionConsumptionsForBatch(batch.id)
                                                                             }
                                                                             productionConsumptionDetails = productionConsumptionDetails + (batch.id to details)
-                                                                        } catch (error: Exception) {
+                                                                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                                                                             failure = error.message ?: "No se pudo cargar el detalle del lote."
                                                                         }
                                                                     }
@@ -1918,7 +1946,8 @@ private fun GestionProApp(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
-                                    } catch (failure: Exception) {
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                                         val alreadyApplied = dao.customerOpeningBalancePaymentHistory(accountId).any {
                                             it.externalReference == operationKey
                                         }
@@ -1944,7 +1973,8 @@ private fun GestionProApp(
                                             saleId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
-                                    } catch (failure: Exception) {
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                                         val alreadyApplied = dao.paymentHistoryForSale(saleId).any {
                                             it.externalReference == operationKey
                                         }
@@ -1986,7 +2016,8 @@ private fun GestionProApp(
                                             require(catalogReminder.length <= 15000) { "El catálogo es demasiado extenso para un solo mensaje." }
                                             openWhatsAppMessage(context, customer?.phone.orEmpty(), catalogReminder)
                                             failure = null
-                                        } catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recordatorio del catálogo." }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recordatorio del catálogo." }
                                     }
                                 ) { Text("Recordar catálogo por WhatsApp") }
                                 TextButton(
@@ -2007,7 +2038,8 @@ private fun GestionProApp(
                                             }
                                             openWhatsAppMessage(context, customer?.phone.orEmpty(), collectionMessage)
                                             failure = null
-                                        } catch (error: Exception) { failure = error.message ?: "No se pudo preparar el mensaje de cobro." }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo preparar el mensaje de cobro." }
                                     }
                                 ) { Text("Solicitar pago del saldo por WhatsApp") }
                                 TextButton(
@@ -2031,7 +2063,8 @@ private fun GestionProApp(
                                                 }
                                                 openWhatsAppMessage(context, customer?.phone.orEmpty(), receipt)
                                                 failure = null
-                                            } catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recibo." }
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recibo." }
                                         }
                                     }
                                 ) { Text("Enviar recibo del último abono") }
@@ -2053,7 +2086,8 @@ private fun GestionProApp(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
-                                    } catch (failure: Exception) {
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                                         val alreadyApplied = dao.supplierOpeningBalancePaymentHistory(accountId).any {
                                             it.externalReference == operationKey
                                         }
@@ -2079,7 +2113,8 @@ private fun GestionProApp(
                                             purchaseId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
-                                    } catch (failure: Exception) {
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                                         val alreadyApplied = dao.supplierPaymentsForPurchase(purchaseId).any {
                                             it.externalReference == operationKey
                                         }
@@ -2314,7 +2349,8 @@ private fun GestionProApp(
                                                 else "Cierre $selectedMonth registrado; utilidad bruta marcada como no disponible por costos históricos incompletos."
                                             failure = null
                                             refresh++
-                                        } catch (error: Exception) {
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                                             failure = error.message ?: "No se pudo cerrar el período."
                                         }
                                     }
@@ -2472,8 +2508,10 @@ private fun GestionProApp(
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
-                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
-                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
+                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
+                                OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
                             }
                         }
                         item {
@@ -2482,7 +2520,8 @@ private fun GestionProApp(
                                     onClick = {
                                         onExternalPickerStarted()
                                         try { inventoryCsvLauncher.launch("PrimordiaSyn-inventario-" + reportStartDate + "-al-" + reportEndDate + ".csv") }
-                                        catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector del inventario." }
+                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector del inventario." }
                                     },
                                     enabled = !transferBusy && !reportAuxiliariesLoading && validReportRange,
                                     modifier = Modifier.fillMaxWidth()
@@ -2491,7 +2530,8 @@ private fun GestionProApp(
                                     onClick = {
                                         onExternalPickerStarted()
                                         try { receivablesCsvLauncher.launch("PrimordiaSyn-auxiliar-CxC-" + LocalDate.now() + ".csv") }
-                                        catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxC." }
+                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxC." }
                                     },
                                     enabled = !transferBusy && !reportAuxiliariesLoading,
                                     modifier = Modifier.fillMaxWidth()
@@ -2500,7 +2540,8 @@ private fun GestionProApp(
                                     onClick = {
                                         onExternalPickerStarted()
                                         try { payablesCsvLauncher.launch("PrimordiaSyn-auxiliar-CxP-" + LocalDate.now() + ".csv") }
-                                        catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxP." }
+                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxP." }
                                     },
                                     enabled = !transferBusy && !reportAuxiliariesLoading,
                                     modifier = Modifier.fillMaxWidth()
@@ -2561,7 +2602,8 @@ private fun GestionProApp(
                             editingCustomerId = null
                             message = "Cliente actualizado."
                             refresh++
-                        } catch (error: Exception) {
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                             failure = if (error.message.orEmpty().contains("UNIQUE", true))
                                 "El documento ya pertenece a otro cliente."
                             else error.message ?: "No se pudo actualizar."
@@ -2589,7 +2631,8 @@ private fun GestionProApp(
                             editingSupplierId = null
                             message = "Proveedor actualizado."
                             refresh++
-                        } catch (error: Exception) {
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                             failure = if (error.message.orEmpty().contains("UNIQUE", true))
                                 "El documento ya pertenece a otro proveedor."
                             else error.message ?: "No se pudo actualizar."
@@ -2612,7 +2655,8 @@ private fun GestionProApp(
                                 saleCancelTarget = null
                                 message = "Venta anulada e inventario restaurado."
                                 refresh++
-                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
                         }
                     }) { Text("Confirmar anulación") }
                 },
@@ -2633,7 +2677,8 @@ private fun GestionProApp(
                                 purchaseCancelTarget = null
                                 message = "Compra anulada e inventario revertido."
                                 refresh++
-                            } catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
                         }
                     }) { Text("Confirmar anulación") }
                 },
@@ -2669,7 +2714,8 @@ private fun GestionProApp(
                                     expenseToVoid = null
                                     message = "Gasto anulado; el movimiento quedó en el historial."
                                     refresh++
-                                } catch (error: Exception) {
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                                     failure = error.message ?: "No se pudo anular el gasto."
                                     expenseToVoid = null
                                 }
@@ -2698,7 +2744,8 @@ private fun GestionProApp(
                             editingProductId = null
                             message = "Producto actualizado. La existencia se modifica desde Ajuste de inventario."
                             refresh++
-                        } catch (error: Exception) {
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                             failure = if (error.message.orEmpty().contains("UNIQUE", true))
                                 "El SKU ya pertenece a otro producto."
                             else error.message ?: "No se pudo actualizar el producto."
@@ -2743,7 +2790,8 @@ private fun GestionProApp(
                             backupPasswordConfirm = ""
                             showBackupPasswordDialog = false
                             onExternalPickerStarted()
-                            try { backupLauncher.launch("PrimordiaSyn-respaldo-cifrado-" + LocalDate.now() + ".gpb") } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para guardar el respaldo." }
+                            try { backupLauncher.launch("PrimordiaSyn-respaldo-cifrado-" + LocalDate.now() + ".gpb") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el selector para guardar el respaldo." }
                         }
                     ) { Text("Continuar") }
                 },
@@ -2775,7 +2823,8 @@ private fun GestionProApp(
                             restorePassword = ""
                             showRestorePasswordDialog = false
                             onExternalPickerStarted()
-                            try { restoreLauncher.launch(arrayOf("*/*")) } catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el explorador de archivos para restaurar el respaldo." }
+                            try { restoreLauncher.launch(arrayOf("*/*")) } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el explorador de archivos para restaurar el respaldo." }
                         }
                     ) { Text("Seleccionar archivo") }
                 },
@@ -2983,7 +3032,8 @@ private fun AccountStatementPanel(
             }
             rows = result.first
             reversedPaymentIds = result.second
-        } catch (error: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
             loadError = error.message ?: "No se pudo cargar el estado de cuenta."
         } finally {
             loading = false
@@ -3085,7 +3135,8 @@ private fun AccountStatementPanel(
                                 onChanged()
                             } catch (failure: CancellationException) {
                                 throw failure
-                            } catch (failure: Exception) {
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                                 reversalError = failure.message ?: "No se pudo registrar la reversión."
                             } finally {
                                 reversing = false
@@ -3263,7 +3314,8 @@ private fun SaleReturnEditor(
                     selectedLineId = ""
                     qty = "1"
                     error = null
-                } catch (e: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                     error = e.message ?: "No se pudo agregar el artículo."
                 }
             },
@@ -3332,7 +3384,8 @@ private fun SaleReturnEditor(
                         operationId = UUID.randomUUID().toString()
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución."
                     } finally {
                         busy = false
@@ -3517,7 +3570,8 @@ private fun PurchaseReturnEditor(
                     selectedLineId = ""
                     qty = "1"
                     error = null
-                } catch (e: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                     error = e.message ?: "No se pudo agregar el artículo."
                 }
             },
@@ -3582,7 +3636,8 @@ private fun PurchaseReturnEditor(
                         operationId = UUID.randomUUID().toString()
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (e: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución al proveedor."
                     } finally {
                         busy = false
@@ -3710,7 +3765,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 val qty = milli(qtyText); val price = cents(priceText)
                 cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
                 productId = ""; qtyText = "1"; priceText = ""; error = null
-            } catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         }, modifier = Modifier.fillMaxWidth()) { Text("Agregar al detalle") }
         if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
         cart.forEach { item ->
@@ -3857,7 +3913,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 operationId = UUID.randomUUID().toString()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) {
                 val causes = generateSequence(e as Throwable?) { it.cause }.toList()
                 // Room/coroutine boundaries may wrap DAO exceptions. Search the full
                 // cause chain so the actionable transaction stage is not lost.
@@ -3925,7 +3982,8 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
                     operationId = UUID.randomUUID().toString()
                     amount = ""
                     reason = ""
-                } catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar ajuste") }
@@ -4042,7 +4100,8 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
                 try {
                     save(name, doc, phone, address, openingBalance, openingBalanceDate)
                     name = ""; doc = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
-                } catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar cliente") }
@@ -4118,7 +4177,8 @@ private fun ProductEditor(
                 onExternalPickerStarted()
                 try {
                     imagePicker.launch("image/*")
-                } catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     onExternalPickerFinished()
                     formError = error.message ?: "No se pudo abrir el selector de imágenes."
                 }
@@ -4136,7 +4196,8 @@ private fun ProductEditor(
                 onExternalPickerStarted()
                 try {
                     cameraLauncher.launch(uri)
-                } catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     onExternalPickerFinished()
                     cameraFileName?.let { File(directory, it).delete() }
                     cameraFileName = null
@@ -4178,7 +4239,8 @@ private fun ProductEditor(
                     save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
                     sku = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
-                } catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar producto") }
@@ -4211,7 +4273,8 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
                 try {
                     save(name, document, phone, address, openingBalance, openingBalanceDate)
                     name = ""; document = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
-                } catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar proveedor") }
@@ -4265,7 +4328,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             error = null
             scope.launch {
                 try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
-                catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar pago") }
@@ -4301,7 +4365,8 @@ private fun OpeningBalancePaymentEditor(
             }
             if (accounts.none { it.id == accountId }) accountId = ""
             error = null
-        } catch (failure: Exception) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
             error = failure.message ?: "No se pudieron cargar los saldos iniciales pendientes."
         } finally {
             loading = false
@@ -4368,7 +4433,8 @@ private fun OpeningBalancePaymentEditor(
                         note = ""
                         paymentMethod = "Efectivo"
                         operationKey = UUID.randomUUID().toString()
-                    } catch (failure: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                         error = failure.message ?: "No se pudo registrar el movimiento."
                     } finally {
                         busy = false
@@ -4428,7 +4494,8 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
             error = null
             scope.launch {
                 try { save(saleId.trim(), amount, note, paymentMethod, operationKey); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
-                catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar abono") }
@@ -4468,7 +4535,8 @@ private fun CashOpeningBalanceEditor(
                         operationId = UUID.randomUUID().toString()
                         amount = ""
                         note = ""
-                    } catch (failure: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                         error = failure.message ?: "No se pudo registrar el saldo inicial."
                     } finally {
                         busy = false
@@ -4523,7 +4591,8 @@ private fun BankOpeningBalanceEditor(
                         operationId = UUID.randomUUID().toString()
                         amount = ""
                         note = ""
-                    } catch (failure: Exception) {
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
                         error = failure.message ?: "No se pudo registrar el saldo inicial."
                     } finally {
                         busy = false
@@ -4583,7 +4652,8 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
                     save(operationId, category, description, amount, method, note)
                     operationId = UUID.randomUUID().toString()
                     category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
-                } catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Registrar gasto") }
