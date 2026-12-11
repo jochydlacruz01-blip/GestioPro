@@ -1612,7 +1612,13 @@ private fun GestionProApp(
                                                     append("\nCliente: ${saleCustomer?.name ?: "Cliente"}\n")
                                                     append("Documento: ${sale.id.take(8)}\nFecha: ${sale.createdAt.take(10)}\n")
                                                     if (detail.isNotBlank()) append("\nDETALLE\n${detail}\n")
-                                                    append("\nTotal: ${money(sale.totalCents)}\nPagado: ${money(sale.paidCents)}\nSaldo: ${money(sale.balanceCents)}")
+                                                    append("\nRESUMEN DE LA VENTA\n")
+                                                    append("Subtotal: ${money(sale.subtotalCents)}\n")
+                                                    if (sale.discountCents > 0L) {
+                                                        append("Descuento aplicado: -${money(sale.discountCents)}\n")
+                                                    }
+                                                    append("TOTAL FINAL A PAGAR: ${money(sale.totalCents)}\n")
+                                                    append("Pagado: ${money(sale.paidCents)}\nSaldo pendiente: ${money(sale.balanceCents)}")
                                                     if (!sale.dueAt.isNullOrBlank()) append("\nVence: ${sale.dueAt.take(10)}")
                                                     append("\n\nGracias por su compra.")
                                                 }
