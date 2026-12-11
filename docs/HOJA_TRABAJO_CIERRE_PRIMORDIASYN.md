@@ -1276,3 +1276,22 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Siguiente bloque de auditoría: continuar P0-02 (atomicidad y rollback de operaciones compuestas) con inspección de DAO y pruebas de fallo inducido antes de modificar lógica.
 
 **Estado:** lote de correcciones CI #1044 **CORREGIDO + CI APROBADA**. CI #1046 run `48801222608`, commit `66c32d88c6afcd37b66130374c4470c74e4a454e`.
+
+
+## Auditoría P0-02 — atomicidad y rollback DAO (11-12-2026)
+
+- Tras CI #1046 aprobada, se inspeccionó el DAO actual `android/app/src/main/java/com/gestiopro/app/data/local/GestionProDao.kt` y la suite `GestionProDaoInstrumentedTest.kt`, sin editar lógica productiva.
+- Las operaciones compuestas principales están anotadas con `@Transaction`: `createSaleWithLines`, `createPurchaseWithLines`, `createSaleReturn`, `createPurchaseReturn`, `registerPayment` y `registerSupplierPayment`. La compra con pago inicial además encapsula inventario/documento/pago en la transacción.
+- Se verificó cobertura instrumentada de fallo inducido/validación tardía:
+  - `failedMultiProductSaleRollsBackEveryEarlierStockMutation`: el segundo producto sin stock no deja venta, líneas ni movimiento, y restaura el stock del primero.
+  - `failedMultiProductPurchaseRollsBackEarlierStockAndCostChanges`: producto archivado en segunda línea no deja compra/detalle/movimiento ni modifica stock/costo del primero.
+  - `failedInitialPaymentRollsBackSaleAndInventory`: fecha inválida del pago inicial revierte venta, detalle, pago e inventario.
+  - `invalidSecondLineInSaleReturnLeavesAllProductsAndLedgerUnchanged`: línea inválida revierte la devolución completa y sus movimientos.
+  - `supplierReturnStockFailureRollsBackEarlierProductAndLedgerChanges`: falta de stock en segundo producto revierte los cambios previos de la devolución al proveedor.
+  - `partialPurchaseWithInitialPaymentIsAtomicAndRetryDoesNotDuplicateRows` y `partialSaleWithInitialPaymentIsAtomicAndRetryDoesNotDuplicateRows`: cubren fallos posteriores a escrituras, reintento y ausencia de duplicados.
+  - Producción tiene además una prueba con trigger SQLite que fuerza fallo después de consumir ingredientes y comprueba restauración de ingredientes, stock terminado, costo y lote.
+- Resultado de esta inspección: existe cobertura sustancial de rollback DAO y no se encontró un defecto concreto que justifique alterar transacciones a ciegas. Se evita modificar lógica que ya está protegida por regresiones.
+- P0-02 permanece **PARCIAL**: esta lectura confirma atomicidad en DAO para los casos listados, pero aún falta auditar que cada formulario/UI traduzca correctamente errores de persistencia, no muestre éxito prematuro y preserve el estado para reintentar; también falta cobertura de fallo inducido en los caminos de cancelación/reversión financiera menos frecuentes.
+- Próxima acción: rastrear los puntos de guardado en `MainActivity.kt` y confirmar que el feedback de éxito ocurre únicamente después de completar el DAO; añadir regresión solo si se demuestra una brecha.
+- Sin cambios de código en este bloque; rama `playstore-production`, sin datos reales, sin cambio de rama, sin tocar `main` ni publicar.
+
