@@ -1890,6 +1890,14 @@ abstract class GestionProDao {
     @Query("SELECT * FROM payments WHERE saleId = :saleId ORDER BY paidAt DESC")
     abstract suspend fun paymentHistoryForSale(saleId: String): List<PaymentEntity>
 
+    @Query("""
+        SELECT pay.* FROM payments pay
+        INNER JOIN sales sale ON sale.id = pay.saleId
+        WHERE sale.customerId = :customerId
+        ORDER BY pay.paidAt, pay.id
+    """)
+    abstract suspend fun allPaymentsForCustomer(customerId: String): List<PaymentEntity>
+
     @Query("SELECT * FROM sales WHERE id = :saleId LIMIT 1")
     abstract suspend fun saleById(saleId: String): SaleEntity?
 
