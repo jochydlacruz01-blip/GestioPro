@@ -999,6 +999,33 @@ class GestionProDaoInstrumentedTest {
         val aging = dao.payablesAging(today.toString()).single { it.purchaseId == "supplier-reversal-purchase" }
         assertEquals(0L, aging.paidCents)
         assertEquals(10_000L, aging.balanceCents)
+
+        val bank = dao.bankBalanceAt(today.plusDays(1).toString() + "T00:00:00")
+        assertEquals(0L, bank.availableCents)
+        val bankRows = dao.bankMovementsBetween(
+            today.toString() + "T00:00:00", today.plusDays(1).toString() + "T00:00:00", 50, 0
+        )
+        assertEquals(2, bankRows.size)
+        assertTrue(bankRows.any { it.operationType == "Reversión de pago a proveedor" && it.impactCents == 3_000L })
+        assertEquals(0L, bankRows.sumOf { it.impactCents })
+
+        dao.insertPurchase(PurchaseEntity(
+            id = "supplier-reversal-cash-purchase", supplierId = "supplier-reversal-statement",
+            subtotalCents = 5_000L, discountCents = 0L, totalCents = 5_000L,
+            paidCents = 0L, balanceCents = 5_000L, status = "open", createdAt = timestamp,
+            dueAt = today.minusDays(1).toString()
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            "supplier-reversal-cash-purchase", 2_000L, timestamp, "Pago en efectivo",
+            paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        val cashOriginal = dao.supplierPaymentsForPurchase("supplier-reversal-cash-purchase").single()
+        assertTrue(dao.reverseSupplierPayment(cashOriginal.id, timestamp, "Corrección de efectivo"))
+        val report = dao.periodReport(
+            today.toString() + "T00:00:00", today.plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(0L, report.cashSupplierPaymentsCents)
+        assertEquals(0L, report.cashAvailableCents)
     }
 
     @Test
