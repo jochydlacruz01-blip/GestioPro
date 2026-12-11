@@ -12,6 +12,7 @@ import com.gestiopro.app.data.local.monthlyReportCsv
 import com.gestiopro.app.data.local.periodCashBreakdown
 import com.gestiopro.app.data.local.hasMoreReportPages
 import com.gestiopro.app.data.local.wrapPdfReportText
+import java.math.BigDecimal
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -77,13 +78,6 @@ class ReportExportTest {
 
     @Test
     fun saleInvoiceMessageRejectsInconsistentTotalsAndInvalidCharges() {
-        val base = mapOf(
-            "businessName" to "QA", "customerName" to "Cliente",
-            "saleReference" to "SALE-1", "saleDate" to "2026-12-11",
-            "subtotalCents" to 10_000L, "discountCents" to 1_000L,
-            "deliveryCents" to 500L, "totalCents" to 9_500L,
-            "paidCents" to 0L, "balanceCents" to 9_500L
-        )
         assertThrows(IllegalArgumentException::class.java) {
             saleInvoiceMessage("QA", customerName = "Cliente", saleReference = "SALE-1",
                 saleDate = "2026-12-11", subtotalCents = 10_000L, discountCents = 10_001L,
