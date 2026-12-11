@@ -1602,17 +1602,20 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
             paidCents = 0L, balanceCents = 4_000L, status = "open", createdAt = timestamp
         ))
-        dao.insertSupplierPayment(SupplierPaymentEntity(
-            id = "payables-aging-payment", purchaseId = "payables-aging-overdue",
-            amountCents = 2_000L, paidAt = today.minusDays(1).toString() + "T12:00:00",
-            note = "Abono parcial", externalReference = "payables-aging-payment-ref",
+        assertTrue(dao.registerSupplierPayment(
+            "payables-aging-overdue", 2_000L, today.minusDays(1).toString() + "T12:00:00",
+            "Abono original", externalReference = "payables-aging-payment-ref",
             paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
+        val originalPayment = dao.supplierPaymentsForPurchase("payables-aging-overdue").single()
+        assertTrue(dao.reverseSupplierPayment(
+            originalPayment.id, timestamp, "Reversión de prueba"
         ))
-        dao.insertSupplierPayment(SupplierPaymentEntity(
-            id = "payables-aging-reversal", purchaseId = "payables-aging-overdue",
-            amountCents = -500L, paidAt = timestamp, note = "Reversión compensatoria",
-            externalReference = "payables-aging-reversal-ref", paymentMethod = "Efectivo"
-        ))
+        assertTrue(dao.registerSupplierPayment(
+            "payables-aging-overdue", 1_500L, timestamp,
+            "Abono neto posterior", externalReference = "payables-aging-net-payment-ref",
+            paymentMethod = "Efectivo"
+        ) is PaymentValidation.Accepted)
         dao.insertSupplierPayment(SupplierPaymentEntity(
             id = "payables-aging-future-payment", purchaseId = "payables-aging-overdue",
             amountCents = 1_000L, paidAt = today.plusDays(1).toString() + "T09:00:00",
