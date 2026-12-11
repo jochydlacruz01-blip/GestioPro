@@ -834,3 +834,12 @@ Rama revisada: `playstore-production`.
 - La nueva prueba `payablesAgingIncludesSupplierInvoicesOpeningBalancesAndDatedReversals` cubre factura vencida con abono parcial y reversión, pago posterior al corte, vencimiento hoy/mañana, factura sin vencimiento y saldo inicial con abono y reversión compensatoria.
 - **Estado:** implementación escrita y prueba agregada; **CI/compilación todavía pendientes**. No se declara aprobada hasta ejecutar build y suite instrumentada. La exportación CSV está integrada en la pantalla; su archivo todavía requiere prueba de ejecución en dispositivo.
 - **Sin migración Room. Sin modificación de saldos históricos. Sin acceso a datos reales. Sin firma ni publicación.**
+
+
+### Reversión de abonos de facturas de proveedor
+
+- Se añadió `reverseSupplierPayment(paymentId, reversedAt, reason)`: valida el pago original, evita doble reversión mediante referencia compensatoria única, exige fecha no anterior al pago y período abierto, y agrega un movimiento negativo sin borrar ni editar el pago original. Actualiza el saldo vigente de la compra dentro de la misma transacción.
+- El auxiliar `payablesAging` suma ese movimiento negativo al libro de pagos y lo refleja en el abonado neto/saldo pendiente a la fecha de corte.
+- Commit DAO: `f9d77870abcda27af4d9d528f18f00cdbe554689`; prueba instrumentada actualizada para usar el método real de reversión: `35b01edeb17183c29a0968278c1e2c228ddedee0`.
+- La reversión de saldos iniciales de proveedor continúa usando el mecanismo compensatorio preexistente `reverseSupplierOpeningBalancePayment`.
+- **Pendiente:** CI debe compilar y ejecutar la nueva prueba. La prueba de exportación CSV y la revisión física en Xiaomi 15 Pro siguen pendientes.
