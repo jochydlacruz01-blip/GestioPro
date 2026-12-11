@@ -1007,3 +1007,24 @@ Rama revisada: `playstore-production`.
 - Commit: `a32fac496796b5331e2eeb9977b304db65590143`.
 - CI #999 run `48706060876`: iniciado para este commit; resultado pendiente al registrar esta nota.
 - Pendiente validación física en Xiaomi 15 Pro: crear una venta con descuento, enviar factura por WhatsApp y confirmar que el cliente vea el subtotal, descuento y total final correctos. No se declara validada físicamente todavía.
+
+
+### Delivery opcional en ventas y compatibilidad de respaldos — auditoría en curso
+
+- Rama: `playstore-production`. No se cambió de rama, no se tocó `main`, no se creó PR ni se publicó release.
+- Se incorporó `deliveryCents` a `SaleEntity` con valor por defecto cero y migración Room 26→27. Las ventas históricas conservan su subtotal, descuento, total y saldo; el cargo nuevo solo se aplica a ventas que lo indiquen.
+- En `Registrar venta` se añadió el control opcional **Venta con delivery**. Desactivado por defecto; al activarlo permite introducir el cargo, lo suma al total/pendiente y lo separa en el recibo de WhatsApp. El formulario de compra no aplica delivery.
+- El DAO valida que el cargo no sea negativo y que `totalCents = subtotalCents - discountCents + deliveryCents`. El recibo muestra Delivery como concepto separado. No se añadió el cargo al costo de producto ni al cálculo de ganancia bruta de líneas de producto.
+- Prueba instrumentada añadida para persistencia del cargo y total; prueba de migración comprueba que las ventas históricas quedan con delivery cero y que la migración se puede ejecutar de nuevo sin duplicar la columna.
+- CI #1007, run `48706607002`, compiló correctamente, pero fallaron pruebas instrumentadas de restauración: unas rutas de respaldo ya tenían la columna aunque conservaban una versión interna anterior, y `DatabaseTransfer` todavía rechazaba el esquema 27. No se declara éxito de pruebas.
+- Correcciones aplicadas: migración 26→27 idempotente mediante inspección de `PRAGMA table_info(sales)`; `DatabaseTransfer` ahora acepta esquema 27; se amplió la prueba para ejecutar la migración dos veces.
+- Último CI observado para el lote corregido: run `48709064680` (commit de código `1b0e270d8ea64749b850df2c30ca450487d14e44`) quedó en cola al momento de esta nota. Confirmar resultado final y todos los jobs antes de declarar validación.
+- Pendiente prueba física en Xiaomi 15 Pro: venta con delivery activado y desactivado, comprobar total, saldo/CxC, caja o banco según forma de pago y recibo WhatsApp. No instalar APK anterior ni declarar validación física antes de esa comprobación.
+
+### Alertas de inventario — revisión de comportamiento
+
+- El inventario ya dispone de umbral calculado por producto a partir de ventas netas de los últimos 90 días, plazo de entrega del proveedor y días de seguridad configurables (valores iniciales 7 y 7 días). El punto de pedido se calcula con la demanda diaria; agotado se cuenta por separado cuando la existencia es cero.
+- El dashboard ya muestra métricas de productos activos, bajo stock y agotados. Se mejoró la lista de inventario para que cada producto activo muestre una señal visible **STOCK BAJO** o **AGOTADO**, calculada con la misma demanda y configuración del dashboard.
+- Se añadió prueba unitaria para verificar que el umbral de alerta responde a cambios en plazo de entrega y días de seguridad. La actualización de la demanda se realiza junto con la carga/recarga de datos de la pantalla.
+- Estas son alertas visibles dentro del dashboard e inventario; no se afirma que existan notificaciones push o avisos del sistema Android.
+- Validación automatizada pendiente junto con CI #1012/run `48709064680`; confirmar que compilación, pruebas unitarias e instrumentadas pasan. Después revisar en dispositivo que la alerta cambie al vender, comprar y registrar devoluciones.
