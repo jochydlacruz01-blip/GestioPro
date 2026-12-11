@@ -1360,11 +1360,11 @@ abstract class GestionProDao {
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
-            WHERE NOT (
-                pay.reversalOfPaymentId IS NULL
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+              AND NOT (
+                pay.amountCents > 0
                 AND LOWER(TRIM(COALESCE(pay.note, ''))) = 'pago inicial'
             )
-            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
 
             UNION ALL
 
@@ -1430,19 +1430,19 @@ abstract class GestionProDao {
                    CASE WHEN EXISTS (
                        SELECT 1 FROM payments initialPay
                        WHERE initialPay.saleId = s.id
-                         AND initialPay.reversalOfPaymentId IS NULL
+                         AND initialPay.amountCents > 0
                          AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
                    ) THEN 'Venta registrada · Pago inicial · ' || COALESCE((
                        SELECT GROUP_CONCAT(DISTINCT initialPay.paymentMethod)
                        FROM payments initialPay
                        WHERE initialPay.saleId = s.id
-                         AND initialPay.reversalOfPaymentId IS NULL
+                         AND initialPay.amountCents > 0
                          AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
                    ), '') ELSE 'Venta registrada' END AS details,
                    s.totalCents AS amountCents,
                    COALESCE((SELECT SUM(initialPay.amountCents) FROM payments initialPay
                        WHERE initialPay.saleId = s.id
-                         AND initialPay.reversalOfPaymentId IS NULL
+                         AND initialPay.amountCents > 0
                          AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
                          AND LOWER(TRIM(initialPay.paymentMethod)) IN ('efectivo', 'cash')), 0) AS cashImpactCents,
                    0 AS balanceImpactCents, s.status AS status
