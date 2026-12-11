@@ -6,7 +6,8 @@
 
 ## Estado de referencia
 
-- Último commit revisado: `69450a994eb66dd0eb2741ba1610c226cd6d2e4b` (`playstore-production`).
+- Último commit de código revisado y probado: `40e6dde163dc806401df0d7da0833b80302227b2` (`playstore-production`).
+- CI #971 (run `48687440755`): **APROBADO global**; detalle y límites de la evidencia al final de esta hoja.
 - CI #969 (run `48684382676`, commit `69450a9`): **APROBADO** — unit tests, compilación instrumentada, Room schema, Lint, APK Debug, AAB unsigned, alineación 16 KB y pruebas instrumentadas Android 16 + Android 15 16 KB.
 - CI #887 (run `48507337240`, commit `8b46be5a`): **APROBADO** — build, pruebas unitarias, instrumentadas Android 15, Lint y APK Debug.
 - El job Android 15 `google_apis_ps16k` ejecutó `PageSizeRuntimeInstrumentedTest.applicationProcessRunsWithSixteenKilobyteKernelPages`: **PASSED**; la app midió 16.384 bytes desde su propio proceso.
@@ -694,3 +695,14 @@ Revisión sobre `playstore-production`, commit de código `69450a994eb66dd0eb274
 - CI #970 (`48686223591`) terminó en **failure**, pero el fallo no fue una aserción ni compilación del código: el job instrumentado Android 16 se detuvo al descargar el paquete Android Emulator por `Error on ZipFile unknown archive`; el emulador nunca llegó a arrancar y Gradle `connectedDebugAndroidTest` no se ejecutó.
 - En ese mismo run, `android-build` y `android-16kb-runtime-tests` terminaron SUCCESS; el fallo instrumental queda clasificado como infraestructura/descarga SDK, no como prueba funcional aprobada o fallida.
 - El nuevo test unitario de CSV y el test instrumentado de límites de vencimiento quedan **pendientes de ejecución verificable** en una CI posterior. No se cierra conciliación ni P0-03/P1-03.
+
+
+## Registro de continuidad — CI #971 y conciliación de libros (2026-12-10)
+
+- Rama: `playstore-production`; commit probado: `40e6dde163dc806401df0d7da0833b80302227b2`.
+- CI #971 / run `48687440755`: **SUCCESS global**. Jobs `android-build`, `android-instrumented-tests`, `android-16kb-runtime-tests` y `commit-room-schemas`: SUCCESS.
+- Quedaron ejecutados los unit tests (incluida la nueva regresión CSV CxC para vence hoy, futuro y sin vencimiento), pruebas instrumentadas Android 16 y Android 15 con páginas de 16 KB, Lint, APK Debug, AAB Release sin firma y validación Bundletool/alineación 16 KB.
+- El fallo #970 fue infraestructura de descarga del emulador Android (archivo ZIP inválido); #971 lo superó y completó ambos grupos de instrumentadas. No se cuenta #970 como fallo funcional.
+- Revisión estática adicional de `GestionProDao.kt`: el libro bancario incluye cobros y abonos de saldos iniciales de clientes, pagos a proveedores y abonos a saldos iniciales de proveedores, gastos/anulaciones y devoluciones; separa movimientos por transferencia y calcula saldo acumulado. El libro de caja/operaciones incluye abonos y pagos de saldos iniciales con impacto efectivo solo cuando el método es efectivo. La pantalla carga ambos libros por páginas y limpia datos del período anterior antes de recargar.
+- Esta revisión confirma presencia de rutas SQL/UI, **no** conciliación física de movimientos reales ni verificación de CSV/PDF en dispositivo. P0-05, P1-03 y PHY-08 permanecen abiertos hasta pruebas controladas.
+- Siguiente lote: auditar idempotencia y atomicidad de las operaciones restantes (P0-01/P0-02), con foco en reversos de ventas/devoluciones y pagos iniciales; agregar pruebas de rollback solo donde la cobertura actual no lo demuestre.
