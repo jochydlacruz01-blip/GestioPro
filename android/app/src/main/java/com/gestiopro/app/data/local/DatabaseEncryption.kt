@@ -8,8 +8,6 @@ import android.util.Base64
 import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -231,11 +229,8 @@ internal object DatabaseEncryption {
                         arrayOf(destinationFile.path)
                     )
                 } catch (failure: Exception) {
-                    val causeDetails = failure.javaClass.simpleName + ": " +
-                        (failure.message ?: "la biblioteca no proporcionó un mensaje adicional")
-                    val stackTrace = StringWriter().also { writer ->
-                        failure.printStackTrace(PrintWriter(writer))
-                    }.toString()
+                    // Keep detailed diagnostics in Logcat for troubleshooting, but never
+                    // expose private filesystem paths or stack traces in the user-facing UI.
                     Log.e(
                         "GestioProBackup",
                         "Falló ATTACH DATABASE. origen=${source.absolutePath}, " +
@@ -243,16 +238,8 @@ internal object DatabaseEncryption {
                         failure
                     )
                     throw IllegalStateException(
-                        "SQLCipher no pudo abrir el archivo temporal del respaldo " +
-                            "(causa=$causeDetails; origen=${source.absolutePath}, " +
-                            "origenExiste=${source.isFile}, origenLegible=${source.canRead()}, " +
-                            "origenBytes=${source.length()}, ruta=${destinationFile.path}, " +
-                            "existe=${destinationFile.exists()}, " +
-                            "directorioExiste=${destinationDirectory.isDirectory}, " +
-                            "directorioEscribible=${destinationDirectory.canWrite()}, " +
-                            "archivoEscribible=${destinationFile.canWrite()}, " +
-                            "tamaño=${destinationFile.length()}, espacioDisponible=${StatFs(destinationDirectory.absolutePath).availableBytes} bytes, " +
-                            "traza=${stackTrace.take(6000)}).",
+                        "No se pudo preparar el archivo temporal del respaldo. " +
+                            "Los datos originales permanecen intactos; comprueba el espacio disponible e inténtalo nuevamente.",
                         failure
                     )
                 }
