@@ -1584,7 +1584,11 @@ abstract class GestionProDao {
                   WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
               ))
             UNION ALL
-            SELECT pay.paidAt, 'Abono', pay.id, pay.note, 0, pay.amountCents
+            SELECT pay.paidAt,
+                   CASE WHEN pay.amountCents < 0 THEN 'Reversión de abono' ELSE 'Abono' END,
+                   pay.id, pay.note,
+                   CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
+                   CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             WHERE s.customerId = :customerId
