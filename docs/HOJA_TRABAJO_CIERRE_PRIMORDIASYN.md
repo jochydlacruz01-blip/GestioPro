@@ -1509,3 +1509,10 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - El inventario es evidencia de resolución, **no** un escaneo CVE/SCA; no permite declarar dependencias libres de vulnerabilidades. El job de Dependency Submission genera correctamente el JSON (artifact ID `16544389561`) pero GitHub rechaza su publicación porque Dependency Graph está desactivado para este repositorio. La acción necesaria sigue siendo habilitarlo desde la configuración del repositorio; no se ocultó el error ni se afirmó que el grafo esté publicado.
 - La rama avanzó después a `d35239fb2f6b24898e25fc4b64bc48ee89becb92` con actualización documental. No se modificó `main`, no se tocó información real, no se firmó ni publicó el AAB/APK.
 - Próximo paso técnico: usar este inventario como línea base para una revisión de avisos CVE por coordenadas exactas y planificar actualizaciones por grupos no persistentes primero; Room/SQLite/SQLCipher permanecen congelados hasta disponer de pruebas de migración histórica integral y regresión cifrada. No aprobar APK para trabajo real todavía.
+
+
+### Ajuste CI — Dependency Graph desactivado en configuración del repositorio (2026-12-11)
+
+- En CI #1055, Gradle resolvió correctamente el grafo Release y produjo el artefacto de inventario; la acción de GitHub falló únicamente al intentar publicar el snapshot porque el repositorio tiene Dependency Graph desactivado.
+- Se ajustó el job `release-dependency-submission` para que ese envío sea `continue-on-error: true` mientras la configuración del repositorio siga desactivada. El intento y el error quedan visibles en el log; no se presenta el snapshot como publicado ni se bloquea el resto de la validación Android por una capacidad de configuración externa.
+- Cambio en workflow commit: `a66e2fd8d383536dd231298939874f77fa581da1`. El nuevo workflow queda pendiente de CI; no se declara validado hasta revisar el siguiente run.
