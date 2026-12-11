@@ -344,3 +344,26 @@ jobs:
           fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
           git push origin "HEAD:playstore-production"
+
+  release-dependency-submission:
+    name: Publish resolved Gradle dependency graph
+    if: github.ref == 'refs/heads/playstore-production' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Submit resolved Android release dependency graph
+        uses: gradle/actions/dependency-submission@v6.4.1
+        with:
+          build-root-directory: android
+          gradle-version: "8.13"
+          dependency-graph: generate-submit-and-upload
+          artifact-retention-days: 30
