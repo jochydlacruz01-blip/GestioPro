@@ -1352,3 +1352,10 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - No se aplicó una sustitución masiva automática: el archivo contiene también capturas síncronas y de lectura, por lo que cada callback debe corregirse con contexto para no alterar manejo legítimo de errores ni el comportamiento de reintento.
 - La corrección previa de devoluciones y reversión de estado de cuenta sigue intacta. Próximo paso inmediato: corregir por grupos los callbacks de escritura suspendida, preservar formularios/diálogos ante cancelación y añadir regresiones donde el estado del editor sea comprobable; después ejecutar CI completo.
 - Estado: **ABIERTO; no aprobar APK**.
+
+
+### P0-02 — propagación de cancelación en MainActivity
+- Commit de corrección: `0e2406a6d131f241a48715c1c8f0fb6d5210f8db`.
+- Se añadió un bloque previo `catch (CancellationException) { throw ... }` antes de los manejadores genéricos `Exception` en los callbacks de MainActivity (70 capturas genéricas revisadas/actualizadas), evitando convertir cancelaciones de corrutinas en errores visibles y evitando continuar flujos de reintento tras cancelación.
+- Los formularios mantienen sus valores porque la limpieza continúa únicamente después de que `save(...) ` retorna correctamente; al cancelarse, la excepción se propaga y el bloque `finally` libera el estado ocupado cuando el composable sigue activo.
+- Estado: corrección enviada; pendiente ejecutar y revisar CI completo y tests de regresión. No aprobar APK hasta CI verde y auditoría de los demás archivos/callbacks.
