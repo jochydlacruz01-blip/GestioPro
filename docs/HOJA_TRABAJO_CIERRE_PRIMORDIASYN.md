@@ -1422,3 +1422,12 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - La regresión de detalle de reportes está cubierta por el test corregido y la suite completa verde de CI #1053. La revisión estática de PDF/CSV y cálculos sigue completada en el alcance documentado; queda pendiente abrir los archivos exportados en el Xiaomi 15 Pro.
 - La APK sigue **NO APROBADA para uso real**: el AAB de CI es unsigned y el APK generado es Debug. No se generó release firmada, no se tocaron datos reales y no se publicó nada.
 - Siguiente foco técnico: ejecutar SCA/CVE sobre el grafo runtime archivado y revisar el acoplamiento Room/SQLite/SQLCipher antes de cualquier actualización; después continuar la matriz de migraciones históricas sintéticas y las pruebas físicas de exportación.
+
+
+### Revisión focalizada de alerta Kotlin Standard Library
+- La consulta pública de Snyk para `org.jetbrains.kotlin:kotlin-stdlib:2.0.21` muestra una alerta de baja severidad por exposición de información cuando una aplicación usa `kotlin.io.createTempDir` o `createTempFile` para guardar información sensible; el advisory indica como versión corregida Kotlin 2.1.0 o superior.
+- Se inspeccionaron los 18 archivos Kotlin de producción del módulo Android en el commit de código `0b8d6a1f25635dc42764e2571327b1fc5d8aa12a`, incluidos `BackupEncryption.kt`, `DatabaseEncryption.kt`, `DatabaseTransfer.kt`, `ReportExport.kt` y `MainActivity.kt`. No se encontró uso de `createTempDir`, `createTempFile`, `Files.createTemp*` ni `File.createTemp*` en esos archivos.
+- Clasificación actual: **alerta de dependencia aplicable por versión, pero sin ruta de uso vulnerable encontrada en el código de producción inspeccionado**. No se afirma que el grafo completo esté libre de vulnerabilidades: faltan SCA automatizado y análisis de uso dentro de dependencias de terceros.
+- Referencia del advisory: https://security.snyk.io/package/maven/org.jetbrains.kotlin%3Akotlin-stdlib/2.0.21
+- No se cambió Kotlin en este bloque. La actualización debe coordinar Kotlin Gradle Plugin, KSP y Compose Compiler, y pasar CI completa antes de adoptarse; no actualizar solo la biblioteca runtime.
+
