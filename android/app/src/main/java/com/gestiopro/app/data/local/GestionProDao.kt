@@ -2949,12 +2949,35 @@ abstract class GestionProDao {
         consumptions: List<ProductionConsumptionEntity>
     ) {
         require(batch.id.isNotBlank() && batch.operationId.isNotBlank()) { "La referencia de producción es obligatoria." }
-        // A retry of a successfully committed production must be a no-op. The unique
-        // operationId index remains the final guard against concurrent duplicate inserts.
+        // A retry is a no-op only when the operation key and its original input
+        // describe the same production. Reusing the key with edited input is a conflict.
         val previousBatch = productionBatchByOperationId(batch.operationId)
         if (previousBatch != null) {
             require(previousBatch.id == batch.id) {
                 "La referencia de esta operación ya pertenece a otro lote de producción."
+            }
+            require(
+                previousBatch.productId == batch.productId &&
+                    previousBatch.quantityMilliUnits == batch.quantityMilliUnits &&
+                    previousBatch.additionalCostCents == batch.additionalCostCents &&
+                    previousBatch.mode == batch.mode &&
+                    previousBatch.notes == batch.notes &&
+                    previousBatch.createdAt == batch.createdAt &&
+                    (batch.totalCostCents == 0L || previousBatch.totalCostCents == batch.totalCostCents) &&
+                    (batch.unitCostCents == 0L || previousBatch.unitCostCents == batch.unitCostCents)
+            ) {
+                "La referencia de producción ya fue utilizada con datos diferentes."
+            }
+            require(consumptions.all { it.quantityMilliUnits > 0L && it.productId != batch.productId }) {
+                "Los ingredientes del reintento no son válidos."
+            }
+            val requestedConsumptions = consumptions.groupBy { it.productId }.mapValues { (_, rows) ->
+                rows.fold(0L) { total, row -> Math.addExact(total, row.quantityMilliUnits) }
+            }
+            val savedConsumptions = productionConsumptionsForBatch(previousBatch.id)
+                .associate { it.productId to it.quantityMilliUnits }
+            require(requestedConsumptions == savedConsumptions) {
+                "La referencia de producción ya fue utilizada con ingredientes diferentes."
             }
             return
         }
