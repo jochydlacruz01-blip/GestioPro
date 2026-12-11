@@ -1991,7 +1991,7 @@ private fun GestionProApp(
                                         transferScope.launch {
                                             try {
                                                 val history = withContext(Dispatchers.IO) { database.gestionProDao().paymentHistoryForSale(sale.id) }
-                                                val latestPayment = history.maxByOrNull { it.paidAt }
+                                                val latestPayment = history.filter { it.amountCents > 0L && !it.externalReference.orEmpty().startsWith("REVERSAL:") }.maxByOrNull { it.paidAt }
                                                 require(latestPayment != null) { "Esta venta todavía no tiene abonos registrados." }
                                                 val receipt = buildString {
                                                     append("RECIBO DE ABONO · ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}\n")
@@ -2858,8 +2858,8 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
             Text("Historial de abonos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             payments.forEach { payment ->
                 PanelCard(
-                    "Abono · ${payment.paidAt.take(10)}",
-                    money(payment.amountCents) + " · " + payment.note.ifBlank { "Sin nota adicional" }
+                    (if (payment.amountCents < 0L) "Reversión de abono · " else "Abono · ") + payment.paidAt.take(10),
+                    money(kotlin.math.abs(payment.amountCents)) + " · " + payment.note.ifBlank { "Sin nota adicional" }
                 )
             }
         }
