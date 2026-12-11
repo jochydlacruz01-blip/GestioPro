@@ -982,11 +982,13 @@ class GestionProDaoInstrumentedTest {
             purchaseId, 3_000L, timestamp, "Pago de prueba",
             externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
         ) is PaymentValidation.Accepted)
-        assertTrue(runCatching {
-            dao.registerSupplierPayment(
-                purchaseId, 3_000L, timestamp, "Reintento del mismo pago",
-                externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
-            )
+        assertTrue("El reintento exacto debe aceptarse sin duplicar.", dao.registerSupplierPayment(
+            purchaseId, 3_000L, timestamp, "Pago de prueba",
+            externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        assertTrue("La referencia con importe diferente debe rechazarse.", runCatching {
+            dao.registerSupplierPayment(purchaseId, 3_100L, timestamp, "Pago de prueba",
+                externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia")
         }.isFailure)
 
         val saved = dao.findPurchase(purchaseId)!!
@@ -1015,9 +1017,8 @@ class GestionProDaoInstrumentedTest {
         ) is PaymentValidation.Accepted)
         val original = dao.supplierPaymentsForPurchase("supplier-reversal-purchase").single()
         assertTrue(dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
-        assertTrue(runCatching {
-            dao.reverseSupplierPayment(original.id, timestamp, "Segundo intento")
-        }.isFailure)
+        assertTrue("El reintento exacto debe ser idempotente.", dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
+        assertTrue(runCatching { dao.reverseSupplierPayment(original.id, timestamp, "Motivo diferente") }.isFailure)
 
         val purchase = dao.findPurchase("supplier-reversal-purchase")!!
         assertEquals(0L, purchase.paidCents)
@@ -4841,13 +4842,13 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2, salePaymentRows.size)
         assertEquals(0L, salePaymentRows.sumOf { it.impactCents })
 
-        val duplicate = runCatching {
-            dao.reverseSalePayment(
-                original.id, LocalDateTime.parse(timestamp).plusSeconds(2).toString(),
-                "Intento duplicado"
-            )
+        assertTrue("El reintento exacto de reversión debe ser idempotente.", dao.reverseSalePayment(
+            original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Cobro aplicado por error"
+        ))
+        val mismatchedReversal = runCatching {
+            dao.reverseSalePayment(original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Motivo diferente")
         }
-        assertTrue("No se debe permitir revertir dos veces el mismo cobro.", duplicate.isFailure)
+        assertTrue("Una reversión con datos diferentes debe rechazarse.", mismatchedReversal.isFailure)
         assertEquals(2, dao.paymentHistoryForSale("sale-payment-reversal").size)
     }
 
@@ -4859,14 +4860,16 @@ class GestionProDaoInstrumentedTest {
         val first = dao.registerPayment(
             "sale-idempotent", 2_500L, now(), "Cobro externo", externalReference = "gateway-payment-001"
         )
-        val duplicate = runCatching {
-            dao.registerPayment(
-                "sale-idempotent", 2_500L, now(), "Reintento duplicado", externalReference = "gateway-payment-001"
-            )
+        val duplicate = dao.registerPayment(
+            "sale-idempotent", 2_500L, now(), "Cobro externo", externalReference = "gateway-payment-001"
+        )
+        val mismatch = runCatching {
+            dao.registerPayment("sale-idempotent", 2_600L, now(), "Cobro externo", externalReference = "gateway-payment-001")
         }
 
         assertTrue(first is PaymentValidation.Accepted)
-        assertTrue("El identificador externo duplicado debe rechazarse.", duplicate.isFailure)
+        assertTrue("El reintento exacto debe aceptarse sin duplicar.", duplicate is PaymentValidation.Accepted)
+        assertTrue("La referencia con importe diferente debe rechazarse.", mismatch.isFailure)
         assertEquals(2_500L, dao.saleById("sale-idempotent")!!.paidCents)
         assertEquals(7_500L, dao.saleById("sale-idempotent")!!.balanceCents)
         assertEquals(1, dao.paymentHistoryForSale("sale-idempotent").size)
@@ -6164,6 +6167,93 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.supplierPaymentsForPurchase(purchaseId).isEmpty())
     }
 
+    @Test
+    fun saleAndPurchaseReturnsRollbackStockAndBalancesWhenMovementInsertFails() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val sale = SaleEntity("return-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp)
+        val soldLine = saleLine(sale.id)
+        dao.createSaleWithLines(sale, listOf(soldLine))
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_return_stock_movement BEFORE INSERT ON stock_movements
+            WHEN NEW.movementType IN ('SALE_RETURN', 'PURCHASE_RETURN')
+            BEGIN SELECT RAISE(ABORT, 'forced return movement failure'); END
+        """.trimIndent())
+        val saleAttempt = runCatching {
+            dao.createSaleReturn(
+                SaleReturnEntity("return-atomic-sale-return", sale.id, 5_000L, "credit", "Prueba atómica", timestamp),
+                listOf(SaleReturnLineEntity("return-atomic-sale-line", "return-atomic-sale-return", soldLine.id, "product-1", 500L, 5_000L, 2_500L, "restock"))
+            )
+        }
+        assertTrue("El trigger debe abortar la devolución de venta.", saleAttempt.isFailure)
+        assertEquals(0L, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(10_000L, dao.saleById(sale.id)!!.totalCents)
+        assertEquals(0, dao.saleReturnCount(sale.id))
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_return_stock_movement")
+        val item = product(0L).copy(id = "return-atomic-purchase-product", sku = "RETURN-ATOMIC", name = "Producto devolución proveedor", updatedAt = timestamp)
+        dao.createProductWithOpeningStock(item)
+        val purchaseId = "return-atomic-purchase"
+        val lineId = "return-atomic-purchase-line"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity(lineId, purchaseId, item.id, item.name, 1_000L, 5_000L, 5_000L))
+        )
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_purchase_return_stock_movement BEFORE INSERT ON stock_movements
+            WHEN NEW.movementType = 'PURCHASE_RETURN'
+            BEGIN SELECT RAISE(ABORT, 'forced supplier return movement failure'); END
+        """.trimIndent())
+        val purchaseAttempt = runCatching {
+            dao.createPurchaseReturn(
+                PurchaseReturnEntity("return-atomic-purchase-return", purchaseId, 2_500L, "credit", "Prueba atómica proveedor", timestamp),
+                listOf(PurchaseReturnLineEntity("return-atomic-purchase-return-line", "return-atomic-purchase-return", lineId, item.id, 500L, 2_500L))
+            )
+        }
+        assertTrue("El trigger debe abortar la devolución al proveedor.", purchaseAttempt.isFailure)
+        assertEquals(1_000L, dao.findProduct(item.id)!!.stockMilliUnits)
+        assertEquals(5_000L, dao.purchaseById(purchaseId)!!.totalCents)
+        assertEquals(0, dao.purchaseReturnCount(purchaseId))
+    }
+
+    @Test
+    fun customerAndSupplierPaymentReversalsRollbackWhenCompensatingInsertFails() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val sale = SaleEntity("reversal-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp)
+        dao.createSaleWithLines(sale, listOf(saleLine(sale.id)))
+        assertTrue(dao.registerPayment(sale.id, 2_500L, timestamp, "Cobro original", externalReference = "reversal-atomic-customer") is PaymentValidation.Accepted)
+        val customerPayment = dao.paymentHistoryForSale(sale.id).single()
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_customer_payment_reversal BEFORE INSERT ON payments
+            WHEN NEW.externalReference = 'REVERSAL:${customerPayment.id}'
+            BEGIN SELECT RAISE(ABORT, 'forced customer reversal failure'); END
+        """.trimIndent())
+        val customerAttempt = runCatching { dao.reverseSalePayment(customerPayment.id, timestamp, "Prueba rollback") }
+        assertTrue(customerAttempt.isFailure)
+        assertEquals(2_500L, dao.saleById(sale.id)!!.paidCents)
+        assertEquals(7_500L, dao.saleById(sale.id)!!.balanceCents)
+        assertEquals(1, dao.paymentHistoryForSale(sale.id).size)
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_customer_payment_reversal")
+        val item = product(0L).copy(id = "reversal-atomic-purchase-product", sku = "REVERSAL-ATOMIC", name = "Producto pago proveedor", updatedAt = timestamp)
+        dao.createProductWithOpeningStock(item)
+        val purchaseId = "reversal-atomic-purchase"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity("reversal-atomic-purchase-line", purchaseId, item.id, item.name, 1_000L, 5_000L, 5_000L))
+        )
+        assertTrue(dao.registerSupplierPayment(purchaseId, 2_500L, timestamp, "Pago original", externalReference = "reversal-atomic-supplier") is PaymentValidation.Accepted)
+        val supplierPayment = dao.supplierPaymentsForPurchase(purchaseId).single()
+        database.openHelper.writableDatabase.execSQL("""
+            CREATE TRIGGER fail_supplier_payment_reversal BEFORE INSERT ON supplier_payments
+            WHEN NEW.externalReference = 'REVERSAL:${supplierPayment.id}'
+            BEGIN SELECT RAISE(ABORT, 'forced supplier reversal failure'); END
+        """.trimIndent())
+        val supplierAttempt = runCatching { dao.reverseSupplierPayment(supplierPayment.id, timestamp, "Prueba rollback proveedor") }
+        assertTrue(supplierAttempt.isFailure)
+        assertEquals(2_500L, dao.purchaseById(purchaseId)!!.paidCents)
+        assertEquals(2_500L, dao.purchaseById(purchaseId)!!.balanceCents)
+        assertEquals(1, dao.supplierPaymentsForPurchase(purchaseId).size)
+    }
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
