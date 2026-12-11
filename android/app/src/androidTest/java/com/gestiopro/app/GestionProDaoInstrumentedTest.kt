@@ -980,9 +980,9 @@ class GestionProDaoInstrumentedTest {
             externalReference = "supplier-reversal-original", paymentMethod = "Transferencia"
         ) is PaymentValidation.Accepted)
         val original = dao.supplierPaymentsForPurchase("supplier-reversal-purchase").single()
-        assertTrue(dao.reverseSupplierPayment(original.id, today.plusDays(1).toString() + "T10:00:00", "Pago duplicado"))
+        assertTrue(dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
         assertTrue(runCatching {
-            dao.reverseSupplierPayment(original.id, today.plusDays(1).toString() + "T10:01:00", "Segundo intento")
+            dao.reverseSupplierPayment(original.id, timestamp, "Segundo intento")
         }.isFailure)
 
         val purchase = dao.findPurchase("supplier-reversal-purchase")!!
