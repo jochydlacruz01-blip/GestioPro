@@ -916,3 +916,18 @@ Rama revisada: `playstore-production`.
 - CxP: revisar si la reversión de abonos de facturas de proveedores está accesible desde el estado de cuenta y el historial, no solo implementada en DAO; comprobar que la reversión se identifica en la interfaz y en reportes.
 - Añadir pruebas de conciliación de reversión de pago a proveedor con efectivo y transferencia, incluyendo antigüedad de CxP y saldo pendiente, antes de modificar pantallas.
 - Mantener las pruebas con datos sintéticos y evitar migraciones Room mientras las tablas actuales permitan asientos compensatorios.
+
+
+### CI #995 — reversión de pagos CxP (2026-12-11)
+
+- Run `48700100697`, commit probado `2794d17d6e9f5e16f13790c3bcc942953279094c`: **SUCCESS global**.
+- Jobs aprobados: `android-16kb-runtime-tests` (`149699266163`), `android-build` (`149699266404`), `android-instrumented-tests` (`149699266460`) y `commit-room-schemas` (`149701997075`).
+- El cambio habilita reversión de pagos de facturas de proveedores desde el estado de cuenta, identifica los asientos negativos como `Reversión de pago`, los presenta como débito, reconoce los originales ya revertidos y bloquea una segunda reversión.
+- La prueba instrumentada comprueba el saldo de factura, historial original + compensatorio, estado de cuenta, antigüedad de CxP y protección contra duplicados. La validación corresponde al commit indicado; no es prueba física en Xiaomi 15 Pro.
+- No se realizaron migraciones Room, cambios de rama, publicación ni firma de release.
+
+### Próxima auditoría: conciliación CxP por medio de pago
+
+- Ampliar la prueba de reversión de pago a proveedor para verificar por separado efectivo y transferencia, incluyendo caja, saldo bancario y movimientos visibles.
+- Confirmar el tratamiento de reversión de pagos en reportes financieros y cortes por fecha.
+- Mantener datos sintéticos; no ejecutar pruebas sobre el libro real del usuario.
