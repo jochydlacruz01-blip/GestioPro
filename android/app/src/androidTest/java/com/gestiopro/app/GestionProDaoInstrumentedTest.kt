@@ -2034,7 +2034,14 @@ class GestionProDaoInstrumentedTest {
     fun saleDeliveryChargeIsPersistedAndIncludedInReceivableTotal() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(updatedAt = timestamp))
+        dao.insertCustomer(CustomerEntity(
+            id = "delivery-customer", name = "Cliente delivery", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
         val sale = sale("delivery-sale", 10_000L).copy(
+            customerId = "delivery-customer",
+            createdAt = timestamp,
+            dueAt = "2027-12-31",
             discountCents = 1_000L,
             deliveryCents = 500L,
             totalCents = 9_500L,
@@ -2048,6 +2055,28 @@ class GestionProDaoInstrumentedTest {
         assertEquals(9_500L, saved.totalCents)
         assertEquals(9_500L, saved.balanceCents)
         assertEquals(0L, saved.paidCents)
+
+        val date = timestamp.substring(0, 10)
+        val start = "$date" + "T00:00:00"
+        val end = LocalDate.parse(date).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(start, end)
+        assertEquals("Reportes debe incluir delivery en ventas netas.", 9_500L, report.salesCents)
+        assertEquals("CxC debe incluir delivery pendiente.", 9_500L, report.receivablesCents)
+        assertEquals("La antigüedad debe conservar el total facturado.", 9_500L,
+            dao.receivablesAging(date).single { it.saleId == "delivery-sale" }.totalCents)
+        assertEquals("La antigüedad debe conservar el saldo pendiente.", 9_500L,
+            dao.receivablesAging(date).single { it.saleId == "delivery-sale" }.balanceCents)
+        assertEquals(9_500L, dao.customerAccountStatement("delivery-customer").sumOf { it.debitCents - it.creditCents })
+        assertEquals(9_500L, dao.monthlySalesTotals().single { it.month == date.substring(0, 7) }.totalCents)
+        assertEquals(9_500L, dao.dashboardSummary(date).salesTodayCents)
+
+        val transaction = dao.periodTransactionsPage(start, end, 50, 0).single { it.referenceId == "delivery-sale" }
+        assertEquals(9_500L, transaction.amountCents)
+        assertEquals(9_500L, transaction.balanceImpactCents)
+        assertTrue("El detalle debe identificar el cargo separado.", transaction.details.contains("Delivery RD$ 5.00"))
+
+        // Delivery is a service charge and must not inflate product gross profit.
+        assertEquals(4_000L, dao.periodProfit(start, end).grossProfitCents)
     }
 
     @Test
