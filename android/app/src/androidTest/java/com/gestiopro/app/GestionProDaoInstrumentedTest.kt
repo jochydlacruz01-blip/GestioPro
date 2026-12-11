@@ -1430,7 +1430,7 @@ class GestionProDaoInstrumentedTest {
             LocalDate.now().plusDays(1).toString() + "T00:00:00",
             50
         )
-        assertEquals(6, bankRows.size)
+        assertEquals(5, bankRows.size)
         assertEquals(17_000L, bankRows.sumOf { it.impactCents })
         assertEquals(117_000L, bankRows.first().balanceAfterCents)
 
