@@ -1451,3 +1451,17 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Commit de workflow: `dc8c13371df07b4f58c8006fe17d7d7b7921e186`.
 - **Ejecución pendiente:** el cambio se escribió mediante GitHub App/API, por lo que no apareció una nueva ejecución push automática en la consulta de Actions. El workflow ya admite `workflow_dispatch`; debe ejecutarse manualmente desde Actions sobre `playstore-production` para confirmar que la generación y el envío del grafo funcionan con la configuración de seguridad del repositorio. No afirmar que Dependabot ya está recibiendo el grafo ni que el análisis CVE terminó.
 - Si la ejecución falla por permisos o porque Dependency Graph/Dependabot Alerts están deshabilitados, registrar el error exacto y resolver la configuración del repositorio; no elevar permisos de otros jobs ni relajar el control de CI.
+
+
+### Auditoría de cobertura de migraciones Room 1→27
+- Revisión estática de `GestionProDatabase.kt` y `GestionProDaoInstrumentedTest.kt`: hay 26 migraciones secuenciales registradas (1→2 hasta 26→27) y la misma lista se usa al abrir la base normal y al importar respaldos.
+- La prueba `productionAndBackupImportShareACompleteSequentialRoomMigrationChain` verifica que las 26 transiciones estén registradas, pero no ejecuta SQL sobre una base histórica v1.
+- La prueba integrada `versionEightBackupMigratesAndRebuildsHistoricalNetSalesAndRefunds` construye una base desde el esquema actual, reconstruye manualmente varias tablas al formato v8 y la migra hasta v27. Es una buena prueba de regresión de v8→27, pero no sustituye un fixture auténtico exportado de cada versión histórica.
+- Las migraciones individuales 12→13 y 13→27 tienen cobertura instrumentada específica en diferentes casos. Las transiciones 1→8 no tienen actualmente una prueba de datos que ejercite el SQL de todas ellas desde un fixture v1 independiente.
+- `MIGRATION_26_27` también tiene prueba directa: elimina la columna delivery del fixture, migra, repite la migración y verifica que el cargo nuevo queda en cero y no altera total/saldo históricos. En la prueba integrada v8→27, el fixture parte de la versión actual y esa columna puede seguir presente; por ello la prueba directa 26→27 es la evidencia específica de creación de la columna.
+- **Brecha QA abierta:** recuperar/definir un esquema v1 verificable (sin inventar columnas ni constraints), construir fixture sintético independiente y ejecutar el camino 1→27 con preservación de registros y claves foráneas. Hasta entonces no declarar validada toda migración histórica desde la versión 1. No usar datos reales para construir el fixture.
+- No se cambió SQL de migraciones en esta revisión; no se justifica alterar migraciones ya usadas en producción sin un fixture histórico verificable.
+
+### CI #1054 — incorporación del job de seguridad
+- Run `48820882624`, commit de workflow `dc8c13371df07b4f58c8006fe17d7d7b7921e186`. Al documentar esta revisión, los cuatro jobs Android y el nuevo job `Publish resolved Gradle dependency graph` seguían `in_progress`; no atribuirles éxito ni fallo hasta que concluyan.
+- El job nuevo tiene `contents: write` aislado; los demás jobs mantienen `contents: read`. La revisión de pasos confirma que checkout y configuración de JDK terminaron correctamente y que la acción de envío del grafo estaba ejecutándose.
