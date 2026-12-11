@@ -70,6 +70,20 @@ jobs:
         if: always()
         working-directory: android
         run: gradle :app:lintDebug
+      - name: Capture resolved release dependency inventory
+        if: always()
+        working-directory: android
+        run: |
+          mkdir -p app/build/reports
+          gradle :app:dependencies --configuration releaseRuntimeClasspath > app/build/reports/primordiasyn-release-runtime-dependencies.txt
+      - name: Upload resolved dependency inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: primordiasyn-release-dependency-inventory
+          path: android/app/build/reports/primordiasyn-release-runtime-dependencies.txt
+          if-no-files-found: warn
+          retention-days: 30
       - name: Assemble debug APK
         if: always()
         working-directory: android
