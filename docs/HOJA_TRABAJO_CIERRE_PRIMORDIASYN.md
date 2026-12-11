@@ -1175,3 +1175,13 @@ La disponibilidad de determinadas funciones depende de la configuración y los d
 - Aserciones esperadas: caja termina en RD$1,040.00 (variación +RD$40.00); banco termina en RD$2,060.00 (variación +RD$60.00). Se verifica que el gasto en efectivo no aparezca en el libro bancario y que el gasto por transferencia no afecte el ledger de caja, además de las sumas por tipo de operación del informe.
 - **Estado:** prueba añadida al repositorio, pero todavía no hay ejecución CI asociada visible para este commit; no afirmar que compila o pasa hasta obtener el resultado del workflow. Si falla, corregir a partir del log real.
 - No se usaron datos reales ni se cambió de rama; no se generó ni firmó APK/AAB de release.
+
+
+### Revisión estática adicional de exportaciones PDF/CSV (11-12-2026)
+
+- Se verificó en `MainActivity.kt` que PDF y CSV vuelven a consultar `periodReport` y `periodProfit` para el mismo rango seleccionado antes de exportar, evitando depender de cifras antiguas que aún estuvieran en pantalla.
+- PDF: incluye resumen, desglose de caja compartido con el CSV, saldos de caja si hay apertura configurada, utilidad marcada como no disponible si los costos no son fiables y detalle paginado de operaciones. El texto largo del detalle usa `wrapPdfReportText`.
+- CSV: incluye resumen mensual y detalle paginado (500 registros por página), con neutralización de fórmulas en columnas de texto. Se revisaron también los exportadores auxiliares de inventario, CxC y CxP.
+- La suite `ReportExportTest.kt` contiene pruebas de importes, desglose efectivo, CxC aging, inventario, paginación, comillas, caracteres y neutralización de fórmulas. No se encontró una omisión estática concreta que requiera modificar el exportador.
+- **Pendiente:** abrir los archivos PDF y CSV generados en un dispositivo real, revisar legibilidad, totales y filas completas; esta revisión de código no sustituye esa prueba.
+- La prueba integrada de caja/banco quedó en CI #? (run `48783209043`); al documentar este punto el workflow seguía en ejecución, sin fallos reportados todavía.
