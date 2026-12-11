@@ -56,7 +56,8 @@ data class SaleEntity(
     val balanceCents: Long,
     val status: String = "open",
     val createdAt: String,
-    val dueAt: String? = null
+    val dueAt: String? = null,
+    @ColumnInfo(defaultValue = "0") val deliveryCents: Long = 0L
 )
 
 @Entity(
