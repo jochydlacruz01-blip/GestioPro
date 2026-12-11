@@ -962,6 +962,46 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun reversingSupplierInvoicePaymentAppearsAsDebitAndRestoresPayableAging() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = today.toString() + "T10:00:00"
+        dao.insertSupplier(SupplierEntity(
+            id = "supplier-reversal-statement", name = "Proveedor reversión", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement",
+            subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+            paidCents = 0L, balanceCents = 10_000L, status = "open",
+            createdAt = timestamp, dueAt = today.minusDays(2).toString()
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            "supplier-reversal-purchase", 3_000L, timestamp, "Pago original",
+            externalReference = "supplier-reversal-original", paymentMethod = "Transferencia"
+        ) is PaymentValidation.Accepted)
+        val original = dao.supplierPaymentsForPurchase("supplier-reversal-purchase").single()
+        assertTrue(dao.reverseSupplierPayment(original.id, today.plusDays(1).toString() + "T10:00:00", "Pago duplicado"))
+        assertTrue(runCatching {
+            dao.reverseSupplierPayment(original.id, today.plusDays(1).toString() + "T10:01:00", "Segundo intento")
+        }.isFailure)
+
+        val purchase = dao.findPurchase("supplier-reversal-purchase")!!
+        assertEquals(0L, purchase.paidCents)
+        assertEquals(10_000L, purchase.balanceCents)
+        assertEquals("open", purchase.status)
+        val ledger = dao.supplierAccountStatement("supplier-reversal-statement")
+        assertEquals(3_000L, ledger.single { it.operationType == "Pago" }.creditCents)
+        assertEquals(3_000L, ledger.single { it.operationType == "Reversión de pago" }.debitCents)
+        assertEquals(10_000L, ledger.sumOf { it.debitCents - it.creditCents })
+        val payments = dao.allSupplierPaymentsForSupplier("supplier-reversal-statement")
+        assertEquals(2, payments.size)
+        assertTrue(payments.any { it.externalReference == "REVERSAL:${original.id}" && it.amountCents == -3_000L })
+        val aging = dao.payablesAging(today.toString()).single { it.purchaseId == "supplier-reversal-purchase" }
+        assertEquals(0L, aging.paidCents)
+        assertEquals(10_000L, aging.balanceCents)
+    }
+
+    @Test
     fun customerAndSupplierAccountStatementsShowChronologicalDebitsAndCredits() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
