@@ -64,6 +64,34 @@ class ReportExportTest {
     }
 
     @Test
+    fun receivablesCsvDistinguishesDueTodayFromFutureAndUndatedInvoices() {
+        val csv = receivablesAgingCsv(listOf(
+            ReceivableAgingRow(
+                saleId = "due-today", customerId = "c1", customerName = "Cliente",
+                saleDate = "2026-12-10", dueDate = "2026-12-10",
+                totalCents = 1_000L, paidCents = 0L, balanceCents = 1_000L,
+                overdueDays = 0
+            ),
+            ReceivableAgingRow(
+                saleId = "due-tomorrow", customerId = "c1", customerName = "Cliente",
+                saleDate = "2026-12-10", dueDate = "2026-12-11",
+                totalCents = 2_000L, paidCents = 0L, balanceCents = 2_000L,
+                overdueDays = 0
+            ),
+            ReceivableAgingRow(
+                saleId = "without-date", customerId = "c1", customerName = "Cliente",
+                saleDate = "2026-12-10", dueDate = null,
+                totalCents = 3_000L, paidCents = 0L, balanceCents = 3_000L,
+                overdueDays = 0
+            )
+        ), "2026-12-10")
+
+        assertTrue(csv.contains("\"Vence hoy\""))
+        assertTrue(csv.contains("\"Al día\""))
+        assertTrue(csv.contains("\"Sin fecha de vencimiento\""))
+    }
+
+    @Test
     fun reportPaginationContinuesOnlyWhenTheRequestedPageIsFull() {
         assertTrue(hasMoreReportPages(6, 6))
         assertTrue(!hasMoreReportPages(5, 6))
