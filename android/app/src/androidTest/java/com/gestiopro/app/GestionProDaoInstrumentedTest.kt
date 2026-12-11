@@ -6145,7 +6145,7 @@ class GestionProDaoInstrumentedTest {
                 ),
                 listOf(PurchaseLineEntity(
                     id = "purchase-atomic-line", purchaseId = purchaseId,
-                    productId = item.id, productName = item.name,
+                    productId = item.id, description = item.name,
                     quantityMilliUnits = 1_000L, unitCostCents = 10_000L,
                     lineTotalCents = 10_000L
                 )),
