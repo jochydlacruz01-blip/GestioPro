@@ -1100,8 +1100,10 @@ abstract class GestionProDao {
             AND pay.paidAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
-                 COALESCE(pay.note, '') || ' · Transferencia',
+          SELECT pay.paidAt,
+                 CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago a proveedor' ELSE 'Pago a proveedor' END,
+                 pay.id, COALESCE(sp.name, 'Sin proveedor'),
+                 COALESCE(pay.note, '') || CASE WHEN pay.amountCents < 0 THEN ' · Reversión de transferencia' ELSE ' · Transferencia' END,
                  pay.amountCents, -pay.amountCents
           FROM supplier_payments pay
           INNER JOIN purchases p ON p.id = pay.purchaseId
