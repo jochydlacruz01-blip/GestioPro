@@ -1833,6 +1833,56 @@ abstract class GestionProDao {
     @Query("SELECT * FROM supplier_payments WHERE purchaseId = :purchaseId ORDER BY paidAt DESC")
     abstract suspend fun supplierPaymentsForPurchase(purchaseId: String): List<SupplierPaymentEntity>
 
+    @Query("SELECT * FROM supplier_payments WHERE id = :paymentId LIMIT 1")
+    abstract suspend fun supplierPaymentById(paymentId: String): SupplierPaymentEntity?
+
+    @Query("SELECT COUNT(*) FROM supplier_payments WHERE externalReference = :reference")
+    abstract suspend fun supplierPaymentReferenceCount(reference: String): Int
+
+    /** Reverses a supplier payment by appending a negative ledger entry; the original row is retained. */
+    @Transaction
+    open suspend fun reverseSupplierPayment(
+        paymentId: String, reversedAt: String, reason: String
+    ): Boolean {
+        requireOpenPeriod(reversedAt)
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val original = supplierPaymentById(paymentId)
+            ?: throw IllegalArgumentException("No se encontró el pago original.")
+        require(original.amountCents > 0L && !original.externalReference.orEmpty().startsWith("REVERSAL:")) {
+            "Solo se puede revertir un pago original."
+        }
+        require(reversedAt >= original.paidAt) {
+            "La reversión no puede tener fecha anterior al pago original."
+        }
+        val reversalReference = "REVERSAL:$paymentId"
+        require(supplierPaymentReferenceCount(reversalReference) == 0) {
+            "Este pago ya fue revertido."
+        }
+        val purchase = findPurchase(original.purchaseId)
+            ?: throw IllegalArgumentException("La compra asociada ya no existe.")
+        require(purchase.status != "cancelled") { "No se puede revertir un pago de una compra anulada." }
+        require(purchase.paidCents >= original.amountCents) {
+            "El saldo aplicado no permite revertir este pago."
+        }
+        val nextPaid = purchase.paidCents - original.amountCents
+        val nextBalance = purchase.totalCents - nextPaid
+        require(nextPaid >= 0L && nextBalance >= 0L) { "La reversión produciría saldos inconsistentes." }
+        insertSupplierPayment(SupplierPaymentEntity(
+            id = UUID.randomUUID().toString(),
+            purchaseId = original.purchaseId,
+            amountCents = -original.amountCents,
+            paidAt = reversedAt,
+            note = "REVERSIÓN de pago ${original.id}: ${reason.trim()}",
+            externalReference = reversalReference,
+            paymentMethod = original.paymentMethod
+        ))
+        val nextStatus = if (nextPaid == 0L) "open" else "partial"
+        check(updatePurchasePayment(original.purchaseId, nextPaid, nextBalance, nextStatus) == 1) {
+            "No se pudo actualizar el saldo de la compra tras la reversión."
+        }
+        return true
+    }
+
     @Query("SELECT * FROM payments WHERE saleId = :saleId ORDER BY paidAt DESC")
     abstract suspend fun paymentHistoryForSale(saleId: String): List<PaymentEntity>
 
