@@ -5572,7 +5572,8 @@ class GestionProDaoInstrumentedTest {
         assertEquals(35L, saved.unitCostCents)
         assertEquals(2, dao.productionConsumptionsForBatch(batch.id).size)
 
-        assertTrue(runCatching { dao.registerProductionBatch(batch, ingredients) }.isFailure)
+        // La repetición de la misma operación confirmada debe ser idempotente y no fallar.
+        dao.registerProductionBatch(batch, ingredients)
         assertEquals("Un reintento no debe volver a consumir ingredientes.", 8_000L, dao.findProduct(milk.id)?.stockMilliUnits)
         assertEquals("Un reintento no debe volver a producir unidades.", 10_000L, dao.findProduct(iceCream.id)?.stockMilliUnits)
     }
