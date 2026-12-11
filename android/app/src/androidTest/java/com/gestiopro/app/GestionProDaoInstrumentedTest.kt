@@ -4487,6 +4487,13 @@ class GestionProDaoInstrumentedTest {
         assertEquals(-3_000L, history.single { it.externalReference == "REVERSAL:${original.id}" }.amountCents)
         assertEquals(0L, history.sumOf { it.amountCents })
 
+        val statement = dao.customerAccountStatement(customerId)
+        assertTrue(statement.any { it.operationType == "Abono" && it.creditCents == 3_000L })
+        assertTrue(statement.any { it.operationType == "Reversión de abono" && it.debitCents == 3_000L })
+        assertEquals(10_000L, statement.sumOf { it.debitCents - it.creditCents })
+        val aging = dao.receivablesAging(LocalDate.now().toString())
+        assertEquals(10_000L, aging.single { it.saleId == "sale-payment-reversal" }.balanceCents)
+
         val duplicate = runCatching {
             dao.reverseSalePayment(
                 original.id, LocalDateTime.parse(timestamp).plusSeconds(2).toString(),
