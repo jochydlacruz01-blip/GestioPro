@@ -902,3 +902,17 @@ Rama revisada: `playstore-production`.
 - La consulta de caja y el saldo bancario calculan el flujo sumando los importes del ledger de pagos; el asiento compensatorio negativo reduce el saldo de la misma vía de pago. Se añadió aserción instrumentada específica para transferencia (saldo bancario neto cero tras cobro y reversión).
 - La vista de movimientos bancarios no usa un tipo de operación específico para reversión de cobros, pero conserva el detalle de la nota del asiento compensatorio; la prueba localiza ese movimiento por el detalle y comprueba impacto neto cero. Revisar posteriormente si conviene etiquetarlo explícitamente en la UI sin alterar el modelo persistido.
 - No se tocaron saldos reales, datos de usuarios, historial ni esquemas Room.
+
+### CI #991 — validación de CxC y conciliación bancaria (2026-12-11)
+
+- Run `48698615728`, commit probado `20f9816e65bf18f82fc2cec2873a09ee24618b65`: **SUCCESS global**.
+- Jobs aprobados: `android-16kb-runtime-tests` (`149692966168`), `android-instrumented-tests` (`149692966563`), `android-build` (`149692966755`) y `commit-room-schemas` (`149695570665`).
+- Queda validada por CI la prueba instrumentada de reversión de abono CxC y conciliación bancaria con transferencia, incluida en ese commit. Esto no equivale a validación física en Xiaomi 15 Pro ni cierra todos los escenarios de caja/banco.
+- El HEAD actual de `playstore-production` es `2a517c0b33461637101f03f5f031e20ac0cbb05d`, un commit posterior de documentación; la ejecución #991 probó su commit padre `20f9816e65bf18f82fc2cec2873a09ee24618b65`, no el HEAD documental.
+- No se ha generado ni publicado APK/AAB de producción, ni se ha firmado un lanzamiento.
+
+### Próxima auditoría funcional prioritaria
+
+- CxP: revisar si la reversión de abonos de facturas de proveedores está accesible desde el estado de cuenta y el historial, no solo implementada en DAO; comprobar que la reversión se identifica en la interfaz y en reportes.
+- Añadir pruebas de conciliación de reversión de pago a proveedor con efectivo y transferencia, incluyendo antigüedad de CxP y saldo pendiente, antes de modificar pantallas.
+- Mantener las pruebas con datos sintéticos y evitar migraciones Room mientras las tablas actuales permitan asientos compensatorios.
