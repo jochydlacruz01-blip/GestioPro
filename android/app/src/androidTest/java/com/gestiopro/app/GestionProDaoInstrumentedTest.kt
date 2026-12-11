@@ -1535,6 +1535,41 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun receivablesAgingTreatsDueTodayAsCurrentAndYesterdayAsOneDayOverdue() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = today.toString() + "T10:00:00"
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-boundary-customer", name = "Cliente límite de vencimiento",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("aging-due-yesterday", 1_000L).copy(
+            customerId = "aging-boundary-customer",
+            createdAt = today.minusDays(5).toString() + "T09:00:00",
+            dueAt = today.minusDays(1).toString()
+        ))
+        dao.insertSale(sale("aging-due-today", 2_000L).copy(
+            customerId = "aging-boundary-customer",
+            dueAt = today.toString()
+        ))
+        dao.insertSale(sale("aging-due-tomorrow", 3_000L).copy(
+            customerId = "aging-boundary-customer",
+            dueAt = today.plusDays(1).toString()
+        ))
+        dao.insertSale(sale("aging-no-due-date-boundary", 4_000L).copy(
+            customerId = "aging-boundary-customer",
+            dueAt = null
+        ))
+
+        val rows = dao.receivablesAging(today.toString()).associateBy { it.saleId }
+        assertEquals(1, rows.getValue("aging-due-yesterday").overdueDays)
+        assertEquals(0, rows.getValue("aging-due-today").overdueDays)
+        assertEquals(0, rows.getValue("aging-due-tomorrow").overdueDays)
+        assertEquals(0, rows.getValue("aging-no-due-date-boundary").overdueDays)
+        assertEquals(today.toString(), rows.getValue("aging-due-today").dueDate)
+        assertEquals(null, rows.getValue("aging-no-due-date-boundary").dueDate)
+    }
+
+    @Test
     fun openingBalancesCanBeUpdatedAndClearedWithoutRemovingAccountHistory() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
