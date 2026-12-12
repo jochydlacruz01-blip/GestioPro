@@ -998,7 +998,7 @@ catch (error: Exception) {
         return
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Blue, secondary = Gold, background = Navy, surface = Panel, onSurface = Color.White)) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF08DFFF), secondary = Color(0xFF9A70FF), tertiary = Color(0xFF24E6A0), background = Navy, surface = Panel, onSurface = Color.White)) {
         Scaffold(
             containerColor = Navy,
             bottomBar = {
@@ -1010,8 +1010,8 @@ catch (error: Exception) {
                         icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                         label = { Text("Inicio") },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Gold, selectedTextColor = Gold,
-                            indicatorColor = Blue.copy(alpha = 0.18f),
+                            selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
+                            indicatorColor = Color(0xFF08DFFF).copy(alpha = 0.16f),
                             unselectedIconColor = Muted, unselectedTextColor = Muted
                         )
                     )
@@ -1021,8 +1021,8 @@ catch (error: Exception) {
                         icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = null) },
                         label = { Text("Ventas") },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Gold, selectedTextColor = Gold,
-                            indicatorColor = Blue.copy(alpha = 0.18f),
+                            selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
+                            indicatorColor = Color(0xFF08DFFF).copy(alpha = 0.16f),
                             unselectedIconColor = Muted, unselectedTextColor = Muted
                         )
                     )
@@ -1032,8 +1032,8 @@ catch (error: Exception) {
                         icon = { Icon(Icons.Filled.Inventory, contentDescription = null) },
                         label = { Text("Inventario") },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Gold, selectedTextColor = Gold,
-                            indicatorColor = Blue.copy(alpha = 0.18f),
+                            selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
+                            indicatorColor = Color(0xFF08DFFF).copy(alpha = 0.16f),
                             unselectedIconColor = Muted, unselectedTextColor = Muted
                         )
                     )
@@ -1043,8 +1043,8 @@ catch (error: Exception) {
                             icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null) },
                             label = { Text("Más") },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Gold, selectedTextColor = Gold,
-                                indicatorColor = Blue.copy(alpha = 0.18f),
+                                selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
+                                indicatorColor = Color(0xFF08DFFF).copy(alpha = 0.16f),
                                 unselectedIconColor = Muted, unselectedTextColor = Muted
                             )
                         )
