@@ -5391,7 +5391,7 @@ private fun Header(ownerName: String, businessName: String) {
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("INFORMACIÓN LOCAL", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 9.sp, letterSpacing = 1.sp)
                 }
             }
         }
