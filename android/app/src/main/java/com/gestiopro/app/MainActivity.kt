@@ -74,8 +74,8 @@ import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 
-private val Navy = Color(0xFF030B20)
-private val Panel = Color(0xFF091A38)
+private val Navy = Color(0xFF030817)
+private val Panel = Color(0xFF101B3A)
 private val Blue = Color(0xFF16D9FF)
 private val Gold = Color(0xFFFFA62B)
 private val Muted = Color(0xFFAFC7E8)
@@ -1000,10 +1000,10 @@ catch (error: Exception) {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF08DFFF), secondary = Color(0xFF9A70FF), tertiary = Color(0xFF24E6A0), background = Navy, surface = Panel, onSurface = Color.White)) {
         Scaffold(
-            containerColor = Navy,
+            containerColor = Color.Transparent,
             bottomBar = {
                 if (!wideLayout) {
-                NavigationBar(containerColor = Panel, contentColor = Color.White) {
+                NavigationBar(containerColor = Color(0xFF0B1530), contentColor = Color.White) {
                     NavigationBarItem(
                         selected = section == Section.HOME,
                         onClick = { section = Section.HOME },
@@ -1070,7 +1070,14 @@ catch (error: Exception) {
                 }
             }
         ) { innerPadding ->
-            Surface(Modifier.fillMaxSize().padding(innerPadding), color = Navy) {
+            Surface(
+                Modifier.fillMaxSize().padding(innerPadding).background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(Color(0xFF030817), Color(0xFF071A35), Color(0xFF100D2B), Color(0xFF06152D))
+                    )
+                ),
+                color = Color.Transparent
+            ) {
                 Row(Modifier.fillMaxSize()) {
                     if (wideLayout) PrimordiaSynSidebar(section, businessProfile.productionModuleEnabled, onSelect = { section = it })
                     LazyColumn(
@@ -1269,7 +1276,9 @@ catch (error: Exception) {
                                 colors = CardDefaults.cardColors(containerColor = Panel),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.3f))
                             ) {
-                                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Column(Modifier.fillMaxWidth().background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102C50), Color(0xFF17183D), Color(0xFF09172F)))
+                                ).padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Text("Últimos movimientos", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                     if (recentActivities.isEmpty()) {
                                         Text("Todavía no hay actividades registradas.", color = Muted, fontSize = 12.sp)
@@ -1945,7 +1954,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-                                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Column(Modifier.fillMaxWidth().background(
+                                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
+                                                ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(productName, color = Color.White, fontWeight = FontWeight.Bold)
                                                     Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted)
                                                     Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted)
@@ -2014,7 +2025,9 @@ catch (error: Exception) {
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto archivado"
                                             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
-                                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Column(Modifier.fillMaxWidth().background(
+                                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
+                                                ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(productName, color = Color.White, fontWeight = FontWeight.Bold)
                                                     Text(
                                                         "Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}",
@@ -5124,7 +5137,9 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
                 shape = RoundedCornerShape(16.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.24f))
             ) {
-                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(Modifier.fillMaxWidth().background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
+                ).padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("${index + 1}. ${topic.first}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(topic.second, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
                 }
@@ -5135,7 +5150,9 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
             shape = RoundedCornerShape(18.dp),
             border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.45f))
         ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.fillMaxWidth().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
+            ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Acerca de PrimordiaSyn", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 Text("Identificación: JIDR-v01", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text("Versión técnica de la aplicación: $technicalVersion", color = Muted, fontSize = 12.sp)
@@ -5300,7 +5317,7 @@ private fun Metric(
         Column(
             Modifier.fillMaxWidth().background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(accent.copy(alpha = 0.24f), Color(0xFF0A1B3A), Color(0xFF050D22))
+                    listOf(accent.copy(alpha = 0.30f), Color(0xFF10294B), Color(0xFF17143B), Color(0xFF050D22))
                 )
             ).padding(if (compact) 10.dp else 15.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
@@ -5364,7 +5381,7 @@ private fun PanelCard(title: String, detail: String) {
             Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.22f), Panel, Navy.copy(alpha = 0.42f))
+                        listOf(accent.copy(alpha = 0.28f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.42f))
                     )
                 )
                 .padding(15.dp),
