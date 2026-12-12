@@ -126,11 +126,26 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var saveError by remember { mutableStateOf<String?>(null) }
     var saveSuccess by remember { mutableStateOf<String?>(null) }
 
+    // Local visual treatment for this editor only; no shared production-module controls are changed.
+    val profileFieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Color(0xFF08DFFF),
+        unfocusedBorderColor = Color(0xFF496486),
+        focusedLabelColor = Color(0xFF08DFFF),
+        unfocusedLabelColor = Color(0xFFB9C9E8),
+        cursorColor = Color(0xFF08DFFF),
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedContainerColor = Color(0xFF0A1730),
+        unfocusedContainerColor = Color(0xFF0A1730)
+    )
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("DATOS DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
         Text("Completa la información que aparecerá en los recibos y mensajes que compartas con tus clientes.", color = Color(0xFFB9C9E8))
         Text("* Campo obligatorio · (Opcional) No es necesario completarlo.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,
             value = businessName,
             onValueChange = { businessName = it; validationError = null; saveError = null; saveSuccess = null },
             label = { Text("Nombre comercial *") },
@@ -138,12 +153,24 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
             singleLine = true,
             isError = validationError != null
         )
-        OutlinedTextField(ownerName, { ownerName = it; saveError = null; saveSuccess = null }, label = { Text("Nombre del propietario (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(phone, { phone = it; saveError = null; saveSuccess = null }, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, label = { Text("WhatsApp con código de país (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(address, { address = it; saveError = null; saveSuccess = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(email, { email = it; saveError = null; saveSuccess = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(taxId, { taxId = it; saveError = null; saveSuccess = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,ownerName, { ownerName = it; saveError = null; saveSuccess = null }, label = { Text("Nombre del propietario (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,phone, { phone = it; saveError = null; saveSuccess = null }, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, label = { Text("WhatsApp con código de país (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,address, { address = it; saveError = null; saveSuccess = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,email, { email = it; saveError = null; saveSuccess = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            shape = RoundedCornerShape(14.dp),
+            colors = profileFieldColors,taxId, { taxId = it; saveError = null; saveSuccess = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
@@ -183,7 +210,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
         if (saveSuccess != null) {
             Text(saveSuccess!!, color = Color(0xFF2E9D68), style = MaterialTheme.typography.bodyMedium)
         }
-        Button(onClick = {
+        Button(
+            onClick = {
             if (businessName.isBlank()) {
                 validationError = "El nombre comercial es obligatorio."
                 return@Button
@@ -197,8 +225,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
                 saveSuccess = null
                 saveError = error.message ?: "No se pudieron guardar los datos. Inténtalo nuevamente."
             }
-        }, modifier = Modifier.fillMaxWidth()) {
-            Text("Guardar datos del negocio")
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8), contentColor = Color.White)) {
+            Text("Guardar datos del negocio", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
         }
     }
 }
