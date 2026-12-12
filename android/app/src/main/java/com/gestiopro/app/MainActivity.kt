@@ -1063,7 +1063,67 @@ catch (error: Exception) {
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
                             ) + listOf("Producción propia" to Section.PRODUCTION, "Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
+                                val menuIcon = when (destination) {
+                                    Section.CUSTOMERS -> Icons.Filled.People
+                                    Section.SUPPLIERS -> Icons.Filled.Store
+                                    Section.PURCHASES -> Icons.Filled.ShoppingBag
+                                    Section.RETURNS, Section.PURCHASE_RETURNS -> Icons.Filled.Refresh
+                                    Section.RECEIVABLES -> Icons.Filled.AttachMoney
+                                    Section.PAYABLES -> Icons.Filled.Payment
+                                    Section.EXPENSES -> Icons.Filled.ReceiptLong
+                                    Section.CASH_FLOW -> Icons.Filled.AccountBalanceWallet
+                                    Section.REPORTS -> Icons.Filled.Assessment
+                                    Section.BUSINESS_PROFILE -> Icons.Filled.Settings
+                                    Section.PRODUCTION -> Icons.Filled.Build
+                                    else -> Icons.Filled.HelpOutline
+                                }
+                                val selected = section == destination
+                                Surface(
+                                    onClick = { section = destination; showMoreMenu = false },
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) Color(0xFF123B58) else Color(0xFF101B35),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (selected) Color(0xFF08DFFF).copy(alpha = 0.85f) else Color(0xFF4774A8).copy(alpha = 0.42f)
+                                    ),
+                                    shadowElevation = if (selected) 5.dp else 1.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().background(
+                                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                listOf(
+                                                    if (selected) Color(0xFF123E59) else Color(0xFF101B35),
+                                                    Color(0xFF171936)
+                                                )
+                                            )
+                                        ).padding(horizontal = 13.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFF08DFFF).copy(alpha = 0.13f)
+                                        ) {
+                                            Icon(
+                                                imageVector = menuIcon,
+                                                contentDescription = null,
+                                                tint = if (selected) Color(0xFF39E7FF) else Color(0xFF08CFFF),
+                                                modifier = Modifier.padding(8.dp).size(21.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = label,
+                                            color = Color.White,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            fontSize = 14.sp
+                                        )
+                                        if (selected) {
+                                            Spacer(Modifier.weight(1f))
+                                            Box(Modifier.size(6.dp).background(Color(0xFF39E7FF), CircleShape))
+                                        }
+                                    }
+                                }
                             }
                         }
                 }
