@@ -697,7 +697,8 @@ catch (error: Exception) {
                         "Auxiliar de inventario exportado correctamente (" + rows.size + " movimientos)."
                     }
                     failure = null
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (error: Exception) {
                     failure = "No se pudo exportar inventario: " + (error.message ?: "error de escritura")
                 } finally {
                     transferBusy = false
@@ -1396,7 +1397,8 @@ catch (error: Exception) {
                                                         activity.cashImpactCents < 0L -> " · Salida de efectivo"
                                                         else -> ""
                                                     }
-                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                                             Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                         }
@@ -2095,7 +2097,8 @@ catch (error: Exception) {
                                                                     }
                                                                 }
                                                             }
-                                                        }                                                    ) { Text(if (expandedProductionBatchId == batch.id) "Ocultar detalle" else "Ver ingredientes y costos") }
+                                                        }
+                                                    ) { Text(if (expandedProductionBatchId == batch.id) "Ocultar detalle" else "Ver ingredientes y costos") }
                                                     if (expandedProductionBatchId == batch.id) {
                                                         val details = productionConsumptionDetails[batch.id]
                                                         if (details == null) {
@@ -2794,7 +2797,8 @@ catch (error: Exception) {
                                     if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
                             )
                         }
-                        item {                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
@@ -3499,7 +3503,8 @@ private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
-    save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit) {
+    save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
+) {
     var saleId by rememberSaveable { mutableStateOf("") }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var operationCreatedAt by rememberSaveable { mutableStateOf(LocalDateTime.now().toString()) }
@@ -4204,7 +4209,8 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     color = Gold,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
-                )                Field("Abono inicial (RD$ · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                )
+                Field("Abono inicial (RD$ · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                 if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                     Box {
                         OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del abono: $initialPaymentMethod") }
@@ -4906,7 +4912,8 @@ catch (failure: Exception) {
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
-                )            }
+                )
+            }
         }
     }
 }
@@ -5706,3 +5713,5 @@ private fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String):
             row.overdueDays.toString(), status
         )
     }
+    return (listOf(header) + body).joinToString("\n") { line -> line.joinToString(",") { cell(it) } } + "\n"
+}
