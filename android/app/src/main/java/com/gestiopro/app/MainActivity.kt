@@ -5465,7 +5465,7 @@ private fun Metric(
                 textAlign = if (compact) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-            if (!compact) Text("Dato actualizado desde tus registros", color = Muted, fontSize = 9.sp)
+            if (!compact) Text("Dato actualizado desde tus registros", color = Color(0xFFC2D5EE), fontSize = 9.sp)
         }
     }
 }
