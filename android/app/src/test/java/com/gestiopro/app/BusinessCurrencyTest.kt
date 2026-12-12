@@ -1,0 +1,37 @@
+package com.gestiopro.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BusinessCurrencyTest {
+    @Test
+    fun supportsDominicanPesoAndUsDollarSymbols() {
+        try {
+            BusinessCurrency.code = "DOP"
+            assertEquals("RD$", BusinessCurrency.symbol())
+
+            BusinessCurrency.code = "USD"
+            assertEquals("US$", BusinessCurrency.symbol())
+        } finally {
+            BusinessCurrency.code = "DOP"
+        }
+    }
+
+    @Test
+    fun formatsBothCurrenciesWithTwoFractionDigits() {
+        try {
+            BusinessCurrency.code = "DOP"
+            val pesos = BusinessCurrency.format(12345L)
+            assertTrue(pesos.startsWith("RD$ "))
+            assertTrue(pesos.matches(Regex(".*\\d[.,]\\d{2}$")))
+
+            BusinessCurrency.code = "USD"
+            val dollars = BusinessCurrency.format(12345L)
+            assertTrue(dollars.startsWith("US$ "))
+            assertTrue(dollars.matches(Regex(".*\\d[.,]\\d{2}$")))
+        } finally {
+            BusinessCurrency.code = "DOP"
+        }
+    }
+}
