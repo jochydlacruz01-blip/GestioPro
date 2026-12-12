@@ -5385,7 +5385,7 @@ private fun Header(ownerName: String, businessName: String) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Bienvenido", color = Muted, fontSize = 12.sp)
+                    Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                     Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
