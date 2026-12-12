@@ -3615,7 +3615,10 @@ private fun SaleReturnEditor(
             Text("Cantidad todavía disponible: ${quantity(available)}", color = Muted, fontSize = 12.sp)
         }
         Field("Cantidad de este artículo", qty, { qty = it }, KeyboardType.Decimal)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(selected = condition == "restock", onClick = { condition = "restock" }, label = { Text("Reintegrar stock") })
             FilterChip(selected = condition == "damaged", onClick = { condition = "damaged" }, label = { Text("Dañado") })
         }
@@ -3664,7 +3667,10 @@ catch (e: Exception) {
         }
 
         Field("Motivo de la devolución", reason, { reason = it })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(
                 selected = settlement == "credit",
                 onClick = { settlement = "credit" },
