@@ -5156,7 +5156,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                 lineHeight = 52.sp
             )
             Text("PrimordiaSyn", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
-            Text("GESTIÓN INTELIGENTE", color = Color(0xFFC2D5EE), fontSize = 8.sp, letterSpacing = 1.4.sp)
+            Text("GESTIÓN INTELIGENTE", color = Color(0xFFC2D5EE), fontSize = 9.sp, letterSpacing = 1.4.sp)
         }
         HorizontalDivider(color = Blue.copy(alpha = 0.34f))
         Column(
@@ -5186,7 +5186,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         HorizontalDivider(color = Blue.copy(alpha = 0.25f))
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("PrimordiaSyn", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("Tu negocio, en tus manos", color = Blue, fontSize = 8.sp)
+            Text("Tu negocio, en tus manos", color = Blue, fontSize = 9.sp)
         }
     }
 }
