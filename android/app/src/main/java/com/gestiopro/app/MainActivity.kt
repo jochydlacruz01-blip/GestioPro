@@ -5513,7 +5513,7 @@ private fun PanelCard(title: String, detail: String) {
                 Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 19.sp)
                 Text(
                     detail,
-                    color = Muted,
+                    color = Color(0xFFC2D5EE),
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
