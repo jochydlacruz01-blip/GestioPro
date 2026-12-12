@@ -1498,7 +1498,10 @@ catch (e: Exception) {
                         items(visibleCustomers, key = { it.id }) { c ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     TextButton(onClick = { editingCustomerId = c.id }) { Text("Editar") }
                                     TextButton(onClick = {
                                         expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id
