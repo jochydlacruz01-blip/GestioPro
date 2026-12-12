@@ -1,5 +1,6 @@
 package com.gestiopro.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,6 +33,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -107,15 +111,24 @@ fun ProductionModuleEditor(
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.")
+        Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF08DFFF))
+        Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !recipeMode, onClick = { recipeMode = false; error = null }, label = { Text("Producción rápida") })
             FilterChip(selected = recipeMode, onClick = { recipeMode = true; error = null }, label = { Text("Por receta") })
         }
         Text(if (recipeMode) "Por receta: descuenta automáticamente ingredientes del inventario y suma los costos adicionales al lote." else "Producción rápida: registra la cantidad y el costo total del lote. No descuenta ingredientes del inventario.", style = MaterialTheme.typography.bodySmall)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF103B55), Color(0xFF0A1730), Color(0xFF21183F))))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("Producto terminado", fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { outputMenu = true }, enabled = products.any { it.active }) {
                     Text(output?.name ?: "Seleccionar producto")
