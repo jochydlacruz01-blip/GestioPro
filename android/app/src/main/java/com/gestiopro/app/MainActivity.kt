@@ -5372,7 +5372,7 @@ private fun Header(ownerName: String, businessName: String) {
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("PrimordiaSyn", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 0.3.sp)
-                    Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 }
                 Box(
                     Modifier.size(10.dp).background(Green, RoundedCornerShape(50))
