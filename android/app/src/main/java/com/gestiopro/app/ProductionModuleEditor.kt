@@ -160,7 +160,7 @@ fun ProductionModuleEditor(
                     OutlinedTextField(
                         value = quickCost,
                         onValueChange = { quickCost = it; error = null },
-                        label = { Text("Costo total de este lote (RD$)") },
+                        label = { Text("Costo total de este lote (${BusinessCurrency.symbol()})") },
                         supportingText = { Text("Incluye ingredientes, envases y otros costos de fabricación. No registres esos mismos importes otra vez como gastos.") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
@@ -219,7 +219,7 @@ fun ProductionModuleEditor(
                                         .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
                                         .longValueExact()
                                     Text(
-                                        "Costo unitario: ${BusinessCurrency.format(product.costCents)} · Total: ${BusinessCurrency.format(lineCost.longValueExact())}",
+                                        "Costo unitario: ${BusinessCurrency.format(product.costCents)} · Total: ${BusinessCurrency.format(lineCost)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -239,7 +239,7 @@ fun ProductionModuleEditor(
                     OutlinedTextField(
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
-                        label = { Text("Otros costos del lote (RD$), opcional") },
+                        label = { Text("Otros costos del lote (${BusinessCurrency.symbol()}), opcional") },
                         supportingText = {
                             Text(
                                 additionalCostError ?: "Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.",
@@ -254,9 +254,9 @@ fun ProductionModuleEditor(
                     val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
                         runCatching { parseProductionMoney(it) }.getOrNull()
                     }
-                    Text("Costo calculado de ingredientes: RD$ ${"%.2f".format(ingredientCost / 100.0)}", fontWeight = FontWeight.SemiBold)
+                    Text("Costo calculado de ingredientes: ${BusinessCurrency.format(ingredientCost)}", fontWeight = FontWeight.SemiBold)
                     if (additionalCostError == null) {
-                        Text("Costo total estimado: RD$ ${"%.2f".format((ingredientCost + (extraCost ?: 0L)) / 100.0)}", fontWeight = FontWeight.Bold)
+                        Text("Costo total estimado: ${BusinessCurrency.format(ingredientCost + (extraCost ?: 0L))}", fontWeight = FontWeight.Bold)
                     } else {
                         Text("Corrige los otros costos para calcular el total estimado.", color = MaterialTheme.colorScheme.error)
                     }
