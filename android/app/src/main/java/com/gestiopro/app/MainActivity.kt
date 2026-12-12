@@ -5156,7 +5156,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                 lineHeight = 52.sp
             )
             Text("PrimordiaSyn", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
-            Text("GESTIÓN INTELIGENTE", color = Muted, fontSize = 8.sp, letterSpacing = 1.4.sp)
+            Text("GESTIÓN INTELIGENTE", color = Color(0xFFC2D5EE), fontSize = 8.sp, letterSpacing = 1.4.sp)
         }
         HorizontalDivider(color = Blue.copy(alpha = 0.34f))
         Column(
@@ -5238,7 +5238,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
                     Text("Centro de ayuda", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Text("Guía de uso de PrimordiaSyn", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text("Consulta las instrucciones de cada módulo. Los pasos descritos corresponden a las funciones disponibles en esta versión.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("Consulta las instrucciones de cada módulo. Los pasos descritos corresponden a las funciones disponibles en esta versión.", color = Color(0xFFC2D5EE), fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
         topics.forEachIndexed { index, topic ->
@@ -5251,7 +5251,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                 ).padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("${index + 1}. ${topic.first}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(topic.second, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(topic.second, color = Color(0xFFC2D5EE), fontSize = 12.sp, lineHeight = 18.sp)
                 }
             }
         }
