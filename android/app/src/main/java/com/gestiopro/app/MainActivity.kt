@@ -5225,7 +5225,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.55f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f))
         ) {
             Column(
                 Modifier.fillMaxWidth()
@@ -5234,10 +5234,10 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = Gold, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(30.dp))
                     Text("Centro de ayuda", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 }
-                Text("Guía de uso de PrimordiaSyn", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Guía de uso de PrimordiaSyn", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("Consulta las instrucciones de cada módulo. Los pasos descritos corresponden a las funciones disponibles en esta versión.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
@@ -5245,7 +5245,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Panel),
                 shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.24f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.38f))
             ) {
                 Column(Modifier.fillMaxWidth().background(
                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
@@ -5258,13 +5258,13 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(18.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.45f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.52f))
         ) {
             Column(Modifier.fillMaxWidth().background(
                 androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
             ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Acerca de PrimordiaSyn", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                Text("Identificación: JIDR-v01", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Identificación: JIDR-v01", color = Color(0xFFB98CFF), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text("Versión técnica de la aplicación: $technicalVersion", color = Muted, fontSize = 12.sp)
                 Text("JIDR es una identificación abreviada y se mantiene separada de la versión técnica utilizada por Android y Google Play.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
             }
