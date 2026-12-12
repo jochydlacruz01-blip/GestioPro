@@ -5,7 +5,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.os.StatFs
 import android.util.Base64
-import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import java.io.File
 import java.io.RandomAccessFile
@@ -229,14 +228,8 @@ internal object DatabaseEncryption {
                         arrayOf(destinationFile.path)
                     )
                 } catch (failure: Exception) {
-                    // Keep detailed diagnostics in Logcat for troubleshooting, but never
-                    // expose private filesystem paths or stack traces in the user-facing UI.
-                    Log.e(
-                        "GestioProBackup",
-                        "Falló ATTACH DATABASE. origen=${source.absolutePath}, " +
-                            "destino=${destinationFile.path}, espacioDisponible=${StatFs(destinationDirectory.absolutePath).availableBytes}",
-                        failure
-                    )
+                    // Keep the cause for controlled internal diagnosis without writing
+                    // private filesystem paths or stack traces to Logcat.
                     throw IllegalStateException(
                         "No se pudo preparar el archivo temporal del respaldo. " +
                             "Los datos originales permanecen intactos; comprueba el espacio disponible e inténtalo nuevamente.",
