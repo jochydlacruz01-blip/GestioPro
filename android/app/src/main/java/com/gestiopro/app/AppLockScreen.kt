@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -25,12 +26,12 @@ import androidx.compose.ui.unit.sp
 internal fun AppLockedScreen(onUnlock: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize()
-            .background(Color(0xFF071B2B))
+            .background(Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF0B2340), Color(0xFF21183F))))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("∞", color = Color(0xFFE3B84B), fontSize = 72.sp, fontWeight = FontWeight.Light)
+        Text("∞", color = Color(0xFF08DFFF), fontSize = 72.sp, fontWeight = FontWeight.Light)
         Text("PrimordiaSyn", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(14.dp))
         Text(
@@ -43,7 +44,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         Button(
             onClick = onUnlock,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF39D9F2))
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF))
         ) {
             Text("Desbloquear", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
         }
@@ -54,7 +55,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
 internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize()
-            .background(Color(0xFF071B2B))
+            .background(Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF0B2340), Color(0xFF21183F))))
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -71,7 +72,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         Button(
             onClick = onOpenSettings,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE3B84B))
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B70FF))
         ) {
             Text("Configurar seguridad", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
         }
