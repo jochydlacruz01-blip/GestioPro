@@ -987,7 +987,7 @@ catch (error: Exception) {
     }
 
     if (showWelcomeIntro) {
-        NexoraWelcomeIntro(
+        PrimordiaSynWelcomeIntro(
             ownerName = businessProfile.ownerName,
             businessName = businessProfile.businessName,
             onContinue = {
@@ -1072,7 +1072,7 @@ catch (error: Exception) {
         ) { innerPadding ->
             Surface(Modifier.fillMaxSize().padding(innerPadding), color = Navy) {
                 Row(Modifier.fillMaxSize()) {
-                    if (wideLayout) NexoraSidebar(section, businessProfile.productionModuleEnabled, onSelect = { section = it })
+                    if (wideLayout) PrimordiaSynSidebar(section, businessProfile.productionModuleEnabled, onSelect = { section = it })
                     LazyColumn(
                     Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1178,7 +1178,7 @@ catch (error: Exception) {
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
                                     val salesValues = months.map { salesByMonth[it]?.totalCents ?: 0L }
                                     val purchaseValues = months.map { purchasesByMonth[it]?.totalCents ?: 0L }
-                                    NexoraFinancialChart(months, salesValues, purchaseValues)
+                                    PrimordiaSynFinancialChart(months, salesValues, purchaseValues)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("● Ventas", color = Color(0xFF39D9F2), fontSize = 11.sp)
                                         Text("● Compras", color = Gold, fontSize = 11.sp)
@@ -4804,7 +4804,7 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
 
 
 @Composable
-private fun NexoraFinancialChart(months: List<String>, sales: List<Long>, purchases: List<Long>) {
+private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, purchases: List<Long>) {
     val maxMagnitude = (sales + purchases).maxOfOrNull { kotlin.math.abs(it.toDouble()) }?.coerceAtLeast(1.0) ?: 1.0
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(168.dp)) {
         val left = 12.dp.toPx()
@@ -4846,7 +4846,7 @@ private fun NexoraFinancialChart(months: List<String>, sales: List<Long>, purcha
 }
 
 @Composable
-private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
+private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
     val entries = listOf(
         Triple("Inicio", Icons.Filled.Home, Section.HOME),
         Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
@@ -4987,7 +4987,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
 }
 
 @Composable
-private fun NexoraWelcomeIntro(ownerName: String, businessName: String, onContinue: () -> Unit) {
+private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, onContinue: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
