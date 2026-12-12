@@ -2931,6 +2931,10 @@ catch (error: Exception) {
         if (saleCancelTarget != null) {
             val saleToCancel = saleCancelTarget!!
             AlertDialog(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { saleCancelTarget = null },
                 title = { Text("Confirmar anulación") },
                 text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
@@ -2953,6 +2957,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
         if (purchaseCancelTarget != null) {
             val purchaseToCancel = purchaseCancelTarget!!
             AlertDialog(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { purchaseCancelTarget = null },
                 title = { Text("Confirmar anulación") },
                 text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
@@ -2975,6 +2983,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
         if (expenseToVoid != null) {
             val expenseTarget = expenseToVoid!!
             AlertDialog(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { expenseToVoid = null },
                 title = { Text("Anular gasto") },
                 text = {
@@ -3043,6 +3055,10 @@ catch (error: Exception) {
         }
         if (showBackupPasswordDialog) {
             AlertDialog(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" },
                 title = { Text("Proteger copia de seguridad") },
                 text = {
@@ -3087,6 +3103,10 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
         }
         if (showRestorePasswordDialog) {
             AlertDialog(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showRestorePasswordDialog = false; restorePassword = "" },
                 title = { Text("Restaurar copia cifrada") },
                 text = {
@@ -3120,6 +3140,10 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
         }
         if (transferBusy) {
             AlertDialog(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White,
+                textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { },
                 title = { Text("Procesando respaldo") },
                 text = {
@@ -3374,6 +3398,10 @@ catch (error: Exception) {
     }
     pendingReversal?.let { row ->
         AlertDialog(
+            shape = RoundedCornerShape(22.dp),
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE),
             onDismissRequest = { if (!reversing) pendingReversal = null },
             title = { Text("Confirmar reversión") },
             text = {
@@ -4294,6 +4322,10 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
     var leadTimeDays by rememberSaveable(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
     var safetyStockDays by rememberSaveable(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
     AlertDialog(
+        shape = RoundedCornerShape(22.dp),
+        containerColor = Color(0xFF101D3A),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFC2D5EE),
         onDismissRequest = onDismiss,
         title = { Text("Editar producto") },
         text = {
@@ -4324,6 +4356,10 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
     var openingBalance by rememberSaveable(customer.id) { mutableStateOf(BigDecimal(customer.openingBalanceCents).movePointLeft(2).toPlainString()) }
     var openingBalanceDate by rememberSaveable(customer.id) { mutableStateOf(customer.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
     AlertDialog(
+        shape = RoundedCornerShape(22.dp),
+        containerColor = Color(0xFF101D3A),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFC2D5EE),
         onDismissRequest = onDismiss,
         title = { Text("Editar cliente") },
         text = {
@@ -4351,6 +4387,10 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
     var openingBalance by rememberSaveable(supplier.id) { mutableStateOf(BigDecimal(supplier.openingBalanceCents).movePointLeft(2).toPlainString()) }
     var openingBalanceDate by rememberSaveable(supplier.id) { mutableStateOf(supplier.openingBalanceAt?.take(10) ?: LocalDate.now().toString()) }
     AlertDialog(
+        shape = RoundedCornerShape(22.dp),
+        containerColor = Color(0xFF101D3A),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFC2D5EE),
         onDismissRequest = onDismiss,
         title = { Text("Editar proveedor") },
         text = {
