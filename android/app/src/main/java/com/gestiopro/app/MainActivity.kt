@@ -5241,25 +5241,25 @@ private fun Metric(
 @Composable
 private fun PanelCard(title: String, detail: String) {
     val accent = when {
-        title.contains("venta", true) || title.contains("cobro", true) -> Color(0xFF35D9E8)
-        title.contains("compra", true) || title.contains("proveedor", true) -> Color(0xFF63C9F2)
-        title.contains("inventario", true) || title.contains("producto", true) -> Color(0xFF65D9B0)
-        title.contains("cliente", true) || title.contains("cobrar", true) -> Color(0xFF8DEBFA)
-        title.contains("gasto", true) || title.contains("pagar", true) -> Color(0xFFE3C36B)
-        title.contains("reporte", true) || title.contains("resultado", true) -> Color(0xFF9C83FF)
+        title.contains("venta", true) || title.contains("cobro", true) -> Color(0xFF08DFFF)
+        title.contains("compra", true) || title.contains("proveedor", true) -> Color(0xFFAA68FF)
+        title.contains("inventario", true) || title.contains("producto", true) -> Color(0xFF25E69A)
+        title.contains("cliente", true) || title.contains("cobrar", true) -> Color(0xFF55CFFF)
+        title.contains("gasto", true) || title.contains("pagar", true) -> Color(0xFFFFA62B)
+        title.contains("reporte", true) || title.contains("resultado", true) -> Color(0xFF9B70FF)
         else -> Blue
     }
     Card(
         shape = RoundedCornerShape(19.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.68f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
             Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.13f), Panel, Navy.copy(alpha = 0.32f))
+                        listOf(accent.copy(alpha = 0.22f), Panel, Navy.copy(alpha = 0.42f))
                     )
                 )
                 .padding(15.dp),
