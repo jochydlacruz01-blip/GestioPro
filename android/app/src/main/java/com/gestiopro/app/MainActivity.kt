@@ -74,13 +74,13 @@ import java.time.YearMonth
 import java.util.Locale
 import java.util.UUID
 
-private val Navy = Color(0xFF071B2B)
-private val Panel = Color(0xFF102D43)
-private val Blue = Color(0xFF27D8E8)
-private val Gold = Color(0xFFF2C94C)
-private val Muted = Color(0xFFB8D4E2)
-private val Green = Color(0xFF43D9B2)
-private val Red = Color(0xFFFF7777)
+private val Navy = Color(0xFF030B20)
+private val Panel = Color(0xFF091A38)
+private val Blue = Color(0xFF16D9FF)
+private val Gold = Color(0xFFFFA62B)
+private val Muted = Color(0xFFAFC7E8)
+private val Green = Color(0xFF25E69A)
+private val Red = Color(0xFFFF526D)
 private const val HISTORY_PAGE_SIZE = 25
 
 internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: String): Boolean =
@@ -4850,63 +4850,69 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
     val entries = listOf(
         Triple("Inicio", Icons.Filled.Home, Section.HOME),
         Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
-        Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
-        Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
-        Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
         Triple("Compras", Icons.Filled.ShoppingBag, Section.PURCHASES),
-        Triple("Devoluciones de ventas", Icons.Filled.Replay, Section.RETURNS),
-        Triple("Devoluciones a proveedor", Icons.Filled.Undo, Section.PURCHASE_RETURNS),
+        Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
+        Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
+        Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+        Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
         Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
         Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
         Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
-        Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
-        Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
+        Triple("Configuración", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
     ) + listOf(
         Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION),
         Triple("Ayuda y soporte", Icons.Filled.HelpOutline, Section.HELP)
     )
     Column(
-        Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF08283D)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        Modifier.width(208.dp).fillMaxHeight()
+            .background(Color(0xFF040E27))
+            .padding(horizontal = 11.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("∞", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(9.dp))
-            Column {
-                Text("PrimordiaSyn", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                Text("Inteligencia para administrar", color = Muted, fontSize = 9.sp)
-            }
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "∞",
+                color = Blue,
+                fontSize = 52.sp,
+                fontWeight = FontWeight.Light,
+                lineHeight = 52.sp
+            )
+            Text("PrimordiaSyn", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+            Text("GESTIÓN INTELIGENTE", color = Muted, fontSize = 8.sp, letterSpacing = 1.4.sp)
         }
-        HorizontalDivider(color = Gold.copy(alpha = 0.35f))
+        HorizontalDivider(color = Blue.copy(alpha = 0.34f))
         Column(
-            Modifier.weight(1f).fillMaxWidth()
-                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            entries.forEach { (label, icon, destination) ->
+            entries.filter { showProduction || it.third != Section.PRODUCTION }.forEach { (label, icon, destination) ->
                 val active = selected == destination
                 Surface(
                     onClick = { onSelect(destination) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (active) Color(0xFF80621B) else Color.Transparent,
-                    border = if (active) androidx.compose.foundation.BorderStroke(1.dp, Gold) else null
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    color = if (active) Color(0xFF073F75) else Color.Transparent,
+                    border = if (active) androidx.compose.foundation.BorderStroke(1.dp, Blue) else null
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 11.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        Icon(icon, contentDescription = null, tint = if (active) Gold else Muted, modifier = Modifier.size(20.dp))
-                        Text(label, color = if (active) Color.White else Muted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Icon(icon, contentDescription = null, tint = if (active) Blue else Muted, modifier = Modifier.size(20.dp))
+                        Text(label, color = if (active) Color.White else Muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
             }
         }
+        HorizontalDivider(color = Blue.copy(alpha = 0.25f))
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("PrimordiaSyn", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("Tu negocio, en tus manos", color = Blue, fontSize = 8.sp)
+        }
     }
 }
-
 
 @Composable
 private fun HelpCenterScreen(productionEnabled: Boolean) {
@@ -5056,58 +5062,56 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
 
 @Composable
 private fun Header(ownerName: String, businessName: String) {
+    val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
+    val welcomeName = ownerName.trim().ifBlank { businessName.trim().ifBlank { "tu negocio" } }
     Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp),
-        shape = RoundedCornerShape(21.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.34f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+        shape = RoundedCornerShape(25.dp),
+        colors = CardDefaults.cardColors(containerColor = Navy),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF16465B), Panel, Navy.copy(alpha = 0.45f))
-                    )
+        Column(
+            Modifier.fillMaxWidth().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF06112D), Color(0xFF092B59), Color(0xFF170D45))
                 )
-                .padding(horizontal = 14.dp, vertical = 13.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            ).padding(horizontal = 18.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.size(48.dp)
-                        .background(Gold.copy(alpha = 0.13f), RoundedCornerShape(15.dp)),
+                    Modifier.size(58.dp).background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFF315CFF), Color(0xFF9B42FF))),
+                        RoundedCornerShape(19.dp)
+                    ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("∞", color = Gold, fontSize = 37.sp, fontWeight = FontWeight.Bold)
+                    Text("∞", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Light, lineHeight = 48.sp)
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("PrimordiaSyn", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                    Text(
-                        ownerName.ifBlank { businessName.ifBlank { "Administración del negocio" } },
-                        color = Muted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("PrimordiaSyn", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 0.3.sp)
+                    Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 }
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.size(7.dp).background(Green, RoundedCornerShape(4.dp)))
-                    Text("En tu dispositivo", color = Muted, fontSize = 9.sp)
-                }
-                Text(
-                    LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO"))),
-                    color = Muted,
-                    fontSize = 10.sp
+                Box(
+                    Modifier.size(10.dp).background(Green, RoundedCornerShape(50))
                 )
+            }
+            HorizontalDivider(color = Blue.copy(alpha = 0.32f))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Bienvenido", color = Muted, fontSize = 12.sp)
+                    Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("INFORMACIÓN LOCAL", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                }
             }
         }
     }
@@ -5134,72 +5138,53 @@ private fun Metric(
     }
     Card(
         modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(if (compact) 17.dp else 22.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.58f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
         Column(
-            Modifier.fillMaxWidth()
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.22f), Panel, Navy)
-                    )
+            Modifier.fillMaxWidth().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.24f), Color(0xFF0A1B3A), Color(0xFF050D22))
                 )
-                .padding(if (compact) 9.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+            ).padding(if (compact) 10.dp else 15.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
             horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start
         ) {
-            if (compact) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Box(
-                    Modifier.size(30.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+                    Modifier.size(if (compact) 29.dp else 36.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(11.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+                    Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(if (compact) 18.dp else 22.dp))
                 }
                 Text(
                     title,
-                    modifier = Modifier.fillMaxWidth(),
-                    color = accent,
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    fontSize = if (compact) 10.sp else 12.sp,
+                    lineHeight = if (compact) 12.sp else 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Box(
-                        Modifier.size(38.dp).background(accent.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
-                    }
-                    Text(
-                        title,
-                        color = accent,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2
-                    )
-                }
             }
             Text(
                 value,
                 modifier = if (compact) Modifier.fillMaxWidth() else Modifier,
                 color = Color.White,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = if (compact) 17.sp else 18.sp,
+                fontSize = if (compact) 17.sp else 20.sp,
                 maxLines = 1,
                 textAlign = if (compact) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-            if (!compact) Text("Indicador del negocio", color = Muted, fontSize = 10.sp)
+            if (!compact) Text("Dato actualizado desde tus registros", color = Muted, fontSize = 9.sp)
         }
     }
 }
