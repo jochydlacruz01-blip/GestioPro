@@ -1246,15 +1246,15 @@ catch (error: Exception) {
                                         Text("Estado del inventario", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                             Box(Modifier.size(8.dp).background(Green, RoundedCornerShape(50)))
-                                            Text("Con existencia: $available", color = Muted, fontSize = 11.sp)
+                                            Text("Con existencia: $available", color = Color(0xFFC2D5EE), fontSize = 11.sp)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                             Box(Modifier.size(8.dp).background(Color(0xFFFFA62B), RoundedCornerShape(50)))
-                                            Text("Stock bajo: ${lowStock.size}", color = Muted, fontSize = 11.sp)
+                                            Text("Stock bajo: ${lowStock.size}", color = Color(0xFFC2D5EE), fontSize = 11.sp)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                             Box(Modifier.size(8.dp).background(Red, RoundedCornerShape(50)))
-                                            Text("Agotados: $outOfStock", color = Muted, fontSize = 11.sp)
+                                            Text("Agotados: $outOfStock", color = Color(0xFFC2D5EE), fontSize = 11.sp)
                                         }
                                         TextButton(onClick = { section = Section.PRODUCTS }) { Text("Ver inventario  →", color = Blue) }
                                     }
