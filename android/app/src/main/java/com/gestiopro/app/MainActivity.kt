@@ -697,8 +697,7 @@ catch (error: Exception) {
                         "Auxiliar de inventario exportado correctamente (" + rows.size + " movimientos)."
                     }
                     failure = null
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (error: Exception) {
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }catch (error: Exception) {
                     failure = "No se pudo exportar inventario: " + (error.message ?: "error de escritura")
                 } finally {
                     transferBusy = false
@@ -1278,7 +1277,7 @@ catch (error: Exception) {
                                         }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("$availabilityPercent%", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Disponible", color = Muted, fontSize = 9.sp)
+                                            Text("Disponible", color = Muted, fontSize = 10.sp)
                                         }
                                     }
                                 }
@@ -1294,7 +1293,7 @@ catch (error: Exception) {
                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071A35), Color(0xFF15143A), Color(0xFF09213D)))
                                 ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 10.sp)
+                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 11.sp)
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
@@ -1375,7 +1374,7 @@ catch (error: Exception) {
                                             ) {
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(groupName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                                    Text("${visibleActivities.size} movimiento(s) reciente(s)", color = Muted, fontSize = 9.sp)
+                                                    Text("${visibleActivities.size} movimiento(s) reciente(s)", color = Muted, fontSize = 10.sp)
                                                 }
                                                 TextButton(onClick = {
                                                     expandedActivityGroups = if (isExpanded) expandedActivityGroups - groupName else expandedActivityGroups + groupName
@@ -1397,14 +1396,13 @@ catch (error: Exception) {
                                                         activity.cashImpactCents < 0L -> " · Salida de efectivo"
                                                         else -> ""
                                                     }
-                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                                             Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                         }
-                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 9.sp)
+                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 10.sp)
                                                         if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
-                                                            Text(activity.details, color = Muted.copy(alpha = 0.88f), fontSize = 9.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                            Text(activity.details, color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                     HorizontalDivider(color = Blue.copy(alpha = 0.12f))
@@ -2097,8 +2095,7 @@ catch (error: Exception) {
                                                                     }
                                                                 }
                                                             }
-                                                        }
-                                                    ) { Text(if (expandedProductionBatchId == batch.id) "Ocultar detalle" else "Ver ingredientes y costos") }
+                                                        }                                                    ) { Text(if (expandedProductionBatchId == batch.id) "Ocultar detalle" else "Ver ingredientes y costos") }
                                                     if (expandedProductionBatchId == batch.id) {
                                                         val details = productionConsumptionDetails[batch.id]
                                                         if (details == null) {
@@ -2797,8 +2794,7 @@ catch (error: Exception) {
                                     if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
                             )
                         }
-                        item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
@@ -3067,7 +3063,10 @@ catch (error: Exception) {
                 onDismissRequest = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" },
                 title = { Text("Proteger copia de seguridad") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Text("Crea un PIN alfanumérico de exactamente 6 caracteres. Puedes combinar letras y números, sin espacios ni símbolos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Guarda el PIN en un lugar seguro: no se puede recuperar si lo pierdes.")
                         OutlinedTextField(
                             value = backupPassword,
@@ -3115,7 +3114,10 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                 onDismissRequest = { showRestorePasswordDialog = false; restorePassword = "" },
                 title = { Text("Restaurar copia cifrada") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text("Selecciona el respaldo. Si es un respaldo antiguo de archivo SQLite, deja la contraseña vacía. Si fue creado con cifrado, escribe su contraseña original; los respaldos nuevos usan un PIN de 6 caracteres. Los datos actuales solo se reemplazarán después de verificar el archivo.")
                         OutlinedTextField(
                             value = restorePassword,
@@ -3497,8 +3499,7 @@ private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
-    save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
-) {
+    save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit) {
     var saleId by rememberSaveable { mutableStateOf("") }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var operationCreatedAt by rememberSaveable { mutableStateOf(LocalDateTime.now().toString()) }
@@ -3926,7 +3927,10 @@ catch (e: Exception) {
         }
 
         Field("Motivo de la devolución", reason, { reason = it })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(
                 selected = settlement == "credit",
                 onClick = { settlement = "credit" },
@@ -4173,7 +4177,10 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FilterChip(
                     selected = !creditMode,
                     onClick = {
@@ -4197,8 +4204,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     color = Gold,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
-                )
-                Field("Abono inicial (RD$ · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                )                Field("Abono inicial (RD$ · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                 if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                     Box {
                         OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del abono: $initialPaymentMethod") }
@@ -4298,7 +4304,10 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Entrada") })
             FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Salida") })
         }
@@ -4406,12 +4415,12 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
         title = { Text("Editar proveedor") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre o razón social") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(document, { document = it }, label = { Text("RNC / documento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(openingBalance, { openingBalance = it }, label = { Text("Saldo inicial pendiente (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(openingBalanceDate, { openingBalanceDate = it }, label = { Text("Fecha del saldo inicial (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DialogField(name, { name = it }, "Nombre o razón social")
+                DialogField(document, { document = it }, "RNC / documento")
+                DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
+                DialogField(address, { address = it }, "Dirección", singleLine = false)
+                DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (RD$)", KeyboardType.Decimal)
+                DialogField(openingBalanceDate, { openingBalanceDate = it }, "Fecha del saldo inicial (AAAA-MM-DD)")
                 Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
@@ -4897,8 +4906,7 @@ catch (failure: Exception) {
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
-                )
-            }
+                )            }
         }
     }
 }
@@ -5698,5 +5706,3 @@ private fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String):
             row.overdueDays.toString(), status
         )
     }
-    return (listOf(header) + body).joinToString("\n") { line -> line.joinToString(",") { cell(it) } } + "\n"
-}
