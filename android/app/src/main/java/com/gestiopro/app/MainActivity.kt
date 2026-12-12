@@ -1120,7 +1120,7 @@ catch (error: Exception) {
                                         )
                                         if (selected) {
                                             Spacer(Modifier.weight(1f))
-                                            Box(Modifier.size(6.dp).background(Color(0xFF39E7FF), CircleShape))
+                                            Box(Modifier.size(6.dp).background(Color(0xFF39E7FF), androidx.compose.foundation.shape.CircleShape))
                                         }
                                     }
                                 }
