@@ -1323,12 +1323,13 @@ catch (error: Exception) {
                                 Triple("Devoluciones a proveedor", Icons.Filled.Store, Section.PURCHASE_RETURNS),
                                 Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
-                            shortcuts.chunked(3).forEach { group ->
+                            val shortcutColumns = if (LocalConfiguration.current.screenWidthDp < 400) 2 else 3
+                            shortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.forEach { (label, symbol, destination) ->
                                         ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
                                     }
-                                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                                    repeat(shortcutColumns - group.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
