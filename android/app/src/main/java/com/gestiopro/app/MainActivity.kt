@@ -1539,7 +1539,19 @@ catch (e: Exception) {
                                 label = { Text("Buscar producto") },
                                 placeholder = { Text("Nombre, SKU o descripción") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
                             )
                         }
                         item { Text("Productos: " + products.count { it.active } + " activos · " + products.count { !it.active } + " archivados", color = Color.White, fontWeight = FontWeight.Bold) }
