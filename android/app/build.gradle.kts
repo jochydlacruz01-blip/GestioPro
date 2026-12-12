@@ -26,7 +26,6 @@ android {
         getByName("debug") {
             // A physical test build must install beside production, never over its data.
             applicationIdSuffix = ".sandbox"
-            versionNameSuffix = "-sandbox"
         }
     }
 
