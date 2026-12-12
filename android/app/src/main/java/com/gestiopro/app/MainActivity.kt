@@ -87,7 +87,7 @@ internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: S
     !welcomeAlreadySeen && businessName.isBlank()
 
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
 
 internal data class MainActivityRetainedState(
     val unlocked: Boolean,
@@ -1061,7 +1061,7 @@ catch (error: Exception) {
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ) + listOf("Producción propia" to Section.PRODUCTION)
+                            ) + listOf("Producción propia" to Section.PRODUCTION, "Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
                                 DropdownMenuItem(text = { Text(label) }, onClick = { section = destination; showMoreMenu = false })
                             }
@@ -1928,6 +1928,9 @@ catch (error: Exception) {
                                 failure = null
                             }
                         }
+                    }
+                    Section.HELP -> {
+                        item { HelpCenterScreen(productionEnabled = businessProfile.productionModuleEnabled) }
                     }
                     Section.RECEIVABLES -> {
                         item {
@@ -4859,7 +4862,10 @@ private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: 
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Configuración del negocio", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
-    ) + listOf(Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION))
+    ) + listOf(
+        Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION),
+        Triple("Ayuda y soporte", Icons.Filled.HelpOutline, Section.HELP)
+    )
     Column(
         Modifier.width(224.dp).fillMaxHeight().background(Color(0xFF08283D)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -4898,6 +4904,85 @@ private fun NexoraSidebar(selected: Section, showProduction: Boolean, onSelect: 
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun HelpCenterScreen(productionEnabled: Boolean) {
+    val context = LocalContext.current
+    val technicalVersion = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                ?: "No disponible"
+        }.getOrDefault("No disponible")
+    }
+    val topics = buildList {
+        add("Cómo comenzar" to "Configura primero los datos de tu negocio. Después registra tus productos y existencias, agrega clientes y proveedores, y comienza a registrar las operaciones. Revisa el Inicio para consultar el resumen.")
+        add("Ventas" to "En Ventas registra cada operación y selecciona los productos y cantidades. Revisa cuidadosamente el tipo de venta y la forma de pago antes de guardar. Las ventas a crédito generan un saldo pendiente; las operaciones mixtas combinan formas de pago.")
+        add("Compras" to "Registra las compras a proveedores con sus productos, cantidades y costos. Las compras actualizan las existencias y el costo registrado. Comprueba los datos antes de confirmar.")
+        add("Inventario y productos" to "Desde Inventario consulta y administra los productos y sus existencias. Mantén actualizados los costos y revisa las alertas de stock bajo o agotado. Las entradas y salidas también pueden consultarse en los reportes disponibles.")
+        add("Clientes y proveedores" to "Registra y mantén actualizados los datos de contacto. Consulta los estados de cuenta para revisar las operaciones y los saldos asociados.")
+        add("Por cobrar y por pagar" to "Por cobrar permite revisar las ventas pendientes y registrar abonos de clientes. Por pagar permite consultar las obligaciones con proveedores y registrar sus pagos. Verifica el saldo después de cada movimiento.")
+        add("Flujo de efectivo" to "Consulta los movimientos que afectan el efectivo y las cuentas bancarias. Distingue ventas, cobros, pagos y gastos; una venta a crédito no equivale a dinero recibido.")
+        add("Gastos" to "Registra los gastos del negocio con su concepto, importe y datos solicitados. Revisa el historial para comprobar que cada gasto quedó registrado correctamente.")
+        add("Reportes" to "Selecciona el período disponible y revisa los resultados, movimientos de inventario y auxiliares de cuentas por cobrar o pagar que ofrece la aplicación. Los reportes dependen de las operaciones registradas.")
+        add("Devoluciones" to "Utiliza las opciones de devoluciones de ventas o a proveedores para registrar la operación correspondiente. Revisa la referencia y los artículos antes de confirmar.")
+        if (productionEnabled) {
+            add("Producción propia" to "Este módulo está habilitado en la configuración del negocio. Registra la producción según el flujo disponible y revisa los insumos, cantidades y producto resultante antes de guardar.")
+        }
+        add("Respaldos y restauración" to "Crea respaldos periódicos y conserva una copia fuera del dispositivo. Protege la contraseña del respaldo. Antes de restaurar, confirma que seleccionaste el archivo correcto; una restauración reemplaza los datos actuales por el contenido del respaldo.")
+        add("Seguridad y datos" to "La información de gestión se almacena localmente en el dispositivo y la aplicación protege el acceso mediante la seguridad configurada. Mantén activo el bloqueo del dispositivo y conserva respaldos seguros.")
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.55f))
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0D5268), Panel, Navy)))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = Gold, modifier = Modifier.size(30.dp))
+                    Text("Centro de ayuda", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Text("Guía de uso de PrimordiaSyn", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Consulta las instrucciones de cada módulo. Los pasos descritos corresponden a las funciones disponibles en esta versión.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+        topics.forEachIndexed { index, topic ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Panel),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.24f))
+            ) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("${index + 1}. ${topic.first}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(topic.second, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.45f))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("Acerca de PrimordiaSyn", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text("Identificación: JIDR-v01", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("Versión técnica de la aplicación: $technicalVersion", color = Muted, fontSize = 12.sp)
+                Text("JIDR es una identificación abreviada y se mantiene separada de la versión técnica utilizada por Android y Google Play.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+            }
+        }
+        Text("Novedades y mejoras se comunicarán junto con las próximas versiones de PrimordiaSyn.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
     }
 }
 
