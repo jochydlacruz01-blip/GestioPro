@@ -5458,7 +5458,7 @@ private fun Metric(
             Text(
                 value,
                 modifier = if (compact) Modifier.fillMaxWidth() else Modifier,
-                color = Color.White,
+                color = accent,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = if (compact) 17.sp else 20.sp,
                 maxLines = 1,
