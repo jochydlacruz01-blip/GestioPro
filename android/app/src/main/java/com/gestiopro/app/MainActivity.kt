@@ -1243,10 +1243,16 @@ catch (error: Exception) {
                             val shortcuts = listOf(
                                 Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
                                 Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
+                                Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
                                 Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
                                 Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
-                                Triple("Productos", Icons.Filled.Inventory, Section.PRODUCTS),
-                                Triple("Configuración", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
+                                Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
+                                Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
+                                Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
+                                Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
+                                Triple("Devoluciones", Icons.Filled.Refresh, Section.RETURNS),
+                                Triple("Devoluciones a proveedor", Icons.Filled.Store, Section.PURCHASE_RETURNS),
+                                Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
                             shortcuts.chunked(3).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1268,7 +1274,7 @@ catch (error: Exception) {
                                     if (recentActivities.isEmpty()) {
                                         Text("Todavía no hay actividades registradas.", color = Muted, fontSize = 12.sp)
                                     } else {
-                                        recentActivities.take(5).forEach { activity ->
+                                        recentActivities.take(10).forEach { activity ->
                                             val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details else money(kotlin.math.abs(activity.amountCents))
                                             val movementLabel = when {
                                                 activity.cashImpactCents > 0L -> " · Entrada de efectivo"
@@ -1281,6 +1287,9 @@ catch (error: Exception) {
                                                     Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                 }
                                                 Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 9.sp)
+                                                if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
+                                                    Text(activity.details, color = Muted.copy(alpha = 0.88f), fontSize = 9.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                }
                                             }
                                             HorizontalDivider(color = Blue.copy(alpha = 0.12f))
                                         }
