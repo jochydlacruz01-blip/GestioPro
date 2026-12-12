@@ -5289,10 +5289,10 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Box(
-                modifier = Modifier.size(116.dp).background(Gold.copy(alpha = 0.13f), RoundedCornerShape(34.dp)),
+                modifier = Modifier.size(116.dp).background(Color(0xFF08DFFF).copy(alpha = 0.13f), RoundedCornerShape(34.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("∞", color = Gold, fontSize = 86.sp, fontWeight = FontWeight.Light, lineHeight = 86.sp)
+                Text("∞", color = Color(0xFF08DFFF), fontSize = 86.sp, fontWeight = FontWeight.Light, lineHeight = 86.sp)
             }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val brandFontSize = (maxWidth.value / 9f).coerceIn(27f, 40f).sp
@@ -5305,7 +5305,7 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
                     maxLines = 1
                 )
             }
-            Box(Modifier.width(86.dp).height(3.dp).background(Gold, RoundedCornerShape(3.dp)))
+            Box(Modifier.width(86.dp).height(3.dp).background(Color(0xFF08DFFF), RoundedCornerShape(3.dp)))
             Text(
                 "Inteligencia para administrar.\nControl para crecer.",
                 color = Color(0xFFE4F3F0),
@@ -5326,13 +5326,13 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
             if (ownerName.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text("PROPIETARIO", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Text(ownerName.trim(), color = Gold, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(ownerName.trim(), color = Color(0xFF9B70FF), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = onContinue,
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Navy),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF), contentColor = Navy),
                 contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)
             ) {
                 Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
