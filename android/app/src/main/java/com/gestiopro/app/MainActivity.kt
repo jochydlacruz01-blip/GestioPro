@@ -1229,7 +1229,9 @@ catch (error: Exception) {
                                 colors = CardDefaults.cardColors(containerColor = Panel),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF8C55FF).copy(alpha = 0.45f))
                             ) {
-                                Column(Modifier.fillMaxWidth().background(Color(0xFF07152E)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(Modifier.fillMaxWidth().background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071A35), Color(0xFF15143A), Color(0xFF09213D)))
+                                ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                     Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 10.sp)
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
