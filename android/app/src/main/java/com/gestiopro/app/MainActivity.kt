@@ -5482,10 +5482,10 @@ private fun PanelCard(title: String, detail: String) {
         else -> Blue
     }
     Card(
-        shape = RoundedCornerShape(19.dp),
+        shape = RoundedCornerShape(21.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.68f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Row(
             Modifier.fillMaxWidth()
