@@ -3946,7 +3946,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = Navy.copy(alpha = 0.72f)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.28f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.34f))
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3962,7 +3962,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                         )
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(money(item.lineTotalCents), color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(money(item.lineTotalCents), color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         TextButton(
                             onClick = { cart = cart - item },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -4837,14 +4837,14 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.38f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.48f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             Modifier.fillMaxWidth()
                 .background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF164A63), Panel, Navy.copy(alpha = 0.45f))
+                        listOf(Color(0xFF103B55), Panel, Color(0xFF241B45).copy(alpha = 0.72f))
                     )
                 )
                 .padding(16.dp),
