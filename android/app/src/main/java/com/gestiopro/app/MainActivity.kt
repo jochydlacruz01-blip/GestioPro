@@ -2386,14 +2386,38 @@ catch (failure: Exception) {
                                 onValueChange = { reportStartDate = it.take(10) },
                                 label = { Text("Desde (AAAA-MM-DD)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
                             )
                             OutlinedTextField(
                                 value = reportEndDate,
                                 onValueChange = { reportEndDate = it.take(10) },
                                 label = { Text("Hasta (AAAA-MM-DD)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
                             )
                             Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
                             Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 12.sp)
