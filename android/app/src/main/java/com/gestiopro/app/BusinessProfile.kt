@@ -3,11 +3,15 @@ package com.gestiopro.app
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -123,8 +127,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var saveSuccess by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("DATOS DEL NEGOCIO")
-        Text("Completa la información que aparecerá en los recibos y mensajes que compartas con tus clientes.")
+        Text("DATOS DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
+        Text("Completa la información que aparecerá en los recibos y mensajes que compartas con tus clientes.", color = Color(0xFFB9C9E8))
         Text("* Campo obligatorio · (Opcional) No es necesario completarlo.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = businessName,
@@ -140,17 +144,27 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
         OutlinedTextField(address, { address = it; saveError = null; saveSuccess = null }, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(email, { email = it; saveError = null; saveSuccess = null }, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(taxId, { taxId = it; saveError = null; saveSuccess = null }, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        androidx.compose.material3.Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium)
+        androidx.compose.material3.Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
+            border = BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.68f))
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF172B50), Color(0xFF101B38), Color(0xFF24183F))))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium, color = Color(0xFFB98CFF))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Producción propia", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", style = MaterialTheme.typography.bodySmall)
+                        Text("Producción propia", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
                     }
                     androidx.compose.material3.Switch(checked = productionModuleEnabled, onCheckedChange = {
                         productionModuleEnabled = it
