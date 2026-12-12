@@ -4760,7 +4760,7 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
                 ) {
                     Box(
                         Modifier.width(4.dp).height(23.dp)
-                            .background(Gold, RoundedCornerShape(4.dp))
+                            .background(Color(0xFF9A70FF), RoundedCornerShape(4.dp))
                     )
                     Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 }
@@ -4783,11 +4783,11 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
         colors = androidx.compose.material3.TextFieldDefaults.colors(
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
-            focusedLabelColor = Gold,
+            focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
-            focusedIndicatorColor = Blue,
+            focusedIndicatorColor = Color(0xFF08DFFF),
             unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
-            cursorColor = Gold,
+            cursorColor = Color(0xFF08DFFF),
             focusedContainerColor = Navy.copy(alpha = 0.30f),
             unfocusedContainerColor = Navy.copy(alpha = 0.18f)
         )
