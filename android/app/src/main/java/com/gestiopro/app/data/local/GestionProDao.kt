@@ -172,6 +172,9 @@ abstract class GestionProDao {
 
     @Query("""
         SELECT
+            (SELECT COUNT(*) FROM products WHERE costCents != 0 OR priceCents != 0 OR stockMilliUnits != 0) +
+            (SELECT COUNT(*) FROM sale_lines) +
+            (SELECT COUNT(*) FROM purchase_lines) +
             (SELECT COUNT(*) FROM sales) +
             (SELECT COUNT(*) FROM purchases) +
             (SELECT COUNT(*) FROM payments) +
