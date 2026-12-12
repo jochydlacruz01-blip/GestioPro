@@ -4338,13 +4338,13 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(sku, { sku = it }, label = { Text("Código SKU") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(description, { description = it }, label = { Text("Descripción") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(cost, { cost = it }, label = { Text("Costo (RD$)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(price, { price = it }, label = { Text("Precio (RD$)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(leadTimeDays, { leadTimeDays = it }, label = { Text("Plazo de entrega (días)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(safetyStockDays, { safetyStockDays = it }, label = { Text("Días de seguridad") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                DialogField(sku, { sku = it }, "Código SKU")
+                DialogField(name, { name = it }, "Nombre")
+                DialogField(description, { description = it }, "Descripción", singleLine = false, minLines = 2)
+                DialogField(cost, { cost = it }, "Costo (RD$)", KeyboardType.Decimal)
+                DialogField(price, { price = it }, "Precio (RD$)", KeyboardType.Decimal)
+                DialogField(leadTimeDays, { leadTimeDays = it }, "Plazo de entrega (días)", KeyboardType.Number)
+                DialogField(safetyStockDays, { safetyStockDays = it }, "Días de seguridad", KeyboardType.Number)
             }
         },
         confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true)) { Text("Guardar") } },
@@ -4369,12 +4369,12 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
         title = { Text("Editar cliente") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(document, { document = it }, label = { Text("Documento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(phone, { phone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(address, { address = it }, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(openingBalance, { openingBalance = it }, label = { Text("Saldo inicial pendiente (RD$)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(openingBalanceDate, { openingBalanceDate = it }, label = { Text("Fecha del saldo inicial (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DialogField(name, { name = it }, "Nombre")
+                DialogField(document, { document = it }, "Documento")
+                DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
+                DialogField(address, { address = it }, "Dirección", singleLine = false)
+                DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (RD$)", KeyboardType.Decimal)
+                DialogField(openingBalanceDate, { openingBalanceDate = it }, "Fecha del saldo inicial (AAAA-MM-DD)")
                 Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
@@ -5032,6 +5032,38 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
             }
         )
     }
+}
+
+@Composable
+private fun DialogField(
+    value: String,
+    change: (String) -> Unit,
+    label: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    minLines: Int = 1
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = change,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        label = { Text(label) },
+        singleLine = singleLine,
+        minLines = minLines,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedLabelColor = Color(0xFF08DFFF),
+            unfocusedLabelColor = Muted,
+            focusedIndicatorColor = Color(0xFF08DFFF),
+            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            cursorColor = Color(0xFF08DFFF),
+            focusedContainerColor = Navy.copy(alpha = 0.30f),
+            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+        )
+    )
 }
 
 @Composable
