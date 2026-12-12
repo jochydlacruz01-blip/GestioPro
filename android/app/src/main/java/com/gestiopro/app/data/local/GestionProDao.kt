@@ -170,6 +170,30 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProductionConsumptions(lines: List<ProductionConsumptionEntity>)
 
+    @Query("""
+        SELECT
+            (SELECT COUNT(*) FROM sales) +
+            (SELECT COUNT(*) FROM purchases) +
+            (SELECT COUNT(*) FROM payments) +
+            (SELECT COUNT(*) FROM supplier_payments) +
+            (SELECT COUNT(*) FROM customer_opening_balance_payments) +
+            (SELECT COUNT(*) FROM supplier_opening_balance_payments) +
+            (SELECT COUNT(*) FROM stock_movements) +
+            (SELECT COUNT(*) FROM sales_returns) +
+            (SELECT COUNT(*) FROM sale_return_lines) +
+            (SELECT COUNT(*) FROM purchase_returns) +
+            (SELECT COUNT(*) FROM purchase_return_lines) +
+            (SELECT COUNT(*) FROM period_closings) +
+            (SELECT COUNT(*) FROM cash_opening_balances) +
+            (SELECT COUNT(*) FROM bank_opening_balances) +
+            (SELECT COUNT(*) FROM expenses) +
+            (SELECT COUNT(*) FROM production_batches) +
+            (SELECT COUNT(*) FROM production_consumptions) +
+            (SELECT COUNT(*) FROM customers WHERE openingBalanceCents != 0) +
+            (SELECT COUNT(*) FROM suppliers WHERE openingBalanceCents != 0)
+    """)
+    abstract suspend fun financialOperationCount(): Int
+
     @Query("SELECT * FROM production_batches ORDER BY createdAt DESC, rowid DESC LIMIT :limit OFFSET :offset")
     abstract suspend fun productionBatchesPage(limit: Int, offset: Int): List<ProductionBatchEntity>
 

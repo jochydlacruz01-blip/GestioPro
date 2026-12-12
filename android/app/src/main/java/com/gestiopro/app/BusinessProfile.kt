@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
+import java.text.NumberFormat
+import java.util.Locale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.net.URLEncoder
@@ -31,9 +33,11 @@ data class BusinessProfile(
     val address: String = "",
     val email: String = "",
     val taxId: String = "",
+    val currencyCode: String = "DOP",
     val productionModuleEnabled: Boolean = false
 ) {
     fun save(context: Context) {
+        require(currencyCode in setOf("DOP", "USD")) { "Selecciona una moneda válida." }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
             .putString("businessName", businessName.trim())
             .putString("ownerName", ownerName.trim())
@@ -42,6 +46,7 @@ data class BusinessProfile(
             .putString("address", address.trim())
             .putString("email", email.trim())
             .putString("taxId", taxId.trim())
+            .putString("currencyCode", currencyCode)
             .putBoolean("productionModuleEnabled", productionModuleEnabled)
 
             .commit()
@@ -63,6 +68,7 @@ data class BusinessProfile(
                 .put("address", profile.address)
                 .put("email", profile.email)
                 .put("taxId", profile.taxId)
+                .put("currencyCode", profile.currencyCode)
                 .put("productionModuleEnabled", profile.productionModuleEnabled)
                 .toString()
                 .also { require(it.length <= 32_768) { "Los datos del negocio superan el tamaño permitido para el respaldo." } }
@@ -79,6 +85,7 @@ data class BusinessProfile(
                 address = json.optString("address"),
                 email = json.optString("email"),
                 taxId = json.optString("taxId"),
+                currencyCode = json.optString("currencyCode", "DOP").takeIf { it in setOf("DOP", "USD") } ?: "DOP",
                 productionModuleEnabled = json.optBoolean("productionModuleEnabled", false)
             )
             listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
@@ -105,6 +112,7 @@ data class BusinessProfile(
                 address = preferences.getString("address", "").orEmpty(),
                 email = preferences.getString("email", "").orEmpty(),
                 taxId = preferences.getString("taxId", "").orEmpty(),
+                currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { it in setOf("DOP", "USD") } ?: "DOP",
                 productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false)
             )
         }
@@ -112,7 +120,7 @@ data class BusinessProfile(
 }
 
 @Composable
-fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) -> Unit) {
+fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boolean = true, onSave: (BusinessProfile) -> Unit) {
     var businessName by remember(profile) { mutableStateOf(profile.businessName) }
     var ownerName by remember(profile) { mutableStateOf(profile.ownerName) }
     var phone by remember(profile) { mutableStateOf(profile.phone) }
@@ -121,6 +129,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
     var email by remember(profile) { mutableStateOf(profile.email) }
     var taxId by remember(profile) { mutableStateOf(profile.taxId) }
     var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
+    var currencyCode by remember(profile) { mutableStateOf(profile.currencyCode) }
+    var currencyMenuExpanded by remember { mutableStateOf(false) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -167,6 +177,39 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
             taxId, { taxId = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.45f))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("MONEDA DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleMedium)
+                Text("Se aplicará a precios, ventas, compras, caja, saldos, reportes y recibos.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+                androidx.compose.material3.Box {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { currencyMenuExpanded = true },
+                        enabled = currencyChangeAllowed,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)")
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("RD$ · Peso dominicano (DOP)") },
+                            onClick = { currencyCode = "DOP"; currencyMenuExpanded = false }
+                        )
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("US$ · Dólar estadounidense (USD)") },
+                            onClick = { currencyCode = "USD"; currencyMenuExpanded = false }
+                        )
+                    }
+                }
+                if (!currencyChangeAllowed) {
+                    Text("Bloqueada: ya existen operaciones registradas. Esto protege los importes históricos.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        androidx.compose.material3.Card(
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
             colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
             border = BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.68f))
@@ -211,7 +254,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, onSave: (BusinessProfile) ->
                 return@Button
             }
             try {
-                onSave(BusinessProfile(businessName.trim(), ownerName.trim(), phone.trim(), whatsapp.trim(), address.trim(), email.trim(), taxId.trim(), productionModuleEnabled))
+                onSave(BusinessProfile(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = taxId.trim(), currencyCode = currencyCode, productionModuleEnabled = productionModuleEnabled))
                 validationError = null
                 saveError = null
                 saveSuccess = "✓ Datos del negocio guardados correctamente."
@@ -251,4 +294,17 @@ fun openWhatsAppMessage(context: Context, recipientPhone: String, message: Strin
     val encodedMessage = URLEncoder.encode(message, Charsets.UTF_8.name())
     val uri = Uri.parse("https://wa.me/$digits?text=$encodedMessage")
     context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+}
+
+/** Currency formatting shared by the complete application. Ledger amounts remain integer cents. */
+object BusinessCurrency {
+    var code by mutableStateOf("DOP")
+    fun symbol(): String = if (code == "USD") "US$" else "RD$"
+    fun format(amountCents: Long): String {
+        val formatter = NumberFormat.getNumberInstance(Locale("es", "DO")).apply {
+            minimumFractionDigits = 2
+            maximumFractionDigits = 2
+        }
+        return symbol() + " " + formatter.format(amountCents / 100.0)
+    }
 }

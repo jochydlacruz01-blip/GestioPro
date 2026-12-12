@@ -219,7 +219,7 @@ fun ProductionModuleEditor(
                                         .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
                                         .longValueExact()
                                     Text(
-                                        "Costo unitario: RD$ ${"%.2f".format(product.costCents / 100.0)} · Total: RD$ ${"%.2f".format(lineCost / 100.0)}",
+                                        "Costo unitario: ${BusinessCurrency.format(product.costCents)} · Total: ${BusinessCurrency.format(lineCost.longValueExact())}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

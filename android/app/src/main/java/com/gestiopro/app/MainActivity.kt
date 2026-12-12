@@ -331,6 +331,11 @@ private fun GestionProApp(
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
+    var currencyChangeAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
+    LaunchedEffect(refresh) {
+        currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
+    }
     LaunchedEffect(refresh, section, businessProfile.productionModuleEnabled) {
         if (businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
             try {
@@ -2164,7 +2169,8 @@ catch (error: Exception) {
                     }
                     Section.BUSINESS_PROFILE -> {
                         item {
-                            BusinessProfileEditor(profile = businessProfile) { updated ->
+                            BusinessProfileEditor(profile = businessProfile, currencyChangeAllowed = currencyChangeAllowed) { updated ->
+                                require(currencyChangeAllowed || updated.currencyCode == businessProfile.currencyCode) { "No se puede cambiar la moneda después de registrar operaciones." }
                                 updated.save(context)
                                 businessProfile = updated
                                 message = "Datos del negocio guardados. Se usarán en facturas y mensajes."
@@ -2463,7 +2469,7 @@ catch (failure: Exception) {
                                 bankBalanceSnapshot?.let { snapshot ->
                                     if (snapshot.openingConfigured)
                                         "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
-                                    else "No hay saldo inicial bancario registrado. Se muestra el movimiento neto de transferencias desde RD$0; registra una apertura si necesitas incluir un saldo previo."
+                                    else "No hay saldo inicial bancario registrado. Se muestra el movimiento neto de transferencias desde ${BusinessCurrency.symbol()}0; registra una apertura si necesitas incluir un saldo previo."
                                 } ?: "No disponible"
                             )
                         }
@@ -4102,7 +4108,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             }
         }
         Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
-        Field(if (isSale) "Precio unitario (RD$)" else "Costo unitario (RD$)", priceText, { priceText = it }, KeyboardType.Decimal)
+        Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
         Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
             try {
                 val qty = milli(qtyText); val price = cents(priceText)
@@ -4143,7 +4149,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             }
         }
         Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Descuento (RD$)", discount, { discount = it }, KeyboardType.Decimal)
+        Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
         if (isSale) {
             FilterChip(
                 selected = deliveryEnabled,
@@ -4154,7 +4160,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 label = { Text("Venta con delivery") }
             )
             if (deliveryEnabled) {
-                Field("Cargo de delivery (RD$)", delivery, { delivery = it }, KeyboardType.Decimal)
+                Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
                 Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
             }
         }
@@ -4210,7 +4216,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Field("Abono inicial (RD$ · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                 if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                     Box {
                         OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del abono: $initialPaymentMethod") }
@@ -4362,8 +4368,8 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 DialogField(sku, { sku = it }, "Código SKU")
                 DialogField(name, { name = it }, "Nombre")
                 DialogField(description, { description = it }, "Descripción", singleLine = false, minLines = 2)
-                DialogField(cost, { cost = it }, "Costo (RD$)", KeyboardType.Decimal)
-                DialogField(price, { price = it }, "Precio (RD$)", KeyboardType.Decimal)
+                DialogField(cost, { cost = it }, "Costo (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
+                DialogField(price, { price = it }, "Precio (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
                 DialogField(leadTimeDays, { leadTimeDays = it }, "Plazo de entrega (días)", KeyboardType.Number)
                 DialogField(safetyStockDays, { safetyStockDays = it }, "Días de seguridad", KeyboardType.Number)
             }
@@ -4394,7 +4400,7 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
                 DialogField(document, { document = it }, "Documento")
                 DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
                 DialogField(address, { address = it }, "Dirección", singleLine = false)
-                DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (RD$)", KeyboardType.Decimal)
+                DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
                 DialogField(openingBalanceDate, { openingBalanceDate = it }, "Fecha del saldo inicial (AAAA-MM-DD)")
                 Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
@@ -4425,7 +4431,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
                 DialogField(document, { document = it }, "RNC / documento")
                 DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
                 DialogField(address, { address = it }, "Dirección", singleLine = false)
-                DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (RD$)", KeyboardType.Decimal)
+                DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
                 DialogField(openingBalanceDate, { openingBalanceDate = it }, "Fecha del saldo inicial (AAAA-MM-DD)")
                 Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
@@ -4451,7 +4457,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
         Field("Documento (opcional)", doc, { doc = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
-        Field("Saldo inicial pendiente (RD$ · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
+        Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
         Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
@@ -4572,8 +4578,8 @@ catch (error: Exception) {
         if (imageUri != null) {
             Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
         }
-        Field("Costo (RD$)", cost, { cost = it }, KeyboardType.Decimal)
-        Field("Precio de venta (RD$)", price, { price = it }, KeyboardType.Decimal)
+        Field("Costo (${BusinessCurrency.symbol()})", cost, { cost = it }, KeyboardType.Decimal)
+        Field("Precio de venta (${BusinessCurrency.symbol()})", price, { price = it }, KeyboardType.Decimal)
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
@@ -4624,7 +4630,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
         Field("RNC / documento", document, { document = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
-        Field("Saldo inicial pendiente (RD$ · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
+        Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
         Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
@@ -4672,7 +4678,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
-        Field("Importe del pago (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Importe del pago (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
 
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
@@ -4763,7 +4769,7 @@ catch (failure: Exception) {
                 fontSize = 12.sp
             )
         }
-        Field("Importe del ${if (customerAccount) "abono" else "pago"} (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Importe del ${if (customerAccount) "abono" else "pago"} (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Método: $paymentMethod")
@@ -4838,7 +4844,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 }
             }
         }
-        Field("Importe del abono (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Importe del abono (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
 
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
@@ -4878,7 +4884,7 @@ private fun CashOpeningBalanceEditor(
         Text("Registrar saldo inicial de caja", color = Color.White, fontWeight = FontWeight.Bold)
         Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
         Field(
-            "Efectivo al abrir (RD$)",
+            "Efectivo al abrir (${BusinessCurrency.symbol()})",
             amount,
             { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
             KeyboardType.Decimal
@@ -4934,7 +4940,7 @@ private fun BankOpeningBalanceEditor(
         Text("Registrar saldo inicial de banco", color = Color.White, fontWeight = FontWeight.Bold)
         Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
         Field(
-            "Saldo bancario al abrir (RD$)",
+            "Saldo bancario al abrir (${BusinessCurrency.symbol()})",
             amount,
             { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
             KeyboardType.Decimal
@@ -4989,7 +4995,7 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
     EditorCard("Registrar gasto") {
         Field("Categoría", category, { category = it })
         Field("Descripción *", description, { description = it })
-        Field("Importe (RD$) *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Método de pago: $method")
@@ -5642,10 +5648,7 @@ private fun milli(value: String): Long {
     return parsed.setScale(3, RoundingMode.HALF_UP).movePointRight(3).longValueExact()
 }
 
-private fun money(value: Long): String {
-    val f = NumberFormat.getNumberInstance(Locale("es", "DO")).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
-    return "RD$ " + f.format(value / 100.0)
-}
+private fun money(value: Long): String = BusinessCurrency.format(value)
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
