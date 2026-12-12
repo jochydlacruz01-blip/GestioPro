@@ -1345,24 +1345,72 @@ catch (error: Exception) {
                                     if (recentActivities.isEmpty()) {
                                         Text("Todavía no hay actividades registradas.", color = Muted, fontSize = 12.sp)
                                     } else {
-                                        recentActivities.take(10).forEach { activity ->
-                                            val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details else money(kotlin.math.abs(activity.amountCents))
-                                            val movementLabel = when {
-                                                activity.cashImpactCents > 0L -> " · Entrada de efectivo"
-                                                activity.cashImpactCents < 0L -> " · Salida de efectivo"
-                                                else -> ""
+                                        var expandedActivityGroups by remember { mutableStateOf(emptySet<String>()) }
+                                        val groupedActivities = recentActivities.take(10).groupBy { activity ->
+                                            val type = activity.operationType.lowercase(Locale.ROOT)
+                                            when {
+                                                "venta" in type -> "Ventas"
+                                                "compra" in type -> "Compras"
+                                                "cobro" in type || "abono" in type || "pago" in type -> "Cobros y pagos"
+                                                "gasto" in type -> "Gastos"
+                                                "devolución" in type || "devolucion" in type -> "Devoluciones"
+                                                "inventario" in type || "stock" in type -> "Inventario"
+                                                else -> "Otros movimientos"
                                             }
-                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                                    Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        groupedActivities.forEach { (groupName, groupActivities) ->
+                                            val visibleActivities = groupActivities.take(5)
+                                            val isExpanded = groupName in expandedActivityGroups
+                                            Row(
+                                                Modifier.fillMaxWidth().background(
+                                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                        listOf(Blue.copy(alpha = 0.13f), Color(0xFF17183D).copy(alpha = 0.72f))
+                                                    ),
+                                                    RoundedCornerShape(13.dp)
+                                                ).padding(horizontal = 11.dp, vertical = 8.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text(groupName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Text("${visibleActivities.size} movimiento(s) reciente(s)", color = Muted, fontSize = 9.sp)
                                                 }
-                                                Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 9.sp)
-                                                if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
-                                                    Text(activity.details, color = Muted.copy(alpha = 0.88f), fontSize = 9.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                TextButton(onClick = {
+                                                    expandedActivityGroups = if (isExpanded) expandedActivityGroups - groupName else expandedActivityGroups + groupName
+                                                }) {
+                                                    Text(if (isExpanded) "Ocultar" else "Ver", color = Blue, fontSize = 10.sp)
+                                                    Icon(
+                                                        if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                                        contentDescription = if (isExpanded) "Contraer $groupName" else "Expandir $groupName",
+                                                        tint = Blue,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
                                                 }
                                             }
-                                            HorizontalDivider(color = Blue.copy(alpha = 0.12f))
+                                            if (isExpanded) {
+                                                visibleActivities.forEach { activity ->
+                                                    val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details else money(kotlin.math.abs(activity.amountCents))
+                                                    val movementLabel = when {
+                                                        activity.cashImpactCents > 0L -> " · Entrada de efectivo"
+                                                        activity.cashImpactCents < 0L -> " · Salida de efectivo"
+                                                        else -> ""
+                                                    }
+                                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                            Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                                            Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                        }
+                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 9.sp)
+                                                        if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
+                                                            Text(activity.details, color = Muted.copy(alpha = 0.88f), fontSize = 9.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                        }
+                                                    }
+                                                    HorizontalDivider(color = Blue.copy(alpha = 0.12f))
+                                                }
+                                                if (groupActivities.size > visibleActivities.size) {
+                                                    Text("Se muestran 5 de los ${groupActivities.size} movimientos disponibles en este resumen.", color = Muted, fontSize = 9.sp)
+                                                }
+                                            }
                                         }
                                     }
                                 }
