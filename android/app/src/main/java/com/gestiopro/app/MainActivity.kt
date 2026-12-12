@@ -1084,164 +1084,202 @@ catch (error: Exception) {
                     Section.HOME -> {
                         item {
                             Card(
-                                shape = RoundedCornerShape(22.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.65f))
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.7f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                             ) {
                                 Row(
-                                    Modifier.fillMaxWidth()
-                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071B2B), Color(0xFF0D5268), Color(0xFF0A263C))))
-                                        .padding(18.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    Modifier.fillMaxWidth().background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF07152F), Color(0xFF0B3C78), Color(0xFF211052))
+                                        )
+                                    ).padding(18.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text("Hola, ${businessProfile.ownerName.ifBlank { "bienvenido" }}", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("Tu negocio, bajo control.", color = Muted, fontSize = 14.sp)
+                                        Text(businessProfile.businessName.ifBlank { "Panel de gestión" }, color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
                                     Box(
-                                        Modifier.size(58.dp).background(Color(0xFF087E9A), RoundedCornerShape(18.dp)),
+                                        Modifier.size(52.dp).background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFF8A42FF))),
+                                            RoundedCornerShape(18.dp)
+                                        ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("∞", color = Gold, fontSize = 44.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("PrimordiaSyn", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                                        Text("Bienvenido a ${businessProfile.businessName.ifBlank { "PrimordiaSyn" }}", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                                        Text("Conecta. Trabaja. Disfruta. Todo en un solo lugar.", color = Muted, fontSize = 12.sp)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text("●", color = Green, fontSize = 20.sp)
-                                        Text("Datos locales", color = Muted, fontSize = 10.sp)
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(29.dp))
                                     }
                                 }
                             }
                         }
                         item {
-                            Text("Resumen financiero", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
+                            Text("Resumen de tu negocio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Indicadores calculados a partir de tus operaciones registradas.", color = Muted, fontSize = 10.sp)
+                        }
+                        item {
+                            val activeProducts = products.filter { it.active }
+                            val lowStockCount = activeProducts.count { product ->
+                                val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
+                                isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                            }
+                            val outOfStockCount = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
+                            val firstRow = listOf(
+                                Triple("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Color(0xFF08CFFF)),
+                                Triple("Ganancia bruta", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Color(0xFF24E6A0))
+                            )
+                            val secondRow = listOf(
+                                Triple("Productos activos", activeProducts.size.toString(), Color(0xFFFFA62B)),
+                                Triple("Clientes", customers.count { it.active }.toString(), Color(0xFFAA68FF))
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Ventas netas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Modifier.weight(1f), Color(0xFF39D9F2))
-                                    Metric("Compras del mes", money(monthlyPurchaseHistory.firstOrNull { it.month == LocalDate.now().toString().take(7) }?.totalCents ?: 0L), Modifier.weight(1f), Gold)
+                                    firstRow.forEach { (label, value, accent) ->
+                                        Metric(label, value, Modifier.weight(1f), accent)
+                                    }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Ganancia bruta del período", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Modifier.weight(1f), Green)
-                                    Metric("Total por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF83CFFF))
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric("Total por pagar", summary?.let { money(it.payablesCents) } ?: "—", Modifier.weight(1f), Gold)
-                                    Spacer(Modifier.weight(1f))
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Metric(
-                                        "Efectivo en caja",
-                                        report?.let { money(it.cashAvailableCents) } ?: "—",
-                                        Modifier.weight(1f), Color(0xFF39D9F2)
-                                    )
-                                    Metric(
-                                        "Banco disponible",
-                                        bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—",
-                                        Modifier.weight(1f), Color(0xFF83CFFF)
-                                    )
+                                    secondRow.forEach { (label, value, accent) ->
+                                        Metric(label, value, Modifier.weight(1f), accent)
+                                    }
                                 }
                             }
                         }
                         item {
-                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                    val activeProducts = products.filter { it.active }
-                                    val demandByProduct = productDemand.associateBy { it.productId }
-                                    val lowStock = activeProducts.filter { product ->
-                                        val sold = demandByProduct[product.id]?.soldMilliUnits ?: 0L
-                                        isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                            val activeProducts = products.filter { it.active }
+                            val lowStock = activeProducts.filter { product ->
+                                val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
+                                isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                            }
+                            val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
+                            val available = (activeProducts.size - outOfStock).coerceAtLeast(0)
+                            val availabilityPercent = if (activeProducts.isEmpty()) 0 else (available * 100 / activeProducts.size)
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF13CFFF).copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0B2450), Color(0xFF07152E)))
+                                    ).padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Estado del inventario", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Box(Modifier.size(8.dp).background(Green, RoundedCornerShape(50)))
+                                            Text("Con existencia: $available", color = Muted, fontSize = 11.sp)
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Box(Modifier.size(8.dp).background(Color(0xFFFFA62B), RoundedCornerShape(50)))
+                                            Text("Stock bajo: ${lowStock.size}", color = Muted, fontSize = 11.sp)
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Box(Modifier.size(8.dp).background(Red, RoundedCornerShape(50)))
+                                            Text("Agotados: $outOfStock", color = Muted, fontSize = 11.sp)
+                                        }
+                                        TextButton(onClick = { section = Section.PRODUCTS }) { Text("Ver inventario  →", color = Blue) }
                                     }
-                                    val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Metric("Activos", activeProducts.size.toString(), Modifier.weight(1f), Color(0xFF50DDBD), compact = true)
-                                        Metric("Bajo stock", lowStock.size.toString(), Modifier.weight(1f), Gold, compact = true)
-                                        Metric("Agotados", outOfStock.toString(), Modifier.weight(1f), Red, compact = true)
+                                    Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+                                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                            drawArc(
+                                                color = Color(0xFF203B69),
+                                                startAngle = -90f,
+                                                sweepAngle = 360f,
+                                                useCenter = false,
+                                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx())
+                                            )
+                                            if (availabilityPercent > 0) drawArc(
+                                                color = Blue,
+                                                startAngle = -90f,
+                                                sweepAngle = 360f * availabilityPercent / 100f,
+                                                useCenter = false,
+                                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("$availabilityPercent%", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("Disponible", color = Muted, fontSize = 9.sp)
+                                        }
                                     }
-                                    Text(
-                                        if (lowStock.isEmpty() && outOfStock == 0) "No hay productos que hayan alcanzado su punto de pedido configurado."
-                                        else (lowStock.take(4).joinToString(" · ") { it.name + " (" + quantity(it.stockMilliUnits) + ")" } +
-                                            if (outOfStock > 0) " · $outOfStock producto(s) agotado(s)" else ""),
-                                        color = Muted, fontSize = 12.sp
-                                    )
-                                    TextButton(onClick = { section = Section.PRODUCTS }) { Text("Abrir inventario") }
                                 }
                             }
                         }
                         item {
-                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Tendencia financiera · últimos 6 meses", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF8C55FF).copy(alpha = 0.45f))
+                            ) {
+                                Column(Modifier.fillMaxWidth().background(Color(0xFF07152E)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 10.sp)
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
                                     val salesValues = months.map { salesByMonth[it]?.totalCents ?: 0L }
                                     val purchaseValues = months.map { purchasesByMonth[it]?.totalCents ?: 0L }
                                     PrimordiaSynFinancialChart(months, salesValues, purchaseValues)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("● Ventas", color = Color(0xFF39D9F2), fontSize = 11.sp)
-                                        Text("● Compras", color = Gold, fontSize = 11.sp)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        Text("● Ventas", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("● Compras", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    Text("Importes mensuales netos obtenidos de operaciones y devoluciones registradas.", color = Muted, fontSize = 10.sp)
                                 }
                             }
                         }
                         item {
-                            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Últimas actividades", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Accesos rápidos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            val shortcuts = listOf(
+                                Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
+                                Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
+                                Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
+                                Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
+                                Triple("Productos", Icons.Filled.Inventory, Section.PRODUCTS),
+                                Triple("Configuración", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
+                            )
+                            shortcuts.chunked(3).forEach { group ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    group.forEach { (label, symbol, destination) ->
+                                        ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
+                                    }
+                                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.3f))
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Text("Últimos movimientos", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                     if (recentActivities.isEmpty()) {
                                         Text("Todavía no hay actividades registradas.", color = Muted, fontSize = 12.sp)
                                     } else {
-                                        recentActivities.take(10).forEach { activity ->
-                                            val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) {
-                                                activity.details
-                                            } else {
-                                                money(kotlin.math.abs(activity.amountCents))
-                                            }
+                                        recentActivities.take(5).forEach { activity ->
+                                            val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details else money(kotlin.math.abs(activity.amountCents))
                                             val movementLabel = when {
                                                 activity.cashImpactCents > 0L -> " · Entrada de efectivo"
                                                 activity.cashImpactCents < 0L -> " · Salida de efectivo"
                                                 else -> ""
                                             }
-                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(activity.operationType + " · " + activity.occurredAt.take(16), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                                    Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                                 }
-                                                Text(activity.counterparty + " · " + activity.details + movementLabel, color = Muted, fontSize = 10.sp)
+                                                Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 9.sp)
                                             }
-                                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                            HorizontalDivider(color = Blue.copy(alpha = 0.12f))
                                         }
                                     }
-                                    Text("Últimos 10 movimientos: ventas, compras, cobros, pagos, gastos, devoluciones, anulaciones, ajustes y producción.", color = Muted, fontSize = 10.sp)
                                 }
-                            }
-                        }
-                        item {
-                            Text("Accesos rápidos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            val shortcuts = listOf(
-                                Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
-                                Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
-                                Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
-                                Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
-                                Triple("Clientes", Icons.Filled.Person, Section.CUSTOMERS),
-                                Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
-                                Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
-                                Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
-                                Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
-                                Triple("Devoluciones", Icons.Filled.Replay, Section.RETURNS),
-                                Triple("Devoluciones a proveedor", Icons.Filled.Undo, Section.PURCHASE_RETURNS),
-                                Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
-                            )
-                            shortcuts.chunked(2).forEach { pair ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    pair.forEach { (label, symbol, destination) ->
-                                        ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
                             }
                         }
                         item {
@@ -1252,7 +1290,21 @@ catch (error: Exception) {
                                 else "Próximo mes: ${money(predicted.expectedCents)} · rango orientativo ${money(predicted.lowerBoundCents)}–${money(predicted.upperBoundCents)}. Calculado con los últimos ${predicted.monthsUsed} meses; no es una garantía."
                             )
                         }
-                        item { Button(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar resumen") } }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF9A70FF), compact = true)
+                                Metric("Por pagar", summary?.let { money(it.payablesCents) } ?: "—", Modifier.weight(1f), Gold, compact = true)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric("Efectivo disponible", report?.let { money(it.cashAvailableCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
+                                Metric("Banco disponible", bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                            }
+                        }
+                        item {
+                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                Text("Actualizar resumen")
+                            }
+                        }
                     }
                     Section.CUSTOMERS -> {
                         val normalizedCustomerFilter = customerFilter.trim().lowercase(Locale.ROOT)
