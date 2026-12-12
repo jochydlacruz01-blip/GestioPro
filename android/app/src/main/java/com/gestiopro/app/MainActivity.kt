@@ -4784,22 +4784,19 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.925f else 1f,
+        targetValue = if (pressed) 0.94f else 1f,
         animationSpec = spring(dampingRatio = 0.58f, stiffness = 430f),
         label = "module-card-press"
     )
     val haptic = LocalHapticFeedback.current
-    // Acentos de una misma familia visual: turquesa, aqua y oro suave.
     val accent = when (label) {
-        "Por cobrar", "Por pagar" -> Gold
-        "Clientes" -> Color(0xFF8DEBFA)
-        "Productos" -> Color(0xFF65D9B0)
-        "Proveedores" -> Color(0xFF37D2D8)
-        "Ventas" -> Color(0xFF35D9E8)
-        "Compras" -> Color(0xFF63C9F2)
-        "Devoluciones" -> Color(0xFF9AD8D0)
-        "Gastos" -> Color(0xFFE3C36B)
-        "Reportes" -> Color(0xFF67D8ED)
+        "Nueva venta", "Ventas" -> Color(0xFF08DFFF)
+        "Nueva compra", "Compras" -> Color(0xFFAA68FF)
+        "Reportes" -> Color(0xFF397BFF)
+        "Clientes" -> Color(0xFFFFA62B)
+        "Productos", "Inventario" -> Color(0xFF16CFE8)
+        "Configuración", "Ajustes" -> Color(0xFF9B70FF)
+        "Por cobrar", "Por pagar" -> Color(0xFF25E69A)
         else -> Blue
     }
     Surface(
@@ -4807,52 +4804,46 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onClick()
         },
-        modifier = modifier
-            .heightIn(min = 88.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
+        modifier = modifier.heightIn(min = 104.dp).graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
         interactionSource = interactionSource,
         shape = RoundedCornerShape(18.dp),
         color = Panel,
-        shadowElevation = if (pressed) 10.dp else 2.dp,
+        shadowElevation = if (pressed) 10.dp else 3.dp,
         border = androidx.compose.foundation.BorderStroke(
             width = if (pressed) 2.dp else 1.dp,
-            color = if (pressed) Gold.copy(alpha = 0.95f) else accent.copy(alpha = 0.48f)
+            color = accent.copy(alpha = if (pressed) 1f else 0.72f)
         )
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize()
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = if (pressed) 0.32f else 0.15f), Panel, Navy)
-                    )
+        Column(
+            modifier = Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.28f), Color(0xFF0A1A39), Color(0xFF050D22))
                 )
-                .padding(horizontal = 13.dp, vertical = 13.dp),
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalAlignment = Alignment.CenterVertically
+            ).padding(horizontal = 6.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
-                modifier = Modifier.size(46.dp)
-                    .background(
-                        accent.copy(alpha = if (pressed) 0.34f else 0.22f),
-                        RoundedCornerShape(14.dp)
-                    ),
+                Modifier.size(42.dp).background(accent.copy(alpha = 0.2f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    symbol,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(26.dp)
-                )
+                Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(25.dp))
             }
-            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(
+                label,
+                color = Color.White,
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
-
 
 
 @Composable
