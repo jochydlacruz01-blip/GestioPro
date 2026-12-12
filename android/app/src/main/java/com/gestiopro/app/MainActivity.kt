@@ -1353,7 +1353,25 @@ catch (e: Exception) {
                         }
                         item {
                             Text("Clientes: ${customers.size} · Activos: ${customers.count { it.active }} · Archivados: ${customers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(customerFilter, { customerFilter = it }, label = { Text("Buscar por nombre, documento o teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(
+                                value = customerFilter,
+                                onValueChange = { customerFilter = it },
+                                label = { Text("Buscar por nombre, documento o teléfono") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
+                            )
                         }
                         if (customers.isEmpty()) item { PanelCard("Sin clientes", "Todavía no hay clientes registrados.") }
                         else if (visibleCustomers.isEmpty()) item { PanelCard("Sin resultados", "No hay clientes que coincidan con la búsqueda.") }
@@ -1652,7 +1670,25 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item {
                             Text("Proveedores: ${suppliers.size} · Activos: ${suppliers.count { it.active }} · Archivados: ${suppliers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(supplierFilter, { supplierFilter = it }, label = { Text("Buscar por nombre, documento o teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(
+                                value = supplierFilter,
+                                onValueChange = { supplierFilter = it },
+                                label = { Text("Buscar por nombre, documento o teléfono") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
+                            )
                         }
                         if (suppliers.isEmpty()) item { PanelCard("Sin proveedores", "Registra tus suplidores para controlar compras y pagos.") }
                         else if (visibleSuppliers.isEmpty()) item { PanelCard("Sin resultados", "No hay proveedores que coincidan con la búsqueda.") }
@@ -2229,14 +2265,38 @@ catch (failure: Exception) {
                                 onValueChange = { reportStartDate = it.take(10) },
                                 label = { Text("Desde (AAAA-MM-DD)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
                             )
                             OutlinedTextField(
                                 value = reportEndDate,
                                 onValueChange = { reportEndDate = it.take(10) },
                                 label = { Text("Hasta (AAAA-MM-DD)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Color(0xFF08DFFF),
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Color(0xFF08DFFF),
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Color(0xFF08DFFF),
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
                             )
                             Text("Se muestran entradas y salidas reales de efectivo. Las ventas y compras no son movimientos de caja hasta que se registra un cobro o pago.", color = Muted, fontSize = 12.sp)
                         }
