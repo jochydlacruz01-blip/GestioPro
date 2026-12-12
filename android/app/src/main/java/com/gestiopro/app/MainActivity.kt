@@ -1122,10 +1122,6 @@ catch (error: Exception) {
                         }
                         item {
                             val activeProducts = products.filter { it.active }
-                            val lowStockCount = activeProducts.count { product ->
-                                val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
-                                isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
-                            }
                             val outOfStockCount = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                             val firstRow = listOf(
                                 Triple("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Color(0xFF08CFFF)),
@@ -1145,6 +1141,16 @@ catch (error: Exception) {
                                     secondRow.forEach { (label, value, accent) ->
                                         Metric(label, value, Modifier.weight(1f), accent)
                                     }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Metric(
+                                        "Compras del mes",
+                                        money(monthlyPurchaseHistory.firstOrNull { it.month == LocalDate.now().toString().take(7) }?.totalCents ?: 0L),
+                                        Modifier.weight(1f),
+                                        Gold,
+                                        compact = true
+                                    )
+                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
