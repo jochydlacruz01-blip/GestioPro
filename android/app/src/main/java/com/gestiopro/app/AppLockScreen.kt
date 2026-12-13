@@ -13,7 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +37,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(92.dp).background(Color(0xFF08DFFF).copy(alpha = 0.14f), RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Security, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(48.dp))
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(48.dp))
         }
         Spacer(Modifier.height(16.dp))
         Text("PrimordiaSyn", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
