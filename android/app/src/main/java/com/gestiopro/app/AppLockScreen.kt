@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +52,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         Spacer(Modifier.height(26.dp))
         Button(
             onClick = onUnlock,
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF))
         ) {
@@ -80,6 +83,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onOpenSettings,
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 52.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B70FF))
         ) {
