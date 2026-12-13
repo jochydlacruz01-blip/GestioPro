@@ -12,6 +12,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -111,7 +114,17 @@ fun ProductionModuleEditor(
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF08DFFF))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.background(Color(0xFFFF8B62).copy(alpha = 0.18f), RoundedCornerShape(13.dp)).padding(10.dp)
+            ) {
+                Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFFFF9A70), modifier = Modifier.size(24.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF08DFFF))
+                Text("Fabricación, recetas y control de lotes", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !recipeMode, onClick = { recipeMode = false; error = null }, label = { Text("Producción rápida") })
