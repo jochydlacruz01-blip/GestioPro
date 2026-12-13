@@ -314,7 +314,10 @@ fun ProductionModuleEditor(
                                     )
                                 }
                             }
-                            TextButton(onClick = { ingredients.removeAt(index) }) { Text("Quitar") }
+                            TextButton(
+                                onClick = { ingredients.removeAt(index) },
+                                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF7185))
+                            ) { Text("Quitar") }
                         }
                     }
                     val additionalCostError = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
