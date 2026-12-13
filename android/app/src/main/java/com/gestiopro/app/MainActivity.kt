@@ -2260,6 +2260,7 @@ catch (error: Exception) {
                         }
                     }
                     Section.BUSINESS_PROFILE -> {
+                        item { ReportSectionHeader("Perfil y configuración del negocio") }
                         item {
                             BusinessProfileEditor(profile = businessProfile, currencyChangeAllowed = currencyChangeAllowed) { updated ->
                                 require(currencyChangeAllowed || updated.currencyCode == businessProfile.currencyCode) { "No se puede cambiar la moneda después de registrar operaciones." }
