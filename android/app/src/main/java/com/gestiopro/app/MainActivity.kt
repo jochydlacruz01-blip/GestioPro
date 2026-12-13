@@ -3009,9 +3009,9 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
                                 TextButton(
-                        colors = ButtonDefaults.textButtonColors(contentColor = Red),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Red),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = { expenseToVoid = expense; expenseVoidReason = "" }) { Text("Anular gasto") }
+                                    colors = ButtonDefaults.textButtonColors(contentColor = Red),
+                                    onClick = { expenseToVoid = expense; expenseVoidReason = "" }
+                                ) { Text("Anular gasto") }
                             }
                         }
 
