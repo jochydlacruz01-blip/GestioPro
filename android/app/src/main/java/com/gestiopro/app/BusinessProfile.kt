@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.*
+import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
 import androidx.compose.ui.Modifier
@@ -306,6 +307,6 @@ object BusinessCurrency {
             minimumFractionDigits = 2
             maximumFractionDigits = 2
         }
-        return symbol() + " " + formatter.format(amountCents / 100.0)
+        return symbol() + " " + formatter.format(BigDecimal.valueOf(amountCents, 2))
     }
 }
