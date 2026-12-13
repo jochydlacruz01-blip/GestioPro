@@ -1916,6 +1916,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                     }
                     Section.SALES -> {
+                        item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
                             MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
@@ -1998,6 +1999,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
 
                     }
                     Section.PURCHASES -> {
+                        item { ReportSectionHeader("Registrar y consultar compras") }
                         item {
                             MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
@@ -2040,6 +2042,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
 
                     }
                     Section.RETURNS -> {
+                        item { ReportSectionHeader("Devoluciones de ventas") }
                         item {
                             SaleReturnEditor(
                                 sales = sales.filter { it.status != "cancelled" },
@@ -2081,6 +2084,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         }
                     }
                     Section.PURCHASE_RETURNS -> {
+                        item { ReportSectionHeader("Devoluciones a proveedores") }
                         item {
                             PurchaseReturnEditor(
                                 purchases = purchases.filter { it.status != "cancelled" },
@@ -2124,6 +2128,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                     }
                     Section.PRODUCTION -> {
                         if (businessProfile.productionModuleEnabled) {
+                            item { ReportSectionHeader("Registrar producción") }
                             item {
                                 ProductionModuleEditor(products = products) { batch, ingredients ->
                                     withContext(Dispatchers.IO) {
@@ -2135,7 +2140,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 }
                             }
                             item {
-                                Text("Historial de producción", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                ReportSectionHeader("Historial de producción")
                                 if (productionBatches.isEmpty()) {
                                     PanelCard("Todavía no hay lotes", "Cuando registres una fabricación, aparecerá aquí con su costo y fecha.")
                                 } else {
@@ -2207,7 +2212,7 @@ catch (error: Exception) {
                                         "Módulo desactivado",
                                         "La captura de nuevos lotes está desactivada. El historial y los costos registrados se conservan."
                                     )
-                                    Text("Historial de producción conservado", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    ReportSectionHeader("Historial de producción conservado")
                                     if (productionBatches.isEmpty()) {
                                         PanelCard("Todavía no hay lotes", "Los lotes que registres cuando actives el módulo aparecerán aquí.")
                                     } else {
