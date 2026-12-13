@@ -175,6 +175,13 @@ class ReportExportTest {
     }
 
     @Test
+    fun transactionDetailsUseTheSelectedBusinessCurrency() {
+        assertEquals("Costo US$ 25.00", currencyDetails("Costo ¤ 25.00", "USD"))
+        assertEquals("Costo RD$ 25.00", currencyDetails("Costo ¤ 25.00", "DOP"))
+        assertEquals("Sin importes", currencyDetails("Sin importes", "USD"))
+    }
+
+    @Test
     fun inventoryCsvExportsAuditedBalancesAndNeutralizesTextFormulas() {
         val csv = inventoryMovementsCsv(listOf(
             InventoryMovementReportRow(
