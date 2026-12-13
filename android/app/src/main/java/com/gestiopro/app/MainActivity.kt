@@ -5182,13 +5182,18 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     )
     val haptic = LocalHapticFeedback.current
     val accent = when (label) {
-        "Nueva venta", "Ventas" -> Color(0xFF08DFFF)
-        "Nueva compra", "Compras" -> Color(0xFFAA68FF)
-        "Reportes" -> Color(0xFF397BFF)
-        "Clientes" -> Color(0xFFFFA62B)
-        "Productos", "Inventario" -> Color(0xFF16CFE8)
-        "Configuración", "Ajustes" -> Color(0xFF9B70FF)
-        "Por cobrar", "Por pagar" -> Color(0xFF25E69A)
+        "Nueva venta", "Ventas" -> Color(0xFF29C7F2)
+        "Nueva compra", "Compras" -> Color(0xFFB18CFF)
+        "Reportes" -> Color(0xFF7898FF)
+        "Clientes" -> Color(0xFFFFB45C)
+        "Proveedores" -> Color(0xFF45D6A4)
+        "Productos", "Inventario" -> Color(0xFF35D4C5)
+        "Configuración", "Ajustes" -> Color(0xFFB58AFF)
+        "Por cobrar" -> Color(0xFF42D99A)
+        "Por pagar" -> Color(0xFFFF8A75)
+        "Gastos" -> Color(0xFFFFC15A)
+        "Devoluciones", "Devoluciones a proveedor" -> Color(0xFF72A7FF)
+        "Flujo de efectivo" -> Color(0xFF54C7FF)
         else -> Blue
     }
     Surface(
