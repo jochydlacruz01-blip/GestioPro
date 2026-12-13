@@ -56,6 +56,7 @@ import com.gestiopro.app.data.local.*
 import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
 import com.gestiopro.app.domain.forecastReplenishment
+import com.gestiopro.app.domain.calculateInventoryHealth
 import com.gestiopro.app.domain.isBelowReorderPoint
 import com.gestiopro.app.domain.isOutOfStock
 import com.gestiopro.app.domain.calculateNetCashFlowCents
