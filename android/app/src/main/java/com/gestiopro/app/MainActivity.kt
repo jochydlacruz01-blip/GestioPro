@@ -1663,7 +1663,8 @@ catch (error: Exception) {
                                             }
                                         }
                                     ) { Text("Catálogo") }
-                                    TextButton(onClick = {
+                                    TextButton(
+                                            colors = ButtonDefaults.textButtonColors(contentColor = if (c.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
                                             try {
                                                 withContext(Dispatchers.IO) { database.gestionProDao().setCustomerActive(c.id, !c.active) }
@@ -1863,7 +1864,8 @@ catch (error: Exception) {
                                                 }
                                             }
                                         ) { Text("Publicar en estado de WhatsApp") }
-                                        TextButton(onClick = {
+                                        TextButton(
+                                            colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
                                                 try {
                                                     withContext(Dispatchers.IO) { database.gestionProDao().setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
@@ -1938,7 +1940,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                      TextButton(onClick = {
                                          expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
                                      }) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta") }
-                                    TextButton(onClick = {
+                                    TextButton(
+                                            colors = ButtonDefaults.textButtonColors(contentColor = if (supplier.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
                                             try {
                                                 withContext(Dispatchers.IO) { database.gestionProDao().setSupplierActive(supplier.id, !supplier.active) }
