@@ -149,12 +149,38 @@ class ReportExportTest {
         val report = PeriodReport(12345L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         val monthly = monthlyReportCsv("2026-12", report, PeriodProfit(0L, true), "USD")
         assertTrue(monthly.startsWith("Concepto,Período,Importe (USD)\r\n"))
+        assertTrue(monthly.contains("Ventas netas,\"2026-12\",123.45"))
 
-        val inventory = inventoryMovementsCsv(emptyList(), "USD")
+        val inventory = inventoryMovementsCsv(
+            listOf(
+                InventoryMovementReportRow(
+                    movementId = "m-usd", productId = "p-usd", productName = "Producto",
+                    sku = "USD-1", movementType = "PURCHASE", direction = "IN",
+                    quantityMilliUnits = 1_000L, balanceBeforeMilliUnits = 0L,
+                    balanceAfterMilliUnits = 1_000L, reference = "Compra",
+                    sourceId = "purchase-usd", createdAt = "2026-12-05T10:00:00",
+                    costBeforeCents = 12_345L, costAfterCents = 6_789L
+                )
+            ),
+            "USD"
+        )
         assertTrue(inventory.contains("Costo anterior (USD),Costo posterior (USD)"))
+        assertTrue(inventory.contains("\"123.45\",\"67.89\""))
 
-        val aging = receivablesAgingCsv(emptyList(), "2026-12-12", "USD")
+        val aging = receivablesAgingCsv(
+            listOf(
+                ReceivableAgingRow(
+                    saleId = "sale-usd", customerId = "c-usd", customerName = "Cliente",
+                    saleDate = "2026-12-01", dueDate = "2026-12-10",
+                    totalCents = 12_345L, paidCents = 2_345L, balanceCents = 10_000L,
+                    overdueDays = 2
+                )
+            ),
+            "2026-12-12",
+            "USD"
+        )
         assertTrue(aging.contains("Total (USD),Abonado (USD),Saldo pendiente (USD)"))
+        assertTrue(aging.contains("\"123.45\",\"23.45\",\"100.00\""))
 
         val transactions = reportTransactionsCsv(
             listOf(
