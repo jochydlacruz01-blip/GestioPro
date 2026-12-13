@@ -2513,6 +2513,7 @@ catch (failure: Exception) {
                                     "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nSaldo calculado: ${money(r.cashAvailableCents)}"
                                 else "No hay saldo inicial registrado antes de la fecha final. Registra una apertura para calcular el efectivo disponible.")
                         }
+                        item { ReportSectionHeader("Control de caja y cierres") }
                         item {
                             CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
@@ -2575,6 +2576,7 @@ catch (failure: Exception) {
                         val selectedReportEnd = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
                         val validReportRange = selectedReportStart != null && selectedReportEnd != null &&
                             !selectedReportEnd.isBefore(selectedReportStart) && !selectedReportEnd.isAfter(LocalDate.now())
+                        item { ReportSectionHeader("Resumen financiero del período") }
                         item {
                             OutlinedTextField(
                                 value = reportStartDate,
