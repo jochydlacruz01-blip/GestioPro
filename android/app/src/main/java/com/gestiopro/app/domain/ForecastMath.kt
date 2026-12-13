@@ -44,6 +44,32 @@ fun forecastNextMonth(monthlySalesCents: List<Long>): SalesForecast? {
 }
 
 
+
+/** Product-count health summary for the dashboard inventory gauge. */
+data class InventoryHealth(
+    val healthyProducts: Int,
+    val lowStockProducts: Int,
+    val outOfStockProducts: Int,
+    val healthyPercent: Int
+)
+
+/**
+ * Counts low-stock and out-of-stock products separately. The percentage represents
+ * products above their reorder point, not simply products with a positive balance.
+ */
+fun calculateInventoryHealth(
+    activeProductCount: Int,
+    lowStockProductCount: Int,
+    outOfStockProductCount: Int
+): InventoryHealth {
+    require(activeProductCount >= 0)
+    require(lowStockProductCount >= 0 && outOfStockProductCount >= 0)
+    require(lowStockProductCount + outOfStockProductCount <= activeProductCount)
+    val healthy = activeProductCount - lowStockProductCount - outOfStockProductCount
+    val percent = if (activeProductCount == 0) 0 else healthy * 100 / activeProductCount
+    return InventoryHealth(healthy, lowStockProductCount, outOfStockProductCount, percent)
+}
+
 data class ReplenishmentForecast(
     val reorderPointMilliUnits: Long,
     val targetStockMilliUnits: Long,
