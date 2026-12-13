@@ -5655,14 +5655,34 @@ private fun Metric(
 
 @Composable
 private fun PanelCard(title: String, detail: String) {
+    val normalizedTitle = title.lowercase(Locale.ROOT)
     val accent = when {
-        title.contains("venta", true) || title.contains("cobro", true) -> Color(0xFF08DFFF)
-        title.contains("compra", true) || title.contains("proveedor", true) -> Color(0xFFAA68FF)
-        title.contains("inventario", true) || title.contains("producto", true) -> Color(0xFF25E69A)
-        title.contains("cliente", true) || title.contains("cobrar", true) -> Color(0xFF55CFFF)
-        title.contains("gasto", true) || title.contains("pagar", true) -> Color(0xFFFFA62B)
-        title.contains("reporte", true) || title.contains("resultado", true) -> Color(0xFF9B70FF)
+        "venta" in normalizedTitle || "cobro" in normalizedTitle -> Color(0xFF29C7F2)
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
+        "inventario" in normalizedTitle || "producto" in normalizedTitle -> Color(0xFF35D4C5)
+        "cliente" in normalizedTitle || "cobrar" in normalizedTitle -> Color(0xFFFFB45C)
+        "gasto" in normalizedTitle || "pagar" in normalizedTitle -> Color(0xFFFFA86B)
+        "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Color(0xFF7898FF)
+        "efectivo" in normalizedTitle || "flujo" in normalizedTitle || "banco" in normalizedTitle -> Color(0xFF54C7FF)
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
+        "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Color(0xFFB58AFF)
         else -> Blue
+    }
+    val symbol = when {
+        "venta" in normalizedTitle || "cobro" in normalizedTitle -> Icons.Filled.ShoppingCart
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Icons.Filled.ShoppingBag
+        "inventario" in normalizedTitle || "producto" in normalizedTitle -> Icons.Filled.Inventory
+        "cliente" in normalizedTitle -> Icons.Filled.People
+        "cobrar" in normalizedTitle -> Icons.Filled.AttachMoney
+        "pagar" in normalizedTitle -> Icons.Filled.Payment
+        "gasto" in normalizedTitle -> Icons.Filled.ReceiptLong
+        "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Icons.Filled.Assessment
+        "efectivo" in normalizedTitle || "flujo" in normalizedTitle || "banco" in normalizedTitle -> Icons.Filled.AccountBalanceWallet
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Icons.Filled.Build
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Icons.Filled.Refresh
+        "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Icons.Filled.Security
+        else -> Icons.Filled.Info
     }
     Card(
         shape = RoundedCornerShape(21.dp),
@@ -5685,8 +5705,11 @@ private fun PanelCard(title: String, detail: String) {
                 Modifier.size(34.dp).background(accent.copy(alpha = 0.17f), RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    Modifier.size(9.dp).background(accent, RoundedCornerShape(5.dp))
+                Icon(
+                    symbol,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(21.dp)
                 )
             }
             Column(
