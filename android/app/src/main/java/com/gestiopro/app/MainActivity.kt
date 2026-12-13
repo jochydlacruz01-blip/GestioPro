@@ -4881,7 +4881,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         Field("Importe del pago (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
 
         Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod") }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { method ->
                     DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
@@ -4973,7 +4973,7 @@ catch (failure: Exception) {
         }
         Field("Importe del ${if (customerAccount) "abono" else "pago"} (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text("Método: $paymentMethod")
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
@@ -5049,7 +5049,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
         Field("Importe del abono (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
 
         Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método: $paymentMethod") }
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod") }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { method ->
                     DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
@@ -5203,7 +5203,7 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
         Field("Descripción *", description, { description = it })
         Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text("Método de pago: $method")
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
