@@ -5419,18 +5419,34 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                     onClick = { onSelect(destination) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp),
                     shape = RoundedCornerShape(13.dp),
-                    color = if (active) Color(0xFF073F75) else Color.Transparent,
-                    border = if (active) androidx.compose.foundation.BorderStroke(1.dp, Blue) else null
+                    color = if (active) Color(0xFF103B68) else Color(0xFF0A1A35),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (active) sectionAccentColor(destination).copy(alpha = 0.82f)
+                        else Color(0xFF315078).copy(alpha = 0.42f)
+                    ),
+                    shadowElevation = if (active) 5.dp else 1.dp
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                listOf(
+                                    if (active) Color(0xFF124B78) else Color(0xFF0C203D),
+                                    if (active) Color(0xFF182A50) else Color(0xFF111B38)
+                                )
+                            )
+                        ).padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        Box(Modifier.size(31.dp).background(sectionAccentColor(destination).copy(alpha = if (active) 0.22f else 0.12f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(19.dp))
+                        Box(Modifier.size(33.dp).background(sectionAccentColor(destination).copy(alpha = if (active) 0.26f else 0.16f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(20.dp))
                         }
-                        Text(label, color = if (active) Color.White else Muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(label, color = if (active) Color.White else Color(0xFFD0DCEE), fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        if (active) {
+                            Spacer(Modifier.weight(1f))
+                            Box(Modifier.size(6.dp).background(sectionAccentColor(destination), androidx.compose.foundation.shape.CircleShape))
+                        }
                     }
                 }
             }
