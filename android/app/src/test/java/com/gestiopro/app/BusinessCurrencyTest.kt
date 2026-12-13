@@ -34,4 +34,18 @@ class BusinessCurrencyTest {
             BusinessCurrency.code = "DOP"
         }
     }
+    @Test
+    fun formatsLongAmountsWithoutLosingCentPrecision() {
+        try {
+            BusinessCurrency.code = "USD"
+            val formatted = BusinessCurrency.format(Long.MAX_VALUE)
+
+            assertTrue(formatted.startsWith("US$ "))
+            assertTrue(formatted.endsWith("07"))
+            assertEquals(Long.MAX_VALUE.toString(), formatted.filter { it.isDigit() })
+        } finally {
+            BusinessCurrency.code = "DOP"
+        }
+    }
+
 }
