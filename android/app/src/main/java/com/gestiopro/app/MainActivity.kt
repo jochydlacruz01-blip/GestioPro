@@ -4507,7 +4507,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     val selected = products.firstOrNull { it.id == selectedId }
     EditorCard("Ajustar inventario") {
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty()) {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -4541,7 +4541,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
 catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar ajuste") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Guardando…" else "Guardar ajuste", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -4671,7 +4671,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
 catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar cliente") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Guardando…" else "Guardar cliente", fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -4749,7 +4749,7 @@ catch (error: Exception) {
                     onExternalPickerFinished()
                     formError = error.message ?: "No se pudo abrir el selector de imágenes."
                 }
-            }, modifier = Modifier.weight(1f)) {
+            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text("Elegir imagen")
             }
             OutlinedButton(onClick = {
@@ -4771,7 +4771,7 @@ catch (error: Exception) {
                     cameraUri = null
                     formError = error.message ?: "No se pudo abrir la cámara."
                 }
-            }, modifier = Modifier.weight(1f)) {
+            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text("Tomar foto")
             }
         }
@@ -4782,7 +4782,7 @@ catch (error: Exception) {
         Field("Precio de venta (${BusinessCurrency.symbol()})", price, { price = it }, KeyboardType.Decimal)
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Box {
-            OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text(suppliers.firstOrNull { it.id == selectedSupplierId }?.name ?: "Proveedor: sin asignar")
             }
             DropdownMenu(expanded = supplierMenuExpanded, onDismissRequest = { supplierMenuExpanded = false }) {
@@ -4844,7 +4844,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
 catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar proveedor") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Guardando…" else "Guardar proveedor", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -5112,8 +5112,10 @@ catch (failure: Exception) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja") }
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja", fontWeight = FontWeight.Bold) }
         if (history.isNotEmpty()) {
             Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
             history.take(5).forEach { entry ->
@@ -5168,8 +5170,10 @@ catch (failure: Exception) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco") }
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
         if (history.isNotEmpty()) {
             Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
             history.take(5).forEach { entry ->
