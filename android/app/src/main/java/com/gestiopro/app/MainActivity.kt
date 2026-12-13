@@ -1838,7 +1838,11 @@ catch (e: Exception) {
                                     Text("STOCK BAJO · Alcanzó el punto de pedido", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         TextButton(onClick = { editingProductId = p.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
                                         TextButton(onClick = {
                                             pendingProductPhotoId = p.id
@@ -1853,7 +1857,11 @@ catch (error: Exception) {
                                             }
                                         }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto", fontWeight = FontWeight.SemiBold) }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         TextButton(
                                             enabled = ProductPhotoSharing.hasProductPhoto(context, p.id),
                                             onClick = {
@@ -4297,16 +4305,16 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     EditorCard(title) {
         Box {
-            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor") }
+            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
-                DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor") }, onClick = { partyId = ""; partyExpanded = false })
-                parties.forEach { p -> DropdownMenuItem(text = { Text(p.second) }, onClick = { partyId = p.first; partyExpanded = false }) }
+                DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
+                parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
             }
         }
         Box {
-            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(selected?.name ?: "Seleccionar producto") }
+            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(selected?.name ?: "Seleccionar producto", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             DropdownMenu(expanded = productExpanded, onDismissRequest = { productExpanded = false }) {
-                products.forEach { p -> DropdownMenuItem(text = { Text(p.name + " · stock " + quantity(p.stockMilliUnits)) }, onClick = { productId = p.id; priceText = BigDecimal.valueOf(if (isSale) p.priceCents else p.costCents, 2).toPlainString(); productExpanded = false }) }
+                products.forEach { p -> DropdownMenuItem(text = { Text(p.name + " · stock " + quantity(p.stockMilliUnits), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { productId = p.id; priceText = BigDecimal.valueOf(if (isSale) p.priceCents else p.costCents, 2).toPlainString(); productExpanded = false }) }
             }
         }
         Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
