@@ -3783,7 +3783,7 @@ private fun SaleReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(sale?.let { "Venta ${it.id.take(8)} · total ${money(it.totalCents)}" } ?: "Seleccionar venta")
+                Text(sale?.let { "Venta ${it.id.take(8)} · total ${money(it.totalCents)}" } ?: "Seleccionar venta", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = saleExpanded, onDismissRequest = { saleExpanded = false }) {
                 sales.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
@@ -3803,7 +3803,7 @@ private fun SaleReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(selected?.line?.description ?: "Agregar artículo vendido")
+                Text(selected?.line?.description ?: "Agregar artículo vendido", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
@@ -3900,7 +3900,7 @@ catch (e: Exception) {
         if (settlement == "refund") {
             Box {
                 OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text("Método del reembolso: $refundPaymentMethod")
+                    Text("Método del reembolso: $refundPaymentMethod", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia").forEach { method ->
@@ -4167,7 +4167,7 @@ catch (e: Exception) {
         if (settlement == "refund") {
             Box {
                 OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Método del reembolso recibido: $refundPaymentMethod")
+                    Text("Método del reembolso recibido: $refundPaymentMethod", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia").forEach { method ->
