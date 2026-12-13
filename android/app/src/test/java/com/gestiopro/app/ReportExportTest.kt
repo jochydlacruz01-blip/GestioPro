@@ -9,6 +9,7 @@ import com.gestiopro.app.data.local.PayableAgingRow
 import com.gestiopro.app.data.local.inventoryMovementsCsv
 import com.gestiopro.app.data.local.receivablesAgingCsv
 import com.gestiopro.app.data.local.payablesAgingCsv
+import com.gestiopro.app.data.local.currencyDetails
 import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
 import com.gestiopro.app.data.local.periodCashBreakdown
