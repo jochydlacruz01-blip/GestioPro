@@ -4844,7 +4844,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     val scope = rememberCoroutineScope()
     EditorCard("Registrar pago a proveedor") {
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = purchases.isNotEmpty()) {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = purchases.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 val selected = purchases.firstOrNull { it.id == purchaseId }
                 Text(selected?.let { purchase ->
                     val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
@@ -4882,7 +4882,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar pago") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar pago", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -4929,7 +4929,9 @@ catch (failure: Exception) {
             OutlinedButton(
                 onClick = { expanded = true },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = accounts.isNotEmpty() && !busy
+                enabled = accounts.isNotEmpty() && !busy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
                 Text(selected?.let {
                     "${it.name} · Deuda inicial ${money(it.openingBalanceCents)} · Pendiente ${money(it.balanceCents)}"
@@ -5010,7 +5012,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
     val scope = rememberCoroutineScope()
     EditorCard("Registrar abono a una venta") {
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = sales.isNotEmpty()) {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = sales.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 val selected = sales.firstOrNull { it.id == saleId }
                 Text(selected?.let { sale ->
                     val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
@@ -5048,7 +5050,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Registrando…" else "Registrar abono") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar abono", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -5206,7 +5208,7 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Registrar gasto") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Registrar gasto", fontWeight = FontWeight.Bold) }
     }
 }
 
