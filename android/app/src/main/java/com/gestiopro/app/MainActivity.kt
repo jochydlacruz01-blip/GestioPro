@@ -5083,10 +5083,32 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
 
 @Composable
 private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val normalizedTitle = title.lowercase(Locale.ROOT)
+    val accent = when {
+        "venta" in normalizedTitle -> Color(0xFF29C7F2)
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
+        "producto" in normalizedTitle || "inventario" in normalizedTitle -> Color(0xFF35D4C5)
+        "cliente" in normalizedTitle -> Color(0xFFFFB45C)
+        "gasto" in normalizedTitle || "pago" in normalizedTitle || "abono" in normalizedTitle -> Color(0xFFFFA86B)
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
+        else -> Color(0xFFB58AFF)
+    }
+    val symbol = when {
+        "venta" in normalizedTitle -> Icons.Filled.AddShoppingCart
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Icons.Filled.ShoppingBag
+        "producto" in normalizedTitle || "inventario" in normalizedTitle -> Icons.Filled.Inventory
+        "cliente" in normalizedTitle -> Icons.Filled.People
+        "gasto" in normalizedTitle -> Icons.Filled.ReceiptLong
+        "pago" in normalizedTitle || "abono" in normalizedTitle -> Icons.Filled.Payment
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Icons.Filled.Build
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Icons.Filled.Refresh
+        else -> Icons.Filled.Edit
+    }
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.48f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
@@ -5104,9 +5126,11 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Box(
-                        Modifier.width(4.dp).height(23.dp)
-                            .background(Color(0xFF9A70FF), RoundedCornerShape(4.dp))
-                    )
+                        Modifier.size(36.dp).background(accent.copy(alpha = 0.17f), RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                    }
                     Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                 }
                 content()
