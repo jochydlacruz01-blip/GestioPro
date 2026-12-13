@@ -3095,7 +3095,8 @@ catch (error: Exception) {
                 title = { Text("Confirmar anulación") },
                 text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(
+                        colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = {
                         transferScope.launch {
                             try {
                                 withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidSale(saleToCancel.id, LocalDateTime.now().toString()) }
@@ -3121,7 +3122,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                 title = { Text("Confirmar anulación") },
                 text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(
+                        colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = {
                         transferScope.launch {
                             try {
                                 withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidPurchase(purchaseToCancel.id, LocalDateTime.now().toString()) }
@@ -3159,6 +3161,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                 },
                 confirmButton = {
                     TextButton(
+                        colors = ButtonDefaults.textButtonColors(contentColor = Red),
                         enabled = expenseVoidReason.trim().length >= 3,
                         onClick = {
                             transferScope.launch {
