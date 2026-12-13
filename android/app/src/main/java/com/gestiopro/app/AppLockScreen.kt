@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,9 +97,9 @@ private fun SecurityBrandMark(size: androidx.compose.ui.unit.Dp, accent: Color) 
                 Brush.linearGradient(listOf(Color(0xFF06283D), Color(0xFF123F72), Color(0xFF102044))),
                 RoundedCornerShape(size * 0.28f)
             )
-            .then(
-                Modifier.background(Color.Transparent, RoundedCornerShape(size * 0.28f))
-                    .padding(1.dp)
+            .border(
+                androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.72f)),
+                RoundedCornerShape(size * 0.28f)
             ),
         contentAlignment = Alignment.Center
     ) {
