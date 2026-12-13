@@ -160,7 +160,14 @@ fun ProductionModuleEditor(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Producto terminado", fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { outputMenu = true }, enabled = products.any { it.active }) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { outputMenu = true },
+                    enabled = products.any { it.active },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFF9A70).copy(alpha = 0.75f)),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) {
                     Text(output?.name ?: "Seleccionar producto")
                 }
                 DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
@@ -204,7 +211,14 @@ fun ProductionModuleEditor(
                     Spacer(Modifier.height(2.dp))
                     Text("Ingredientes consumidos", fontWeight = FontWeight.SemiBold)
                     Text("Selecciona cada ingrediente que ya esté registrado en Inventario. PrimordiaSyn usará su costo promedio y descontará sus existencias.")
-                    TextButton(onClick = { ingredientMenu = true }, enabled = products.any { it.active && it.id != outputProductId }) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { ingredientMenu = true },
+                        enabled = products.any { it.active && it.id != outputProductId },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFF9A70).copy(alpha = 0.75f)),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) {
                         Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente")
                     }
                     DropdownMenu(expanded = ingredientMenu, onDismissRequest = { ingredientMenu = false }) {
