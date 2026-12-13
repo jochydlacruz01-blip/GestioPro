@@ -144,8 +144,42 @@ fun ProductionModuleEditor(
         }
         Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !recipeMode, onClick = { recipeMode = false; error = null }, label = { Text("Producción rápida") })
-            FilterChip(selected = recipeMode, onClick = { recipeMode = true; error = null }, label = { Text("Por receta") })
+            FilterChip(
+                selected = !recipeMode,
+                onClick = { recipeMode = false; error = null },
+                label = { Text("Producción rápida") },
+                shape = RoundedCornerShape(13.dp),
+                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                    containerColor = Color(0xFF0A1730),
+                    labelColor = Color(0xFFB9C9E8),
+                    selectedContainerColor = Color(0xFFFF9A70).copy(alpha = 0.22f),
+                    selectedLabelColor = Color.White
+                ),
+                border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = !recipeMode,
+                    borderColor = Color(0xFF496486),
+                    selectedBorderColor = Color(0xFFFF9A70)
+                )
+            )
+            FilterChip(
+                selected = recipeMode,
+                onClick = { recipeMode = true; error = null },
+                label = { Text("Por receta") },
+                shape = RoundedCornerShape(13.dp),
+                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                    containerColor = Color(0xFF0A1730),
+                    labelColor = Color(0xFFB9C9E8),
+                    selectedContainerColor = Color(0xFFFF9A70).copy(alpha = 0.22f),
+                    selectedLabelColor = Color.White
+                ),
+                border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = recipeMode,
+                    borderColor = Color(0xFF496486),
+                    selectedBorderColor = Color(0xFFFF9A70)
+                )
+            )
         }
         Text(if (recipeMode) "Por receta: descuenta automáticamente ingredientes del inventario y suma los costos adicionales al lote." else "Producción rápida: registra la cantidad y el costo total del lote. No descuenta ingredientes del inventario.", style = MaterialTheme.typography.bodySmall)
         Card(
@@ -256,7 +290,7 @@ fun ProductionModuleEditor(
                         } catch (failure: Exception) {
                             error = failure.message ?: "No se pudo agregar el ingrediente."
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Agregar ingrediente") }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB85F43), contentColor = Color.White)) { Text("Agregar ingrediente", fontWeight = FontWeight.SemiBold) }
                     ingredients.forEachIndexed { index, line ->
                         val product = products.firstOrNull { it.id == line.productId }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
