@@ -3182,7 +3182,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                 onDismissRequest = { expenseToVoid = null },
                 title = { Text("Anular gasto") },
                 text = {
-                    Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceIn(280f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("El gasto dejará de afectar los reportes, pero su registro y motivo se conservarán en el historial.")
                         OutlinedTextField(
                             value = expenseVoidReason,
@@ -3256,7 +3256,7 @@ catch (error: Exception) {
                 title = { Text("Proteger copia de seguridad") },
                 text = {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceIn(280f, 520f).dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text("Crea un PIN alfanumérico de exactamente 6 caracteres. Puedes combinar letras y números, sin espacios ni símbolos. Las copias antiguas seguirán aceptando la contraseña original con la que fueron creadas. Guarda el PIN en un lugar seguro: no se puede recuperar si lo pierdes.")
@@ -3307,7 +3307,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                 title = { Text("Restaurar copia cifrada") },
                 text = {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceIn(280f, 520f).dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text("Selecciona el respaldo. Si es un respaldo antiguo de archivo SQLite, deja la contraseña vacía. Si fue creado con cifrado, escribe su contraseña original; los respaldos nuevos usan un PIN de 6 caracteres. Los datos actuales solo se reemplazarán después de verificar el archivo.")
@@ -4567,7 +4567,7 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
         title = { Text("Editar producto") },
         text = {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceIn(280f, 520f).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 DialogField(sku, { sku = it }, "Código SKU")
@@ -4600,7 +4600,7 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
         onDismissRequest = onDismiss,
         title = { Text("Editar cliente") },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceIn(280f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogField(name, { name = it }, "Nombre")
                 DialogField(document, { document = it }, "Documento")
                 DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
@@ -4631,7 +4631,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
         onDismissRequest = onDismiss,
         title = { Text("Editar proveedor") },
         text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceIn(280f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogField(name, { name = it }, "Nombre o razón social")
                 DialogField(document, { document = it }, "RNC / documento")
                 DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
