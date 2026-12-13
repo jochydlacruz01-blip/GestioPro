@@ -2645,8 +2645,8 @@ catch (failure: Exception) {
                         }
                         item {
                             Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
-                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth()) { Text("Actualizar flujo de efectivo") }
-                            OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth()) { Text("Abrir reportes completos") }
+                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold) }
                         }
                     }
                     Section.REPORTS -> {
@@ -2824,8 +2824,8 @@ catch (error: Exception) {
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { backupPassword = ""; backupPasswordConfirm = ""; showBackupPasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Crear respaldo cifrado") }
-                                OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f)) { Text("Restaurar respaldo") }
+                                OutlinedButton(onClick = { backupPassword = ""; backupPasswordConfirm = ""; showBackupPasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Crear respaldo cifrado", fontWeight = FontWeight.Bold) }
+                                OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Restaurar respaldo", fontWeight = FontWeight.Bold) }
                             }
                         }
                         item {
@@ -2969,11 +2969,11 @@ catch (error: Exception) {
                         item {
                             ReportSectionHeader("Exportaciones del reporte")
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
+                                Button(onClick = { refresh++ }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Actualizar", fontWeight = FontWeight.ExtraBold) }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("CSV") }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar CSV." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Green), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("CSV", fontWeight = FontWeight.Bold) }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportPdfLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".pdf") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f)) { Text("PDF") }
+catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector para exportar PDF." } }, enabled = r != null && profit != null && validReportRange, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Red.copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8798)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("PDF", fontWeight = FontWeight.Bold) }
                             }
                         }
                         item {
@@ -2986,8 +2986,12 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
 catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector del inventario." }
                                     },
                                     enabled = !transferBusy && !reportAuxiliariesLoading && validReportRange,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Exportar entradas y salidas de inventario (CSV)") }
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.72f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
+                                ) { Text("Exportar entradas y salidas de inventario (CSV)", fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = {
                                         onExternalPickerStarted()
@@ -2996,8 +3000,12 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
 catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxC." }
                                     },
                                     enabled = !transferBusy && !reportAuxiliariesLoading,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Exportar auxiliar de CxC (CSV)") }
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.72f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
+                                ) { Text("Exportar auxiliar de CxC (CSV)", fontWeight = FontWeight.Bold) }
                                 OutlinedButton(
                                     onClick = {
                                         onExternalPickerStarted()
@@ -3006,8 +3014,12 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
 catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?: "No se pudo abrir el selector de CxP." }
                                     },
                                     enabled = !transferBusy && !reportAuxiliariesLoading,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Exportar auxiliar de CxP (CSV)") }
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.72f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
+                                ) { Text("Exportar auxiliar de CxP (CSV)", fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
