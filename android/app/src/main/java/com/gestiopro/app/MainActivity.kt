@@ -1230,12 +1230,15 @@ catch (error: Exception) {
                         item {
                             val activeProducts = products.filter { it.active }
                             val lowStock = activeProducts.filter { product ->
-                                val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
-                                isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                                !isOutOfStock(product.stockMilliUnits) && run {
+                                    val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
+                                    isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                                }
                             }
                             val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                             val available = (activeProducts.size - outOfStock).coerceAtLeast(0)
-                            val availabilityPercent = if (activeProducts.isEmpty()) 0 else (available * 100 / activeProducts.size)
+                            val inventoryHealth = calculateInventoryHealth(activeProducts.size, lowStock.size, outOfStock)
+                            val availabilityPercent = inventoryHealth.healthyPercent
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1283,7 +1286,7 @@ catch (error: Exception) {
                                         }
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text("$availabilityPercent%", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Disponible", color = Muted, fontSize = 10.sp)
+                                            Text("Stock saludable", color = Muted, fontSize = 10.sp)
                                         }
                                     }
                                 }
