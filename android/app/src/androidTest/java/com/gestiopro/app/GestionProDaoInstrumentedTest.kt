@@ -2263,7 +2263,7 @@ class GestionProDaoInstrumentedTest {
         val transaction = dao.periodTransactionsPage(start, end, 50, 0).single { it.referenceId == "delivery-sale" }
         assertEquals(9_500L, transaction.amountCents)
         assertEquals(9_500L, transaction.balanceImpactCents)
-        assertTrue("El detalle debe identificar el cargo separado.", transaction.details.contains("Delivery RD$ 5.00"))
+        assertTrue("El detalle debe identificar el cargo separado.", transaction.details.contains("Delivery ¤ 5.00"))
 
         // Delivery is a service charge and must not inflate product gross profit.
         assertEquals(4_000L, dao.periodProfit(start, end).grossProfitCents)
