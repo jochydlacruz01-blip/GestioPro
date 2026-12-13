@@ -5110,37 +5110,43 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
         "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Icons.Filled.Refresh
         else -> Icons.Filled.Edit
     }
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(Color(0xFF103B55), Panel, Color(0xFF241B45).copy(alpha = 0.72f))
+        Card(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(Color(0xFF103B55), Panel, Color(0xFF241B45).copy(alpha = 0.72f))
+                        )
                     )
-                )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp),
-            content = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Box(
-                        Modifier.size(36.dp).background(accent.copy(alpha = 0.17f), RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+                content = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                        Box(
+                            Modifier.size(36.dp).background(accent.copy(alpha = 0.17f), RoundedCornerShape(11.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                        }
+                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     }
-                    Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    content()
                 }
-                content()
             }
-        )
+        }
     }
 }
 
