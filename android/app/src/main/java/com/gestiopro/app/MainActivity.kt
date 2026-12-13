@@ -5889,10 +5889,9 @@ private fun PanelCard(title: String, detail: String) {
                         listOf(accent.copy(alpha = 0.22f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.30f))
                     )
                 ),
-                verticalAlignment = Alignment.Stretch
             ) {
                 Box(
-                    Modifier.width(4.dp).fillMaxHeight().background(
+                    Modifier.width(4.dp).heightIn(min = 72.dp).fillMaxHeight().background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(
                             listOf(accent, accent.copy(alpha = 0.22f))
                         )
