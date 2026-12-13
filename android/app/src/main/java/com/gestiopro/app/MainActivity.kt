@@ -1366,7 +1366,7 @@ catch (error: Exception) {
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Box(Modifier.size(7.dp).background(Gold, RoundedCornerShape(50)))
-                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     Text("Revisar", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
@@ -5048,13 +5048,13 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 Text(selected?.let { sale ->
                     val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
                     "$customerName · Venta ${sale.id.take(8)} · saldo ${money(sale.balanceCents)}"
-                } ?: "Seleccionar venta pendiente")
+                } ?: "Seleccionar venta pendiente", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 sales.forEach { s ->
                     val customerName = customers.firstOrNull { it.id == s.customerId }?.name ?: "Venta directa"
                     DropdownMenuItem(
-                        text = { Text("$customerName · Venta ${s.id.take(8)} · ${money(s.balanceCents)}") },
+                        text = { Text("$customerName · Venta ${s.id.take(8)} · ${money(s.balanceCents)}", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         onClick = { saleId = s.id; expanded = false }
                     )
                 }
