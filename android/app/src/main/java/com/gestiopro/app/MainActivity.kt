@@ -2725,7 +2725,7 @@ catch (error: Exception) {
                             }
                         }
                         item {
-                            Text("Auxiliar de movimientos de inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            ReportSectionHeader("Auxiliar de movimientos de inventario")
                             Text("Entradas y salidas registradas en el historial real de inventario, dentro del rango seleccionado.", color = Muted, fontSize = 12.sp)
                             if (reportAuxiliariesLoading) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2769,7 +2769,7 @@ catch (error: Exception) {
                             )
                         }
                         item {
-                            Text("Auxiliar de cuentas por cobrar (CxC)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            ReportSectionHeader("Auxiliar de cuentas por cobrar (CxC)")
                             Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 12.sp)
                         }
                         item {
@@ -2812,7 +2812,7 @@ catch (error: Exception) {
                         }
 
                         item {
-                            Text("Auxiliar de cuentas por pagar (CxP)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            ReportSectionHeader("Auxiliar de cuentas por pagar (CxP)")
                             Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 12.sp)
                         }
                         item {
@@ -2853,7 +2853,7 @@ catch (error: Exception) {
                             }
                         }
 
-                        item { Text("Historial de cierres", color = Color.White, fontWeight = FontWeight.Bold) }
+                        item { ReportSectionHeader("Historial de cierres") }
                         if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
                         items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
@@ -2863,6 +2863,7 @@ catch (error: Exception) {
                             )
                         }
                         item {
+                            ReportSectionHeader("Exportaciones del reporte")
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { refresh++ }, modifier = Modifier.weight(1f)) { Text("Actualizar") }
                                 OutlinedButton(onClick = { onExternalPickerStarted(); try { reportExportLauncher.launch("PrimordiaSyn-reporte-" + reportStartDate + "-al-" + reportEndDate + ".csv") } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -5685,6 +5686,34 @@ private fun Metric(
             )
             if (!compact) Text("Dato actualizado desde tus registros", color = Color(0xFFC2D5EE), fontSize = 10.sp)
         }
+    }
+}
+
+@Composable
+private fun ReportSectionHeader(title: String) {
+    val normalizedTitle = title.lowercase(Locale.ROOT)
+    val accent = when {
+        "inventario" in normalizedTitle -> Color(0xFF35D4C5)
+        "cobrar" in normalizedTitle -> Color(0xFF42D99A)
+        "pagar" in normalizedTitle -> Color(0xFFFF8A75)
+        "export" in normalizedTitle -> Color(0xFF7898FF)
+        else -> Color(0xFF54C7FF)
+    }
+    val symbol = when {
+        "inventario" in normalizedTitle -> Icons.Filled.Inventory
+        "cobrar" in normalizedTitle -> Icons.Filled.AttachMoney
+        "pagar" in normalizedTitle -> Icons.Filled.Payment
+        else -> Icons.Filled.Assessment
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(accent.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 13.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
+        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 }
 
