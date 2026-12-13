@@ -1516,6 +1516,7 @@ catch (error: Exception) {
                                 customer.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
                                 customer.phone.lowercase(Locale.ROOT).contains(normalizedCustomerFilter)
                         }
+                        item { ReportSectionHeader("Directorio de clientes") }
                         item {
                             CustomerEditor { name, doc, phone, address, openingBalance, openingBalanceDate ->
                                 try {
@@ -1842,6 +1843,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 supplier.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
                                 supplier.phone.lowercase(Locale.ROOT).contains(normalizedSupplierFilter)
                         }
+                        item { ReportSectionHeader("Directorio de proveedores") }
                         item {
                             SupplierEditor { name, document, phone, address, openingBalance, openingBalanceDate ->
                                 withContext(Dispatchers.IO) {
@@ -1885,7 +1887,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         items(visibleSuppliers, key = { it.id }) { supplier ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address + if (supplier.active) "\nActivo" else "\nArchivado")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     TextButton(onClick = { editingSupplierId = supplier.id }) { Text("Editar") }
                                      TextButton(onClick = {
                                          expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
