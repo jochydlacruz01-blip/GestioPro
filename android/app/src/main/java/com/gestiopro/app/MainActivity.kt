@@ -1867,8 +1867,7 @@ catch (error: Exception) {
 catch (error: Exception) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
-                                            }
-                                        , colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold) }
+                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold) }
                                         TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
