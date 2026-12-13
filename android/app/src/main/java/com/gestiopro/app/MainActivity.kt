@@ -4342,7 +4342,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         Text(
                             quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
                             color = Muted,
