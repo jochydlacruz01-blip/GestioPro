@@ -5878,46 +5878,51 @@ private fun PanelCard(title: String, detail: String) {
     ) {
         Card(
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-            shape = RoundedCornerShape(21.dp),
+            shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.62f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(accent.copy(alpha = 0.28f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.42f))
+                Modifier.fillMaxWidth().background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.22f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.30f))
+                    )
+                ),
+                verticalAlignment = Alignment.Stretch
+            ) {
+                Box(
+                    Modifier.width(4.dp).fillMaxHeight().background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(accent, accent.copy(alpha = 0.22f))
                         )
                     )
-                    .padding(15.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Box(
-                Modifier.size(34.dp).background(accent.copy(alpha = 0.17f), RoundedCornerShape(11.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    symbol,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(21.dp)
                 )
+                Row(
+                    Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        Modifier.size(38.dp).background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(accent.copy(alpha = 0.28f), accent.copy(alpha = 0.09f))
+                            ),
+                            RoundedCornerShape(12.dp)
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                    }
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 19.sp)
+                        Text(detail, color = Color(0xFFD0DDF0), fontSize = 12.sp, lineHeight = 18.sp)
+                    }
+                }
             }
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 19.sp)
-                Text(
-                    detail,
-                    color = Color(0xFFC2D5EE),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
-                )
-            }
-        }
         }
     }
 }
