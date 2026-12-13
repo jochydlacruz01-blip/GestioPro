@@ -5816,20 +5816,25 @@ private fun PanelCard(title: String, detail: String) {
         "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Icons.Filled.Security
         else -> Icons.Filled.Info
     }
-    Card(
-        shape = RoundedCornerShape(21.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .background(
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.28f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.42f))
+        Card(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            shape = RoundedCornerShape(21.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.28f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.42f))
+                        )
                     )
-                )
-                .padding(15.dp),
+                    .padding(15.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -5856,6 +5861,7 @@ private fun PanelCard(title: String, detail: String) {
                     lineHeight = 18.sp
                 )
             }
+        }
         }
     }
 }
