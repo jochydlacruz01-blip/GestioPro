@@ -2831,8 +2831,8 @@ catch (error: Exception) {
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { backupPassword = ""; backupPasswordConfirm = ""; showBackupPasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Crear respaldo cifrado", fontWeight = FontWeight.Bold) }
-                                OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Restaurar respaldo", fontWeight = FontWeight.Bold) }
+                                OutlinedButton(onClick = { backupPassword = ""; backupPasswordConfirm = ""; showBackupPasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Crear respaldo cifrado", fontWeight = FontWeight.Bold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                                OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Restaurar respaldo", fontWeight = FontWeight.Bold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             }
                         }
                         item {
@@ -4391,7 +4391,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             )
             Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
             Box {
-                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod") }
+                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia").forEach { method ->
                         DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -4432,7 +4432,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                 if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                     Box {
-                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod") }
+                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                         DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                             listOf("Efectivo", "Transferencia").forEach { method ->
                                 DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -4444,7 +4444,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             } else {
                 Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
                 Box {
-                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod") }
+                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                     DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                         listOf("Efectivo", "Transferencia").forEach { method ->
                             DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -4894,7 +4894,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         Field("Importe del pago (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
 
         Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod") }
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { method ->
                     DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
@@ -4987,7 +4987,7 @@ catch (failure: Exception) {
         Field("Importe del ${if (customerAccount) "abono" else "pago"} (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text("Método: $paymentMethod")
+                Text("Método: $paymentMethod", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { method ->
@@ -5062,7 +5062,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
         Field("Importe del abono (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
 
         Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod") }
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { method ->
                     DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
