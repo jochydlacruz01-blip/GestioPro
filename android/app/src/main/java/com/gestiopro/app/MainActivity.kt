@@ -1014,7 +1014,7 @@ catch (error: Exception) {
                     NavigationBarItem(
                         selected = section == Section.HOME,
                         onClick = { section = Section.HOME },
-                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null, tint = sectionAccentColor(Section.HOME)) }, 
                         label = { Text("Inicio") },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
@@ -1025,7 +1025,7 @@ catch (error: Exception) {
                     NavigationBarItem(
                         selected = section == Section.SALES,
                         onClick = { section = Section.SALES },
-                        icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = null) },
+                        icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = null, tint = sectionAccentColor(Section.SALES)) }, 
                         label = { Text("Ventas") },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
@@ -1036,7 +1036,7 @@ catch (error: Exception) {
                     NavigationBarItem(
                         selected = section == Section.PRODUCTS,
                         onClick = { section = Section.PRODUCTS },
-                        icon = { Icon(Icons.Filled.Inventory, contentDescription = null) },
+                        icon = { Icon(Icons.Filled.Inventory, contentDescription = null, tint = sectionAccentColor(Section.PRODUCTS)) }, 
                         label = { Text("Inventario") },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
@@ -1047,7 +1047,7 @@ catch (error: Exception) {
                     NavigationBarItem(
                         selected = section !in setOf(Section.HOME, Section.SALES, Section.PRODUCTS),
                             onClick = { showMoreMenu = true },
-                            icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null) },
+                            icon = { Icon(Icons.Filled.MoreHoriz, contentDescription = null, tint = Color(0xFFB8C7DA)) }, 
                             label = { Text("Más") },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Color(0xFF08DFFF), selectedTextColor = Color(0xFF08DFFF),
@@ -1085,6 +1085,7 @@ catch (error: Exception) {
                                     else -> Icons.Filled.HelpOutline
                                 }
                                 val selected = section == destination
+                                val menuAccent = sectionAccentColor(destination)
                                 Surface(
                                     onClick = { section = destination; showMoreMenu = false },
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1110,12 +1111,12 @@ catch (error: Exception) {
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Color(0xFF08DFFF).copy(alpha = 0.13f)
+                                            color = menuAccent.copy(alpha = if (selected) 0.24f else 0.14f)
                                         ) {
                                             Icon(
                                                 imageVector = menuIcon,
                                                 contentDescription = null,
-                                                tint = if (selected) Color(0xFF39E7FF) else Color(0xFF08CFFF),
+                                                tint = menuAccent,
                                                 modifier = Modifier.padding(8.dp).size(21.dp)
                                             )
                                         }
