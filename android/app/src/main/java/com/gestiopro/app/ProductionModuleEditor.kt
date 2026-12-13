@@ -97,11 +97,11 @@ fun ProductionModuleEditor(
 
     // Keep production inputs visually consistent with the PrimordiaSyn dark interface.
     val productionFieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Color(0xFFFF9A70),
+        focusedBorderColor = Color(0xFF08DFFF),
         unfocusedBorderColor = Color(0xFF496486),
-        focusedLabelColor = Color(0xFFFF9A70),
+        focusedLabelColor = Color(0xFF08DFFF),
         unfocusedLabelColor = Color(0xFFB9C9E8),
-        cursorColor = Color(0xFFFF9A70),
+        cursorColor = Color(0xFF08DFFF),
         focusedTextColor = Color.White,
         unfocusedTextColor = Color.White,
         focusedContainerColor = Color(0xFF0A1730),
@@ -133,9 +133,9 @@ fun ProductionModuleEditor(
         Column(Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             androidx.compose.foundation.layout.Box(
-                Modifier.background(Color(0xFFFF8B62).copy(alpha = 0.18f), RoundedCornerShape(13.dp)).padding(10.dp)
+                Modifier.background(Color(0xFF103B55).copy(alpha = 0.18f), RoundedCornerShape(13.dp)).padding(10.dp)
             ) {
-                Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFFFF9A70), modifier = Modifier.size(24.dp))
+                Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(24.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF08DFFF))
@@ -152,14 +152,14 @@ fun ProductionModuleEditor(
                 colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                     containerColor = Color(0xFF0A1730),
                     labelColor = Color(0xFFB9C9E8),
-                    selectedContainerColor = Color(0xFFFF9A70).copy(alpha = 0.22f),
+                    selectedContainerColor = Color(0xFF08DFFF).copy(alpha = 0.22f),
                     selectedLabelColor = Color.White
                 ),
                 border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = !recipeMode,
                     borderColor = Color(0xFF496486),
-                    selectedBorderColor = Color(0xFFFF9A70)
+                    selectedBorderColor = Color(0xFF08DFFF)
                 )
             )
             FilterChip(
@@ -170,14 +170,14 @@ fun ProductionModuleEditor(
                 colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                     containerColor = Color(0xFF0A1730),
                     labelColor = Color(0xFFB9C9E8),
-                    selectedContainerColor = Color(0xFFFF9A70).copy(alpha = 0.22f),
+                    selectedContainerColor = Color(0xFF08DFFF).copy(alpha = 0.22f),
                     selectedLabelColor = Color.White
                 ),
                 border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = recipeMode,
                     borderColor = Color(0xFF496486),
-                    selectedBorderColor = Color(0xFFFF9A70)
+                    selectedBorderColor = Color(0xFF08DFFF)
                 )
             )
         }
@@ -199,7 +199,7 @@ fun ProductionModuleEditor(
                     enabled = products.any { it.active },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(13.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFF9A70).copy(alpha = 0.75f)),
+                    border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f)),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                 ) {
                     Text(output?.name ?: "Seleccionar producto")
@@ -250,7 +250,7 @@ fun ProductionModuleEditor(
                         enabled = products.any { it.active && it.id != outputProductId },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(13.dp),
-                        border = BorderStroke(1.dp, Color(0xFFFF9A70).copy(alpha = 0.75f)),
+                        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f)),
                         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                     ) {
                         Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente")
@@ -290,7 +290,7 @@ fun ProductionModuleEditor(
                         } catch (failure: Exception) {
                             error = failure.message ?: "No se pudo agregar el ingrediente."
                         }
-                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFB85F43), contentColor = Color.White)) { Text("Agregar ingrediente", fontWeight = FontWeight.SemiBold) }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF176B91), contentColor = Color.White)) { Text("Agregar ingrediente", fontWeight = FontWeight.SemiBold) }
                     ingredients.forEachIndexed { index, line ->
                         val product = products.firstOrNull { it.id == line.productId }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
