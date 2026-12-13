@@ -1201,9 +1201,9 @@ catch (error: Exception) {
                                 Triple("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Color(0xFF08CFFF)),
                                 Triple("Ganancia bruta", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Color(0xFF24E6A0))
                             )
-                            val secondRow = listOf(
-                                Triple("Productos activos", activeProducts.size.toString(), Color(0xFFFFA62B)),
-                                Triple("Clientes", customers.count { it.active }.toString(), Color(0xFFAA68FF))
+                            val financialReceivablesPayables = listOf(
+                                Triple("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Color(0xFF9A70FF)),
+                                Triple("Por pagar", summary?.let { money(it.payablesCents) } ?: "—", Gold)
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1212,9 +1212,13 @@ catch (error: Exception) {
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    secondRow.forEach { (label, value, accent) ->
+                                    financialReceivablesPayables.forEach { (label, value, accent) ->
                                         Metric(label, value, Modifier.weight(1f), accent)
                                     }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Metric("Efectivo disponible", report?.let { money(it.cashAvailableCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
+                                    Metric("Banco disponible", bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric(
@@ -1486,12 +1490,8 @@ catch (error: Exception) {
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Metric("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Modifier.weight(1f), Color(0xFF9A70FF), compact = true)
-                                Metric("Por pagar", summary?.let { money(it.payablesCents) } ?: "—", Modifier.weight(1f), Gold, compact = true)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Metric("Efectivo disponible", report?.let { money(it.cashAvailableCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
-                                Metric("Banco disponible", bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                Metric("Productos activos", products.count { it.active }.toString(), Modifier.weight(1f), Color(0xFFFFA62B), compact = true)
+                                Metric("Clientes", customers.count { it.active }.toString(), Modifier.weight(1f), Color(0xFFAA68FF), compact = true)
                             }
                         }
                         item {
