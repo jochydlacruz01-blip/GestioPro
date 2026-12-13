@@ -117,7 +117,7 @@ fun ProductionModuleEditor(
     )
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.fillMaxWidth().widthIn(max = 900.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             androidx.compose.foundation.layout.Box(
                 Modifier.background(Color(0xFFFF8B62).copy(alpha = 0.18f), RoundedCornerShape(13.dp)).padding(10.dp)
