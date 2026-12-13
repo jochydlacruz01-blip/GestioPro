@@ -1286,7 +1286,7 @@ catch (error: Exception) {
                                             Modifier.weight(1f).background(Color(0xFF123D3A), RoundedCornerShape(14.dp)).padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
-                                            Text("${inventoryHealth.healthyProductCount}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text("${inventoryHealth.healthyProducts}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                                             Text("Saludables", color = Color(0xFFD4E8E4), fontSize = 10.sp)
                                         }
                                         Column(
