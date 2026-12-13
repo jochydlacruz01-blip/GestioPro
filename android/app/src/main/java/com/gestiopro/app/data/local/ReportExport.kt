@@ -165,6 +165,10 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, cu
     }
 }
 
+/** Replaces the neutral ledger marker with the selected business currency for readable details. */
+fun currencyDetails(details: String, currencyCode: String): String =
+    details.replace("¤", if (currencyCode == "USD") "US$" else "RD$")
+
 /** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
 fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
@@ -181,7 +185,7 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
                     row.operationType,
                     row.referenceId,
                     row.counterparty,
-                    row.details.replace("¤", if (currencyCode == "USD") "US$" else "RD$"),
+                    currencyDetails(row.details, currencyCode),
                     amount(row.amountCents),
                     amount(row.cashImpactCents),
                     amount(row.balanceImpactCents),
