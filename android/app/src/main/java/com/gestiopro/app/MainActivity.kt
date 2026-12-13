@@ -5732,13 +5732,21 @@ private fun ReportSectionHeader(title: String) {
         "inventario" in normalizedTitle -> Color(0xFF35D4C5)
         "cobrar" in normalizedTitle -> Color(0xFF42D99A)
         "pagar" in normalizedTitle -> Color(0xFFFF8A75)
-        "export" in normalizedTitle -> Color(0xFF7898FF)
+        "export" in normalizedTitle || "reporte" in normalizedTitle -> Color(0xFF7898FF)
+        "compra" in normalizedTitle -> Color(0xFFB18CFF)
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
+        "producción" in normalizedTitle || "produccion" in normalizedTitle -> Color(0xFFFF8B62)
+        "venta" in normalizedTitle -> Color(0xFF29C7F2)
         else -> Color(0xFF54C7FF)
     }
     val symbol = when {
         "inventario" in normalizedTitle -> Icons.Filled.Inventory
         "cobrar" in normalizedTitle -> Icons.Filled.AttachMoney
         "pagar" in normalizedTitle -> Icons.Filled.Payment
+        "compra" in normalizedTitle -> Icons.Filled.ShoppingBag
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Icons.Filled.Refresh
+        "producción" in normalizedTitle || "produccion" in normalizedTitle -> Icons.Filled.Build
+        "venta" in normalizedTitle -> Icons.Filled.ShoppingCart
         else -> Icons.Filled.Assessment
     }
     Row(
