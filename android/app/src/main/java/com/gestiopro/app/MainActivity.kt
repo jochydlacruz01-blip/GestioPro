@@ -5279,6 +5279,24 @@ private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, 
     }
 }
 
+private fun sectionAccentColor(section: Section): Color = when (section) {
+    Section.HOME -> Color(0xFF58A6FF)
+    Section.SALES -> Color(0xFF29C7F2)
+    Section.PURCHASES -> Color(0xFFB18CFF)
+    Section.PRODUCTS -> Color(0xFF35D4C5)
+    Section.CUSTOMERS -> Color(0xFFFFB45C)
+    Section.SUPPLIERS -> Color(0xFF45D6A4)
+    Section.RECEIVABLES -> Color(0xFF42D99A)
+    Section.PAYABLES -> Color(0xFFFF8A75)
+    Section.EXPENSES -> Color(0xFFFFC15A)
+    Section.CASH_FLOW -> Color(0xFF54C7FF)
+    Section.REPORTS -> Color(0xFF7898FF)
+    Section.BUSINESS_PROFILE -> Color(0xFFB58AFF)
+    Section.PRODUCTION -> Color(0xFFFF8B62)
+    Section.RETURNS, Section.PURCHASE_RETURNS -> Color(0xFF72A7FF)
+    Section.HELP -> Color(0xFF8FD3FF)
+}
+
 @Composable
 private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
     val entries = listOf(
@@ -5334,7 +5352,9 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        Icon(icon, contentDescription = null, tint = if (active) Blue else Muted, modifier = Modifier.size(20.dp))
+                        Box(Modifier.size(31.dp).background(sectionAccentColor(destination).copy(alpha = if (active) 0.22f else 0.12f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(19.dp))
+                        }
                         Text(label, color = if (active) Color.White else Muted, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
