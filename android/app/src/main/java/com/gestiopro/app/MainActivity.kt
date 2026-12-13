@@ -4755,7 +4755,7 @@ catch (error: Exception) {
                     formError = error.message ?: "No se pudo abrir el selector de imágenes."
                 }
             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text("Elegir imagen")
+                Text("Elegir imagen", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             OutlinedButton(onClick = {
                 val directory = File(context.filesDir, "product_images")
@@ -4777,7 +4777,7 @@ catch (error: Exception) {
                     formError = error.message ?: "No se pudo abrir la cámara."
                 }
             }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text("Tomar foto")
+                Text("Tomar foto", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         if (imageUri != null) {
@@ -4788,7 +4788,7 @@ catch (error: Exception) {
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text(suppliers.firstOrNull { it.id == selectedSupplierId }?.name ?: "Proveedor: sin asignar")
+                Text(suppliers.firstOrNull { it.id == selectedSupplierId }?.name ?: "Proveedor: sin asignar", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = supplierMenuExpanded, onDismissRequest = { supplierMenuExpanded = false }) {
                 DropdownMenuItem(text = { Text("Sin proveedor asignado") }, onClick = { selectedSupplierId = null; supplierMenuExpanded = false })
