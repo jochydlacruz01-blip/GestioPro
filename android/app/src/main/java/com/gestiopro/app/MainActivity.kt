@@ -1267,11 +1267,10 @@ catch (error: Exception) {
                                     Metric(
                                         "Compras del mes",
                                         money(monthlyPurchaseHistory.firstOrNull { it.month == LocalDate.now().toString().take(7) }?.totalCents ?: 0L),
-                                        Modifier.weight(1f),
+                                        Modifier.fillMaxWidth(),
                                         Gold,
                                         compact = true
                                     )
-                                    Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -5505,7 +5504,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         Triple("Ayuda y soporte", Icons.Filled.HelpOutline, Section.HELP)
     )
     Column(
-        Modifier.width(208.dp).fillMaxHeight()
+        Modifier.width(232.dp).fillMaxHeight()
             .background(Color(0xFF040E27))
             .padding(horizontal = 11.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -5549,7 +5548,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                         Box(Modifier.size(33.dp).background(sectionAccentColor(destination).copy(alpha = if (active) 0.26f else 0.16f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                             Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(20.dp))
                         }
-                        Text(label, color = if (active) Color.White else Color(0xFFD0DCEE), fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(label, color = if (active) Color.White else Color(0xFFD0DCEE), fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                         if (active) {
                             Spacer(Modifier.weight(1f))
                             Box(Modifier.size(6.dp).background(sectionAccentColor(destination), androidx.compose.foundation.shape.CircleShape))
