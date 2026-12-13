@@ -141,6 +141,39 @@ class ReportExportTest {
     }
 
     @Test
+    fun csvExportsUseSelectedCurrencyAndReplaceTransactionCurrencyMarker() {
+        val report = PeriodReport(12345L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
+        val monthly = monthlyReportCsv("2026-12", report, PeriodProfit(0L, true), "USD")
+        assertTrue(monthly.startsWith("Concepto,Período,Importe (USD)\\r\\n"))
+
+        val inventory = inventoryMovementsCsv(emptyList(), "USD")
+        assertTrue(inventory.contains("Costo anterior (USD),Costo posterior (USD)"))
+
+        val aging = receivablesAgingCsv(emptyList(), "2026-12-12", "USD")
+        assertTrue(aging.contains("Total (USD),Abonado (USD),Saldo pendiente (USD)"))
+
+        val transactions = reportTransactionsCsv(
+            listOf(
+                ReportTransactionRow(
+                    occurredAt = "2026-12-05T10:00",
+                    operationType = "Compra",
+                    referenceId = "purchase-1",
+                    counterparty = "Proveedor",
+                    details = "Costo ¤ 25.00",
+                    amountCents = 2500L,
+                    cashImpactCents = 0L,
+                    balanceImpactCents = 2500L,
+                    status = "open"
+                )
+            ),
+            currencyCode = "USD"
+        )
+        assertTrue(transactions.contains("Importe (USD),Impacto en caja (USD)"))
+        assertTrue(transactions.contains("Costo US$ 25.00"))
+        assertFalse(transactions.contains("¤"))
+    }
+
+    @Test
     fun inventoryCsvExportsAuditedBalancesAndNeutralizesTextFormulas() {
         val csv = inventoryMovementsCsv(listOf(
             InventoryMovementReportRow(
