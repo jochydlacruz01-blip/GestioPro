@@ -204,7 +204,13 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                     androidx.compose.material3.OutlinedButton(
                         onClick = { currencyMenuExpanded = true },
                         enabled = currencyChangeAllowed,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            contentColor = Color.White,
+                            disabledContentColor = Color(0xFFB9C9E8)
+                        )
                     ) {
                         Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)")
                     }
