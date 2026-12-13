@@ -1641,6 +1641,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                     }
                     Section.PRODUCTS -> {
+                        item { ReportSectionHeader("Inventario y existencias") }
                         val normalizedProductFilter = productFilter.trim().lowercase(Locale.ROOT)
                         val visibleProducts = products.filter { product ->
                             normalizedProductFilter.isBlank() ||
@@ -1648,6 +1649,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 product.sku.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
                                 product.description.lowercase(Locale.ROOT).contains(normalizedProductFilter)
                         }
+                        item { ReportSectionHeader("Ajustes e historial de inventario") }
                         item {
                             StockAdjustmentEditor(products.filter { it.active }) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
@@ -1704,6 +1706,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 ) { Text("Siguiente") }
                             }
                         }
+                        item { ReportSectionHeader("Catálogo de productos") }
                         item {
                             ProductEditor(
                                 suppliers = suppliers,
@@ -2551,7 +2554,7 @@ catch (failure: Exception) {
                                 refresh++
                             }
                         }
-                        item { Text("Movimientos bancarios · Transferencias", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                        item { ReportSectionHeader("Movimientos bancarios · Transferencias") }
                         if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
                         else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
                         items(bankTransactions.take(50), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
@@ -2560,7 +2563,7 @@ catch (failure: Exception) {
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
                             )
                         }
-                        item { Text("Movimientos reales de efectivo", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                        item { ReportSectionHeader("Movimientos reales de efectivo") }
                         if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
                         else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
                         items(cashTransactions.takeLast(50).asReversed(), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
