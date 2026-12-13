@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
@@ -152,7 +155,15 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("DATOS DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Box(Modifier.background(Color(0xFF9B70FF).copy(alpha = 0.18f), RoundedCornerShape(13.dp)).padding(10.dp)) {
+                Icon(Icons.Filled.Store, contentDescription = null, tint = Color(0xFFB98CFF), modifier = Modifier.size(23.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("DATOS DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
+                Text("Identidad, contacto y preferencias", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+            }
+        }
         Text("Completa la información que aparecerá en los recibos y mensajes que compartas con tus clientes.", color = Color(0xFFB9C9E8))
         Text("* Campo obligatorio · (Opcional) No es necesario completarlo.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
