@@ -5,8 +5,10 @@ import com.gestiopro.app.data.local.PeriodProfit
 import com.gestiopro.app.data.local.ReportTransactionRow
 import com.gestiopro.app.data.local.InventoryMovementReportRow
 import com.gestiopro.app.data.local.ReceivableAgingRow
+import com.gestiopro.app.data.local.PayableAgingRow
 import com.gestiopro.app.data.local.inventoryMovementsCsv
 import com.gestiopro.app.data.local.receivablesAgingCsv
+import com.gestiopro.app.data.local.payablesAgingCsv
 import com.gestiopro.app.data.local.reportTransactionsCsv
 import com.gestiopro.app.data.local.monthlyReportCsv
 import com.gestiopro.app.data.local.periodCashBreakdown
@@ -197,6 +199,30 @@ class ReportExportTest {
         assertTrue(csv.contains("\"1.25\",\"0.5\",\"1.75\""))
         assertTrue(csv.contains("\"Compra, #1\""))
         assertTrue(csv.contains("\"10.00\",\"12.00\""))
+    }
+
+    @Test
+    fun payablesCsvUsesSelectedCurrencyExactCentsAndNeutralizesText() {
+        val csv = payablesAgingCsv(
+            listOf(
+                PayableAgingRow(
+                    purchaseId = "purchase-1",
+                    supplierId = "supplier-1",
+                    supplierName = "=Proveedor",
+                    purchaseDate = "2026-12-01",
+                    dueDate = "2026-12-10",
+                    totalCents = 12_345L,
+                    paidCents = 2_345L,
+                    balanceCents = 10_000L,
+                    overdueDays = 2
+                )
+            ),
+            calculatedAt = "2026-12-12",
+            currencyCode = "USD"
+        )
+        assertTrue(csv.contains("Total (USD),Abonado neto (USD),Saldo pendiente (USD)"))
+        assertTrue(csv.contains("\"'=Proveedor\""))
+        assertTrue(csv.contains("\"123.45\",\"23.45\",\"100.00\",\"2\",\"Vencido\""))
     }
 
     @Test
