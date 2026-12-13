@@ -2144,10 +2144,18 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 if (productionBatches.isEmpty()) {
                                     PanelCard("Todavía no hay lotes", "Cuando registres una fabricación, aparecerá aquí con su costo y fecha.")
                                 } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
-                                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+                                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                                                 ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2216,9 +2224,18 @@ catch (error: Exception) {
                                     if (productionBatches.isEmpty()) {
                                         PanelCard("Todavía no hay lotes", "Los lotes que registres cuando actives el módulo aparecerán aquí.")
                                     } else {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto archivado"
-                                            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+                                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                                shape = RoundedCornerShape(14.dp)
+                                            ) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                                                 ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2235,6 +2252,7 @@ catch (error: Exception) {
                                                     if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp)
                                                 }
                                             }
+                                        }
                                         }
                                     }
                                 }
