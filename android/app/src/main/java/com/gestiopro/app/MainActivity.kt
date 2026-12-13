@@ -593,7 +593,7 @@ catch (error: Exception) {
                                             "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId}"
                                         )
                                         rowY += 2f
-                                        drawWrappedText("${operation.counterparty} · ${operation.details}")
+                                        drawWrappedText("${operation.counterparty} · ${currencyDetails(operation.details, BusinessCurrency.code)}")
                                         rowY += 3f
                                         drawWrappedText(
                                             "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}"
@@ -1396,7 +1396,7 @@ catch (error: Exception) {
                                             }
                                             if (isExpanded) {
                                                 visibleActivities.forEach { activity ->
-                                                    val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details.replace("¤", BusinessCurrency.symbol()) else money(kotlin.math.abs(activity.amountCents))
+                                                    val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) currencyDetails(activity.details, BusinessCurrency.code) else money(kotlin.math.abs(activity.amountCents))
                                                     val movementLabel = when {
                                                         activity.cashImpactCents > 0L -> " · Entrada de efectivo"
                                                         activity.cashImpactCents < 0L -> " · Salida de efectivo"
@@ -1409,7 +1409,7 @@ catch (error: Exception) {
                                                         }
                                                         Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 10.sp)
                                                         if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
-                                                            Text(activity.details.replace("¤", BusinessCurrency.symbol()), color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                            Text(currencyDetails(activity.details, BusinessCurrency.code), color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                     HorizontalDivider(color = Blue.copy(alpha = 0.12f))
