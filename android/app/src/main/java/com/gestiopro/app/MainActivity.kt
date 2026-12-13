@@ -3585,7 +3585,7 @@ catch (error: Exception) {
                                 pendingReversal = row
                                 reversalReason = ""
                                 reversalError = null
-                            }) { Text("Revertir abono / pago") }
+                            }) { Text("Revertir abono / pago", color = Red, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -3621,6 +3621,7 @@ catch (error: Exception) {
             confirmButton = {
                 TextButton(
                     enabled = reversalReason.isNotBlank() && !reversing,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Red),
                     onClick = {
                         reversing = true
                         reversalError = null
@@ -3661,7 +3662,7 @@ catch (failure: Exception) {
                 ) { Text(if (reversing) "Revirtiendo…" else "Confirmar reversión") }
             },
             dismissButton = {
-                TextButton(enabled = !reversing, onClick = { pendingReversal = null }) { Text("Cancelar") }
+                TextButton(enabled = !reversing, onClick = { pendingReversal = null }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Cancelar") }
             }
         )
     }
@@ -3767,7 +3768,9 @@ private fun SaleReturnEditor(
             OutlinedButton(
                 onClick = { saleExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = sales.isNotEmpty()
+                enabled = sales.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
                 Text(sale?.let { "Venta ${it.id.take(8)} · total ${money(it.totalCents)}" } ?: "Seleccionar venta")
             }
@@ -3785,7 +3788,9 @@ private fun SaleReturnEditor(
             OutlinedButton(
                 onClick = { lineExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = options.any { option -> option.line.quantityMilliUnits > option.returnedQuantityMilliUnits && drafts.none { it.line.id == option.line.id } }
+                enabled = options.any { option -> option.line.quantityMilliUnits > option.returnedQuantityMilliUnits && drafts.none { it.line.id == option.line.id } },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
                 Text(selected?.line?.description ?: "Agregar artículo vendido")
             }
@@ -3840,8 +3845,10 @@ catch (e: Exception) {
                     error = e.message ?: "No se pudo agregar el artículo."
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Agregar artículo a la devolución") }
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text("Agregar artículo a la devolución", fontWeight = FontWeight.Bold) }
 
         if (drafts.isNotEmpty()) {
             Text("Artículos incluidos (${drafts.size})", color = Color.White, fontWeight = FontWeight.Bold)
@@ -3853,7 +3860,7 @@ catch (e: Exception) {
                             if (draft.condition == "restock") "Reintegrar inventario" else "Dañado"
                     )
                     TextButton(onClick = { drafts = drafts.filterNot { it.line.id == draft.line.id } }) {
-                        Text("Quitar artículo")
+                        Text("Quitar artículo", color = Red, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -3881,7 +3888,7 @@ catch (e: Exception) {
         }
         if (settlement == "refund") {
             Box {
-                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                     Text("Método del reembolso: $refundPaymentMethod")
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
@@ -3917,8 +3924,10 @@ catch (e: Exception) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Guardando…" else "Registrar devolución completa") }
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Registrar devolución completa", fontWeight = FontWeight.Bold) }
 
         if (history.isNotEmpty()) {
             Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
@@ -4037,7 +4046,9 @@ private fun PurchaseReturnEditor(
             OutlinedButton(
                 onClick = { purchaseExpanded = true },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = purchases.isNotEmpty()
+                enabled = purchases.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
                 Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra")
             }
@@ -4056,7 +4067,9 @@ private fun PurchaseReturnEditor(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = options.any { option ->
                     availableFor(option) > 0L && drafts.none { it.line.id == option.line.id }
-                }
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
                 Text(selected?.line?.description ?: "Agregar artículo de la compra")
             }
@@ -4103,8 +4116,10 @@ catch (e: Exception) {
                     error = e.message ?: "No se pudo agregar el artículo."
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Agregar artículo") }
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text("Agregar artículo", fontWeight = FontWeight.Bold) }
 
         if (drafts.isNotEmpty()) {
             Text("Artículos a devolver (${drafts.size})", color = Color.White, fontWeight = FontWeight.Bold)
@@ -4176,8 +4191,10 @@ catch (e: Exception) {
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (busy) "Guardando…" else "Registrar devolución al proveedor") }
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Registrar devolución al proveedor", fontWeight = FontWeight.Bold) }
 
         if (history.isNotEmpty()) {
             Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
