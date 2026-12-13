@@ -1021,7 +1021,26 @@ catch (error: Exception) {
         return
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF08DFFF), secondary = Color(0xFF9A70FF), tertiary = Color(0xFF24E6A0), background = Navy, surface = Panel, onSurface = Color.White)) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF08DFFF),
+            onPrimary = Navy,
+            secondary = Color(0xFFB58AFF),
+            onSecondary = Navy,
+            tertiary = Color(0xFF24E6A0),
+            onTertiary = Navy,
+            background = Navy,
+            onBackground = Color(0xFFEAF3FF),
+            surface = Panel,
+            onSurface = Color.White,
+            surfaceVariant = Color(0xFF17294B),
+            onSurfaceVariant = Muted,
+            outline = Color(0xFF52749F),
+            outlineVariant = Color(0xFF315078),
+            error = Red,
+            onError = Color.White
+        )
+    ) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
