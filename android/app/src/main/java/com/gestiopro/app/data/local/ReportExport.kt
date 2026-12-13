@@ -169,6 +169,30 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, cu
 fun currencyDetails(details: String, currencyCode: String): String =
     details.replace("¤", if (currencyCode == "USD") "US$" else "RD$")
 
+/** CSV export for supplier payables, with the selected business currency in its monetary columns. */
+fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String, currencyCode: String = "DOP"): String {
+    fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
+    return buildString {
+        appendCsvLine("Fecha de cálculo,Proveedor,Tipo,Referencia,Fecha,Vencimiento,Total (${currencyCode}),Abonado neto (${currencyCode}),Saldo pendiente (${currencyCode}),Días de atraso,Estado")
+        rows.forEach { row ->
+            val status = when {
+                row.dueDate == null -> "Sin fecha de vencimiento"
+                row.overdueDays > 0 -> "Vencido"
+                row.dueDate.take(10) == calculatedAt -> "Vence hoy"
+                else -> "Al día"
+            }
+            appendCsvLine(listOf(
+                calculatedAt, row.supplierName, row.sourceType, row.purchaseId,
+                row.purchaseDate.take(10), row.dueDate?.take(10) ?: "",
+                amount(row.totalCents), amount(row.paidCents), amount(row.balanceCents),
+                row.overdueDays.toString(), status
+            ).mapIndexed { index, value ->
+                if (index in 0..5 || index >= 9) csvTextCell(value) else csvCell(value)
+            }.joinToString(","))
+        }
+    }
+}
+
 /** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
 fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
