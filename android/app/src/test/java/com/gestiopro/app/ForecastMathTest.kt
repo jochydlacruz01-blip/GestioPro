@@ -2,6 +2,7 @@ package com.gestiopro.app
 
 import com.gestiopro.app.domain.forecastNextMonth
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
+import com.gestiopro.app.domain.calculateInventoryHealth
 import com.gestiopro.app.domain.isBelowReorderPoint
 import com.gestiopro.app.domain.isOutOfStock
 import org.junit.Assert.assertEquals
@@ -49,6 +50,37 @@ class ForecastMathTest {
         assertEquals(false, isBelowReorderPoint(90_000L, 14_000L, 7, 0))
         // Increasing lead time raises the threshold to 21 units.
         assertEquals(true, isBelowReorderPoint(90_000L, 14_000L, 14, 7))
+    }
+
+
+    @Test
+    fun inventoryHealthCountsOnlyProductsAboveReorderPointAsHealthy() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 4,
+            lowStockProductCount = 1,
+            outOfStockProductCount = 1
+        )
+        assertEquals(2, health.healthyProducts)
+        assertEquals(1, health.lowStockProducts)
+        assertEquals(1, health.outOfStockProducts)
+        assertEquals(50, health.healthyPercent)
+    }
+
+    @Test
+    fun emptyInventoryHasZeroHealthyPercent() {
+        val health = calculateInventoryHealth(0, 0, 0)
+        assertEquals(0, health.healthyPercent)
+        assertEquals(0, health.healthyProducts)
+    }
+
+    @Test
+    fun inventoryHealthRejectsOverlappingOrInvalidCounts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            calculateInventoryHealth(2, 2, 1)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            calculateInventoryHealth(-1, 0, 0)
+        }
     }
 
     @Test
