@@ -145,7 +145,7 @@ class ReportExportTest {
     fun csvExportsUseSelectedCurrencyAndReplaceTransactionCurrencyMarker() {
         val report = PeriodReport(12345L, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
         val monthly = monthlyReportCsv("2026-12", report, PeriodProfit(0L, true), "USD")
-        assertTrue(monthly.startsWith("Concepto,Período,Importe (USD)\\r\\n"))
+        assertTrue(monthly.startsWith("Concepto,Período,Importe (USD)\r\n"))
 
         val inventory = inventoryMovementsCsv(emptyList(), "USD")
         assertTrue(inventory.contains("Costo anterior (USD),Costo posterior (USD)"))
