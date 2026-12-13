@@ -1630,8 +1630,7 @@ catch (e: Exception) {
                                                 failure = null
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
-                                        }
-                                    ,
+                                        },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
                                     ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
@@ -1664,8 +1663,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp
 catch (error: Exception) {
                                                 failure = error.message ?: "No se pudo preparar el catálogo para WhatsApp."
                                             }
-                                        }
-                                    ,
+                                        },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
                                     ) { Text("Catálogo", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
