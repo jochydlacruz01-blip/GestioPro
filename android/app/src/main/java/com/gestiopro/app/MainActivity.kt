@@ -1243,51 +1243,100 @@ catch (error: Exception) {
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF13CFFF).copy(alpha = 0.45f))
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF13CFFF).copy(alpha = 0.5f))
                             ) {
-                                Row(
+                                Column(
                                     Modifier.fillMaxWidth().background(
-                                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF0B2450), Color(0xFF07152E)))
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF0B2450), Color(0xFF07152E), Color(0xFF101B3A))
+                                        )
                                     ).padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Estado del inventario", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                            Box(Modifier.size(8.dp).background(Green, RoundedCornerShape(50)))
-                                            Text("Con existencia: $available", color = Color(0xFFC2D5EE), fontSize = 11.sp)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                            Text("Resumen real de tus productos activos", color = Muted, fontSize = 11.sp)
                                         }
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                            Box(Modifier.size(8.dp).background(Color(0xFFFFA62B), RoundedCornerShape(50)))
-                                            Text("Stock bajo: ${lowStock.size}", color = Color(0xFFC2D5EE), fontSize = 11.sp)
-                                        }
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                            Box(Modifier.size(8.dp).background(Red, RoundedCornerShape(50)))
-                                            Text("Agotados: $outOfStock", color = Color(0xFFC2D5EE), fontSize = 11.sp)
-                                        }
-                                        TextButton(onClick = { section = Section.PRODUCTS }) { Text("Ver inventario  →", color = Blue) }
-                                    }
-                                    Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
-                                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                                            drawArc(
-                                                color = Color(0xFF203B69),
-                                                startAngle = -90f,
-                                                sweepAngle = 360f,
-                                                useCenter = false,
-                                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx())
-                                            )
-                                            if (availabilityPercent > 0) drawArc(
-                                                color = Blue,
-                                                startAngle = -90f,
-                                                sweepAngle = 360f * availabilityPercent / 100f,
-                                                useCenter = false,
-                                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 12.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                                            )
-                                        }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text("$availabilityPercent%", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                                             Text("Stock saludable", color = Muted, fontSize = 10.sp)
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.fillMaxWidth().height(9.dp)
+                                            .background(Color(0xFF203B69), RoundedCornerShape(50))
+                                    ) {
+                                        if (availabilityPercent > 0) {
+                                            Box(
+                                                Modifier.fillMaxWidth(availabilityPercent / 100f).fillMaxHeight()
+                                                    .background(
+                                                        androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF16D9FF), Color(0xFF25E69A))),
+                                                        RoundedCornerShape(50)
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column(
+                                            Modifier.weight(1f).background(Color(0xFF123D3A), RoundedCornerShape(14.dp)).padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text("${inventoryHealth.healthyProductCount}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text("Saludables", color = Color(0xFFD4E8E4), fontSize = 10.sp)
+                                        }
+                                        Column(
+                                            Modifier.weight(1f).background(Color(0xFF49351D), RoundedCornerShape(14.dp)).padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text("${lowStock.size}", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text("Stock bajo", color = Color(0xFFFFE2B8), fontSize = 10.sp)
+                                        }
+                                        Column(
+                                            Modifier.weight(1f).background(Color(0xFF482432), RoundedCornerShape(14.dp)).padding(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text("$outOfStock", color = Red, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text("Agotados", color = Color(0xFFFFD4DC), fontSize = 10.sp)
+                                        }
+                                    }
+                                    if (lowStock.isNotEmpty()) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text("Productos que requieren revisión", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "Se identifican según la demanda y el punto de reposición de cada producto.",
+                                                color = Muted,
+                                                fontSize = 10.sp
+                                            )
+                                            lowStock.take(3).forEach { product ->
+                                                Row(
+                                                    Modifier.fillMaxWidth().background(Color(0xFF18294A), RoundedCornerShape(10.dp)).padding(horizontal = 11.dp, vertical = 9.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Box(Modifier.size(7.dp).background(Gold, RoundedCornerShape(50)))
+                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                                    Text("Revisar", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                            if (lowStock.size > 3) {
+                                                Text("+ ${lowStock.size - 3} productos más", color = Muted, fontSize = 10.sp)
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            "No hay productos con stock bajo según sus puntos de reposición.",
+                                            color = Green,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = { section = Section.PRODUCTS }) {
+                                            Text("Abrir inventario  →", color = Blue, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
