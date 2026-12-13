@@ -752,7 +752,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().payablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(payablesAgingCsv(freshRows, calculatedAt))
+                            it.write(payablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
                         freshRows
                     }
@@ -5694,27 +5694,4 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
             }
         }
     }
-}
-
-
-private fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String): String {
-    fun cell(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
-    val header = listOf("Fecha de cálculo", "Proveedor", "Tipo", "Referencia", "Fecha", "Vencimiento", "Total", "Abonado neto", "Saldo pendiente", "Días de atraso", "Estado")
-    val body = rows.map { row ->
-        val status = when {
-            row.dueDate == null -> "Sin fecha de vencimiento"
-            row.overdueDays > 0 -> "Vencido"
-            row.dueDate.take(10) == calculatedAt -> "Vence hoy"
-            else -> "Al día"
-        }
-        listOf(
-            calculatedAt, row.supplierName, row.sourceType, row.purchaseId,
-            row.purchaseDate.take(10), row.dueDate?.take(10) ?: "",
-            BigDecimal.valueOf(row.totalCents, 2).toPlainString(),
-            BigDecimal.valueOf(row.paidCents, 2).toPlainString(),
-            BigDecimal.valueOf(row.balanceCents, 2).toPlainString(),
-            row.overdueDays.toString(), status
-        )
-    }
-    return (listOf(header) + body).joinToString("\n") { line -> line.joinToString(",") { cell(it) } } + "\n"
 }
