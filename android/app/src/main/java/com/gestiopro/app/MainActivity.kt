@@ -2767,7 +2767,19 @@ catch (failure: Exception) {
                                 onValueChange = { closingMonth = it.take(7) },
                                 label = { Text("Mes a cerrar (AAAA-MM)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = androidx.compose.material3.TextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedLabelColor = Blue,
+                                    unfocusedLabelColor = Muted,
+                                    focusedIndicatorColor = Blue,
+                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+                                    cursorColor = Blue,
+                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
+                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+                                )
                             )
                             val validMonth = runCatching {
                                 closingMonth.matches(Regex("\\d{4}-\\d{2}")) &&
@@ -2794,8 +2806,17 @@ catch (error: Exception) {
                                     }
                                 },
                                 enabled = validMonth && !alreadyClosed && !transferBusy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(if (alreadyClosed) "Período ya cerrado" else "Cerrar $closingMonth") }
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    if (alreadyClosed) "Período ya cerrado" else "Cerrar $closingMonth",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Text("Puedes cerrar cualquier mes anterior que todavía no tenga un cierre registrado.", color = Muted, fontSize = 12.sp)
                         }
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
