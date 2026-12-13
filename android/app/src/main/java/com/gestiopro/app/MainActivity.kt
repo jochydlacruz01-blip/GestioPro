@@ -4356,7 +4356,8 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     deliveryEnabled = !deliveryEnabled
                     if (!deliveryEnabled) delivery = "0"
                 },
-                label = { Text("Venta con delivery") }
+                label = { Text("Venta con delivery") },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
             )
             if (deliveryEnabled) {
                 Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
@@ -4397,7 +4398,8 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                         creditMode = false
                         initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
                     },
-                    label = { Text("Contado") }
+                    label = { Text("Contado") },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
                 )
                 FilterChip(
                     selected = creditMode,
@@ -4405,7 +4407,8 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                         creditMode = true
                         initialPayment = "0"
                     },
-                    label = { Text("A crédito") }
+                    label = { Text("A crédito") },
+                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
                 )
             }
             if (creditMode) {
