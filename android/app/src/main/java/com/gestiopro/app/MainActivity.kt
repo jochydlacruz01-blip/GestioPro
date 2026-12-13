@@ -1387,7 +1387,12 @@ catch (error: Exception) {
                                 Triple("Devoluciones a proveedor", Icons.Filled.Store, Section.PURCHASE_RETURNS),
                                 Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
-                            val shortcutColumns = if (LocalConfiguration.current.screenWidthDp < 400) 2 else 3
+                            val shortcutScreenWidth = LocalConfiguration.current.screenWidthDp
+                            val shortcutColumns = when {
+                                shortcutScreenWidth < 400 -> 2
+                                shortcutScreenWidth >= 1100 -> 4
+                                else -> 3
+                            }
                             shortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.forEach { (label, symbol, destination) ->
