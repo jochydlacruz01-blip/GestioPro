@@ -2274,6 +2274,7 @@ catch (error: Exception) {
                         item { HelpCenterScreen(productionEnabled = businessProfile.productionModuleEnabled) }
                     }
                     Section.RECEIVABLES -> {
+                        item { ReportSectionHeader("Cuentas por cobrar · CxC") }
                         item {
                             OpeningBalancePaymentEditor(
                                 title = "Abonar saldo inicial de cliente",
@@ -2414,6 +2415,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                         }
                     }
                     Section.PAYABLES -> {
+                        item { ReportSectionHeader("Cuentas por pagar · CxP") }
                         item {
                             OpeningBalancePaymentEditor(
                                 title = "Pagar saldo inicial de proveedor",
@@ -2943,6 +2945,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                         }
                     }
                     Section.EXPENSES -> {
+                        item { ReportSectionHeader("Registrar y consultar gastos") }
                         item {
                             ExpenseEditor { operationId, category, description, amount, method, note ->
                                 withContext(Dispatchers.IO) {
@@ -2956,7 +2959,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                 refresh++
                             }
                         }
-                        item { Text("Gastos de este mes: ${expenses.size}", color = Color.White, fontWeight = FontWeight.Bold) }
+                        item { ReportSectionHeader("Historial de gastos del mes · ${expenses.size}") }
                         if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
                         items(expenses, key = { it.id }) { expense ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2965,7 +2968,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
 
-                        item { Text("Gastos anulados del mes", color = Color.White, fontWeight = FontWeight.Bold) }
+                        item { ReportSectionHeader("Gastos anulados del mes") }
                         if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
                         items(voidedExpenses, key = { it.id }) { expense ->
                             PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
@@ -5754,6 +5757,7 @@ private fun ReportSectionHeader(title: String) {
         "compra" in normalizedTitle -> Color(0xFFB18CFF)
         "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
         "producción" in normalizedTitle || "produccion" in normalizedTitle -> Color(0xFFFF8B62)
+        "gasto" in normalizedTitle -> Color(0xFFFFC15A)
         "venta" in normalizedTitle -> Color(0xFF29C7F2)
         else -> Color(0xFF54C7FF)
     }
@@ -5764,6 +5768,7 @@ private fun ReportSectionHeader(title: String) {
         "compra" in normalizedTitle -> Icons.Filled.ShoppingBag
         "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Icons.Filled.Refresh
         "producción" in normalizedTitle || "produccion" in normalizedTitle -> Icons.Filled.Build
+        "gasto" in normalizedTitle -> Icons.Filled.ReceiptLong
         "venta" in normalizedTitle -> Icons.Filled.ShoppingCart
         else -> Icons.Filled.Assessment
     }
