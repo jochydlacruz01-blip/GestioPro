@@ -69,7 +69,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(82.dp).background(Color(0xFF9B70FF).copy(alpha = 0.16f), RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Security, contentDescription = null, tint = Color(0xFFB98CFF), modifier = Modifier.size(43.dp))
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFFB98CFF), modifier = Modifier.size(43.dp))
         }
         Spacer(Modifier.height(16.dp))
         Text("Protege tu dispositivo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
