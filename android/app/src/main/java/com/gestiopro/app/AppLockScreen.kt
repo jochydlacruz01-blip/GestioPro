@@ -36,9 +36,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(92.dp).background(Color(0xFF08DFFF).copy(alpha = 0.14f), RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(48.dp))
-        }
+        SecurityBrandMark(92.dp, Color(0xFF08DFFF))
         Spacer(Modifier.height(16.dp))
         Text("PrimordiaSyn", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(14.dp))
@@ -68,9 +66,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(82.dp).background(Color(0xFF9B70FF).copy(alpha = 0.16f), RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = Color(0xFFB98CFF), modifier = Modifier.size(43.dp))
-        }
+        SecurityBrandMark(82.dp, Color(0xFFB98CFF))
         Spacer(Modifier.height(16.dp))
         Text("Protege tu dispositivo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
@@ -87,6 +83,40 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B70FF))
         ) {
             Text("Configurar seguridad", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+
+@Composable
+private fun SecurityBrandMark(size: androidx.compose.ui.unit.Dp, accent: Color) {
+    Box(
+        modifier = Modifier.size(size)
+            .background(
+                Brush.linearGradient(listOf(Color(0xFF06283D), Color(0xFF123F72), Color(0xFF102044))),
+                RoundedCornerShape(size * 0.28f)
+            )
+            .then(
+                Modifier.background(Color.Transparent, RoundedCornerShape(size * 0.28f))
+                    .padding(1.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text("P", color = Color(0xFF37E1D1), fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Black)
+            Text("S", color = Color(0xFFF5C45D), fontSize = (size.value * 0.48f).sp, fontWeight = FontWeight.Black)
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd)
+                .padding(4.dp)
+                .size(size * 0.30f)
+                .background(Color(0xFF07182D), androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Lock, contentDescription = "Seguridad del dispositivo", tint = accent, modifier = Modifier.size(size * 0.18f))
         }
     }
 }
