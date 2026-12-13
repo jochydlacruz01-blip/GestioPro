@@ -5145,7 +5145,7 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
                     }
                     content()
                 }
-            }
+            )
         }
     }
 }
