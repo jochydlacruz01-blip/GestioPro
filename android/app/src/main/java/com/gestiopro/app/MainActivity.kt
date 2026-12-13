@@ -2035,7 +2035,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     }) { Text("Enviar factura por WhatsApp") }
                                 }
                                 if (sale.status != "cancelled") {
-                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L) { Text("Anular venta sin pagos") }
+                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos") }
                                 }
                             }
                         }
@@ -2078,7 +2078,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
                                 PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
                                 if (purchase.status != "cancelled") {
-                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L) { Text("Anular compra sin pagos") }
+                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos") }
                                 }
                             }
                         }
