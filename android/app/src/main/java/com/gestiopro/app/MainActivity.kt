@@ -4278,14 +4278,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     EditorCard(title) {
         Box {
-            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor") }
+            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor") }
             DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
                 DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor") }, onClick = { partyId = ""; partyExpanded = false })
                 parties.forEach { p -> DropdownMenuItem(text = { Text(p.second) }, onClick = { partyId = p.first; partyExpanded = false }) }
             }
         }
         Box {
-            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty()) { Text(selected?.name ?: "Seleccionar producto") }
+            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(selected?.name ?: "Seleccionar producto") }
             DropdownMenu(expanded = productExpanded, onDismissRequest = { productExpanded = false }) {
                 products.forEach { p -> DropdownMenuItem(text = { Text(p.name + " · stock " + quantity(p.stockMilliUnits)) }, onClick = { productId = p.id; priceText = BigDecimal.valueOf(if (isSale) p.priceCents else p.costCents, 2).toPlainString(); productExpanded = false }) }
             }
@@ -4299,7 +4299,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 productId = ""; qtyText = "1"; priceText = ""; error = null
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Agregar al detalle") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold) }
         if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
         cart.forEach { item ->
             Card(
@@ -4363,7 +4363,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             )
             Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
             Box {
-                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método de pago: $initialPaymentMethod") }
+                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod") }
                 DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia").forEach { method ->
                         DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -4402,7 +4402,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                 if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                     Box {
-                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método del abono: $initialPaymentMethod") }
+                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod") }
                         DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                             listOf("Efectivo", "Transferencia").forEach { method ->
                                 DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -4414,7 +4414,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             } else {
                 Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
                 Box {
-                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Método de pago: $initialPaymentMethod") }
+                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod") }
                     DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
                         listOf("Efectivo", "Transferencia").forEach { method ->
                             DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
@@ -4473,7 +4473,7 @@ catch (e: Exception) {
                     else -> root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
                 }
             } finally { busy = false } }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Guardando…" else "Guardar operación") }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
