@@ -5365,13 +5365,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "∞",
-                color = Blue,
-                fontSize = 52.sp,
-                fontWeight = FontWeight.Light,
-                lineHeight = 52.sp
-            )
+            PrimordiaSynBrandMark(54.dp)
             Text("PrimordiaSyn", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
             Text("GESTIÓN INTELIGENTE", color = Color(0xFFC2D5EE), fontSize = 9.sp, letterSpacing = 1.4.sp)
         }
@@ -5507,12 +5501,7 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Box(
-                modifier = Modifier.size(116.dp).background(Color(0xFF08DFFF).copy(alpha = 0.13f), RoundedCornerShape(34.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("∞", color = Color(0xFF08DFFF), fontSize = 86.sp, fontWeight = FontWeight.Light, lineHeight = 86.sp)
-            }
+            PrimordiaSynBrandMark(116.dp)
             BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val brandFontSize = (maxWidth.value / 9f).coerceIn(27f, 40f).sp
                 Text(
@@ -5580,15 +5569,7 @@ private fun Header(ownerName: String, businessName: String) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(58.dp).background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFF315CFF), Color(0xFF9B42FF))),
-                        RoundedCornerShape(19.dp)
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("∞", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Light, lineHeight = 48.sp)
-                }
+                PrimordiaSynBrandMark(58.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("PrimordiaSyn", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 0.3.sp)
                     Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -5685,6 +5666,44 @@ private fun Metric(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             if (!compact) Text("Dato actualizado desde tus registros", color = Color(0xFFC2D5EE), fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun PrimordiaSynBrandMark(size: Dp) {
+    Box(
+        modifier = Modifier.size(size)
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF06283D), Color(0xFF123F72), Color(0xFF102044))
+                ),
+                RoundedCornerShape(size * 0.28f)
+            )
+            .border(
+                androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF31DCCB).copy(alpha = 0.72f)),
+                RoundedCornerShape(size * 0.28f)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "P",
+                color = Color(0xFF37E1D1),
+                fontSize = (size.value * 0.48f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            )
+            Text(
+                "S",
+                color = Color(0xFFF5C45D),
+                fontSize = (size.value * 0.48f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            )
         }
     }
 }
