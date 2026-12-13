@@ -1988,8 +1988,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Página ${salesPageIndex + 1} de ${maxOf(1, (salesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { salesPageIndex-- }, enabled = salesPageIndex > 0) { Text("Anterior") }
-                                    TextButton(onClick = { salesPageIndex++ }, enabled = (salesPageIndex + 1) * HISTORY_PAGE_SIZE < salesTotal) { Text("Siguiente") }
+                                    TextButton(onClick = { salesPageIndex-- }, enabled = salesPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(onClick = { salesPageIndex++ }, enabled = (salesPageIndex + 1) * HISTORY_PAGE_SIZE < salesTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente", fontWeight = FontWeight.SemiBold) }
                                 }
                             }
                         }
@@ -2068,8 +2068,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Página ${purchasesPageIndex + 1} de ${maxOf(1, (purchasesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { purchasesPageIndex-- }, enabled = purchasesPageIndex > 0) { Text("Anterior") }
-                                    TextButton(onClick = { purchasesPageIndex++ }, enabled = (purchasesPageIndex + 1) * HISTORY_PAGE_SIZE < purchasesTotal) { Text("Siguiente") }
+                                    TextButton(onClick = { purchasesPageIndex-- }, enabled = purchasesPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(onClick = { purchasesPageIndex++ }, enabled = (purchasesPageIndex + 1) * HISTORY_PAGE_SIZE < purchasesTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente", fontWeight = FontWeight.SemiBold) }
                                 }
                             }
                         }
