@@ -95,6 +95,19 @@ fun ProductionModuleEditor(
     val scope = rememberCoroutineScope()
     val ingredients = rememberSaveable(saver = productionIngredientDraftsSaver) { mutableStateListOf<ProductionIngredientDraft>() }
 
+    // Keep production inputs visually consistent with the PrimordiaSyn dark interface.
+    val productionFieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Color(0xFFFF9A70),
+        unfocusedBorderColor = Color(0xFF496486),
+        focusedLabelColor = Color(0xFFFF9A70),
+        unfocusedLabelColor = Color(0xFFB9C9E8),
+        cursorColor = Color(0xFFFF9A70),
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedContainerColor = Color(0xFF0A1730),
+        unfocusedContainerColor = Color(0xFF0A1730)
+    )
+
     // Products load asynchronously in the parent screen. If the editor first composes
     // with an empty list, initialize the selectors when inventory data arrives.
     LaunchedEffect(products) {
@@ -165,6 +178,8 @@ fun ProductionModuleEditor(
                     }
                 }
                 OutlinedTextField(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = productionFieldColors,
                     value = outputQuantity,
                     onValueChange = { outputQuantity = it; error = null },
                     label = { Text("Cantidad fabricada") },
@@ -175,6 +190,8 @@ fun ProductionModuleEditor(
                 )
                 if (!recipeMode) {
                     OutlinedTextField(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = productionFieldColors,
                         value = quickCost,
                         onValueChange = { quickCost = it; error = null },
                         label = { Text("Costo total de este lote (${BusinessCurrency.symbol()})") },
@@ -199,6 +216,8 @@ fun ProductionModuleEditor(
                         }
                     }
                     OutlinedTextField(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = productionFieldColors,
                         value = ingredientQuantity,
                         onValueChange = { ingredientQuantity = it; error = null },
                         label = { Text("Cantidad de ingrediente utilizada") },
@@ -254,6 +273,8 @@ fun ProductionModuleEditor(
                         runCatching { parseProductionMoney(it) }.exceptionOrNull()?.message
                     }
                     OutlinedTextField(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = productionFieldColors,
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
                         label = { Text("Otros costos del lote (${BusinessCurrency.symbol()}), opcional") },
@@ -279,6 +300,8 @@ fun ProductionModuleEditor(
                     }
                 }
                 OutlinedTextField(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = productionFieldColors,
                     value = notes,
                     onValueChange = { notes = it.take(2000) },
                     label = { Text("Notas del lote (opcional)") },
