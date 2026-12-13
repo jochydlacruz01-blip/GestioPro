@@ -2,13 +2,18 @@ package com.gestiopro.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,7 +36,10 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text("∞", color = Color(0xFF08DFFF), fontSize = 72.sp, fontWeight = FontWeight.Light)
+        Box(Modifier.size(92.dp).background(Color(0xFF08DFFF).copy(alpha = 0.14f), RoundedCornerShape(28.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Security, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(48.dp))
+        }
+        Spacer(Modifier.height(16.dp))
         Text("PrimordiaSyn", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(14.dp))
         Text(
@@ -60,6 +68,10 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Box(Modifier.size(82.dp).background(Color(0xFF9B70FF).copy(alpha = 0.16f), RoundedCornerShape(25.dp)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Security, contentDescription = null, tint = Color(0xFFB98CFF), modifier = Modifier.size(43.dp))
+        }
+        Spacer(Modifier.height(16.dp))
         Text("Protege tu dispositivo", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Text(
