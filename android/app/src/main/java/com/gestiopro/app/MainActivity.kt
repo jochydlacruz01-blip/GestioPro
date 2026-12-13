@@ -5433,7 +5433,8 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
 @Composable
 private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, purchases: List<Long>) {
     val maxMagnitude = (sales + purchases).maxOfOrNull { kotlin.math.abs(it.toDouble()) }?.coerceAtLeast(1.0) ?: 1.0
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(168.dp)) {
+    val chartHeight = (LocalConfiguration.current.screenWidthDp.dp * 0.18f).coerceIn(140.dp, 220.dp)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(chartHeight)) {
         val left = 12.dp.toPx()
         val right = size.width - 10.dp.toPx()
         val top = 12.dp.toPx()
@@ -5492,6 +5493,12 @@ private fun sectionAccentColor(section: Section): Color = when (section) {
 
 @Composable
 private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
+    val availableWidth = LocalConfiguration.current.screenWidthDp
+    val sidebarWidth = when {
+        availableWidth < 1100 -> 220.dp
+        availableWidth < 1400 -> 240.dp
+        else -> 260.dp
+    }
     val entries = listOf(
         Triple("Inicio", Icons.Filled.Home, Section.HOME),
         Triple("Ventas", Icons.Filled.ShoppingCart, Section.SALES),
@@ -5510,7 +5517,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         Triple("Ayuda y soporte", Icons.Filled.HelpOutline, Section.HELP)
     )
     Column(
-        Modifier.width(260.dp).fillMaxHeight()
+        Modifier.width(sidebarWidth).fillMaxHeight()
             .background(Color(0xFF040E27))
             .padding(horizontal = 9.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
