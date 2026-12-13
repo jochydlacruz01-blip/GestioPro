@@ -1610,10 +1610,11 @@ catch (e: Exception) {
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    TextButton(onClick = { editingCustomerId = c.id }) { Text("Editar") }
-                                    TextButton(onClick = {
-                                        expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id
-                                    }) { Text(if (expandedCustomerStatementId == c.id) "Ocultar estado" else "Estado de cuenta") }
+                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(
+                                        onClick = { expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id },
+                                        colors = ButtonDefaults.textButtonColors(contentColor = Blue)
+                                    ) { Text(if (expandedCustomerStatementId == c.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
                                         enabled = c.phone.isNotBlank(),
                                         onClick = {
@@ -1630,7 +1631,9 @@ catch (e: Exception) {
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         }
-                                    ) { Text("Presentación del negocio") }
+                                    ,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
+                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
                                         enabled = c.phone.isNotBlank() && products.any { it.active },
                                         onClick = {
@@ -1662,7 +1665,9 @@ catch (error: Exception) {
                                                 failure = error.message ?: "No se pudo preparar el catálogo para WhatsApp."
                                             }
                                         }
-                                    ) { Text("Catálogo") }
+                                    ,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
+                                    ) { Text("Catálogo", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (c.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
@@ -1837,7 +1842,7 @@ catch (e: Exception) {
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { editingProductId = p.id }) { Text("Editar") }
+                                        TextButton(onClick = { editingProductId = p.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
                                         TextButton(onClick = {
                                             pendingProductPhotoId = p.id
                                             onExternalPickerStarted()
@@ -1849,7 +1854,7 @@ catch (error: Exception) {
                                                 pendingProductPhotoId = null
                                                 failure = error.message ?: "No se pudo abrir el selector de fotografías."
                                             }
-                                        }) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto") }
+                                        }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto", fontWeight = FontWeight.SemiBold) }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(
@@ -1863,7 +1868,7 @@ catch (error: Exception) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
                                             }
-                                        ) { Text("Publicar en estado de WhatsApp") }
+                                        , colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold) }
                                         TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
@@ -1936,10 +1941,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    TextButton(onClick = { editingSupplierId = supplier.id }) { Text("Editar") }
+                                    TextButton(onClick = { editingSupplierId = supplier.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
                                      TextButton(onClick = {
                                          expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
-                                     }) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta") }
+                                     }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (supplier.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
