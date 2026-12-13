@@ -643,16 +643,16 @@ catch (error: Exception) {
                             val freshReport = dao.periodReport(start, end)
                             val freshProfit = dao.periodProfit(start, end)
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit))
+                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
                                 var offset = 0
                                 var headerWritten = false
                                 while (true) {
                                     val page = dao.periodTransactionsPage(start, end, 500, offset)
                                     if (page.isEmpty()) {
-                                        if (!headerWritten) writer.write(reportTransactionsCsv(emptyList()))
+                                        if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
                                         break
                                     }
-                                    writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten))
+                                    writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
                                     headerWritten = true
                                     offset = Math.addExact(offset, page.size)
                                     if (page.size < 500) break
@@ -691,7 +691,7 @@ catch (error: Exception) {
                             endDate.plusDays(1).toString() + "T00:00:00"
                         )
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(inventoryMovementsCsv(freshRows))
+                            it.write(inventoryMovementsCsv(freshRows, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
                         freshRows
                     }
@@ -721,7 +721,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(receivablesAgingCsv(freshRows, calculatedAt))
+                            it.write(receivablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
                         freshRows
                     }
@@ -1396,7 +1396,7 @@ catch (error: Exception) {
                                             }
                                             if (isExpanded) {
                                                 visibleActivities.forEach { activity ->
-                                                    val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details else money(kotlin.math.abs(activity.amountCents))
+                                                    val amountLabel = if (activity.operationType.startsWith("Ajuste de inventario")) activity.details.replace("¤", BusinessCurrency.symbol()) else money(kotlin.math.abs(activity.amountCents))
                                                     val movementLabel = when {
                                                         activity.cashImpactCents > 0L -> " · Entrada de efectivo"
                                                         activity.cashImpactCents < 0L -> " · Salida de efectivo"
@@ -1409,7 +1409,7 @@ catch (error: Exception) {
                                                         }
                                                         Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 10.sp)
                                                         if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
-                                                            Text(activity.details, color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                            Text(activity.details.replace("¤", BusinessCurrency.symbol()), color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                     HorizontalDivider(color = Blue.copy(alpha = 0.12f))

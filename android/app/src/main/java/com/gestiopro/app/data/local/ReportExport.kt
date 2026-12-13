@@ -92,14 +92,14 @@ private fun StringBuilder.appendCsvLine(value: String) {
 }
 
 /** Builds an RFC-4180-compatible CSV snapshot of the monthly report. */
-fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit): String {
+fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     val cashNet = calculateNetCashFlowCents(
         report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
         report.cashExpensesCents, report.cashSupplierRefundsCents
     )
     return buildString {
-        appendCsvLine("Concepto,Período,Importe (DOP)")
+        appendCsvLine("Concepto,Período,Importe (${currencyCode})")
         appendCsvLine("Ventas netas," + csvTextCell(month) + "," + amount(report.salesCents))
         appendCsvLine("Cobros recibidos," + csvTextCell(month) + "," + amount(report.collectionsCents))
         appendCsvLine("Compras netas (después de devoluciones)," + csvTextCell(month) + "," + amount(report.purchasesCents))
@@ -122,10 +122,10 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit):
 }
 
 /** CSV export for audited stock movements; quantities remain numeric cells. */
-fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
+fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>, currencyCode: String = "DOP"): String {
     fun quantity(milliUnits: Long) = BigDecimal.valueOf(milliUnits, 3).stripTrailingZeros().toPlainString()
     return buildString {
-        appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (DOP),Costo posterior (DOP)")
+        appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (${currencyCode}),Costo posterior (${currencyCode})")
         rows.forEach { row ->
             appendCsvLine(listOf(
                 row.createdAt, row.productName, row.sku, row.movementType, row.direction,
@@ -141,10 +141,10 @@ fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>): String {
 }
 
 /** Invoice-level receivables aging export; overdue days are supplied by the DAO's due-date calculation. */
-fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String): String {
+fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, currencyCode: String = "DOP"): String {
     fun amount(cents: Long) = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
-        appendCsvLine("Fecha de cálculo,Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total (DOP),Abonado (DOP),Saldo pendiente (DOP),Días de mora o antigüedad,Estado")
+        appendCsvLine("Fecha de cálculo,Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total (${currencyCode}),Abonado (${currencyCode}),Saldo pendiente (${currencyCode}),Días de mora o antigüedad,Estado")
         rows.forEach { row ->
             val status = when {
                 row.sourceType == "Saldo inicial" && row.overdueDays > 0 -> "Antigüedad"
@@ -166,13 +166,13 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String): S
 }
 
 /** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
-fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true): String {
+fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
         if (includeHeader) {
             append("\r\n")
             appendCsvLine("Detalle de operaciones")
-            appendCsvLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (DOP),Impacto en caja (DOP),Saldo o ajuste de saldo (DOP),Estado")
+            appendCsvLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (${currencyCode}),Impacto en caja (${currencyCode}),Saldo o ajuste de saldo (${currencyCode}),Estado")
         }
         rows.forEach { row ->
             appendCsvLine(
@@ -181,7 +181,7 @@ fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boole
                     row.operationType,
                     row.referenceId,
                     row.counterparty,
-                    row.details,
+                    row.details.replace("¤", if (currencyCode == "USD") "US$" else "RD$"),
                     amount(row.amountCents),
                     amount(row.cashImpactCents),
                     amount(row.balanceImpactCents),

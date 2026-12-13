@@ -1322,7 +1322,7 @@ abstract class GestionProDao {
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
-                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || CASE WHEN s.deliveryCents > 0 THEN ' · Delivery RD$ ' || printf('%.2f', s.deliveryCents / 100.0) ELSE '' END AS details,
+                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || CASE WHEN s.deliveryCents > 0 THEN ' · Delivery ¤ ' || printf('%.2f', s.deliveryCents / 100.0) ELSE '' END AS details,
                    (s.subtotalCents - s.discountCents + s.deliveryCents) AS amountCents,
                    COALESCE((SELECT SUM(initialPay.amountCents) FROM payments initialPay
                        WHERE initialPay.saleId = s.id
@@ -1364,7 +1364,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT p.createdAt, 'Compra', p.id, COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo RD$ ' || printf('%.2f', pl.unitCostCents / 100.0) || ' · subtotal RD$ ' || printf('%.2f', pl.lineTotalCents / 100.0), ' | '), ''),
+                   COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo ¤ ' || printf('%.2f', pl.unitCostCents / 100.0) || ' · subtotal ¤ ' || printf('%.2f', pl.lineTotalCents / 100.0), ' | '), ''),
                    (p.subtotalCents - p.discountCents), 0,
                    CASE WHEN EXISTS (
                        SELECT 1 FROM stock_movements cancel
@@ -1404,11 +1404,11 @@ abstract class GestionProDao {
                    COALESCE(output.name, 'Producto terminado') || ' × ' ||
                    printf('%.3f', pb.quantityMilliUnits / 1000.0) || ' · ' ||
                    CASE WHEN pb.mode = 'recipe' THEN 'Por receta' ELSE 'Producción rápida' END ||
-                   ' · Costo unitario RD$ ' || printf('%.2f', pb.unitCostCents / 100.0) ||
+                   ' · Costo unitario ¤ ' || printf('%.2f', pb.unitCostCents / 100.0) ||
                    ' · Insumos: ' || COALESCE((
                        SELECT GROUP_CONCAT(
                            COALESCE(ingredient.name, 'Ingrediente archivado') || ' × ' ||
-                           printf('%.3f', pc.quantityMilliUnits / 1000.0) || ' · costo RD$ ' ||
+                           printf('%.3f', pc.quantityMilliUnits / 1000.0) || ' · costo ¤ ' ||
                            printf('%.2f', pc.totalCostCents / 100.0), ' / '
                        )
                        FROM production_consumptions pc
@@ -1441,7 +1441,7 @@ abstract class GestionProDao {
 
             SELECT cancel.createdAt, 'Anulación de compra', p.id,
                    COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo RD$ ' || printf('%.2f', pl.unitCostCents / 100.0) || ' · subtotal RD$ ' || printf('%.2f', pl.lineTotalCents / 100.0), ' | '), ''),
+                   COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo ¤ ' || printf('%.2f', pl.unitCostCents / 100.0) || ' · subtotal ¤ ' || printf('%.2f', pl.lineTotalCents / 100.0), ' | '), ''),
                    -(p.subtotalCents - p.discountCents), 0, 0, 'anulado'
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
