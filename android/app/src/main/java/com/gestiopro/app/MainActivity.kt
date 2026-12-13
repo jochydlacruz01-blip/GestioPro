@@ -4487,8 +4487,8 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 DialogField(safetyStockDays, { safetyStockDays = it }, "Días de seguridad", KeyboardType.Number)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true)) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9FB4D2))) { Text("Cancelar") } }
     )
 }
 
@@ -4518,8 +4518,8 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
                 Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank()) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank(), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9FB4D2))) { Text("Cancelar") } }
     )
 }
 
@@ -4549,8 +4549,8 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
                 Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank()) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank(), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9FB4D2))) { Text("Cancelar") } }
     )
 }
 
