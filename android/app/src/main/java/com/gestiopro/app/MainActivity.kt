@@ -194,7 +194,21 @@ catch (failure: Exception) {
                     } else {
                         Text(databaseLoadError!!, color = Red)
                         Spacer(Modifier.height(12.dp))
-                        Button(onClick = { databaseRetry++ }) { Text("Reintentar sin borrar mis datos") }
+                        Button(
+                            onClick = { databaseRetry++ },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF08DFFF),
+                                contentColor = Navy
+                            ),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                        ) {
+                            Text(
+                                "Reintentar sin borrar mis datos",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
