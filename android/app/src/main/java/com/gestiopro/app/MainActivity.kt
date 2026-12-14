@@ -2759,7 +2759,7 @@ catch (failure: Exception) {
                             )
                         }
                         item {
-                            Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
+                            Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
@@ -2804,8 +2804,8 @@ catch (failure: Exception) {
                                     )
                                 }
                             }
-                            Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
-                            Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 12.sp)
+                            Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
                             PanelCard(
@@ -2983,7 +2983,7 @@ catch (error: Exception) {
                         }
                         item {
                             ReportSectionHeader("Auxiliar de cuentas por cobrar (CxC)")
-                            Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 12.sp)
+                            Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
                             val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
@@ -3026,7 +3026,7 @@ catch (error: Exception) {
 
                         item {
                             ReportSectionHeader("Auxiliar de cuentas por pagar (CxP)")
-                            Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 12.sp)
+                            Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
                             val outstanding = payablesAgingRows.sumOf { it.balanceCents }
@@ -4761,7 +4761,7 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
                 DialogField(address, { address = it }, "Dirección", singleLine = false)
                 DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
                 DialogField(openingBalanceDate, { openingBalanceDate = it }, "Fecha del saldo inicial (AAAA-MM-DD)")
-                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
+                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank(), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
@@ -4792,7 +4792,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
                 DialogField(address, { address = it }, "Dirección", singleLine = false)
                 DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
                 DialogField(openingBalanceDate, { openingBalanceDate = it }, "Fecha del saldo inicial (AAAA-MM-DD)")
-                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 12.sp)
+                Text("Registra aquí únicamente la deuda que existía antes de comenzar a usar PrimordiaSyn. Los pagos y movimientos posteriores se conservan.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name.trim(), document.trim(), phone.trim(), address.trim(), openingBalance, openingBalanceDate) }, enabled = name.isNotBlank(), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
@@ -4818,7 +4818,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
         Field("Dirección", address, { address = it })
         Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
-        Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
+        Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
@@ -4991,7 +4991,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
         Field("Dirección", address, { address = it })
         Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
-        Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 12.sp)
+        Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
@@ -5819,7 +5819,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                 ).padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("${index + 1}. ${topic.first}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(topic.second, color = Color(0xFFC2D5EE), fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(topic.second, color = Color(0xFFC2D5EE), fontSize = 13.sp, lineHeight = 19.sp)
                 }
             }
         }
