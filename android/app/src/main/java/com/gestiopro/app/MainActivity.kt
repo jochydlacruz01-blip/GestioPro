@@ -4387,6 +4387,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by rememberSaveable { mutableStateOf("") }
     var productExpanded by remember { mutableStateOf(false) }
+    var productSearchQuery by rememberSaveable { mutableStateOf("") }
     var qtyText by rememberSaveable { mutableStateOf("1") }
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
@@ -4425,6 +4426,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == productId }
+    val filteredProducts = remember(products, productSearchQuery) {
+        products.asSequence()
+            .filter { it.name.contains(productSearchQuery.trim(), ignoreCase = true) }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .toList()
+    }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     EditorCard(title) {
         Box {
@@ -4434,10 +4441,108 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
             }
         }
-        Box {
-            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(selected?.name ?: "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            DropdownMenu(expanded = productExpanded, onDismissRequest = { productExpanded = false }) {
-                products.forEach { p -> DropdownMenuItem(text = { Text(p.name + "\nStock: " + quantity(p.stockMilliUnits), maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { productId = p.id; priceText = BigDecimal.valueOf(if (isSale) p.priceCents else p.costCents, 2).toPlainString(); productExpanded = false }) }
+        OutlinedButton(
+            onClick = { productSearchQuery = ""; productExpanded = true },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = products.isNotEmpty(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+        ) {
+            Text(selected?.name ?: "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        if (productExpanded) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFF0B1934),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
+                    shadowElevation = 20.dp
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("Seleccionar producto", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Busca por nombre o desplázate por el catálogo.", color = Muted, fontSize = 13.sp)
+                        OutlinedTextField(
+                            value = productSearchQuery,
+                            onValueChange = { productSearchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text("Escribe el nombre del producto") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
+                            trailingIcon = {
+                                if (productSearchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { productSearchQuery = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        Text(
+                            "${filteredProducts.size} producto(s)",
+                            color = Blue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (filteredProducts.isEmpty()) {
+                            Box(
+                                Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("No se encontraron productos con ese nombre.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(filteredProducts, key = { it.id }) { product ->
+                                    TextButton(
+                                        onClick = {
+                                            productId = product.id
+                                            priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
+                                            productExpanded = false
+                                            productSearchQuery = ""
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                product.name,
+                                                modifier = Modifier.weight(1f),
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                "Stock: ${quantity(product.stockMilliUnits)}",
+                                                color = Green,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = Blue.copy(alpha = 0.12f))
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = { productExpanded = false; productSearchQuery = "" },
+                            modifier = Modifier.align(Alignment.End)
+                        ) { Text("Cerrar", color = Blue) }
+                    }
+                }
             }
         }
         Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
