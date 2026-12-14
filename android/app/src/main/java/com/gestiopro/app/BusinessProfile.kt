@@ -195,8 +195,9 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
-            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.45f))
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF07172F)),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.72f)),
+            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 7.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MONEDA DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleMedium)
@@ -234,8 +235,9 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
-            border = BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.68f))
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF101A36)),
+            border = BorderStroke(1.dp, Color(0xFFB98CFF).copy(alpha = 0.82f)),
+            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
