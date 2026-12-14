@@ -1384,7 +1384,7 @@ catch (error: Exception) {
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         TextButton(onClick = { section = Section.PRODUCTS }) {
-                                            Text("Abrir inventario  →", color = Blue, fontWeight = FontWeight.Bold)
+                                            Text("Abrir inventario  →", color = Blue, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -1491,7 +1491,7 @@ catch (error: Exception) {
                                                 TextButton(onClick = {
                                                     expandedActivityGroups = if (isExpanded) expandedActivityGroups - groupName else expandedActivityGroups + groupName
                                                 }) {
-                                                    Text(if (isExpanded) "Ocultar" else "Ver", color = Blue, fontSize = 10.sp)
+                                                    Text(if (isExpanded) "Ocultar" else "Ver", color = Blue, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                                     Icon(
                                                         if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                                         contentDescription = if (isExpanded) "Contraer $groupName" else "Expandir $groupName",
@@ -1545,7 +1545,7 @@ catch (error: Exception) {
                         }
                         item {
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                                Text("Actualizar resumen")
+                                Text("Actualizar resumen", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -1738,7 +1738,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     onClick = { stockMovementPage = (stockMovementPage - 1).coerceAtLeast(0) },
                                     enabled = stockMovementPage > 0,
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Anterior") }
+                                ) { Text("Anterior", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 Text(
                                     "Página ${stockMovementPage + 1} de ${maxOf(1, (stockMovementTotal + 29) / 30)}",
                                     color = Muted,
@@ -1748,7 +1748,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     onClick = { stockMovementPage++ },
                                     enabled = (stockMovementPage + 1) * 30 < stockMovementTotal,
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Siguiente") }
+                                ) { Text("Siguiente", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             }
                         }
                         item { ReportSectionHeader("Catálogo de productos") }
