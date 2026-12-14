@@ -5022,16 +5022,25 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = purchases.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 val selected = purchases.firstOrNull { it.id == purchaseId }
-                Text(selected?.let { purchase ->
-                    val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
-                    "$supplierName · Compra ${purchase.id.take(8)} · saldo ${money(purchase.balanceCents)}"
-                } ?: "Seleccionar compra pendiente", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (selected == null) Text("Seleccionar compra pendiente", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                else {
+                    val supplierName = suppliers.firstOrNull { it.id == selected.supplierId }?.name ?: "Proveedor no disponible"
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(supplierName, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Compra ${selected.id.take(8)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Saldo pendiente: ${money(selected.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 purchases.forEach { purchase ->
                     val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
                     DropdownMenuItem(
-                        text = { Text("$supplierName\nCompra ${purchase.id.take(8)} · Pendiente ${money(purchase.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(supplierName, maxLines = 3, softWrap = true)
+                            Text("Compra ${purchase.id.take(8)}")
+                            Text("Pendiente: ${money(purchase.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold)
+                        } },
                         onClick = { purchaseId = purchase.id; expanded = false }
                     )
                 }
