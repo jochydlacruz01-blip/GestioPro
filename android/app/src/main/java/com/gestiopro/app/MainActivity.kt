@@ -1611,11 +1611,11 @@ catch (e: Exception) {
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         onClick = { expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue)
-                                    ) { Text(if (expandedCustomerStatementId == c.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold) }
+                                    ) { Text(if (expandedCustomerStatementId == c.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         enabled = c.phone.isNotBlank(),
                                         onClick = {
@@ -1633,7 +1633,7 @@ catch (e: Exception) {
 catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
-                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold) }
+                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         enabled = c.phone.isNotBlank() && products.any { it.active },
                                         onClick = {
@@ -1666,7 +1666,7 @@ catch (error: Exception) {
                                             }
                                         },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
-                                    ) { Text("Catálogo", fontWeight = FontWeight.SemiBold) }
+                                    ) { Text("Catálogo", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (c.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
@@ -1677,7 +1677,7 @@ catch (error: Exception) {
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el cliente." }
                                         }
-                                    }) { Text(if (c.active) "Archivar" else "Reactivar") }
+                                    }) { Text(if (c.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedCustomerStatementId == c.id) {
                                     AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
@@ -1857,7 +1857,7 @@ catch (error: Exception) {
                                                 pendingProductPhotoId = null
                                                 failure = error.message ?: "No se pudo abrir el selector de fotografías."
                                             }
-                                        }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto", fontWeight = FontWeight.SemiBold) }
+                                        }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1874,7 +1874,7 @@ catch (error: Exception) {
 catch (error: Exception) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
-                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold) }
+                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                         TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
@@ -1885,7 +1885,7 @@ catch (error: Exception) {
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el producto." }
                                             }
-                                        }) { Text(if (p.active) "Archivar" else "Reactivar") }
+                                        }) { Text(if (p.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     }
                                 }
                             }
@@ -1950,7 +1950,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     TextButton(onClick = { editingSupplierId = supplier.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
                                      TextButton(onClick = {
                                          expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
-                                     }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold) }
+                                     }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (supplier.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
@@ -1961,7 +1961,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
                                         }
-                                    }) { Text(if (supplier.active) "Archivar" else "Reactivar") }
+                                    }) { Text(if (supplier.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedSupplierStatementId == supplier.id) {
                                     AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
