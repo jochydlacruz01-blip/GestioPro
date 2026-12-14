@@ -4576,9 +4576,10 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
                 }
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Entrada") })
             FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Salida") })
