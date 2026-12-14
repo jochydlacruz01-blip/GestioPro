@@ -6354,6 +6354,15 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(runCatching { dao.cancelUnpaidSale(saleId, timestamp) }.isFailure)
 
+        val emptyLinesSaleId = "cancel-retry-empty-sale-lines"
+        dao.createSaleWithLines(sale(emptyLinesSaleId, 10_000L), listOf(saleLine(emptyLinesSaleId)))
+        dao.cancelUnpaidSale(emptyLinesSaleId, timestamp)
+        database.openHelper.writableDatabase.execSQL(
+            "DELETE FROM sale_lines WHERE saleId = ?", arrayOf(emptyLinesSaleId)
+        )
+        assertTrue("Un reintento no debe aceptarse si faltan las líneas originales.",
+            runCatching { dao.cancelUnpaidSale(emptyLinesSaleId, timestamp) }.isFailure)
+
         val item = product(stock = 0L).copy(
             id = "cancel-retry-missing-purchase-product",
             sku = "CANCEL-RETRY-MISSING-PURCHASE",
