@@ -1824,10 +1824,10 @@ catch (e: Exception) {
                             )
                         }
                         item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 FilterChip(
                                     selected = productStatusFilter == "ACTIVE",
@@ -1875,10 +1875,10 @@ catch (e: Exception) {
                                     Text("STOCK BAJO · Alcanzó el punto de pedido", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         TextButton(onClick = { editingProductId = p.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                         TextButton(onClick = {
@@ -1894,10 +1894,10 @@ catch (error: Exception) {
                                             }
                                         }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "Cambiar foto" else "Agregar foto", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         TextButton(
                                             enabled = ProductPhotoSharing.hasProductPhoto(context, p.id),
