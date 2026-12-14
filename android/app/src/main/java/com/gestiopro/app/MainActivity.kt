@@ -4209,7 +4209,7 @@ catch (e: Exception) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Registrar devolución al proveedor", fontWeight = FontWeight.Bold) }
+        ) { Text(if (busy) "Guardando…" else "Registrar devolución al proveedor", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
 
         if (history.isNotEmpty()) {
             Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
