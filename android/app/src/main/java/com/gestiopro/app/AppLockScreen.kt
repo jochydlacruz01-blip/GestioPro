@@ -58,7 +58,13 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
             onClick = onUnlock,
             modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().heightIn(min = 52.dp),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF))
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF)),
+            elevation = ButtonDefaults.buttonElevation(
+                defaultElevation = 9.dp,
+                pressedElevation = 13.dp,
+                focusedElevation = 11.dp,
+                hoveredElevation = 11.dp
+            )
         ) {
             Text("Desbloquear", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = TextAlign.Center)
         }
