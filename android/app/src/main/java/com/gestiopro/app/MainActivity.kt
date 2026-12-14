@@ -4439,9 +4439,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == productId }
     val filteredProducts = remember(products, productSearchQuery) {
+        val query = productSearchQuery.trim()
         products.asSequence()
-            .filter { it.name.contains(productSearchQuery.trim(), ignoreCase = true) }
-            .sortedBy { it.name.lowercase(Locale.ROOT) }
+            .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.sku.contains(query, ignoreCase = true) }
+            .sortedWith(compareBy<ProductEntity> { it.name.trim().lowercase(Locale.ROOT) }.thenBy { it.sku.lowercase(Locale.ROOT) })
             .toList()
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
@@ -4476,13 +4477,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text("Seleccionar producto", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Busca por nombre o desplázate por el catálogo.", color = Muted, fontSize = 13.sp)
+                        Text("Busca por nombre o código SKU.", color = Muted, fontSize = 13.sp)
                         OutlinedTextField(
                             value = productSearchQuery,
                             onValueChange = { productSearchQuery = it },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            placeholder = { Text("Escribe el nombre del producto") },
+                            placeholder = { Text("Nombre del producto o código SKU") },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
                             trailingIcon = {
                                 if (productSearchQuery.isNotEmpty()) {
@@ -4504,7 +4505,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 Modifier.fillMaxWidth().heightIn(min = 110.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("No se encontraron productos con ese nombre.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text("No se encontraron productos con ese nombre o SKU.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         } else {
                             LazyColumn(
@@ -4520,6 +4521,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             productSearchQuery = ""
                                         },
                                         modifier = Modifier.fillMaxWidth(),
+                                        colors = ButtonDefaults.textButtonColors(
+                                            contentColor = Color.White,
+                                            containerColor = if (product.id == productId) Blue.copy(alpha = 0.20f) else Color(0xFF102444)
+                                        ),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                                     ) {
                                         Row(
@@ -4527,15 +4532,23 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                product.name,
-                                                modifier = Modifier.weight(1f),
-                                                color = Color.White,
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(
+                                                    product.name,
+                                                    color = Color.White,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    "SKU: ${product.sku.ifBlank { "Sin código" }}",
+                                                    color = if (product.id == productId) Blue else Muted,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             Spacer(Modifier.width(12.dp))
                                             Text(
                                                 "Stock: ${quantity(product.stockMilliUnits)}",
