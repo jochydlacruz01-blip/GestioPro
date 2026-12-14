@@ -5003,7 +5003,8 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DialogField(sku, { sku = it }, "Código SKU")
+                DialogField(sku, { sku = it }, "Código SKU / código de barras")
+                Text("Puedes colocar aquí el código impreso del producto. El lector busca una coincidencia exacta con este código.", color = Muted, fontSize = 12.sp)
                 DialogField(name, { name = it }, "Nombre")
                 DialogField(description, { description = it }, "Descripción", singleLine = false, minLines = 2)
                 DialogField(cost, { cost = it }, "Costo (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
