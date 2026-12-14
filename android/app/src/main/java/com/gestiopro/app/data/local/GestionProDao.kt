@@ -2253,49 +2253,68 @@ abstract class GestionProDao {
      */
     @Transaction
     open suspend fun createSaleWithLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
-        requireOpenPeriod(sale.createdAt)
-        require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
-        require(sale.discountCents <= sale.subtotalCents)
-        require(sale.deliveryCents >= 0L)
-        require(sale.totalCents == Math.addExact(sale.subtotalCents - sale.discountCents, sale.deliveryCents))
-        require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
-        require(sale.status == "open")
-        sale.customerId?.let { customerId ->
-            val customer = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
-            require(customer.active) { "No se pueden registrar ventas a un cliente archivado." }
+        var stage = "VALIDATE_PERIOD"
+        try {
+            requireOpenPeriod(sale.createdAt)
+            stage = "VALIDATE_SALE_HEADER"
+            require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
+            require(sale.discountCents <= sale.subtotalCents)
+            require(sale.deliveryCents >= 0L)
+            require(sale.totalCents == Math.addExact(sale.subtotalCents - sale.discountCents, sale.deliveryCents))
+            require(sale.paidCents == 0L && sale.balanceCents == sale.totalCents)
+            require(sale.status == "open")
+            stage = "VALIDATE_CUSTOMER"
+            sale.customerId?.let { customerId ->
+                val customer = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
+                require(customer.active) { "No se pueden registrar ventas a un cliente archivado." }
+            }
+            stage = "RESOLVE_PRODUCT_LINES"
+            val saleLinesWithCostSnapshot = lines.map { line ->
+                val product = findProduct(line.productId)
+                    ?: throw IllegalArgumentException("Producto inexistente: ${line.productId}")
+                line.copy(
+                    unitCostCents = product.costCents,
+                    costSnapshotKnown = product.costCents > 0L
+                )
+            }
+            stage = "VALIDATE_SALE_LINES"
+            validateSaleLines(sale, saleLinesWithCostSnapshot)
+            stage = "AGGREGATE_PRODUCT_QUANTITIES"
+            val quantities = aggregateQuantities(saleLinesWithCostSnapshot.map { it.productId to it.quantityMilliUnits })
+            val movements = mutableListOf<StockMovementEntity>()
+            stage = "UPDATE_INVENTORY"
+            quantities.forEach { (productId, quantity) ->
+                val product = findProduct(productId)
+                    ?: throw IllegalArgumentException("Producto inexistente: $productId")
+                require(product.active) { "El producto está inactivo: $productId" }
+                require(product.stockMilliUnits >= quantity) { "Existencia insuficiente: ${product.name}" }
+                val changed = decrementStockIfAvailable(productId, quantity, sale.createdAt)
+                check(changed == 1) { "No se pudo descontar el inventario: ${product.name}" }
+                movements += StockMovementEntity(
+                    id = UUID.randomUUID().toString(), productId = productId,
+                    movementType = "SALE", direction = "OUT", quantityMilliUnits = quantity,
+                    balanceBeforeMilliUnits = product.stockMilliUnits,
+                    balanceAfterMilliUnits = product.stockMilliUnits - quantity,
+                    reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt,
+                    costBeforeCents = product.costCents,
+                    costAfterCents = product.costCents
+                )
+            }
+            stage = "INSERT_SALE_HEADER"
+            insertSale(sale)
+            stage = "INSERT_SALE_LINES"
+            insertSaleLines(saleLinesWithCostSnapshot)
+            if (movements.isNotEmpty()) {
+                stage = "INSERT_INVENTORY_MOVEMENTS"
+                insertStockMovements(movements)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: SaleSaveException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw SaleSaveException(stage, failure)
         }
-        val saleLinesWithCostSnapshot = lines.map { line ->
-            val product = findProduct(line.productId)
-                ?: throw IllegalArgumentException("Producto inexistente: ${line.productId}")
-            line.copy(
-                unitCostCents = product.costCents,
-                costSnapshotKnown = product.costCents > 0L
-            )
-        }
-        validateSaleLines(sale, saleLinesWithCostSnapshot)
-
-        val quantities = aggregateQuantities(saleLinesWithCostSnapshot.map { it.productId to it.quantityMilliUnits })
-        val movements = mutableListOf<StockMovementEntity>()
-        quantities.forEach { (productId, quantity) ->
-            val product = findProduct(productId)
-                ?: throw IllegalArgumentException("Producto inexistente: $productId")
-            require(product.active) { "El producto está inactivo: $productId" }
-            require(product.stockMilliUnits >= quantity) { "Existencia insuficiente: ${product.name}" }
-            val changed = decrementStockIfAvailable(productId, quantity, sale.createdAt)
-            check(changed == 1) { "No se pudo descontar el inventario: ${product.name}" }
-            movements += StockMovementEntity(
-                id = UUID.randomUUID().toString(), productId = productId,
-                movementType = "SALE", direction = "OUT", quantityMilliUnits = quantity,
-                balanceBeforeMilliUnits = product.stockMilliUnits,
-                balanceAfterMilliUnits = product.stockMilliUnits - quantity,
-                reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt,
-                costBeforeCents = product.costCents,
-                costAfterCents = product.costCents
-            )
-        }
-        insertSale(sale)
-        insertSaleLines(saleLinesWithCostSnapshot)
-        if (movements.isNotEmpty()) insertStockMovements(movements)
     }
 
     private fun discountedLineAmountCents(
