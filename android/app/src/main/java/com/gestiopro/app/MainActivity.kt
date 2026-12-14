@@ -4422,7 +4422,41 @@ private fun BarcodeScanButton(
 ) {
     val context = LocalContext.current
     var scanError by remember { mutableStateOf<String?>(null) }
+    var externalCode by rememberSaveable { mutableStateOf("") }
+    fun processExternalCode() {
+        val code = externalCode.trim()
+        if (code.isNotEmpty()) {
+            val product = findProductByBarcode(products, code)
+            if (product != null) {
+                onProductFound(product)
+                externalCode = ""
+                scanError = null
+            } else {
+                onUnknownCode(code)
+                scanError = "No se encontró un producto activo con ese código."
+                externalCode = ""
+            }
+        }
+    }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = externalCode,
+            onValueChange = { externalCode = it.take(100) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Código · lector USB/Bluetooth") },
+            placeholder = { Text("Escanea aquí con tu lector externo") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { processExternalCode() }),
+            trailingIcon = {
+                if (externalCode.isNotEmpty()) {
+                    IconButton(onClick = { processExternalCode() }) {
+                        Icon(Icons.Filled.Check, contentDescription = "Buscar código")
+                    }
+                }
+            },
+            shape = RoundedCornerShape(14.dp)
+        )
         OutlinedButton(
             onClick = {
                 scanError = null
@@ -4447,7 +4481,7 @@ private fun BarcodeScanButton(
         ) {
             Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Escanear código de barras")
+            Text("Escanear con cámara")
         }
         if (scanError != null) Text(scanError!!, color = Red, fontSize = 12.sp)
     }
