@@ -3863,7 +3863,7 @@ catch (e: Exception) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text("Agregar artículo a la devolución", fontWeight = FontWeight.Bold) }
+        ) { Text("Agregar artículo a la devolución", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
 
         if (drafts.isNotEmpty()) {
             Text("Artículos incluidos (${drafts.size})", color = Color.White, fontWeight = FontWeight.Bold)
@@ -3942,7 +3942,7 @@ catch (e: Exception) {
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Registrar devolución completa", fontWeight = FontWeight.Bold) }
+        ) { Text(if (busy) "Guardando…" else "Registrar devolución completa", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
 
         if (history.isNotEmpty()) {
             Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
