@@ -4522,11 +4522,11 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     EditorCard("Ajustar inventario") {
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto")
+                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 products.forEach { product ->
-                    DropdownMenuItem(text = { Text(product.name + " · " + quantity(product.stockMilliUnits)) }, onClick = { selectedId = product.id; expanded = false })
+                    DropdownMenuItem(text = { Text(product.name + " · " + quantity(product.stockMilliUnits), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { selectedId = product.id; expanded = false })
                 }
             }
         }
