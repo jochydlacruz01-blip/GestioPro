@@ -5789,6 +5789,7 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
 private fun Header(ownerName: String, businessName: String) {
     val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
     val welcomeName = ownerName.trim().ifBlank { businessName.trim().ifBlank { "tu negocio" } }
+    val compactHeader = LocalConfiguration.current.screenWidthDp < 420
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
         shape = RoundedCornerShape(25.dp),
@@ -5801,39 +5802,46 @@ private fun Header(ownerName: String, businessName: String) {
                 androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(Color(0xFF06112D), Color(0xFF092B59), Color(0xFF170D45))
                 )
-            ).padding(horizontal = 18.dp, vertical = 15.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            ).padding(horizontal = if (compactHeader) 13.dp else 18.dp, vertical = if (compactHeader) 12.dp else 15.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeader) 9.dp else 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PrimordiaSynBrandMark(58.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compactHeader) 9.dp else 12.dp)) {
+                PrimordiaSynBrandMark(if (compactHeader) 46.dp else 58.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("PrimordiaSyn", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 0.3.sp)
-                    Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("PrimordiaSyn", color = Color.White, fontSize = if (compactHeader) 20.sp else 25.sp, fontWeight = FontWeight.Black, letterSpacing = 0.3.sp, maxLines = 1, softWrap = false)
+                    Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Blue, fontSize = if (compactHeader) 8.sp else 10.sp, fontWeight = FontWeight.Bold, letterSpacing = if (compactHeader) 0.7.sp else 1.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
-                Box(
-                    Modifier.size(10.dp).background(Green, RoundedCornerShape(50))
-                )
+                Box(Modifier.size(if (compactHeader) 8.dp else 10.dp).background(Green, RoundedCornerShape(50)))
             }
             HorizontalDivider(color = Blue.copy(alpha = 0.32f))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
-                    Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (compactHeader) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 11.sp)
+                        Text(welcomeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(today, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 8.sp, letterSpacing = 0.7.sp)
+                    }
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 9.sp, letterSpacing = 1.sp)
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
+                        Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 9.sp, letterSpacing = 1.sp)
+                    }
                 }
             }
         }
     }
 }
-
 @Composable
 private fun Metric(
     title: String,
