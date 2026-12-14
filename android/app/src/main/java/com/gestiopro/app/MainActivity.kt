@@ -1611,9 +1611,10 @@ catch (e: Exception) {
                         items(visibleCustomers, key = { it.id }) { c ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(c.name, "Documento: " + (c.document ?: "No indicado") + "\nTeléfono: " + c.phone + "\nDirección: " + c.address + if (c.active) "\nActivo" else "\nArchivado")
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
