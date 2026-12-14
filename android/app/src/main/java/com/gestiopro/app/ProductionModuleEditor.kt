@@ -203,8 +203,9 @@ fun ProductionModuleEditor(
         Text(if (recipeMode) "Por receta: descuenta automáticamente ingredientes del inventario y suma los costos adicionales al lote." else "Producción rápida: registra la cantidad y el costo total del lote. No descuenta ingredientes del inventario.", style = MaterialTheme.typography.bodySmall)
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
-            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.55f)),
-            shape = RoundedCornerShape(20.dp)
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.82f)),
+            shape = RoundedCornerShape(20.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
