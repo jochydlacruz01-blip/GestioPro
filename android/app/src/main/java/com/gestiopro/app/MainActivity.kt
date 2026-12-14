@@ -1392,7 +1392,7 @@ catch (error: Exception) {
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Box(Modifier.size(7.dp).background(Gold, RoundedCornerShape(50)))
-                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     Text("Revisar", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
@@ -1510,8 +1510,8 @@ catch (error: Exception) {
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(groupName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text("${visibleActivities.size} movimiento(s) reciente(s)", color = Muted, fontSize = 10.sp)
+                                                    Text(groupName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("${visibleActivities.size} movimiento(s) reciente(s)", color = Muted, fontSize = 12.sp)
                                                 }
                                                 TextButton(onClick = {
                                                     expandedActivityGroups = if (isExpanded) expandedActivityGroups - groupName else expandedActivityGroups + groupName
@@ -1535,12 +1535,12 @@ catch (error: Exception) {
                                                     }
                                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                            Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                            Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                                            Text(activity.operationType, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                            Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                                         }
-                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                         if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
-                                                            Text(currencyDetails(activity.details, BusinessCurrency.code), color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                            Text(currencyDetails(activity.details, BusinessCurrency.code), color = Muted.copy(alpha = 0.88f), fontSize = 12.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                     HorizontalDivider(color = Blue.copy(alpha = 0.12f))
@@ -2314,8 +2314,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                                                 ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                     Text(productName, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
                                                     if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                                     TextButton(
@@ -4464,11 +4464,11 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                         Text(
                             quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
                             color = Muted,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             maxLines = 2,
                             softWrap = true,
                             overflow = TextOverflow.Ellipsis
@@ -5026,9 +5026,9 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 else {
                     val supplierName = suppliers.firstOrNull { it.id == selected.supplierId }?.name ?: "Proveedor no disponible"
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(supplierName, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text("Compra ${selected.id.take(8)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text("Saldo pendiente: ${money(selected.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(supplierName, fontSize = 14.sp, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Compra ${selected.id.take(8)}", fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Saldo pendiente: ${money(selected.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -5037,9 +5037,9 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                     val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
                     DropdownMenuItem(
                         text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(supplierName, maxLines = 3, softWrap = true)
-                            Text("Compra ${purchase.id.take(8)}")
-                            Text("Pendiente: ${money(purchase.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold)
+                            Text(supplierName, fontSize = 14.sp, maxLines = 3, softWrap = true)
+                            Text("Compra ${purchase.id.take(8)}", fontSize = 13.sp)
+                            Text("Pendiente: ${money(purchase.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold)
                         } },
                         onClick = { purchaseId = purchase.id; expanded = false }
                     )
@@ -5118,15 +5118,23 @@ catch (failure: Exception) {
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(selected?.let {
-                    "${it.name}\nDeuda inicial ${money(it.openingBalanceCents)} · Pendiente ${money(it.balanceCents)}"
-                } ?: if (customerAccount) "Seleccionar cliente con saldo inicial pendiente"
-                    else "Seleccionar proveedor con saldo inicial pendiente", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (selected == null) {
+                    Text(if (customerAccount) "Seleccionar cliente con saldo inicial pendiente" else "Seleccionar proveedor con saldo inicial pendiente", fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(selected.name, fontSize = 14.sp, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Deuda inicial: ${money(selected.openingBalanceCents)}", fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Pendiente: ${money(selected.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 accounts.forEach { account ->
                     DropdownMenuItem(
-                        text = { Text("${account.name}\nPendiente ${money(account.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(account.name, fontSize = 14.sp, maxLines = 3, softWrap = true)
+                            Text("Pendiente: ${money(account.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold)
+                        } },
                         onClick = { accountId = account.id; expanded = false }
                     )
                 }
@@ -5136,7 +5144,7 @@ catch (failure: Exception) {
             Text(
                 "Saldo original: ${money(selected.openingBalanceCents)} · Abonado: ${money(selected.paidCents)} · Restante: ${money(selected.balanceCents)}",
                 color = Muted,
-                fontSize = 12.sp
+                fontSize = 13.sp
             )
         }
         Field("Importe del ${if (customerAccount) "abono" else "pago"} (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
@@ -5204,9 +5212,9 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                     if (sale == null) Text("Seleccionar venta pendiente", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     else {
                         val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
-                        Text(customerName, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text("Venta ${sale.id.take(8)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text("Saldo pendiente: ${money(sale.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(customerName, fontSize = 14.sp, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Venta ${sale.id.take(8)}", fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Saldo pendiente: ${money(sale.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -5215,9 +5223,9 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                     val customerName = customers.firstOrNull { it.id == s.customerId }?.name ?: "Venta directa"
                     DropdownMenuItem(
                         text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(customerName, maxLines = 3, softWrap = true)
-                            Text("Venta ${s.id.take(8)}")
-                            Text("Pendiente: ${money(s.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold)
+                            Text(customerName, fontSize = 14.sp, maxLines = 3, softWrap = true)
+                            Text("Venta ${s.id.take(8)}", fontSize = 13.sp)
+                            Text("Pendiente: ${money(s.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold)
                         } },
                         onClick = { saleId = s.id; expanded = false }
                     )
