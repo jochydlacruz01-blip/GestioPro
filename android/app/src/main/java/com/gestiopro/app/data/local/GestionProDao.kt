@@ -1878,6 +1878,17 @@ abstract class GestionProDao {
     @Query("SELECT * FROM customers ORDER BY name COLLATE NOCASE")
     abstract suspend fun allCustomers(): List<CustomerEntity>
 
+    @Query("""
+        SELECT p.* FROM products p
+        INNER JOIN sale_lines sl ON sl.productId = p.id
+        INNER JOIN sales s ON s.id = sl.saleId
+        WHERE p.active = 1 AND s.status != 'cancelled'
+        GROUP BY p.id
+        ORDER BY MAX(s.createdAt) DESC, p.name COLLATE NOCASE
+        LIMIT :limit
+    """)
+    abstract suspend fun recentlySoldProducts(limit: Int): List<ProductEntity>
+
     @Query("SELECT * FROM products WHERE active = 1 ORDER BY name COLLATE NOCASE")
     abstract suspend fun activeProducts(): List<ProductEntity>
 
