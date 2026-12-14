@@ -319,6 +319,8 @@ private fun GestionProApp(
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var productionBatches by remember { mutableStateOf(emptyList<ProductionBatchEntity>()) }
+    var productionPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var productionTotal by remember { mutableIntStateOf(0) }
     var expandedProductionBatchId by remember { mutableStateOf<String?>(null) }
     var productionConsumptionDetails by remember { mutableStateOf<Map<String, List<ProductionConsumptionEntity>>>(emptyMap()) }
     var stockMovementTotal by remember { mutableIntStateOf(0) }
@@ -359,12 +361,17 @@ private fun GestionProApp(
     LaunchedEffect(refresh) {
         currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
     }
-    LaunchedEffect(refresh, section, businessProfile.productionModuleEnabled) {
-        if (businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
+    LaunchedEffect(refresh, section, productionPageIndex) {
+        if (section == Section.PRODUCTION) {
             try {
-                productionBatches = withContext(Dispatchers.IO) { database.gestionProDao().productionBatchesPage(30, 0) }
+                val page = withContext(Dispatchers.IO) {
+                    val dao = database.gestionProDao()
+                    dao.productionBatchesPage(HISTORY_PAGE_SIZE, productionPageIndex * HISTORY_PAGE_SIZE) to dao.productionBatchCount()
+                }
+                productionBatches = page.first
+                productionTotal = page.second
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (error: Exception) {
+            catch (error: Exception) {
                 failure = error.message ?: "No se pudo cargar el historial de producción."
             }
         }
@@ -2290,11 +2297,27 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     }
                                     message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
                                     failure = null
+                                    productionPageIndex = 0
                                     refresh++
                                 }
                             }
                             item {
-                                ReportSectionHeader("Historial de producción")
+                                ReportSectionHeader("Historial de producción · $productionTotal lotes")
+                            }
+                            item {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Página ${productionPageIndex + 1} de ${maxOf(1, (productionTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TextButton(onClick = { productionPageIndex-- }, enabled = productionPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior") }
+                                        TextButton(onClick = { productionPageIndex++ }, enabled = (productionPageIndex + 1) * HISTORY_PAGE_SIZE < productionTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente") }
+                                    }
+                                }
+                            }
+                            item {
                                 if (productionBatches.isEmpty()) {
                                     PanelCard("Todavía no hay lotes", "Cuando registres una fabricación, aparecerá aquí con su costo y fecha.")
                                 } else {
@@ -2376,7 +2399,18 @@ catch (error: Exception) {
                                         "Módulo desactivado",
                                         "La captura de nuevos lotes está desactivada. El historial y los costos registrados se conservan."
                                     )
-                                    ReportSectionHeader("Historial de producción conservado")
+                                    ReportSectionHeader("Historial de producción conservado · $productionTotal lotes")
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Página ${productionPageIndex + 1} de ${maxOf(1, (productionTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(onClick = { productionPageIndex-- }, enabled = productionPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior") }
+                                            TextButton(onClick = { productionPageIndex++ }, enabled = (productionPageIndex + 1) * HISTORY_PAGE_SIZE < productionTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente") }
+                                        }
+                                    }
                                     if (productionBatches.isEmpty()) {
                                         PanelCard("Todavía no hay lotes", "Los lotes que registres cuando actives el módulo aparecerán aquí.")
                                     } else {
