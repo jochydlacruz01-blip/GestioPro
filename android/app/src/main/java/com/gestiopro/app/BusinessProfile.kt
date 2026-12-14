@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
 import java.math.BigDecimal
 import java.text.NumberFormat
@@ -163,8 +164,8 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 Icon(Icons.Filled.Store, contentDescription = null, tint = Color(0xFFB98CFF), modifier = Modifier.size(23.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("DATOS DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
-                Text("Identidad, contacto y preferencias", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+                Text("DATOS DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text("Identidad, contacto y preferencias", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
         Text("Completa la información que aparecerá en los recibos y mensajes que compartas con tus clientes.", color = Color(0xFFB9C9E8))
@@ -212,15 +213,15 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                             disabledContentColor = Color(0xFFB9C9E8)
                         )
                     ) {
-                        Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)")
+                        Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     androidx.compose.material3.DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("RD$ · Peso dominicano (DOP)") },
+                            text = { Text("RD$ · Peso dominicano (DOP)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                             onClick = { currencyCode = "DOP"; currencyMenuExpanded = false }
                         )
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("US$ · Dólar estadounidense (USD)") },
+                            text = { Text("US$ · Dólar estadounidense (USD)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                             onClick = { currencyCode = "USD"; currencyMenuExpanded = false }
                         )
                     }
@@ -285,7 +286,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 saveError = error.message ?: "No se pudieron guardar los datos. Inténtalo nuevamente."
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8), contentColor = Color.White)) {
-            Text("Guardar datos del negocio", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+            Text("Guardar datos del negocio", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         }
     }
