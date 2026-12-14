@@ -1117,7 +1117,8 @@ catch (error: Exception) {
                                     Section.CUSTOMERS -> Icons.Filled.People
                                     Section.SUPPLIERS -> Icons.Filled.Store
                                     Section.PURCHASES -> Icons.Filled.ShoppingBag
-                                    Section.RETURNS, Section.PURCHASE_RETURNS -> Icons.Filled.Refresh
+                                    Section.RETURNS -> Icons.Filled.Undo
+                                    Section.PURCHASE_RETURNS -> Icons.Filled.AssignmentReturn
                                     Section.RECEIVABLES -> Icons.Filled.AttachMoney
                                     Section.PAYABLES -> Icons.Filled.Payment
                                     Section.EXPENSES -> Icons.Filled.ReceiptLong
@@ -1426,7 +1427,7 @@ catch (error: Exception) {
                                 Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
                                 Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
                                 Triple("Devoluciones", Icons.Filled.Refresh, Section.RETURNS),
-                                Triple("Devoluciones a proveedor", Icons.Filled.Store, Section.PURCHASE_RETURNS),
+                                Triple("Devoluciones a proveedor", Icons.Filled.AssignmentReturn, Section.PURCHASE_RETURNS),
                                 Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
                             val shortcutScreenWidth = LocalConfiguration.current.screenWidthDp
