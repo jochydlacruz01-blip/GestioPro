@@ -3884,12 +3884,21 @@ private fun SaleReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(sale?.let { "Venta ${it.id.take(8)} · total ${money(it.totalCents)}" } ?: "Seleccionar venta", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                if (sale == null) Text("Seleccionar venta", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Venta ${sale.id.take(8)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Total: ${money(sale.totalCents)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Saldo pendiente: ${money(sale.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
             DropdownMenu(expanded = saleExpanded, onDismissRequest = { saleExpanded = false }) {
                 sales.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text("Venta ${item.id.take(8)}\nTotal: ${money(item.totalCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Venta ${item.id.take(8)}")
+                            Text("Total: ${money(item.totalCents)}")
+                            Text("Saldo pendiente: ${money(item.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold)
+                        } },
                         onClick = { saleId = item.id; saleExpanded = false }
                     )
                 }
@@ -4164,12 +4173,21 @@ private fun PurchaseReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                if (purchase == null) Text("Seleccionar compra", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Compra ${purchase.id.take(8)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Total: ${money(purchase.totalCents)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Saldo: ${money(purchase.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
             DropdownMenu(expanded = purchaseExpanded, onDismissRequest = { purchaseExpanded = false }) {
                 purchases.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text("Compra ${item.id.take(8)}\nTotal: ${money(item.totalCents)} · Saldo: ${money(item.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Compra ${item.id.take(8)}")
+                            Text("Total: ${money(item.totalCents)}")
+                            Text("Saldo: ${money(item.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold)
+                        } },
                         onClick = { purchaseId = item.id; purchaseExpanded = false }
                     )
                 }
