@@ -294,6 +294,7 @@ private fun GestionProApp(
     var editingSupplierId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingProductId by rememberSaveable { mutableStateOf<String?>(null) }
     var productFilter by rememberSaveable { mutableStateOf("") }
+    var productStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
     var expandedCustomerStatementId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1692,10 +1693,17 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         item { ReportSectionHeader("Inventario y existencias") }
                         val normalizedProductFilter = productFilter.trim().lowercase(Locale.ROOT)
                         val visibleProducts = products.filter { product ->
-                            normalizedProductFilter.isBlank() ||
-                                product.name.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
-                                product.sku.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
-                                product.description.lowercase(Locale.ROOT).contains(normalizedProductFilter)
+                            val matchesStatus = when (productStatusFilter) {
+                                "ARCHIVED" -> !product.active
+                                "ALL" -> true
+                                else -> product.active
+                            }
+                            matchesStatus && (
+                                normalizedProductFilter.isBlank() ||
+                                    product.name.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
+                                    product.sku.lowercase(Locale.ROOT).contains(normalizedProductFilter) ||
+                                    product.description.lowercase(Locale.ROOT).contains(normalizedProductFilter)
+                            )
                         }
                         item { ReportSectionHeader("Ajustes e historial de inventario") }
                         item {
@@ -1814,7 +1822,30 @@ catch (e: Exception) {
                                 )
                             )
                         }
-                        item { Text("Productos: " + products.count { it.active } + " activos · " + products.count { !it.active } + " archivados", color = Color.White, fontWeight = FontWeight.Bold) }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = productStatusFilter == "ACTIVE",
+                                    onClick = { productStatusFilter = "ACTIVE" },
+                                    label = { Text("Activos (" + products.count { it.active } + ")") }
+                                )
+                                FilterChip(
+                                    selected = productStatusFilter == "ARCHIVED",
+                                    onClick = { productStatusFilter = "ARCHIVED" },
+                                    label = { Text("Archivados (" + products.count { !it.active } + ")") }
+                                )
+                                FilterChip(
+                                    selected = productStatusFilter == "ALL",
+                                    onClick = { productStatusFilter = "ALL" },
+                                    label = { Text("Todos (" + products.size + ")") }
+                                )
+                            }
+                        }
+                        item { Text("Mostrando " + visibleProducts.size + " de " + products.size + " productos", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (products.isEmpty()) item { PanelCard("Sin productos", "Todavía no hay productos registrados.") }
                         else if (visibleProducts.isEmpty()) item { PanelCard("Sin coincidencias", "No hay productos que coincidan con «$productFilter». Prueba con otro nombre o SKU.") }
                         items(visibleProducts, key = { it.id }) { p ->
