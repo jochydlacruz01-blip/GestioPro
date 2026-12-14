@@ -3838,7 +3838,7 @@ private fun SaleReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(selected?.line?.description ?: "Agregar artículo vendido", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(selected?.line?.description ?: "Agregar artículo vendido", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
@@ -4117,7 +4117,7 @@ private fun PurchaseReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(selected?.line?.description ?: "Agregar artículo de la compra", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(selected?.line?.description ?: "Agregar artículo de la compra", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
@@ -4377,7 +4377,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                         Text(
                             quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
                             color = Muted,
