@@ -6494,6 +6494,60 @@ class GestionProDaoInstrumentedTest {
             runCatching { dao.cancelUnpaidPurchase(emptyLinesPurchaseId, timestamp) }.isFailure)
     }
 
+    @Test
+    fun recentlySoldProductsAreDistinctNewestFirstAndExcludeCancelledOrArchivedProducts() = runBlocking {
+        dao.createProductWithOpeningStock(product(stock = 10_000L))
+        dao.createProductWithOpeningStock(
+            product(stock = 10_000L).copy(
+                id = "product-2", sku = "SKU-2", name = "Producto dos"
+            )
+        )
+        dao.createProductWithOpeningStock(
+            product(stock = 10_000L).copy(
+                id = "product-archived", sku = "SKU-ARCHIVED",
+                name = "Producto archivado", active = false
+            )
+        )
+
+        val olderSale = sale("recent-sale-old", 10_000L).copy(
+            createdAt = "2026-12-01T10:00:00", status = "paid"
+        )
+        dao.insertSale(olderSale)
+        dao.insertSaleLines(listOf(saleLine(olderSale.id)))
+
+        val newerSale = sale("recent-sale-new", 10_000L).copy(
+            createdAt = "2026-12-02T10:00:00", status = "paid"
+        )
+        dao.insertSale(newerSale)
+        dao.insertSaleLines(listOf(
+            saleLine(newerSale.id).copy(
+                productId = "product-2", description = "Producto dos"
+            )
+        ))
+
+        val cancelledSale = sale("recent-sale-cancelled", 10_000L).copy(
+            createdAt = "2026-12-03T10:00:00", status = "cancelled"
+        )
+        dao.insertSale(cancelledSale)
+        dao.insertSaleLines(listOf(saleLine(cancelledSale.id)))
+
+        val archivedSale = sale("recent-sale-archived", 10_000L).copy(
+            createdAt = "2026-12-04T10:00:00", status = "paid"
+        )
+        dao.insertSale(archivedSale)
+        dao.insertSaleLines(listOf(
+            saleLine(archivedSale.id).copy(
+                productId = "product-archived", description = "Producto archivado"
+            )
+        ))
+
+        assertEquals(
+            listOf("product-2", "product-1"),
+            dao.recentlySoldProducts(8).map { it.id }
+        )
+        assertEquals("product-2", dao.recentlySoldProducts(1).single().id)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
