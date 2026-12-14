@@ -1913,9 +1913,9 @@ catch (e: Exception) {
                                     PanelCard(p.name, productDetails)
                                 }
                                 if (productOutOfStock) {
-                                    Text("AGOTADO · Reposición necesaria", color = Red, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("AGOTADO · Reposición necesaria", color = Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 } else if (productLowStock) {
-                                    Text("STOCK BAJO · Alcanzó el punto de pedido", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("STOCK BAJO · Alcanzó el punto de pedido", color = Gold, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     FlowRow(
@@ -2316,8 +2316,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                                     Text(productName, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
-                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                                    Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 12.sp)
+                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                                     TextButton(
                                                         onClick = {
                                                             if (expandedProductionBatchId == batch.id) {
@@ -2408,8 +2408,8 @@ catch (error: Exception) {
                                                         maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
-                                                    Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
-                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                                    Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 12.sp)
+                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                         }
@@ -3475,7 +3475,7 @@ private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
         returns = withContext(Dispatchers.IO) { dao.saleReturnsForSale(saleId) }
     }
     if (returns.isNotEmpty()) {
-        Text("Devoluciones registradas", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Devoluciones registradas", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         returns.forEach { item ->
             PanelCard(
                 "Devolución · ${item.createdAt.take(10)}",
@@ -3500,7 +3500,7 @@ private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
         }
     }
     if (lines.isNotEmpty()) {
-        Text("Artículos recibidos en esta compra", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Artículos recibidos en esta compra", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         lines.forEach { (line, currentStock) ->
             PanelCard(
                 line.description,
@@ -3519,7 +3519,7 @@ private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) 
         returns = withContext(Dispatchers.IO) { dao.purchaseReturnsForPurchase(purchaseId) }
     }
     if (returns.isNotEmpty()) {
-        Text("Devoluciones al proveedor", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         returns.forEach { item ->
             PanelCard(
                 "Devolución · ${item.createdAt.take(10)}",
@@ -3549,7 +3549,7 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
                 "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha")
         )
         if (payments.isNotEmpty()) {
-            Text("Historial de abonos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Historial de abonos", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             payments.forEach { payment ->
                 PanelCard(
                     (if (payment.amountCents < 0L) "Reversión de abono · " else "Abono · ") + payment.paidAt.take(10),
@@ -3558,7 +3558,7 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
             }
         }
         if (returns.isNotEmpty()) {
-            Text("Devoluciones registradas", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Devoluciones registradas", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             returns.forEach { item ->
                 PanelCard(
                     "Devolución · ${item.createdAt.take(10)}",
@@ -3589,7 +3589,7 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
                 "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha")
         )
         if (payments.isNotEmpty()) {
-            Text("Historial de pagos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Historial de pagos", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             payments.forEach { payment ->
                 PanelCard(
                     "Pago · ${payment.paidAt.take(10)}",
@@ -3598,7 +3598,7 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
             }
         }
         if (returns.isNotEmpty()) {
-            Text("Devoluciones al proveedor", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             returns.forEach { item ->
                 PanelCard(
                     "Devolución · ${item.createdAt.take(10)}",
@@ -4024,7 +4024,7 @@ catch (e: Exception) {
                 }
             }
         }
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = sale != null && drafts.isNotEmpty() && reason.isNotBlank() && !busy,
             onClick = {
@@ -4301,7 +4301,7 @@ catch (e: Exception) {
                 }
             }
         }
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = purchase != null && drafts.isNotEmpty() && reason.isNotBlank() && !busy,
             onClick = {
@@ -4588,7 +4588,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 }
             }
         }
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = cart.isNotEmpty() && !busy, onClick = {
             busy = true; error = null
             scope.launch {
@@ -4684,7 +4684,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
         }
         Field("Cantidad *", amount, { amount = it }, KeyboardType.Decimal)
         Field("Motivo del ajuste *", reason, { reason = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = selected != null && amount.isNotBlank() && reason.isNotBlank() && !busy, onClick = {
             busy = true
             error = null
@@ -4819,7 +4819,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
         Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
         Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
             scope.launch {
@@ -4992,7 +4992,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
         Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
         Field("Fecha del saldo inicial (AAAA-MM-DD)", openingBalanceDate, { openingBalanceDate = it })
         Text("Solo registra la deuda que ya existía antes de usar PrimordiaSyn. Si no hay deuda anterior, deja el importe en cero.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = name.isNotBlank() && !busy, onClick = {
             busy = true; error = null
             scope.launch {
@@ -5057,7 +5057,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             }
         }
         Field("Nota", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
             busy = true
             error = null
@@ -5159,7 +5159,7 @@ catch (failure: Exception) {
             }
         }
         Field("Nota", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         if (loading) {
             Text("Consultando saldos iniciales pendientes…", color = Muted, fontSize = 12.sp)
         } else if (accounts.isEmpty() && error == null) {
@@ -5243,7 +5243,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
             }
         }
         Field("Nota", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
             busy = true
             error = null
@@ -5278,7 +5278,7 @@ private fun CashOpeningBalanceEditor(
             KeyboardType.Decimal
         )
         Field("Nota (opcional)", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
             onClick = {
@@ -5336,7 +5336,7 @@ private fun BankOpeningBalanceEditor(
             KeyboardType.Decimal
         )
         Field("Nota (opcional)", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
             onClick = {
@@ -5402,7 +5402,7 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
             }
         }
         Field("Nota", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = description.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
             busy = true
             error = null
