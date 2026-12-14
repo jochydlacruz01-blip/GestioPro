@@ -5356,7 +5356,7 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
                         ) {
                             Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                         }
-                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                        Text(title, modifier = Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, maxLines = 2, lineHeight = 21.sp, overflow = TextOverflow.Ellipsis)
                     }
                     content()
                 }
@@ -5685,7 +5685,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Filled.HelpOutline, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(30.dp))
-                    Text("Centro de ayuda", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Centro de ayuda", modifier = Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, lineHeight = 25.sp, overflow = TextOverflow.Ellipsis)
                 }
                 Text("Guía de uso de PrimordiaSyn", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text("Consulta las instrucciones de cada módulo. Los pasos descritos corresponden a las funciones disponibles en esta versión.", color = Color(0xFFC2D5EE), fontSize = 12.sp, lineHeight = 18.sp)
