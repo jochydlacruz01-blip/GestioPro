@@ -40,6 +40,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.01.00"))
     implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.biometric:biometric:1.1.0")
     // Google Play subscriptions; entitlement is granted only after secure backend verification.
