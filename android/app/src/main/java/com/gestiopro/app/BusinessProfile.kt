@@ -213,15 +213,15 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                             disabledContentColor = Color(0xFFB9C9E8)
                         )
                     ) {
-                        Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     androidx.compose.material3.DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("RD$ · Peso dominicano (DOP)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            text = { Text("RD$ · Peso dominicano (DOP)", maxLines = 2, softWrap = true) },
                             onClick = { currencyCode = "DOP"; currencyMenuExpanded = false }
                         )
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("US$ · Dólar estadounidense (USD)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            text = { Text("US$ · Dólar estadounidense (USD)", maxLines = 2, softWrap = true) },
                             onClick = { currencyCode = "USD"; currencyMenuExpanded = false }
                         )
                     }
