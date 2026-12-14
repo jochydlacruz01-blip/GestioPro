@@ -6384,6 +6384,21 @@ class GestionProDaoInstrumentedTest {
             arrayOf(purchaseId)
         )
         assertTrue(runCatching { dao.cancelUnpaidPurchase(purchaseId, timestamp) }.isFailure)
+
+        val emptyLinesPurchaseId = "cancel-retry-empty-purchase-lines"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(emptyLinesPurchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity(
+                "cancel-retry-empty-purchase-line", emptyLinesPurchaseId, item.id, item.name,
+                1_000L, 5_000L, 5_000L
+            ))
+        )
+        dao.cancelUnpaidPurchase(emptyLinesPurchaseId, timestamp)
+        database.openHelper.writableDatabase.execSQL(
+            "DELETE FROM purchase_lines WHERE purchaseId = ?", arrayOf(emptyLinesPurchaseId)
+        )
+        assertTrue("Un reintento no debe aceptarse si faltan las líneas originales de compra.",
+            runCatching { dao.cancelUnpaidPurchase(emptyLinesPurchaseId, timestamp) }.isFailure)
     }
 
     private fun product(stock: Long) = ProductEntity(
