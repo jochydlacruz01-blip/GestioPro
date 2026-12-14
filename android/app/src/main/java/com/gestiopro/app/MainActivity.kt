@@ -5575,11 +5575,11 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
         },
         interactionSource = interactionSource,
         shape = RoundedCornerShape(18.dp),
-        color = Panel,
-        shadowElevation = if (pressed) 10.dp else 3.dp,
+        color = Color(0xFF081A34),
+        shadowElevation = if (pressed) 14.dp else 7.dp,
         border = androidx.compose.foundation.BorderStroke(
             width = if (pressed) 2.dp else 1.dp,
-            color = accent.copy(alpha = if (pressed) 1f else 0.72f)
+            color = accent.copy(alpha = if (pressed) 1f else 0.82f)
         )
     ) {
         Column(
@@ -5592,7 +5592,12 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
-                Modifier.size(42.dp).background(accent.copy(alpha = 0.2f), RoundedCornerShape(14.dp)),
+                Modifier.size(42.dp).background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.42f), accent.copy(alpha = 0.12f), Color(0xFF07152D))
+                    ),
+                    RoundedCornerShape(14.dp)
+                ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(25.dp))
@@ -6191,9 +6196,9 @@ private fun PanelCard(title: String, detail: String) {
         Card(
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.62f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF07172F)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().background(
