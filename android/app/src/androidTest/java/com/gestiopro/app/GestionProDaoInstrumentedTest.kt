@@ -5722,6 +5722,88 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productionProductPriceEditIsUsedBySaleAndIncludedInCashLedger() = runBlocking {
+        val timestamp = now()
+        val finished = product(0L).copy(
+            id = "production-edited-price-product",
+            sku = "PROD-EDITED-PRICE",
+            name = "Helado con precio actualizado",
+            costCents = 100L,
+            priceCents = 1_700L,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(finished)
+        dao.registerProductionBatch(
+            ProductionBatchEntity(
+                id = "production-edited-price-batch",
+                operationId = "production-edited-price-operation",
+                productId = finished.id,
+                quantityMilliUnits = 5_000L,
+                totalCostCents = 1_000L,
+                unitCostCents = 0L,
+                mode = "quick",
+                notes = "",
+                createdAt = timestamp
+            ),
+            emptyList()
+        )
+
+        assertEquals(1_700L, dao.findProduct(finished.id)!!.priceCents)
+        assertEquals(5_000L, dao.findProduct(finished.id)!!.stockMilliUnits)
+
+        assertEquals(
+            1,
+            dao.updateProductDetails(
+                productId = finished.id,
+                sku = finished.sku,
+                name = finished.name,
+                description = finished.description,
+                costCents = finished.costCents,
+                priceCents = 2_000L,
+                leadTimeDays = finished.leadTimeDays,
+                safetyStockDays = finished.safetyStockDays,
+                updatedAt = now()
+            )
+        )
+        val edited = dao.findProduct(finished.id)!!
+        assertEquals(2_000L, edited.priceCents)
+        assertEquals(5_000L, edited.stockMilliUnits)
+
+        val saleId = "production-edited-price-cash-sale"
+        val sale = sale(saleId, 2_000L).copy(createdAt = timestamp)
+        val line = saleLine(saleId).copy(
+            productId = finished.id,
+            description = edited.name,
+            unitPriceCents = edited.priceCents,
+            lineTotalCents = edited.priceCents,
+            unitCostCents = edited.costCents
+        )
+        dao.createSaleWithInitialPayment(
+            sale = sale,
+            lines = listOf(line),
+            initialPaymentCents = 2_000L,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo"
+        )
+
+        val savedSale = dao.saleById(saleId)!!
+        assertEquals(2_000L, savedSale.totalCents)
+        assertEquals(2_000L, savedSale.paidCents)
+        assertEquals(0L, savedSale.balanceCents)
+        assertEquals(2_000L, dao.paymentHistoryForSale(saleId).single().amountCents)
+
+        val date = timestamp.substring(0, 10)
+        val end = LocalDate.parse(date).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(date + "T00:00:00", end)
+        assertEquals(2_000L, report.cashCollectionsCents)
+        assertEquals(2_000L, report.cashAvailableCents)
+        val cashEntry = dao.periodTransactionsPage(date, end, 100, 0).single {
+            it.referenceId == saleId
+        }
+        assertEquals(2_000L, cashEntry.cashImpactCents)
+    }
+
+    @Test
     fun quickProductionAddsFinishedStockAndUsesWeightedAverageCost() = runBlocking {
         val timestamp = now()
         val iceCream = product(5_000L).copy(
