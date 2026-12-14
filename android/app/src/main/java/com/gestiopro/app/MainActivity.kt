@@ -1425,7 +1425,7 @@ catch (error: Exception) {
                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071A35), Color(0xFF15143A), Color(0xFF09213D)))
                                 ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 11.sp)
+                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 12.sp)
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
@@ -1516,7 +1516,7 @@ catch (error: Exception) {
                                                 TextButton(onClick = {
                                                     expandedActivityGroups = if (isExpanded) expandedActivityGroups - groupName else expandedActivityGroups + groupName
                                                 }) {
-                                                    Text(if (isExpanded) "Ocultar" else "Ver", color = Blue, fontSize = 10.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                                    Text(if (isExpanded) "Ocultar" else "Ver", color = Blue, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                                     Icon(
                                                         if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                                         contentDescription = if (isExpanded) "Contraer $groupName" else "Expandir $groupName",
@@ -4487,7 +4487,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                         TextButton(
                             onClick = { cart = cart - item },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) { Text("Quitar", color = Red, fontSize = 11.sp) }
+                        ) { Text("Quitar", color = Red, fontSize = 12.sp) }
                     }
                 }
             }
@@ -4951,7 +4951,7 @@ catch (error: Exception) {
                 }
             }
         }
-        Text("Selecciona el proveedor habitual o de origen de este producto. Puedes cambiarlo en un registro posterior.", color = Muted, fontSize = 11.sp)
+        Text("Selecciona el proveedor habitual o de origen de este producto. Puedes cambiarlo en un registro posterior.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
         Field("Plazo de entrega del proveedor (días)", leadTimeDays, { leadTimeDays = it }, KeyboardType.Number)
         Field("Días de inventario de seguridad", safetyStockDays, { safetyStockDays = it }, KeyboardType.Number)
         if (formError != null) Text(formError!!, color = Red, fontSize = 12.sp)
@@ -5600,8 +5600,8 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
             Text(
                 label,
                 color = Color.White,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -5650,7 +5650,7 @@ private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, 
         drawSeries(purchases, Gold)
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        months.forEach { month -> Text(month.takeLast(2), color = Muted, fontSize = 9.sp) }
+        months.forEach { month -> Text(month.takeLast(2), color = Muted, fontSize = 11.sp) }
     }
 }
 
@@ -5834,10 +5834,10 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
                 Text("Acerca de PrimordiaSyn", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 Text("Identificación: JIDR-v01", color = Color(0xFFB98CFF), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text("Versión técnica de la aplicación: $technicalVersion", color = Muted, fontSize = 12.sp)
-                Text("JIDR es una identificación abreviada y se mantiene separada de la versión técnica utilizada por Android y Google Play.", color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+                Text("JIDR es una identificación abreviada y se mantiene separada de la versión técnica utilizada por Android y Google Play.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
             }
         }
-        Text("Novedades y mejoras se comunicarán junto con las próximas versiones de PrimordiaSyn.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+        Text("Novedades y mejoras se comunicarán junto con las próximas versiones de PrimordiaSyn.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
     }
 }
 
@@ -5936,13 +5936,13 @@ private fun Header(ownerName: String, businessName: String) {
             if (compactHeader) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 11.sp)
+                        Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(today, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 8.sp, letterSpacing = 0.7.sp)
+                        Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 9.sp, letterSpacing = 0.7.sp)
                     }
                 }
             } else {
@@ -6028,7 +6028,7 @@ private fun Metric(
                 textAlign = if (compact) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
-            if (!compact) Text("Dato actualizado desde tus registros", color = Color(0xFFC2D5EE), fontSize = 10.sp)
+            if (!compact) Text("Dato actualizado desde tus registros", color = Color(0xFFC2D5EE), fontSize = 12.sp)
         }
     }
 }
