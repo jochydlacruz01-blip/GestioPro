@@ -3904,7 +3904,7 @@ catch (e: Exception) {
         if (settlement == "refund") {
             Box {
                 OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text("Método del reembolso: $refundPaymentMethod", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Método del reembolso: $refundPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia").forEach { method ->
@@ -4171,7 +4171,7 @@ catch (e: Exception) {
         if (settlement == "refund") {
             Box {
                 OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Método del reembolso recibido: $refundPaymentMethod", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Método del reembolso recibido: $refundPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
                     listOf("Efectivo", "Transferencia").forEach { method ->
