@@ -2717,44 +2717,38 @@ catch (failure: Exception) {
                             !selectedReportEnd.isBefore(selectedReportStart) && !selectedReportEnd.isAfter(LocalDate.now())
                         item { ReportSectionHeader("Resumen financiero del período") }
                         item {
-                            OutlinedTextField(
-                                value = reportStartDate,
-                                onValueChange = { reportStartDate = it.take(10) },
-                                label = { Text("Desde (AAAA-MM-DD)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = androidx.compose.material3.TextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    focusedLabelColor = Color(0xFF08DFFF),
-                                    unfocusedLabelColor = Muted,
-                                    focusedIndicatorColor = Color(0xFF08DFFF),
-                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
-                                    cursorColor = Color(0xFF08DFFF),
-                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
-                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
-                                )
-                            )
-                            OutlinedTextField(
-                                value = reportEndDate,
-                                onValueChange = { reportEndDate = it.take(10) },
-                                label = { Text("Hasta (AAAA-MM-DD)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = androidx.compose.material3.TextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    focusedLabelColor = Color(0xFF08DFFF),
-                                    unfocusedLabelColor = Muted,
-                                    focusedIndicatorColor = Color(0xFF08DFFF),
-                                    unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
-                                    cursorColor = Color(0xFF08DFFF),
-                                    focusedContainerColor = Navy.copy(alpha = 0.30f),
-                                    unfocusedContainerColor = Navy.copy(alpha = 0.18f)
-                                )
-                            )
+                            val wideReportFilters = LocalConfiguration.current.screenWidthDp >= 600
+                            if (wideReportFilters) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    ReportDateInput(
+                                        value = reportStartDate,
+                                        onValueChange = { reportStartDate = it.take(10) },
+                                        label = "Desde (AAAA-MM-DD)",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ReportDateInput(
+                                        value = reportEndDate,
+                                        onValueChange = { reportEndDate = it.take(10) },
+                                        label = "Hasta (AAAA-MM-DD)",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            } else {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ReportDateInput(
+                                        value = reportStartDate,
+                                        onValueChange = { reportStartDate = it.take(10) },
+                                        label = "Desde (AAAA-MM-DD)",
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    ReportDateInput(
+                                        value = reportEndDate,
+                                        onValueChange = { reportEndDate = it.take(10) },
+                                        label = "Hasta (AAAA-MM-DD)",
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                             Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 12.sp)
                             Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 12.sp)
                         }
@@ -5941,6 +5935,34 @@ private fun PrimordiaSynBrandMark(size: Dp) {
             )
         }
     }
+}
+
+@Composable
+private fun ReportDateInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+        singleLine = true,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedLabelColor = Color(0xFF08DFFF),
+            unfocusedLabelColor = Muted,
+            focusedIndicatorColor = Color(0xFF08DFFF),
+            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            cursorColor = Color(0xFF08DFFF),
+            focusedContainerColor = Navy.copy(alpha = 0.30f),
+            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+        )
+    )
 }
 
 @Composable
