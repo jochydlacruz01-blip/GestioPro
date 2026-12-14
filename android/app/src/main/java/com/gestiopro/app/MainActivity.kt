@@ -3054,7 +3054,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                 TextButton(
                                     colors = ButtonDefaults.textButtonColors(contentColor = Red),
                                     onClick = { expenseToVoid = expense; expenseVoidReason = "" }
-                                ) { Text("Anular gasto") }
+                                ) { Text("Anular gasto", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                             }
                         }
 
@@ -3135,7 +3135,7 @@ catch (error: Exception) {
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { saleCancelTarget = null },
-                title = { Text("Confirmar anulación") },
+                title = { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
                 confirmButton = {
                     TextButton(
@@ -3149,7 +3149,7 @@ catch (error: Exception) {
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
                         }
-                    }) { Text("Confirmar anulación") }
+                    }) { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 },
                 dismissButton = { TextButton(onClick = { saleCancelTarget = null }) { Text("Volver") } }
             )
@@ -3162,7 +3162,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { purchaseCancelTarget = null },
-                title = { Text("Confirmar anulación") },
+                title = { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
                 confirmButton = {
                     TextButton(
@@ -3176,7 +3176,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
                         }
-                    }) { Text("Confirmar anulación") }
+                    }) { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 },
                 dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
             )
@@ -3189,7 +3189,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { expenseToVoid = null },
-                title = { Text("Anular gasto") },
+                title = { Text("Anular gasto", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("El gasto dejará de afectar los reportes, pero su registro y motivo se conservarán en el historial.")
@@ -3222,7 +3222,7 @@ catch (error: Exception) {
                                 }
                             }
                         }
-                    ) { Text("Confirmar anulación") }
+                    ) { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                 },
                 dismissButton = { TextButton(onClick = { expenseToVoid = null }) { Text("Volver") } }
             )
@@ -3262,7 +3262,7 @@ catch (error: Exception) {
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" },
-                title = { Text("Proteger copia de seguridad") },
+                title = { Text("Proteger copia de seguridad", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
@@ -3313,7 +3313,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showRestorePasswordDialog = false; restorePassword = "" },
-                title = { Text("Restaurar copia cifrada") },
+                title = { Text("Restaurar copia cifrada", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
@@ -3353,7 +3353,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { },
-                title = { Text("Procesando respaldo") },
+                title = { Text("Procesando respaldo", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator()
@@ -3611,7 +3611,7 @@ catch (error: Exception) {
             titleContentColor = Color.White,
             textContentColor = Color(0xFFC2D5EE),
             onDismissRequest = { if (!reversing) pendingReversal = null },
-            title = { Text("Confirmar reversión") },
+            title = { Text("Confirmar reversión", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Se registrará un movimiento compensatorio de ${money(row.creditCents)}. El original permanecerá en el historial y se restaurará el saldo pendiente.")
