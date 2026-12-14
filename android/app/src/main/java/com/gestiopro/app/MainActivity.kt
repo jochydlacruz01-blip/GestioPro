@@ -2102,13 +2102,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             }
                         }
                         item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Página ${salesPageIndex + 1} de ${maxOf(1, (salesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { salesPageIndex-- }, enabled = salesPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                                    TextButton(onClick = { salesPageIndex++ }, enabled = (salesPageIndex + 1) * HISTORY_PAGE_SIZE < salesTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                                }
-                            }
+                            HistoryPaginationBar(pageIndex = salesPageIndex, total = salesTotal, onPrevious = { salesPageIndex-- }, onNext = { salesPageIndex++ })
                         }
                         items(sales, key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2182,13 +2176,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             }
                         }
                         item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Página ${purchasesPageIndex + 1} de ${maxOf(1, (purchasesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { purchasesPageIndex-- }, enabled = purchasesPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior", fontWeight = FontWeight.SemiBold) }
-                                    TextButton(onClick = { purchasesPageIndex++ }, enabled = (purchasesPageIndex + 1) * HISTORY_PAGE_SIZE < purchasesTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente", fontWeight = FontWeight.SemiBold) }
-                                }
-                            }
+                            HistoryPaginationBar(pageIndex = purchasesPageIndex, total = purchasesTotal, onPrevious = { purchasesPageIndex-- }, onNext = { purchasesPageIndex++ })
                         }
                         items(purchases, key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -2305,17 +2293,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 ReportSectionHeader("Historial de producción · $productionTotal lotes")
                             }
                             item {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Página ${productionPageIndex + 1} de ${maxOf(1, (productionTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        TextButton(onClick = { productionPageIndex-- }, enabled = productionPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior") }
-                                        TextButton(onClick = { productionPageIndex++ }, enabled = (productionPageIndex + 1) * HISTORY_PAGE_SIZE < productionTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente") }
-                                    }
-                                }
+                                HistoryPaginationBar(pageIndex = productionPageIndex, total = productionTotal, onPrevious = { productionPageIndex-- }, onNext = { productionPageIndex++ })
                             }
                             item {
                                 if (productionBatches.isEmpty()) {
@@ -6297,6 +6275,48 @@ private fun ReportSectionHeader(title: String) {
     ) {
         Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
         Text(title, modifier = Modifier.weight(1f), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 19.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun HistoryPaginationBar(
+    pageIndex: Int,
+    total: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit
+) {
+    val pageCount = maxOf(1, (total + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)
+    Card(
+        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5538CFFF), RoundedCornerShape(16.dp)),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(Color(0xFF102B4C), Color(0xFF172044), Color(0xFF102B3D))))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("HISTORIAL", color = Color(0xFF65DFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Página ${pageIndex + 1} de $pageCount", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = onPrevious,
+                    enabled = pageIndex > 0,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("Anterior", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+                TextButton(
+                    onClick = onNext,
+                    enabled = (pageIndex + 1) * HISTORY_PAGE_SIZE < total,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) { Text("Siguiente", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+            }
+        }
     }
 }
 
