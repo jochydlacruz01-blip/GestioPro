@@ -3000,7 +3000,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.72f)),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
-                                ) { Text("Exportar entradas y salidas de inventario (CSV)", fontWeight = FontWeight.Bold) }
+                                ) { Text("Exportar entradas y salidas de inventario (CSV)", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                                 OutlinedButton(
                                     onClick = {
                                         onExternalPickerStarted()
@@ -3014,7 +3014,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.72f)),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
-                                ) { Text("Exportar auxiliar de CxC (CSV)", fontWeight = FontWeight.Bold) }
+                                ) { Text("Exportar auxiliar de CxC (CSV)", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                                 OutlinedButton(
                                     onClick = {
                                         onExternalPickerStarted()
@@ -3028,7 +3028,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Green.copy(alpha = 0.72f)),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Green),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
-                                ) { Text("Exportar auxiliar de CxP (CSV)", fontWeight = FontWeight.Bold) }
+                                ) { Text("Exportar auxiliar de CxP (CSV)", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             }
                         }
                     }
@@ -5926,7 +5926,7 @@ private fun ReportSectionHeader(title: String) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
-        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(title, modifier = Modifier.weight(1f), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 19.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
