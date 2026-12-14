@@ -2344,6 +2344,9 @@ abstract class GestionProDao {
         val lines = saleLinesForSale(saleId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         if (sale.status == "cancelled") {
+            require(quantities.isNotEmpty()) {
+                "La venta anulada no conserva sus líneas originales; no se puede validar el reintento."
+            }
             val movements = cancellationMovements(saleId, "SALE_CANCEL")
             require(movements.size == quantities.size && movements.map { it.productId }.toSet() == quantities.keys) {
                 "La anulación existente no conserva un historial de inventario completo."
@@ -2382,6 +2385,9 @@ abstract class GestionProDao {
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         val costMovements = purchaseCostMovements(purchaseId).associateBy { it.productId }
         if (purchase.status == "cancelled") {
+            require(quantities.isNotEmpty()) {
+                "La compra anulada no conserva sus líneas originales; no se puede validar el reintento."
+            }
             val movements = cancellationMovements(purchaseId, "PURCHASE_CANCEL")
             require(costMovements.keys == quantities.keys &&
                 movements.size == quantities.size &&
