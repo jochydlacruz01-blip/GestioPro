@@ -3345,7 +3345,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                             try { restoreLauncher.launch(arrayOf("*/*")) } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword = ""; failure = error.message ?: "No se pudo abrir el explorador de archivos para restaurar el respaldo." }
                         }
-                    ) { Text("Seleccionar archivo") }
+                    ) { Text("Seleccionar archivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 },
                 dismissButton = { TextButton(onClick = { showRestorePasswordDialog = false; restorePassword = "" }) { Text("Cancelar") } }
             )
@@ -3597,7 +3597,7 @@ catch (error: Exception) {
                                 pendingReversal = row
                                 reversalReason = ""
                                 reversalError = null
-                            }) { Text("Revertir abono / pago", color = Red, fontWeight = FontWeight.SemiBold) }
+                            }) { Text("Revertir abono / pago", color = Red, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
                     }
                 }
@@ -3875,7 +3875,7 @@ catch (e: Exception) {
                             if (draft.condition == "restock") "Reintegrar inventario" else "Dañado"
                     )
                     TextButton(onClick = { drafts = drafts.filterNot { it.line.id == draft.line.id } }) {
-                        Text("Quitar artículo", color = Red, fontWeight = FontWeight.SemiBold)
+                        Text("Quitar artículo", color = Red, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -4142,7 +4142,7 @@ catch (e: Exception) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     PanelCard(draft.line.description, "${quantity(draft.quantityMilliUnits)} · ${money(draft.amountCents)}")
                     TextButton(onClick = { drafts = drafts.filterNot { it.line.id == draft.line.id } }) {
-                        Text("Quitar artículo")
+                        Text("Quitar artículo", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
             }
