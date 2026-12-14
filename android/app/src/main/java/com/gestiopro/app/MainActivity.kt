@@ -2267,11 +2267,11 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                                                 ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(productName, color = Color.White, fontWeight = FontWeight.Bold)
-                                                    Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted)
-                                                    Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted)
+                                                    Text(productName, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}", color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}", color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
-                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp)
+                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                                     TextButton(
                                                         onClick = {
                                                             if (expandedProductionBatchId == batch.id) {
@@ -2347,17 +2347,21 @@ catch (error: Exception) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
                                                 ).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(productName, color = Color.White, fontWeight = FontWeight.Bold)
+                                                    Text(productName, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text(
                                                         "Cantidad: ${quantity(batch.quantityMilliUnits)} · Costo unitario: ${money(batch.unitCostCents)}",
-                                                        color = Muted
+                                                        color = Muted,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(
                                                         "Costo total: ${money(batch.totalCostCents)} · ${if (batch.mode == "recipe") "Por receta" else "Producción rápida"}",
-                                                        color = Muted
+                                                        color = Muted,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                     Text(batch.createdAt.replace("T", " ").take(16), color = Muted, fontSize = 11.sp)
-                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp)
+                                                    if (batch.notes.isNotBlank()) Text(batch.notes, color = Color.White, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                         }
