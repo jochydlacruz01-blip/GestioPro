@@ -3872,9 +3872,10 @@ private fun SaleReturnEditor(
             Text("Cantidad todavía disponible: ${quantity(available)}", color = Muted, fontSize = 12.sp)
         }
         Field("Cantidad de este artículo", qty, { qty = it }, KeyboardType.Decimal)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(selected = condition == "restock", onClick = { condition = "restock" }, label = { Text("Reintegrar stock", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
             FilterChip(selected = condition == "damaged", onClick = { condition = "damaged" }, label = { Text("Dañado") })
@@ -3926,9 +3927,10 @@ catch (e: Exception) {
         }
 
         Field("Motivo de la devolución", reason, { reason = it })
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
                 selected = settlement == "credit",
@@ -4193,9 +4195,10 @@ catch (e: Exception) {
         }
 
         Field("Motivo de la devolución", reason, { reason = it })
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
                 selected = settlement == "credit",
@@ -4446,9 +4449,10 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
                     selected = !creditMode,
