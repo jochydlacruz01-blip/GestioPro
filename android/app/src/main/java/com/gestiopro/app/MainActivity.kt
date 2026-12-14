@@ -2307,7 +2307,9 @@ catch (error: Exception) {
                                                                 Text(
                                                                     "${ingredientName} · ${quantity(line.quantityMilliUnits)} × ${money(line.unitCostCents)} = ${money(line.totalCostCents)}",
                                                                     color = Muted,
-                                                                    fontSize = 12.sp
+                                                                    fontSize = 12.sp,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis
                                                                 )
                                                             }
                                                             if (batch.additionalCostCents > 0L) {
