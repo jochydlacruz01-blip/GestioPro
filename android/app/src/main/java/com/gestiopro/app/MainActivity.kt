@@ -89,6 +89,12 @@ private val Green = Color(0xFF25E69A)
 private val Red = Color(0xFFFF526D)
 private const val HISTORY_PAGE_SIZE = 25
 
+internal fun findProductByBarcode(products: List<ProductEntity>, scannedCode: String): ProductEntity? {
+    val normalizedCode = scannedCode.trim()
+    if (normalizedCode.isEmpty()) return null
+    return products.firstOrNull { it.active && it.sku.trim().equals(normalizedCode, ignoreCase = true) }
+}
+
 internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: String): Boolean =
     !welcomeAlreadySeen && businessName.isBlank()
 
@@ -4413,7 +4419,7 @@ private fun BarcodeScanButton(
                         if (code.isBlank()) {
                             scanError = "No se pudo leer el código. Intenta nuevamente."
                         } else {
-                            val product = products.firstOrNull { it.sku.trim().equals(code, ignoreCase = true) }
+                            val product = findProductByBarcode(products, code)
                             if (product != null) onProductFound(product) else onUnknownCode(code)
                         }
                     }
