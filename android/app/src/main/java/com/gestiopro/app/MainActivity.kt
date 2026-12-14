@@ -1173,7 +1173,10 @@ catch (error: Exception) {
                                             text = label,
                                             color = Color.White,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 14.sp
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            softWrap = true,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         if (selected) {
                                             Spacer(Modifier.weight(1f))
@@ -1202,8 +1205,8 @@ catch (error: Exception) {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                 item { Header(businessProfile.ownerName, businessProfile.businessName) }
-                if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp)) }
-                if (failure != null) item { Text("Error: " + failure, color = Red) }
+                if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                if (failure != null) item { Text("Error: " + failure, color = Red, modifier = Modifier.fillMaxWidth(), maxLines = 5, softWrap = true, overflow = TextOverflow.Ellipsis) }
                 when (section) {
                     Section.HOME -> {
                         item {
@@ -1757,7 +1760,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             Text(
                                 "Historial de movimientos · ${stockMovementTotal} registros",
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                softWrap = true,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         items(stockMovementHistory, key = { it.id }) { movement ->
@@ -2085,7 +2091,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Historial de ventas · $salesTotal registros", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Historial de ventas · $salesTotal registros", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item {
@@ -2165,7 +2171,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Historial de compras · $purchasesTotal registros", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Historial de compras · $purchasesTotal registros", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         item {
