@@ -1261,7 +1261,7 @@ catch (error: Exception) {
                         }
                         item {
                             Text("Resumen de tu negocio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Indicadores calculados a partir de tus operaciones registradas.", color = Muted, fontSize = 10.sp)
+                            Text("Indicadores calculados a partir de tus operaciones registradas.", color = Muted, fontSize = 12.sp)
                         }
                         item {
                             val activeProducts = products.filter { it.active }
@@ -1333,11 +1333,11 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Resumen real de tus productos activos", color = Muted, fontSize = 11.sp)
+                                            Text("Resumen real de tus productos activos", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Stock saludable", color = Muted, fontSize = 10.sp)
+                                            Text("Stock saludable", color = Muted, fontSize = 12.sp)
                                         }
                                     }
                                     Box(
@@ -1360,21 +1360,21 @@ catch (error: Exception) {
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Text("${inventoryHealth.healthyProducts}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text("Saludables", color = Color(0xFFD4E8E4), fontSize = 10.sp)
+                                            Text("Saludables", color = Color(0xFFD4E8E4), fontSize = 12.sp)
                                         }
                                         Column(
                                             Modifier.weight(1f).background(Color(0xFF49351D), RoundedCornerShape(14.dp)).padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Text("${lowStock.size}", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text("Stock bajo", color = Color(0xFFFFE2B8), fontSize = 10.sp)
+                                            Text("Stock bajo", color = Color(0xFFFFE2B8), fontSize = 12.sp)
                                         }
                                         Column(
                                             Modifier.weight(1f).background(Color(0xFF482432), RoundedCornerShape(14.dp)).padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Text("$outOfStock", color = Red, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text("Agotados", color = Color(0xFFFFD4DC), fontSize = 10.sp)
+                                            Text("Agotados", color = Color(0xFFFFD4DC), fontSize = 12.sp)
                                         }
                                     }
                                     if (lowStock.isNotEmpty()) {
@@ -1383,7 +1383,7 @@ catch (error: Exception) {
                                             Text(
                                                 "Se identifican según la demanda y el punto de reposición de cada producto.",
                                                 color = Muted,
-                                                fontSize = 10.sp
+                                                fontSize = 12.sp
                                             )
                                             lowStock.take(3).forEach { product ->
                                                 Row(
@@ -1393,18 +1393,18 @@ catch (error: Exception) {
                                                 ) {
                                                     Box(Modifier.size(7.dp).background(Gold, RoundedCornerShape(50)))
                                                     Text(product.name, color = Color(0xFFEAF4FF), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                                    Text("Revisar", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Revisar", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
                                             if (lowStock.size > 3) {
-                                                Text("+ ${lowStock.size - 3} productos más", color = Muted, fontSize = 10.sp)
+                                                Text("+ ${lowStock.size - 3} productos más", color = Muted, fontSize = 12.sp)
                                             }
                                         }
                                     } else {
                                         Text(
                                             "No hay productos con stock bajo según sus puntos de reposición.",
                                             color = Green,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
