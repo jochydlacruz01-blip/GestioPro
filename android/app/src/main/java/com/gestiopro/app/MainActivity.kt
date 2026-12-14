@@ -3818,7 +3818,7 @@ private fun SaleReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(sale?.let { "Venta ${it.id.take(8)} · total ${money(it.totalCents)}" } ?: "Seleccionar venta", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(sale?.let { "Venta ${it.id.take(8)} · total ${money(it.totalCents)}" } ?: "Seleccionar venta", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = saleExpanded, onDismissRequest = { saleExpanded = false }) {
                 sales.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
@@ -4096,7 +4096,7 @@ private fun PurchaseReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = purchaseExpanded, onDismissRequest = { purchaseExpanded = false }) {
                 purchases.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
@@ -4921,7 +4921,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 purchases.forEach { purchase ->
                     val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
                     DropdownMenuItem(
-                        text = { Text("$supplierName · Compra ${purchase.id.take(8)} · ${money(purchase.balanceCents)}", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        text = { Text("$supplierName\nCompra ${purchase.id.take(8)} · Pendiente ${money(purchase.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         onClick = { purchaseId = purchase.id; expanded = false }
                     )
                 }
@@ -5000,14 +5000,14 @@ catch (failure: Exception) {
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
                 Text(selected?.let {
-                    "${it.name} · Deuda inicial ${money(it.openingBalanceCents)} · Pendiente ${money(it.balanceCents)}"
+                    "${it.name}\nDeuda inicial ${money(it.openingBalanceCents)} · Pendiente ${money(it.balanceCents)}"
                 } ?: if (customerAccount) "Seleccionar cliente con saldo inicial pendiente"
-                    else "Seleccionar proveedor con saldo inicial pendiente", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    else "Seleccionar proveedor con saldo inicial pendiente", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 accounts.forEach { account ->
                     DropdownMenuItem(
-                        text = { Text("${account.name} · Pendiente ${money(account.balanceCents)}", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        text = { Text("${account.name}\nPendiente ${money(account.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         onClick = { accountId = account.id; expanded = false }
                     )
                 }
@@ -5083,13 +5083,13 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 Text(selected?.let { sale ->
                     val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
                     "$customerName · Venta ${sale.id.take(8)} · saldo ${money(sale.balanceCents)}"
-                } ?: "Seleccionar venta pendiente", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                } ?: "Seleccionar venta pendiente", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 sales.forEach { s ->
                     val customerName = customers.firstOrNull { it.id == s.customerId }?.name ?: "Venta directa"
                     DropdownMenuItem(
-                        text = { Text("$customerName · Venta ${s.id.take(8)} · ${money(s.balanceCents)}", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        text = { Text("$customerName\nVenta ${s.id.take(8)} · Pendiente ${money(s.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         onClick = { saleId = s.id; expanded = false }
                     )
                 }
