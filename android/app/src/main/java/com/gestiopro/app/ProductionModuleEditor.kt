@@ -205,7 +205,7 @@ fun ProductionModuleEditor(
                     border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f)),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                 ) {
-                    Text(output?.name ?: "Seleccionar producto", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text(output?.name ?: "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
                     products.filter { it.active }.forEach { product ->
@@ -256,7 +256,7 @@ fun ProductionModuleEditor(
                         border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f)),
                         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                     ) {
-                        Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     DropdownMenu(expanded = ingredientMenu, onDismissRequest = { ingredientMenu = false }) {
                         products.filter { it.active && it.id != outputProductId }.forEach { product ->
