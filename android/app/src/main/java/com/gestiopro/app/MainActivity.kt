@@ -3823,7 +3823,7 @@ private fun SaleReturnEditor(
             DropdownMenu(expanded = saleExpanded, onDismissRequest = { saleExpanded = false }) {
                 sales.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text("Venta ${item.id.take(8)} · ${money(item.totalCents)}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        text = { Text("Venta ${item.id.take(8)}\nTotal: ${money(item.totalCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) },
                         onClick = { saleId = item.id; saleExpanded = false }
                     )
                 }
@@ -3849,7 +3849,7 @@ private fun SaleReturnEditor(
                     val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
                         text = {
-                            Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            Text("${line.description}\nDisponible: ${quantity(line.quantityMilliUnits - returned)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
                         },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
                     )
@@ -4101,7 +4101,7 @@ private fun PurchaseReturnEditor(
             DropdownMenu(expanded = purchaseExpanded, onDismissRequest = { purchaseExpanded = false }) {
                 purchases.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text("Compra ${item.id.take(8)} · ${money(item.totalCents)} · saldo ${money(item.balanceCents)}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        text = { Text("Compra ${item.id.take(8)}\nTotal: ${money(item.totalCents)} · Saldo: ${money(item.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) },
                         onClick = { purchaseId = item.id; purchaseExpanded = false }
                     )
                 }
@@ -4125,7 +4125,7 @@ private fun PurchaseReturnEditor(
                 }.forEach { option ->
                     val line = option.line
                     DropdownMenuItem(
-                        text = { Text("${line.description} · disponible ${quantity(availableFor(option))}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                        text = { Text("${line.description}\nDisponible: ${quantity(availableFor(option))}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
                     )
                 }
@@ -4561,7 +4561,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 products.forEach { product ->
-                    DropdownMenuItem(text = { Text(product.name + " · " + quantity(product.stockMilliUnits), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { selectedId = product.id; expanded = false })
+                    DropdownMenuItem(text = { Text(product.name + "\nExistencia: " + quantity(product.stockMilliUnits), maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { selectedId = product.id; expanded = false })
                 }
             }
         }
@@ -4837,7 +4837,7 @@ catch (error: Exception) {
             DropdownMenu(expanded = supplierMenuExpanded, onDismissRequest = { supplierMenuExpanded = false }) {
                 DropdownMenuItem(text = { Text("Sin proveedor asignado") }, onClick = { selectedSupplierId = null; supplierMenuExpanded = false })
                 suppliers.filter { it.active }.forEach { supplier ->
-                    DropdownMenuItem(text = { Text(supplier.name, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { selectedSupplierId = supplier.id; supplierMenuExpanded = false })
+                    DropdownMenuItem(text = { Text(supplier.name, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { selectedSupplierId = supplier.id; supplierMenuExpanded = false })
                 }
             }
         }
