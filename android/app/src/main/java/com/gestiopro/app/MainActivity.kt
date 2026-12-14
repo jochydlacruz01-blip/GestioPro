@@ -1845,7 +1845,7 @@ catch (e: Exception) {
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        TextButton(onClick = { editingProductId = p.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
+                                        TextButton(onClick = { editingProductId = p.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                         TextButton(onClick = {
                                             pendingProductPhotoId = p.id
                                             onExternalPickerStarted()
@@ -1947,7 +1947,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    TextButton(onClick = { editingSupplierId = supplier.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(onClick = { editingSupplierId = supplier.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                      TextButton(onClick = {
                                          expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
                                      }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
@@ -2654,8 +2654,8 @@ catch (failure: Exception) {
                         }
                         item {
                             Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 11.sp)
-                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold) }
-                            OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold) }
+                            OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                            OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
                     }
                     Section.REPORTS -> {
