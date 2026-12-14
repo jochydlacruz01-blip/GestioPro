@@ -3834,7 +3834,7 @@ private fun SaleReturnEditor(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = condition == "restock", onClick = { condition = "restock" }, label = { Text("Reintegrar stock") })
+            FilterChip(selected = condition == "restock", onClick = { condition = "restock" }, label = { Text("Reintegrar stock", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) })
             FilterChip(selected = condition == "damaged", onClick = { condition = "damaged" }, label = { Text("Dañado") })
         }
         Button(
