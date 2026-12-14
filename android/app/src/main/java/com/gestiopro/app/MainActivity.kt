@@ -3788,7 +3788,7 @@ private fun SaleReturnEditor(
             DropdownMenu(expanded = saleExpanded, onDismissRequest = { saleExpanded = false }) {
                 sales.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text("Venta ${item.id.take(8)} · ${money(item.totalCents)}") },
+                        text = { Text("Venta ${item.id.take(8)} · ${money(item.totalCents)}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         onClick = { saleId = item.id; saleExpanded = false }
                     )
                 }
@@ -3814,7 +3814,7 @@ private fun SaleReturnEditor(
                     val returned = option.returnedQuantityMilliUnits
                     DropdownMenuItem(
                         text = {
-                            Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}")
+                            Text("${line.description} · disponible ${quantity(line.quantityMilliUnits - returned)}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
                     )
@@ -4061,12 +4061,12 @@ private fun PurchaseReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra")
+                Text(purchase?.let { "Compra ${it.id.take(8)} · ${money(it.totalCents)}" } ?: "Seleccionar compra", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = purchaseExpanded, onDismissRequest = { purchaseExpanded = false }) {
                 purchases.filter { it.status != "cancelled" && it.totalCents > 0L }.forEach { item ->
                     DropdownMenuItem(
-                        text = { Text("Compra ${item.id.take(8)} · ${money(item.totalCents)} · saldo ${money(item.balanceCents)}") },
+                        text = { Text("Compra ${item.id.take(8)} · ${money(item.totalCents)} · saldo ${money(item.balanceCents)}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         onClick = { purchaseId = item.id; purchaseExpanded = false }
                     )
                 }
@@ -4082,7 +4082,7 @@ private fun PurchaseReturnEditor(
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
             ) {
-                Text(selected?.line?.description ?: "Agregar artículo de la compra")
+                Text(selected?.line?.description ?: "Agregar artículo de la compra", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = lineExpanded, onDismissRequest = { lineExpanded = false }) {
                 options.filter { option ->
@@ -4090,7 +4090,7 @@ private fun PurchaseReturnEditor(
                 }.forEach { option ->
                     val line = option.line
                     DropdownMenuItem(
-                        text = { Text("${line.description} · disponible ${quantity(availableFor(option))}") },
+                        text = { Text("${line.description} · disponible ${quantity(availableFor(option))}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                         onClick = { selectedLineId = line.id; lineExpanded = false; qty = "1" }
                     )
                 }
