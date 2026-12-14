@@ -314,8 +314,18 @@ fun ProductionModuleEditor(
                         val product = products.firstOrNull { it.id == line.productId }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
-                                Text(product?.name ?: "Ingrediente", fontWeight = FontWeight.Medium)
-                                Text("Cantidad: ${line.quantityMilliUnits / 1000.0}", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    product?.name ?: "Ingrediente",
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "Cantidad: ${line.quantityMilliUnits / 1000.0}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 if (product != null) {
                                     val lineCost = BigDecimal.valueOf(product.costCents)
                                         .multiply(BigDecimal.valueOf(line.quantityMilliUnits))
@@ -324,12 +334,16 @@ fun ProductionModuleEditor(
                                     Text(
                                         "Costo unitario: ${BusinessCurrency.format(product.costCents)} · Total: ${BusinessCurrency.format(lineCost)}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         "Existencia actual: ${product.stockMilliUnits / 1000.0}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
