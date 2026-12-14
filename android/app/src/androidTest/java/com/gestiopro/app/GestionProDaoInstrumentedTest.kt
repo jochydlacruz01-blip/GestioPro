@@ -2977,10 +2977,11 @@ class GestionProDaoInstrumentedTest {
         )
 
         assertEquals(150L, dao.findProduct("product-1")!!.costCents)
-        dao.cancelUnpaidPurchase(purchaseId, now())
-        val retry = runCatching { dao.cancelUnpaidPurchase(purchaseId, now()) }
+        val cancelledAt = now()
+        dao.cancelUnpaidPurchase(purchaseId, cancelledAt)
+        val retry = runCatching { dao.cancelUnpaidPurchase(purchaseId, cancelledAt) }
 
-        assertTrue("Una compra ya anulada no debe poder revertirse dos veces.", retry.isFailure)
+        assertTrue("El reintento exacto de anulación debe ser aceptado sin revertir dos veces.", retry.isSuccess)
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
         assertEquals(100L, dao.findProduct("product-1")!!.costCents)
         assertEquals("cancelled", dao.purchaseById(purchaseId)!!.status)
@@ -2994,10 +2995,11 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-3", 10_000L), listOf(saleLine("sale-3")))
 
-        dao.cancelUnpaidSale("sale-3", now())
-        val secondAttempt = runCatching { dao.cancelUnpaidSale("sale-3", now()) }
+        val cancelledAt = now()
+        dao.cancelUnpaidSale("sale-3", cancelledAt)
+        val secondAttempt = runCatching { dao.cancelUnpaidSale("sale-3", cancelledAt) }
 
-        assertTrue(secondAttempt.isFailure)
+        assertTrue("El reintento exacto de anulación debe ser aceptado como operación sin cambios.", secondAttempt.isSuccess)
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
         assertEquals("cancelled", dao.saleById("sale-3")!!.status)
     }
