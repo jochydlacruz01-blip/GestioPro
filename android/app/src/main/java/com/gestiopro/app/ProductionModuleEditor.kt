@@ -140,8 +140,21 @@ fun ProductionModuleEditor(
                 Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(24.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("PRODUCCIÓN PROPIA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color(0xFF08DFFF))
-                Text("Fabricación, recetas y control de lotes", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "PRODUCCIÓN PROPIA",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF08DFFF),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "Fabricación, recetas y control de lotes",
+                    color = Color(0xFFB9C9E8),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
