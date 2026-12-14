@@ -59,4 +59,12 @@ class TransactionCartTest {
         assertEquals(5_000L, cart.single().quantityMilliUnits)
         assertEquals(50_000L, cart.single().lineTotalCents)
     }
+    @Test
+    fun barcodeLookupMatchesTrimmedSkuWithoutMatchingPartialCodes() {
+        val product = product()
+        assertEquals(product.id, findProductByBarcode(listOf(product), "  sku-1  ")?.id)
+        assertEquals(null, findProductByBarcode(listOf(product), "SKU"))
+        assertEquals(null, findProductByBarcode(listOf(product), ""))
+    }
+
 }
