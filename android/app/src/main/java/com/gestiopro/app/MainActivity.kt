@@ -4310,14 +4310,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     EditorCard(title) {
         Box {
-            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
                 DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
                 parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
             }
         }
         Box {
-            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(selected?.name ?: "Seleccionar producto", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+            OutlinedButton(onClick = { productExpanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(selected?.name ?: "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             DropdownMenu(expanded = productExpanded, onDismissRequest = { productExpanded = false }) {
                 products.forEach { p -> DropdownMenuItem(text = { Text(p.name + " · stock " + quantity(p.stockMilliUnits), maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { productId = p.id; priceText = BigDecimal.valueOf(if (isSale) p.priceCents else p.costCents, 2).toPlainString(); productExpanded = false }) }
             }
@@ -4526,7 +4526,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     EditorCard("Ajustar inventario") {
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 products.forEach { product ->
