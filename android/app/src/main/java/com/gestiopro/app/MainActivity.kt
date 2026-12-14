@@ -6101,7 +6101,7 @@ private fun PanelCard(title: String, detail: String) {
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 19.sp)
+                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(detail, color = Color(0xFFD0DDF0), fontSize = 12.sp, lineHeight = 18.sp)
                     }
                 }
