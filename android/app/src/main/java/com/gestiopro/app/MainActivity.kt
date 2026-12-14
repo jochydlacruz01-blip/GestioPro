@@ -21,7 +21,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -1994,25 +1993,28 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         items(visibleSuppliers, key = { it.id }) { supplier ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard(supplier.name, "Documento: " + (supplier.document ?: "No indicado") + "\nTeléfono: " + supplier.phone + "\nDirección: " + supplier.address + if (supplier.active) "\nActivo" else "\nArchivado")
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     TextButton(onClick = { editingSupplierId = supplier.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
-                                     TextButton(onClick = {
-                                         expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
-                                     }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = {
+                                        expandedSupplierStatementId = if (expandedSupplierStatementId == supplier.id) null else supplier.id
+                                    }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text(if (expandedSupplierStatementId == supplier.id) "Ocultar estado" else "Estado de cuenta", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
-                                            colors = ButtonDefaults.textButtonColors(contentColor = if (supplier.active) Red else Color(0xFF35D4A0)),onClick = {
-                                        transferScope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { database.gestionProDao().setSupplierActive(supplier.id, !supplier.active) }
-                                                message = if (supplier.active) "Proveedor archivado; su historial se conserva." else "Proveedor reactivado."
-                                                refresh++
-                                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
+                                        colors = ButtonDefaults.textButtonColors(contentColor = if (supplier.active) Red else Color(0xFF35D4A0)),
+                                        onClick = {
+                                            transferScope.launch {
+                                                try {
+                                                    withContext(Dispatchers.IO) { database.gestionProDao().setSupplierActive(supplier.id, !supplier.active) }
+                                                    message = if (supplier.active) "Proveedor archivado; su historial se conserva." else "Proveedor reactivado."
+                                                    refresh++
+                                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el proveedor." }
+                                            }
                                         }
-                                    }) { Text(if (supplier.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    ) { Text(if (supplier.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedSupplierStatementId == supplier.id) {
                                     AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
