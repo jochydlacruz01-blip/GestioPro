@@ -1998,8 +1998,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Página ${salesPageIndex + 1} de ${maxOf(1, (salesTotal + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)}", color = Muted)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { salesPageIndex-- }, enabled = salesPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior", fontWeight = FontWeight.SemiBold) }
-                                    TextButton(onClick = { salesPageIndex++ }, enabled = (salesPageIndex + 1) * HISTORY_PAGE_SIZE < salesTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(onClick = { salesPageIndex-- }, enabled = salesPageIndex > 0, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Anterior", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { salesPageIndex++ }, enabled = (salesPageIndex + 1) * HISTORY_PAGE_SIZE < salesTotal, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Siguiente", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
@@ -2043,10 +2043,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
                                         }
-                                    }) { Text("Enviar factura por WhatsApp") }
+                                    }) { Text("Enviar factura por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (sale.status != "cancelled") {
-                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos") }
+                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
@@ -2089,7 +2089,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
                                 PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
                                 if (purchase.status != "cancelled") {
-                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos") }
+                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
@@ -2417,7 +2417,7 @@ catch (failure: Exception) {
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recordatorio del catálogo." }
                                     }
-                                ) { Text("Recordar catálogo por WhatsApp") }
+                                ) { Text("Recordar catálogo por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
@@ -2439,7 +2439,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el mensaje de cobro." }
                                     }
-                                ) { Text("Solicitar pago del saldo por WhatsApp") }
+                                ) { Text("Solicitar pago del saldo por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
@@ -2465,7 +2465,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el me
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recibo." }
                                         }
                                     }
-                                ) { Text("Enviar recibo del último abono") }
+                                ) { Text("Enviar recibo del último abono", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             }
                         }
                     }
