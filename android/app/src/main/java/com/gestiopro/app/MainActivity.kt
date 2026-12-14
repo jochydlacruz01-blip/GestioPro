@@ -207,7 +207,10 @@ catch (failure: Exception) {
                         ) {
                             Text(
                                 "Reintentar sin borrar mis datos",
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                softWrap = true,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
                     }
