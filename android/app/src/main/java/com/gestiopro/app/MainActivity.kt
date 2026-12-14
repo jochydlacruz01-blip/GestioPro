@@ -296,6 +296,8 @@ private fun GestionProApp(
     var productStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
+    var customerStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
+    var supplierStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var expandedCustomerStatementId by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedSupplierStatementId by rememberSaveable { mutableStateOf<String?>(null) }
     var saleCancelTarget by remember { mutableStateOf<SaleEntity?>(null) }
@@ -1572,10 +1574,17 @@ catch (error: Exception) {
                     Section.CUSTOMERS -> {
                         val normalizedCustomerFilter = customerFilter.trim().lowercase(Locale.ROOT)
                         val visibleCustomers = customers.filter { customer ->
-                            normalizedCustomerFilter.isBlank() ||
-                                customer.name.lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
-                                customer.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
-                                customer.phone.lowercase(Locale.ROOT).contains(normalizedCustomerFilter)
+                            val matchesStatus = when (customerStatusFilter) {
+                                "ARCHIVED" -> !customer.active
+                                "ALL" -> true
+                                else -> customer.active
+                            }
+                            matchesStatus && (
+                                normalizedCustomerFilter.isBlank() ||
+                                    customer.name.lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
+                                    customer.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedCustomerFilter) ||
+                                    customer.phone.lowercase(Locale.ROOT).contains(normalizedCustomerFilter)
+                            )
                         }
                         item { ReportSectionHeader("Directorio de clientes") }
                         item {
@@ -1622,6 +1631,18 @@ catch (e: Exception) {
                                 )
                             )
                         }
+                        item {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(selected = customerStatusFilter == "ACTIVE", onClick = { customerStatusFilter = "ACTIVE" }, label = { Text("Activos (${customers.count { it.active }})") })
+                                FilterChip(selected = customerStatusFilter == "ARCHIVED", onClick = { customerStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${customers.count { !it.active }})") })
+                                FilterChip(selected = customerStatusFilter == "ALL", onClick = { customerStatusFilter = "ALL" }, label = { Text("Todos (${customers.size})") })
+                            }
+                        }
+                        item { Text("Mostrando ${visibleCustomers.size} de ${customers.size} clientes", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (customers.isEmpty()) item { PanelCard("Sin clientes", "Todavía no hay clientes registrados.") }
                         else if (visibleCustomers.isEmpty()) item { PanelCard("Sin resultados", "No hay clientes que coincidan con la búsqueda.") }
                         items(visibleCustomers, key = { it.id }) { c ->
@@ -1945,10 +1966,17 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SUPPLIERS -> {
                         val normalizedSupplierFilter = supplierFilter.trim().lowercase(Locale.ROOT)
                         val visibleSuppliers = suppliers.filter { supplier ->
-                            normalizedSupplierFilter.isBlank() ||
-                                supplier.name.lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
-                                supplier.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
-                                supplier.phone.lowercase(Locale.ROOT).contains(normalizedSupplierFilter)
+                            val matchesStatus = when (supplierStatusFilter) {
+                                "ARCHIVED" -> !supplier.active
+                                "ALL" -> true
+                                else -> supplier.active
+                            }
+                            matchesStatus && (
+                                normalizedSupplierFilter.isBlank() ||
+                                    supplier.name.lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
+                                    supplier.document.orEmpty().lowercase(Locale.ROOT).contains(normalizedSupplierFilter) ||
+                                    supplier.phone.lowercase(Locale.ROOT).contains(normalizedSupplierFilter)
+                            )
                         }
                         item { ReportSectionHeader("Directorio de proveedores") }
                         item {
@@ -1989,6 +2017,18 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 )
                             )
                         }
+                        item {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(selected = supplierStatusFilter == "ACTIVE", onClick = { supplierStatusFilter = "ACTIVE" }, label = { Text("Activos (${suppliers.count { it.active }})") })
+                                FilterChip(selected = supplierStatusFilter == "ARCHIVED", onClick = { supplierStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${suppliers.count { !it.active }})") })
+                                FilterChip(selected = supplierStatusFilter == "ALL", onClick = { supplierStatusFilter = "ALL" }, label = { Text("Todos (${suppliers.size})") })
+                            }
+                        }
+                        item { Text("Mostrando ${visibleSuppliers.size} de ${suppliers.size} proveedores", color = Color.White, fontWeight = FontWeight.Bold) }
                         if (suppliers.isEmpty()) item { PanelCard("Sin proveedores", "Registra tus suplidores para controlar compras y pagos.") }
                         else if (visibleSuppliers.isEmpty()) item { PanelCard("Sin resultados", "No hay proveedores que coincidan con la búsqueda.") }
                         items(visibleSuppliers, key = { it.id }) { supplier ->
