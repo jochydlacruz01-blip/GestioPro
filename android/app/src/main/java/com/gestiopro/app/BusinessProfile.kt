@@ -286,7 +286,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 saveError = error.message ?: "No se pudieron guardar los datos. Inténtalo nuevamente."
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8), contentColor = Color.White)) {
-            Text("Guardar datos del negocio", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text("Guardar datos del negocio", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         }
     }
