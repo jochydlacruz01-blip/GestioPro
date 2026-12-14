@@ -293,7 +293,7 @@ fun ProductionModuleEditor(
                         } catch (failure: Exception) {
                             error = failure.message ?: "No se pudo agregar el ingrediente."
                         }
-                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF176B91), contentColor = Color.White)) { Text("Agregar ingrediente", fontWeight = FontWeight.SemiBold) }
+                    }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF176B91), contentColor = Color.White)) { Text("Agregar ingrediente", fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     ingredients.forEachIndexed { index, line ->
                         val product = products.firstOrNull { it.id == line.productId }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -320,7 +320,7 @@ fun ProductionModuleEditor(
                             TextButton(
                                 onClick = { ingredients.removeAt(index) },
                                 colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF7185))
-                            ) { Text("Quitar") }
+                            ) { Text("Quitar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                     val additionalCostError = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
