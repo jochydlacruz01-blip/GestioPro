@@ -4540,14 +4540,18 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     }
     val context = LocalContext.current
     fun addScannedProduct(product: ProductEntity) {
-        val unitPrice = if (isSale) product.priceCents else product.costCents
-        cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
-        productId = ""
-        qtyText = "1"
-        priceText = ""
-        productExpanded = false
-        productSearchQuery = ""
-        error = null
+        try {
+            val unitPrice = if (isSale) product.priceCents else product.costCents
+            cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
+            productId = ""
+            qtyText = "1"
+            priceText = ""
+            productExpanded = false
+            productSearchQuery = ""
+            error = null
+        } catch (failure: Exception) {
+            error = failure.message ?: "No se pudo agregar el producto. Comprueba su existencia."
+        }
     }
     val selected = products.firstOrNull { it.id == productId }
     val filteredProducts = remember(products, productSearchQuery) {
