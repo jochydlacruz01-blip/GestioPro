@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import android.os.Bundle
+import com.google.android.gms.code.scanner.GmsBarcodeScanning
 import android.util.Log
 import android.net.Uri
 import android.app.Activity
@@ -2080,7 +2081,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2157,7 +2158,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                     Section.PURCHASES -> {
                         item { ReportSectionHeader("Registrar y consultar compras") }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -4394,7 +4395,47 @@ internal fun appendDraftTransactionLine(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun BarcodeScanButton(
+    products: List<ProductEntity>,
+    onProductFound: (ProductEntity) -> Unit,
+    onUnknownCode: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var scanError by remember { mutableStateOf<String?>(null) }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = {
+                scanError = null
+                GmsBarcodeScanning.getClient(context).startScan()
+                    .addOnSuccessListener { barcode ->
+                        val code = barcode.rawValue?.trim().orEmpty()
+                        if (code.isBlank()) {
+                            scanError = "No se pudo leer el código. Intenta nuevamente."
+                        } else {
+                            val product = products.firstOrNull { it.sku.trim().equals(code, ignoreCase = true) }
+                            if (product != null) onProductFound(product) else onUnknownCode(code)
+                        }
+                    }
+                    .addOnCanceledListener { }
+                    .addOnFailureListener { failure ->
+                        scanError = failure.localizedMessage ?: "No se pudo iniciar el lector. Comprueba Google Play Services."
+                    }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+        ) {
+            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Escanear código de barras")
+        }
+        if (scanError != null) Text(scanError!!, color = Red, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
@@ -4438,6 +4479,23 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
+    LaunchedEffect(isSale, products) {
+        recentlySold = if (isSale) withContext(Dispatchers.IO) {
+            runCatching { dao.recentlySoldProducts(8) }.getOrDefault(emptyList())
+        } else emptyList()
+    }
+    val context = LocalContext.current
+    fun addScannedProduct(product: ProductEntity) {
+        val unitPrice = if (isSale) product.priceCents else product.costCents
+        cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
+        productId = ""
+        qtyText = "1"
+        priceText = ""
+        productExpanded = false
+        productSearchQuery = ""
+        error = null
+    }
     val selected = products.firstOrNull { it.id == productId }
     val filteredProducts = remember(products, productSearchQuery) {
         val query = productSearchQuery.trim()
@@ -4453,6 +4511,33 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
                 DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
                 parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
+            }
+        }
+        if (isSale) {
+            BarcodeScanButton(
+                products = products,
+                onProductFound = { addScannedProduct(it) },
+                onUnknownCode = { code ->
+                    productSearchQuery = code
+                    productExpanded = true
+                    error = "No existe un producto activo con el código $code."
+                }
+            )
+            if (recentlySold.isNotEmpty()) {
+                Text("Últimos productos vendidos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    recentlySold.forEach { recent ->
+                        AssistChip(
+                            onClick = { addScannedProduct(recent) },
+                            label = { Text(recent.name + " · " + money(recent.priceCents), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
+                        )
+                    }
+                }
             }
         }
         OutlinedButton(
