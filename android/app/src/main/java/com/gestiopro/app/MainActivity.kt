@@ -4372,7 +4372,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     deliveryEnabled = !deliveryEnabled
                     if (!deliveryEnabled) delivery = "0"
                 },
-                label = { Text("Venta con delivery") },
+                label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
             )
             if (deliveryEnabled) {
