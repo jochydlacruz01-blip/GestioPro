@@ -1860,6 +1860,19 @@ catch (e: Exception) {
                             }
                         }
                         item {
+                            BarcodeScanButton(
+                                products = products,
+                                onProductFound = {
+                                    productFilter = it.sku
+                                    productStatusFilter = if (it.active) "ACTIVE" else "ARCHIVED"
+                                },
+                                onUnknownCode = {
+                                    productFilter = it
+                                    productStatusFilter = "ALL"
+                                }
+                            )
+                        }
+                        item {
                             OutlinedTextField(
                                 value = productFilter,
                                 onValueChange = { productFilter = it },
