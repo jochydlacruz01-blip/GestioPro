@@ -2337,16 +2337,29 @@ abstract class GestionProDao {
         require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
     }
 
-    /** Cancels only unpaid, non-returned sales and restores stock exactly once. */
+    /** Cancels only unpaid, non-returned sales and recognizes an exact retry without restoring stock twice. */
     @Transaction
     open suspend fun cancelUnpaidSale(saleId: String, cancelledAt: String) {
-        requireOpenPeriod(cancelledAt)
         val sale = findSale(saleId) ?: throw IllegalArgumentException("La venta no existe.")
-        require(sale.status != "cancelled") { "La venta ya está anulada." }
-        require(sale.paidCents == 0L && salePaymentCount(saleId) == 0) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
-        require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
         val lines = saleLinesForSale(saleId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
+        if (sale.status == "cancelled") {
+            val movements = cancellationMovements(saleId, "SALE_CANCEL")
+            require(movements.size == quantities.size && movements.map { it.productId }.toSet() == quantities.keys) {
+                "La anulación existente no conserva un historial de inventario completo."
+            }
+            require(movements.all { movement ->
+                movement.direction == "IN" &&
+                    movement.quantityMilliUnits == quantities[movement.productId] &&
+                    movement.createdAt == cancelledAt &&
+                    movement.reference == "Anulación de venta $saleId" &&
+                    movement.costBeforeCents == movement.costAfterCents
+            }) { "La venta ya está anulada con datos diferentes o movimientos inconsistentes." }
+            return
+        }
+        requireOpenPeriod(cancelledAt)
+        require(sale.paidCents == 0L && salePaymentCount(saleId) == 0) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
+        require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
         quantities.forEach { (productId, quantity) ->
             val product = findProduct(productId) ?: throw IllegalArgumentException("Producto inexistente.")
             val after = Math.addExact(product.stockMilliUnits, quantity)
@@ -2361,17 +2374,37 @@ abstract class GestionProDao {
         check(markSaleCancelled(saleId) == 1) { "La venta cambió durante la anulación." }
     }
 
-    /** Cancels only unpaid purchases and reverses stock if all purchased units remain available. */
+    /** Cancels only unpaid purchases and recognizes exact retries without changing stock or cost twice. */
     @Transaction
     open suspend fun cancelUnpaidPurchase(purchaseId: String, cancelledAt: String) {
-        requireOpenPeriod(cancelledAt)
         val purchase = findPurchase(purchaseId) ?: throw IllegalArgumentException("La compra no existe.")
-        require(purchase.status != "cancelled") { "La compra ya está anulada." }
-        require(purchase.paidCents == 0L && purchasePaymentCount(purchaseId) == 0) { "No se puede anular una compra con pagos registrados." }
-        require(purchaseReturnCount(purchaseId) == 0) { "No se puede anular una compra que ya tiene devoluciones registradas." }
         val lines = purchaseLinesForPurchase(purchaseId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         val costMovements = purchaseCostMovements(purchaseId).associateBy { it.productId }
+        if (purchase.status == "cancelled") {
+            val movements = cancellationMovements(purchaseId, "PURCHASE_CANCEL")
+            require(costMovements.keys == quantities.keys &&
+                movements.size == quantities.size &&
+                movements.map { it.productId }.toSet() == quantities.keys) {
+                "La anulación existente no conserva un historial de inventario y costos completo."
+            }
+            require(movements.all { movement ->
+                val original = costMovements[movement.productId]
+                movement.direction == "OUT" &&
+                    movement.quantityMilliUnits == quantities[movement.productId] &&
+                    movement.createdAt == cancelledAt &&
+                    movement.reference == "Anulación de compra $purchaseId" &&
+                    original != null &&
+                    original.costBeforeCents != null &&
+                    original.costAfterCents != null &&
+                    movement.costBeforeCents == original.costAfterCents &&
+                    movement.costAfterCents == original.costBeforeCents
+            }) { "La compra ya está anulada con datos diferentes o movimientos inconsistentes." }
+            return
+        }
+        requireOpenPeriod(cancelledAt)
+        require(purchase.paidCents == 0L && purchasePaymentCount(purchaseId) == 0) { "No se puede anular una compra con pagos registrados." }
+        require(purchaseReturnCount(purchaseId) == 0) { "No se puede anular una compra que ya tiene devoluciones registradas." }
         require(costMovements.keys == quantities.keys) {
             "No se puede anular esta compra porque no conserva el historial de costos necesario. Registra una devolución al proveedor para corregirla sin alterar el costo histórico."
         }
@@ -3077,6 +3110,9 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC, rowid DESC")
     abstract suspend fun stockMovementsForProduct(productId: String): List<StockMovementEntity>
+
+    @Query("SELECT * FROM stock_movements WHERE sourceId = :sourceId AND movementType = :movementType ORDER BY productId, createdAt, id")
+    abstract suspend fun cancellationMovements(sourceId: String, movementType: String): List<StockMovementEntity>
 
     @Query("SELECT * FROM stock_movements ORDER BY createdAt DESC, rowid DESC LIMIT :limit")
     abstract suspend fun recentStockMovements(limit: Int = 100): List<StockMovementEntity>
