@@ -6297,6 +6297,84 @@ class GestionProDaoInstrumentedTest {
         assertEquals("open", dao.purchaseById(purchaseId)!!.status)
         assertTrue(dao.stockMovementsForProduct("product-1").none { it.movementType == "PURCHASE_CANCEL" && it.sourceId == purchaseId })
     }
+    @Test
+    fun exactSaleAndPurchaseCancellationRetriesAreNoOpsAndChangedDatesAreRejected() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val saleId = "cancel-retry-sale"
+        dao.createSaleWithLines(sale(saleId, 10_000L), listOf(saleLine(saleId)))
+        dao.cancelUnpaidSale(saleId, timestamp)
+        val saleStockAfterCancel = dao.findProduct("product-1")!!.stockMilliUnits
+        val saleMovementsAfterCancel = dao.cancellationMovements(saleId, "SALE_CANCEL")
+        dao.cancelUnpaidSale(saleId, timestamp)
+        assertEquals(saleStockAfterCancel, dao.findProduct("product-1")!!.stockMilliUnits)
+        assertEquals(saleMovementsAfterCancel, dao.cancellationMovements(saleId, "SALE_CANCEL"))
+        assertTrue(runCatching { dao.cancelUnpaidSale(saleId, timestamp + "-different") }.isFailure)
+
+        val purchaseProduct = product(stock = 0L).copy(
+            id = "cancel-retry-purchase-product",
+            sku = "CANCEL-RETRY-PURCHASE",
+            name = "Producto compra retry",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(purchaseProduct)
+        val purchaseId = "cancel-retry-purchase"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity(
+                "cancel-retry-purchase-line", purchaseId, purchaseProduct.id,
+                purchaseProduct.name, 1_000L, 5_000L, 5_000L
+            ))
+        )
+        val costBeforeCancel = dao.findProduct(purchaseProduct.id)!!.costCents
+        dao.cancelUnpaidPurchase(purchaseId, timestamp)
+        val purchaseStockAfterCancel = dao.findProduct(purchaseProduct.id)!!.stockMilliUnits
+        val purchaseCostAfterCancel = dao.findProduct(purchaseProduct.id)!!.costCents
+        val purchaseMovementsAfterCancel = dao.cancellationMovements(purchaseId, "PURCHASE_CANCEL")
+        dao.cancelUnpaidPurchase(purchaseId, timestamp)
+        assertEquals(purchaseStockAfterCancel, dao.findProduct(purchaseProduct.id)!!.stockMilliUnits)
+        assertEquals(purchaseCostAfterCancel, dao.findProduct(purchaseProduct.id)!!.costCents)
+        assertEquals(costBeforeCancel, purchaseCostAfterCancel)
+        assertEquals(purchaseMovementsAfterCancel, dao.cancellationMovements(purchaseId, "PURCHASE_CANCEL"))
+        assertTrue(runCatching { dao.cancelUnpaidPurchase(purchaseId, timestamp + "-different") }.isFailure)
+    }
+
+    @Test
+    fun cancellationRetryRejectsCancelledRecordsWithMissingInventoryMovements() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val saleId = "cancel-retry-missing-sale-ledger"
+        dao.createSaleWithLines(sale(saleId, 10_000L), listOf(saleLine(saleId)))
+        dao.cancelUnpaidSale(saleId, timestamp)
+        database.openHelper.writableDatabase.execSQL(
+            "DELETE FROM stock_movements WHERE sourceId = ? AND movementType = 'SALE_CANCEL'",
+            arrayOf(saleId)
+        )
+        assertTrue(runCatching { dao.cancelUnpaidSale(saleId, timestamp) }.isFailure)
+
+        val item = product(stock = 0L).copy(
+            id = "cancel-retry-missing-purchase-product",
+            sku = "CANCEL-RETRY-MISSING-PURCHASE",
+            name = "Producto compra historial incompleto",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(item)
+        val purchaseId = "cancel-retry-missing-purchase-ledger"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            listOf(PurchaseLineEntity(
+                "cancel-retry-missing-purchase-line", purchaseId, item.id, item.name,
+                1_000L, 5_000L, 5_000L
+            ))
+        )
+        dao.cancelUnpaidPurchase(purchaseId, timestamp)
+        database.openHelper.writableDatabase.execSQL(
+            "DELETE FROM stock_movements WHERE sourceId = ? AND movementType = 'PURCHASE_CANCEL'",
+            arrayOf(purchaseId)
+        )
+        assertTrue(runCatching { dao.cancelUnpaidPurchase(purchaseId, timestamp) }.isFailure)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
