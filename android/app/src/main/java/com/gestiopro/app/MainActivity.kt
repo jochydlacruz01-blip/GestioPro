@@ -5777,7 +5777,7 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
             if (ownerName.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text("PROPIETARIO", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Text(ownerName.trim(), color = Color(0xFF9B70FF), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(ownerName.trim(), color = Color(0xFF9B70FF), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(10.dp))
             Button(
