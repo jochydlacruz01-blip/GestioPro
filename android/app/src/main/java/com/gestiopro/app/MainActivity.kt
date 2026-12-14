@@ -1433,8 +1433,8 @@ catch (error: Exception) {
                                     val purchaseValues = months.map { purchasesByMonth[it]?.totalCents ?: 0L }
                                     PrimordiaSynFinancialChart(months, salesValues, purchaseValues)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        Text("● Ventas", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        Text("● Compras", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("● Ventas", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("● Compras", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -1546,7 +1546,7 @@ catch (error: Exception) {
                                                     HorizontalDivider(color = Blue.copy(alpha = 0.12f))
                                                 }
                                                 if (groupActivities.size > visibleActivities.size) {
-                                                    Text("Se muestran 5 de los ${groupActivities.size} movimientos disponibles en este resumen.", color = Muted, fontSize = 9.sp)
+                                                    Text("Se muestran 5 de los ${groupActivities.size} movimientos disponibles en este resumen.", color = Muted, fontSize = 12.sp)
                                                 }
                                             }
                                         }
@@ -3700,7 +3700,7 @@ catch (error: Exception) {
                 }
                 if (rows.size > 50) {
                     Text("Se muestran los 50 movimientos más recientes de " + rows.size +
-                        "; los totales y el saldo incluyen el historial completo.", color = Muted, fontSize = 11.sp)
+                        "; los totales y el saldo incluyen el historial completo.", color = Muted, fontSize = 12.sp)
                 }
             }
         }
