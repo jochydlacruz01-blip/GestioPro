@@ -1,7 +1,7 @@
 package com.gestiopro.app
 
 import android.os.Bundle
-import com.google.android.gms.code.scanner.GmsBarcodeScanning
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import android.util.Log
 import android.net.Uri
 import android.app.Activity
