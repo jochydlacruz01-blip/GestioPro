@@ -4331,7 +4331,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 productId = ""; qtyText = "1"; priceText = ""; error = null
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
         cart.forEach { item ->
             Card(
@@ -5730,7 +5730,7 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF), contentColor = Navy),
                 contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)
             ) {
-                Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
