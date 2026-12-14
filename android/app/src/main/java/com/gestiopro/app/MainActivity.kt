@@ -4833,6 +4833,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                 uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                 uiStage = "RESET_FORM"
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
@@ -4880,6 +4881,11 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == selectedId }
     EditorCard("Ajustar inventario") {
+        BarcodeScanButton(
+            products = products,
+            onProductFound = { selectedId = it.id; expanded = false; error = null },
+            onUnknownCode = { error = "No existe un producto activo con el código $it." }
+        )
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
