@@ -3135,7 +3135,7 @@ catch (error: Exception) {
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { saleCancelTarget = null },
-                title = { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Confirmar anulación", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
                 text = { Text("Se restaurarán las existencias de esta venta. Solo se permite si no recibió pagos ni devoluciones.") },
                 confirmButton = {
                     TextButton(
@@ -3149,7 +3149,7 @@ catch (error: Exception) {
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo anular la venta."; saleCancelTarget = null }
                         }
-                    }) { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    }) { Text("Confirmar anulación", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 },
                 dismissButton = { TextButton(onClick = { saleCancelTarget = null }) { Text("Volver") } }
             )
@@ -3162,7 +3162,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { purchaseCancelTarget = null },
-                title = { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Confirmar anulación", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
                 text = { Text("Se descontarán las unidades compradas solo si todavía están disponibles. No se permite si la compra recibió pagos.") },
                 confirmButton = {
                     TextButton(
@@ -3176,7 +3176,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo anular la compra."; purchaseCancelTarget = null }
                         }
-                    }) { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    }) { Text("Confirmar anulación", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 },
                 dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
             )
@@ -3222,7 +3222,7 @@ catch (error: Exception) {
                                 }
                             }
                         }
-                    ) { Text("Confirmar anulación", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    ) { Text("Confirmar anulación", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 },
                 dismissButton = { TextButton(onClick = { expenseToVoid = null }) { Text("Volver") } }
             )
