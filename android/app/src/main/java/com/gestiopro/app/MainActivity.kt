@@ -1505,7 +1505,7 @@ catch (error: Exception) {
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text(groupName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    Text(groupName, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text("${visibleActivities.size} movimiento(s) reciente(s)", color = Muted, fontSize = 10.sp)
                                                 }
                                                 TextButton(onClick = {
@@ -1530,10 +1530,10 @@ catch (error: Exception) {
                                                     }
                                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                            Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                                            Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                            Text(activity.operationType, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                            Text(amountLabel, color = if (activity.operationType.startsWith("Anulación")) Red else Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                                                         }
-                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 10.sp)
+                                                        Text(activity.counterparty + " · " + activity.occurredAt.take(16) + movementLabel, color = Muted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                         if (activity.details.isNotBlank() && !activity.operationType.startsWith("Ajuste de inventario")) {
                                                             Text(currencyDetails(activity.details, BusinessCurrency.code), color = Muted.copy(alpha = 0.88f), fontSize = 10.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                         }
