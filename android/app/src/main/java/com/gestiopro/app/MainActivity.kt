@@ -4573,23 +4573,33 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         if (error != null) Text(error!!, color = Red, fontSize = 12.sp)
         Button(enabled = cart.isNotEmpty() && !busy, onClick = {
             busy = true; error = null
-            scope.launch { try {
+            scope.launch {
+                var uiStage = "PARSE_DISCOUNT"
+                try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
+                uiStage = "PARSE_DELIVERY"
                 val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
                 require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
+                uiStage = "CALCULATE_TOTAL"
                 val total = Math.addExact(subtotal - off, deliveryAmount)
+                uiStage = "PARSE_INITIAL_PAYMENT"
                 val initial = when {
                     occasionalSale || !creditMode -> total
                     else -> cents(initialPayment)
                 }
                 require(initial <= total) { "El abono inicial supera el total." }
+                uiStage = "VALIDATE_CREDIT_CUSTOMER"
                 require(!creditMode || partyId.isNotBlank()) {
                     if (isSale) "Selecciona un cliente registrado para vender a crédito."
                     else "Selecciona un proveedor registrado para comprar a crédito."
                 }
+                uiStage = "VALIDATE_DUE_DATE"
                 require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                uiStage = "PREPARE_PAYMENT"
                 val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
+                uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                uiStage = "RESET_FORM"
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
@@ -4604,7 +4614,7 @@ catch (e: Exception) {
                 val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
                 val transactionFailure = purchaseFailure ?: saleFailure
                 val root = transactionFailure?.cause ?: causes.last()
-                val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: "UI_OR_VALIDATION"
+                val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
                 // Keep the full exception and stack trace in Logcat; never log customer,
                 // product, amount, or other business data.
                 Log.e(
@@ -4617,7 +4627,7 @@ catch (e: Exception) {
                         "No se pudo guardar la venta en la etapa ${saleFailure.stage}. ${root.message ?: root::class.java.simpleName}"
                     purchaseFailure != null ->
                         "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                    else -> root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico."
+                    else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
                 }
             } finally { busy = false } }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
