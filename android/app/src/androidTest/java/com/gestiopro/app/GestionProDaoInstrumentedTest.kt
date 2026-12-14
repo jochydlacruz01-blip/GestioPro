@@ -6495,6 +6495,22 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun barcodeLookupMatchesExactActiveSkuAndRejectsUnknownOrArchivedCodes() {
+        val active = product(stock = 10_000L)
+        val archived = active.copy(
+            id = "archived-product", sku = "ARCH-123", name = "Archivado", active = false
+        )
+        val products = listOf(active, archived)
+
+        assertEquals(active.id, findProductByBarcode(products, " SKU-1 ")?.id)
+        assertEquals(active.id, findProductByBarcode(products, "sku-1")?.id)
+        assertEquals(null, findProductByBarcode(products, "SKU"))
+        assertEquals(null, findProductByBarcode(products, "ARCH-123"))
+        assertEquals(null, findProductByBarcode(products, "UNKNOWN-999"))
+        assertEquals(null, findProductByBarcode(products, "   "))
+    }
+
+    @Test
     fun recentlySoldProductsAreDistinctNewestFirstAndExcludeCancelledOrArchivedProducts() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 10_000L))
         dao.createProductWithOpeningStock(
