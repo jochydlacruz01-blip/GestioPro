@@ -1206,6 +1206,7 @@ catch (error: Exception) {
                 when (section) {
                     Section.HOME -> {
                         item {
+                            val compactWelcome = LocalConfiguration.current.screenWidthDp < 420
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(24.dp),
@@ -1218,23 +1219,38 @@ catch (error: Exception) {
                                         androidx.compose.ui.graphics.Brush.linearGradient(
                                             listOf(Color(0xFF07152F), Color(0xFF0B3C78), Color(0xFF211052))
                                         )
-                                    ).padding(18.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    ).padding(horizontal = if (compactWelcome) 14.dp else 18.dp, vertical = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text("Hola, ${businessProfile.ownerName.ifBlank { "bienvenido" }}", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                                        Text("Tu negocio, bajo control.", color = Muted, fontSize = 14.sp)
-                                        Text(businessProfile.businessName.ifBlank { "Panel de gestión" }, color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "Hola, ${businessProfile.ownerName.ifBlank { "bienvenido" }}",
+                                            color = Color.White,
+                                            fontSize = if (compactWelcome) 20.sp else 25.sp,
+                                            lineHeight = if (compactWelcome) 24.sp else 30.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 2,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                        Text("Tu negocio, bajo control.", color = Muted, fontSize = if (compactWelcome) 12.sp else 14.sp)
+                                        Text(
+                                            businessProfile.businessName.ifBlank { "Panel de gestión" },
+                                            color = Blue,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
                                     }
                                     Box(
-                                        Modifier.size(52.dp).background(
+                                        Modifier.size(if (compactWelcome) 44.dp else 52.dp).background(
                                             androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFF8A42FF))),
-                                            RoundedCornerShape(18.dp)
+                                            RoundedCornerShape(16.dp)
                                         ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(29.dp))
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (compactWelcome) 24.dp else 29.dp))
                                     }
                                 }
                             }
