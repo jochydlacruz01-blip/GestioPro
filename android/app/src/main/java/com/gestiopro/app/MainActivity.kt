@@ -4573,7 +4573,7 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
         titleContentColor = Color.White,
         textContentColor = Color(0xFFC2D5EE),
         onDismissRequest = onDismiss,
-        title = { Text("Editar producto") },
+        title = { Text("Editar producto", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
@@ -4607,7 +4607,7 @@ private fun CustomerEditDialog(customer: CustomerEntity, onDismiss: () -> Unit, 
         titleContentColor = Color.White,
         textContentColor = Color(0xFFC2D5EE),
         onDismissRequest = onDismiss,
-        title = { Text("Editar cliente") },
+        title = { Text("Editar cliente", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogField(name, { name = it }, "Nombre")
@@ -4638,7 +4638,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
         titleContentColor = Color.White,
         textContentColor = Color(0xFFC2D5EE),
         onDismissRequest = onDismiss,
-        title = { Text("Editar proveedor") },
+        title = { Text("Editar proveedor", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogField(name, { name = it }, "Nombre o razón social")
