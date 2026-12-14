@@ -5814,7 +5814,8 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.72f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
@@ -5834,7 +5835,8 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Panel),
                 shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.38f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.55f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
             ) {
                 Column(Modifier.fillMaxWidth().background(
                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
@@ -5847,7 +5849,8 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(18.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.52f))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.68f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
         ) {
             Column(Modifier.fillMaxWidth().background(
                 androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
