@@ -5699,7 +5699,11 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
     )
     Column(
         Modifier.width(sidebarWidth).fillMaxHeight()
-            .background(Color(0xFF040E27))
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF061A35), Color(0xFF071127), Color(0xFF160F32), Color(0xFF04152B))
+                )
+            )
             .padding(horizontal = 9.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -5719,30 +5723,42 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                     onClick = { onSelect(destination) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp),
                     shape = RoundedCornerShape(13.dp),
-                    color = if (active) Color(0xFF103B68) else Color(0xFF0A1A35),
+                    color = if (active) Color(0xFF123D62) else Color(0xFF0A1A35),
                     border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (active) sectionAccentColor(destination).copy(alpha = 0.82f)
-                        else Color(0xFF315078).copy(alpha = 0.42f)
+                        if (active) 1.5.dp else 1.dp,
+                        if (active) sectionAccentColor(destination).copy(alpha = 0.98f)
+                        else Color(0xFF4776A8).copy(alpha = 0.48f)
                     ),
-                    shadowElevation = if (active) 5.dp else 1.dp
+                    shadowElevation = if (active) 9.dp else 2.dp
                 ) {
                     Row(
                         Modifier.fillMaxWidth().background(
                             androidx.compose.ui.graphics.Brush.horizontalGradient(
                                 listOf(
-                                    if (active) Color(0xFF124B78) else Color(0xFF0C203D),
-                                    if (active) Color(0xFF182A50) else Color(0xFF111B38)
+                                    if (active) sectionAccentColor(destination).copy(alpha = 0.30f) else Color(0xFF0D2442),
+                                    if (active) Color(0xFF12395D) else Color(0xFF111B38),
+                                    Color(0xFF0A142C)
                                 )
                             )
                         ).padding(horizontal = 9.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Box(Modifier.size(31.dp).background(sectionAccentColor(destination).copy(alpha = if (active) 0.26f else 0.16f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(20.dp))
+                        Box(
+                            Modifier.size(33.dp).background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        sectionAccentColor(destination).copy(alpha = if (active) 0.34f else 0.20f),
+                                        Color(0xFF0A1B36)
+                                    )
+                                ),
+                                RoundedCornerShape(10.dp)
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(21.dp))
                         }
-                        Text(label, color = if (active) Color.White else Color(0xFFD0DCEE), fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(label, color = if (active) Color.White else Color(0xFFD7E5F6), fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                         if (active) {
                             Spacer(Modifier.weight(1f))
                             Box(Modifier.size(6.dp).background(sectionAccentColor(destination), androidx.compose.foundation.shape.CircleShape))
