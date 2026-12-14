@@ -6261,6 +6261,17 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_500L, dao.purchaseById(purchaseId)!!.paidCents)
         assertEquals(2_500L, dao.purchaseById(purchaseId)!!.balanceCents)
         assertEquals(1, dao.supplierPaymentsForPurchase(purchaseId).size)
+        database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_supplier_payment_reversal")
+        val reversalTimestamp = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
+        assertTrue(dao.reverseSupplierPayment(supplierPayment.id, reversalTimestamp, "Prueba rollback proveedor"))
+        val supplierHistoryAfterReversal = dao.supplierPaymentsForPurchase(purchaseId)
+        assertEquals(2, supplierHistoryAfterReversal.size)
+        assertEquals(0L, supplierHistoryAfterReversal.sumOf { it.amountCents })
+        assertTrue("El reintento exacto de reversión de proveedor debe ser idempotente.",
+            dao.reverseSupplierPayment(supplierPayment.id, reversalTimestamp, "Prueba rollback proveedor"))
+        assertTrue("Una reversión de proveedor con motivo diferente debe rechazarse.",
+            runCatching { dao.reverseSupplierPayment(supplierPayment.id, reversalTimestamp, "Motivo distinto") }.isFailure)
+        assertEquals(2, dao.supplierPaymentsForPurchase(purchaseId).size)
     }
     @Test
     fun saleAndPurchaseCancellationRollbackStockAndStatusWhenLedgerInsertFails() = runBlocking {
