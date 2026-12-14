@@ -1261,6 +1261,7 @@ catch (error: Exception) {
                         item {
                             val activeProducts = products.filter { it.active }
                             val outOfStockCount = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
+                            val compactDashboardMetrics = LocalConfiguration.current.screenWidthDp < 400
                             val firstRow = listOf(
                                 Triple("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Color(0xFF08CFFF)),
                                 Triple("Ganancia bruta", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Color(0xFF24E6A0))
@@ -1272,7 +1273,7 @@ catch (error: Exception) {
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     firstRow.forEach { (label, value, accent) ->
-                                        Metric(label, value, Modifier.weight(1f), accent)
+                                        Metric(label, value, Modifier.weight(1f), accent, compact = compactDashboardMetrics)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
