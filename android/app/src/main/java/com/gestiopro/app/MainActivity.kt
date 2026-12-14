@@ -4444,11 +4444,22 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                         Text(
                             quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
                             color = Muted,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            softWrap = true,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(money(item.lineTotalCents), color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            money(item.lineTotalCents),
+                            color = Color(0xFF08DFFF),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         TextButton(
                             onClick = { cart = cart - item },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
