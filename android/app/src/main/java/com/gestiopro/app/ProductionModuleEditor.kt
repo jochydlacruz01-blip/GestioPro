@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gestiopro.app.data.local.ProductEntity
@@ -143,7 +146,7 @@ fun ProductionModuleEditor(
             }
         }
         Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = !recipeMode,
                 onClick = { recipeMode = false; error = null },
@@ -202,11 +205,11 @@ fun ProductionModuleEditor(
                     border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f)),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                 ) {
-                    Text(output?.name ?: "Seleccionar producto")
+                    Text(output?.name ?: "Seleccionar producto", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
                     products.filter { it.active }.forEach { product ->
-                        DropdownMenuItem(text = { Text(product.name) }, onClick = {
+                        DropdownMenuItem(text = { Text(product.name, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, onClick = {
                             if (ingredients.any { it.productId == product.id }) {
                                 error = "Este producto ya está agregado como ingrediente. Quítalo de la receta antes de seleccionarlo como producto terminado."
                             } else {
@@ -253,11 +256,11 @@ fun ProductionModuleEditor(
                         border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f)),
                         colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                     ) {
-                        Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente")
+                        Text(products.firstOrNull { it.id == ingredientProductId }?.name ?: "Seleccionar ingrediente", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(expanded = ingredientMenu, onDismissRequest = { ingredientMenu = false }) {
                         products.filter { it.active && it.id != outputProductId }.forEach { product ->
-                            DropdownMenuItem(text = { Text("${product.name} · Stock ${product.stockMilliUnits / 1000.0}") }, onClick = {
+                            DropdownMenuItem(text = { Text("${product.name} · Stock ${product.stockMilliUnits / 1000.0}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, onClick = {
                                 ingredientProductId = product.id
                                 ingredientMenu = false
                             })
