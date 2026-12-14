@@ -57,7 +57,7 @@ internal fun AppLockedScreen(onUnlock: () -> Unit) {
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF))
         ) {
-            Text("Desbloquear", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
+            Text("Desbloquear", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = TextAlign.Center)
         }
     }
 }
@@ -88,7 +88,7 @@ internal fun DeviceSecuritySetupScreen(onOpenSettings: () -> Unit) {
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B70FF))
         ) {
-            Text("Configurar seguridad", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold)
+            Text("Configurar seguridad", color = Color(0xFF071B2B), fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = TextAlign.Center)
         }
     }
 }
