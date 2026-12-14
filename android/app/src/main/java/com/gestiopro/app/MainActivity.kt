@@ -5162,16 +5162,26 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = sales.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 val selected = sales.firstOrNull { it.id == saleId }
-                Text(selected?.let { sale ->
-                    val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
-                    "$customerName · Venta ${sale.id.take(8)} · saldo ${money(sale.balanceCents)}"
-                } ?: "Seleccionar venta pendiente", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+                    val sale = selected
+                    if (sale == null) Text("Seleccionar venta pendiente", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    else {
+                        val customerName = customers.firstOrNull { it.id == sale.customerId }?.name ?: "Venta directa"
+                        Text(customerName, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Venta ${sale.id.take(8)}", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Saldo pendiente: ${money(sale.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 sales.forEach { s ->
                     val customerName = customers.firstOrNull { it.id == s.customerId }?.name ?: "Venta directa"
                     DropdownMenuItem(
-                        text = { Text("$customerName\nVenta ${s.id.take(8)} · Pendiente ${money(s.balanceCents)}", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(customerName, maxLines = 3, softWrap = true)
+                            Text("Venta ${s.id.take(8)}")
+                            Text("Pendiente: ${money(s.balanceCents)}", color = Blue, fontWeight = FontWeight.Bold)
+                        } },
                         onClick = { saleId = s.id; expanded = false }
                     )
                 }
