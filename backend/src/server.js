@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { createApp } from "./app.js";
 import { createPlayPublisher } from "./play-api.js";
 import { PurchaseOwnershipRepository } from "./repository.js";
+import { createRtdnHandler } from "./rtdn.js";
 
 function required(name) {
   const value = process.env[name];
@@ -28,10 +29,21 @@ function loadPlayCredentials() {
 }
 
 const pool = new Pool({ connectionString: required("DATABASE_URL"), ssl: { rejectUnauthorized: true } });
-const repository = new PurchaseOwnershipRepository(pool);
+const encryptionKey = required("PURCHASE_TOKEN_ENCRYPTION_KEY_B64");
+const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
 const firebaseAuth = loadFirebaseAdmin();
 const publisher = createPlayPublisher({ credentials: loadPlayCredentials() });
-const app = createApp({ firebaseAuth, publisher, repository });
+const rtdnHandler = createRtdnHandler({ publisher, repository });
+const app = createApp({
+  firebaseAuth,
+  publisher,
+  repository,
+  rtdnHandler,
+  rtdnAuth: {
+    audience: required("PUBSUB_PUSH_AUDIENCE"),
+    serviceAccountEmail: required("PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL")
+  }
+});
 const port = Number(process.env.PORT ?? 8080);
 
 const server = app.listen(port, "0.0.0.0", () => {
