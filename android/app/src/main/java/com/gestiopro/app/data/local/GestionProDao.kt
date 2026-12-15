@@ -3456,4 +3456,38 @@ abstract class GestionProDao {
         }
         return result
     }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertService(service: ServiceEntity)
+
+    @Query("SELECT * FROM services WHERE active = 1 ORDER BY category COLLATE NOCASE, name COLLATE NOCASE")
+    abstract suspend fun activeServices(): List<ServiceEntity>
+
+    @Query("SELECT * FROM services ORDER BY category COLLATE NOCASE, name COLLATE NOCASE")
+    abstract suspend fun allServices(): List<ServiceEntity>
+
+    @Query("SELECT * FROM services WHERE id = :serviceId LIMIT 1")
+    abstract suspend fun serviceById(serviceId: String): ServiceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertAppointment(appointment: AppointmentEntity)
+
+    @Query("SELECT * FROM appointments ORDER BY scheduledAt ASC, id ASC")
+    abstract suspend fun allAppointments(): List<AppointmentEntity>
+
+    @Query("SELECT * FROM appointments WHERE id = :appointmentId LIMIT 1")
+    abstract suspend fun appointmentById(appointmentId: String): AppointmentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBusinessNote(note: BusinessNoteEntity)
+
+    @Query("SELECT * FROM business_notes ORDER BY COALESCE(reminderAt, createdAt) ASC, id ASC")
+    abstract suspend fun allBusinessNotes(): List<BusinessNoteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveModuleFeatureSettings(settings: ModuleFeatureSettingsEntity)
+
+    @Query("SELECT * FROM module_feature_settings WHERE id = 'default' LIMIT 1")
+    abstract suspend fun moduleFeatureSettings(): ModuleFeatureSettingsEntity?
+
 }
