@@ -6899,6 +6899,50 @@ class GestionProDaoInstrumentedTest {
         } finally {
             migrated.close()
             InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(databaseName)
+
+        }
+    }
+
+    @Test
+    fun migrationTwentyNineToThirtyPromotesExistingServiceCategoriesAndPreservesCatalog() {
+        val helper = MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "migration-29-30-${java.util.UUID.randomUUID()}.db"
+        val migrated = helper.createDatabase(databaseName, 28)
+        try {
+            GestionProDatabase.MIGRATION_28_29.migrate(migrated)
+            migrated.execSQL(
+                """INSERT INTO services(id, name, category, description, priceCents, estimatedCostCents,
+                    durationMinutes, active, createdAt, updatedAt)
+                    VALUES('legacy-service', 'Instalación eléctrica', 'Instalaciones', 'Trabajo residencial',
+                    150000, 50000, 90, 1, '2026-12-01T09:00:00', '2026-12-01T09:00:00')"""
+            )
+            GestionProDatabase.MIGRATION_29_30.migrate(migrated)
+            val categoryId = migrated.query("SELECT categoryId FROM services WHERE id = 'legacy-service'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertTrue("La categoría existente debe convertirse en administrable.", !categoryId.isNullOrBlank())
+            migrated.query("SELECT name FROM service_categories WHERE id = ?", arrayOf(categoryId)).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Instalaciones", cursor.getString(0))
+            }
+            migrated.query("SELECT name, priceCents FROM services WHERE id = 'legacy-service'").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Instalación eléctrica", cursor.getString(0))
+                assertEquals(150000L, cursor.getLong(1))
+            }
+            val indexExists = migrated.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_services_categoryId'"
+            ).use { it.moveToFirst() }
+            assertTrue(indexExists)
+        } finally {
+            migrated.close()
+            InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(databaseName)
         }
     }
 
