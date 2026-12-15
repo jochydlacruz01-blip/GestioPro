@@ -6350,7 +6350,10 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                             withContext(Dispatchers.IO) {
                                 val current = editingCategory
                                 if (current == null) dao.insertServiceCategory(ServiceCategoryEntity(UUID.randomUUID().toString(), cleanName, categoryDescription.trim(), true, now, now))
-                                else dao.updateServiceCategory(current.id, cleanName, categoryDescription.trim(), now)
+                                else {
+                                    dao.updateServiceCategory(current.id, cleanName, categoryDescription.trim(), now)
+                                    dao.updateServicesCategoryLabel(current.id, cleanName)
+                                }
                             }
                             showCategoryEditor = false
                             notice = if (editingCategory == null) "Categoría creada." else "Categoría actualizada."
