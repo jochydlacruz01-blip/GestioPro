@@ -1769,7 +1769,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item { ReportSectionHeader("Ajustes e historial de inventario") }
                         item {
-                            StockAdjustmentEditor(products.filter { it.active }, database.gestionProDao()) { productId, delta, reason, operationId ->
+                            StockAdjustmentEditor(products.filter { it.active }, RoomEnterpriseLookupDataSource(database.gestionProDao())) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
                                 }
@@ -1869,7 +1869,7 @@ catch (e: Exception) {
                         item {
                             BarcodeScanButton(
                                 products = products,
-                                dao = database.gestionProDao(),
+                                dataSource = RoomEnterpriseLookupDataSource(database.gestionProDao()),
                                 onProductFound = {
                                     productFilter = it.sku
                                     productStatusFilter = if (it.active) "ACTIVE" else "ARCHIVED"
@@ -2108,7 +2108,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, RoomEnterpriseLookupDataSource(database.gestionProDao())) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2185,7 +2185,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                     Section.PURCHASES -> {
                         item { ReportSectionHeader("Registrar y consultar compras") }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, RoomEnterpriseLookupDataSource(database.gestionProDao())) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2480,7 +2480,7 @@ catch (error: Exception) {
                         item {
                             OpeningBalancePaymentEditor(
                                 title = "Abonar saldo inicial de cliente",
-                                dao = database.gestionProDao(),
+                                dataSource = RoomEnterpriseLookupDataSource(database.gestionProDao()),
                                 customerAccount = true,
                                 refreshKey = refresh
                             ) { accountId, amount, note, method, operationKey ->
@@ -2621,7 +2621,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                         item {
                             OpeningBalancePaymentEditor(
                                 title = "Pagar saldo inicial de proveedor",
-                                dao = database.gestionProDao(),
+                                dataSource = RoomEnterpriseLookupDataSource(database.gestionProDao()),
                                 customerAccount = false,
                                 refreshKey = refresh
                             ) { accountId, amount, note, method, operationKey ->
@@ -4424,7 +4424,7 @@ internal fun appendDraftTransactionLine(
 @Composable
 private fun BarcodeScanButton(
     products: List<ProductEntity>,
-    dao: GestionProDao,
+    dataSource: EnterpriseLookupDataSource,
     onProductFound: (ProductEntity) -> Unit,
     onUnknownCode: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -4434,7 +4434,7 @@ private fun BarcodeScanButton(
     var scanError by remember { mutableStateOf<String?>(null) }
     fun resolveBarcode(code: String) {
         scope.launch {
-            val product = withContext(Dispatchers.IO) { dao.findActiveProductByBarcode(code) }
+            val product = withContext(Dispatchers.IO) { dataSource.findActiveProductByBarcode(code) }
             if (product != null) {
                 onProductFound(product)
                 scanError = null
@@ -4501,7 +4501,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dataSource: EnterpriseLookupDataSource, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
@@ -4548,7 +4548,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     LaunchedEffect(isSale, products) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
-            runCatching { dao.recentlySoldProducts(8) }.getOrDefault(emptyList())
+            runCatching { dataSource.recentlySoldProducts(8) }.getOrDefault(emptyList())
         } else emptyList()
     }
     val context = LocalContext.current
@@ -4904,7 +4904,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                 uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
-                if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
+                if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dataSource.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                 uiStage = "RESET_FORM"
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
@@ -4940,7 +4940,7 @@ catch (e: Exception) {
     }
 }
 @Composable
-private fun StockAdjustmentEditor(products: List<ProductEntity>, dataSource: EnterpriseLookupDataSource, dao: GestionProDao, save: suspend (String, Long, String, String) -> Unit) {
+private fun StockAdjustmentEditor(products: List<ProductEntity>, dataSource: EnterpriseLookupDataSource, save: suspend (String, Long, String, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
@@ -4954,7 +4954,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dataSource: Ent
     EditorCard("Ajustar inventario") {
         BarcodeScanButton(
             products = products,
-            dao = dao,
+            dataSource = dataSource,
             onProductFound = { selectedId = it.id; expanded = false; error = null },
             onUnknownCode = { error = "No existe un producto activo con el código $it." }
         )
@@ -5501,7 +5501,7 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
 @Composable
 private fun OpeningBalancePaymentEditor(
     title: String,
-    dao: GestionProDao,
+    dataSource: EnterpriseLookupDataSource,
     customerAccount: Boolean,
     refreshKey: Int,
     save: suspend (String, String, String, String, String) -> Unit
@@ -5523,8 +5523,8 @@ private fun OpeningBalancePaymentEditor(
         loading = true
         try {
             accounts = withContext(Dispatchers.IO) {
-                if (customerAccount) dao.openCustomerOpeningBalances()
-                else dao.openSupplierOpeningBalances()
+                if (customerAccount) dataSource.openCustomerOpeningBalances()
+                else dataSource.openSupplierOpeningBalances()
             }
             if (accounts.none { it.id == accountId }) accountId = ""
             error = null
