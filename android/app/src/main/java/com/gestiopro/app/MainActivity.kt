@@ -3179,7 +3179,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             ExpenseEditor { operationId, category, description, amount, method, note ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
-                                    database.gestionProDao().recordExpense(ExpenseEntity(
+                                    RoomEnterpriseExpenseActions(database.gestionProDao()).recordExpense(ExpenseEntity(
                                         operationId, category, description, cents(amount),
                                         now, method, note, now
                                     ))
@@ -3352,7 +3352,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                             transferScope.launch {
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().voidExpense(expenseTarget.id, expenseVoidReason, LocalDateTime.now().toString())
+                                        RoomEnterpriseExpenseActions(database.gestionProDao()).voidExpense(expenseTarget.id, expenseVoidReason, LocalDateTime.now().toString())
                                     }
                                     expenseToVoid = null
                                     message = "Gasto anulado; el movimiento quedó en el historial."

@@ -57,3 +57,23 @@ internal class RoomEnterpriseStockAdjustmentActions(
         dao.adjustStock(productId, delta, reason, occurredAt, operationId)
     }
 }
+
+
+/** Narrow application commands for expense lifecycle; no tenant scope is implied yet. */
+internal interface EnterpriseExpenseActions {
+    suspend fun recordExpense(expense: ExpenseEntity)
+    suspend fun voidExpense(expenseId: String, reason: String, occurredAt: String)
+}
+
+/** Legacy Room adapter preserving the DAO's existing transactional behavior. */
+internal class RoomEnterpriseExpenseActions(
+    private val dao: GestionProDao
+) : EnterpriseExpenseActions {
+    override suspend fun recordExpense(expense: ExpenseEntity) {
+        dao.recordExpense(expense)
+    }
+
+    override suspend fun voidExpense(expenseId: String, reason: String, occurredAt: String) {
+        dao.voidExpense(expenseId, reason, occurredAt)
+    }
+}
