@@ -11,6 +11,8 @@ interface TransactionHistoryDataSource {
     suspend fun findProduct(productId: String): ProductEntity?
     suspend fun purchaseReturnsForPurchase(purchaseId: String): List<PurchaseReturnEntity>
     suspend fun supplierPaymentsForPurchase(purchaseId: String): List<SupplierPaymentEntity>
+    suspend fun saleLinesForSale(saleId: String): List<SaleLineEntity>
+    suspend fun productionConsumptionsForBatch(batchId: String): List<ProductionConsumptionEntity>
 }
 
 /** Behavior-preserving adapter over the existing Room DAO. */
@@ -34,4 +36,10 @@ internal class RoomTransactionHistoryDataSource(
 
     override suspend fun supplierPaymentsForPurchase(purchaseId: String) =
         dao.supplierPaymentsForPurchase(purchaseId)
+
+    override suspend fun saleLinesForSale(saleId: String) =
+        dao.saleLinesForSale(saleId)
+
+    override suspend fun productionConsumptionsForBatch(batchId: String) =
+        dao.productionConsumptionsForBatch(batchId)
 }

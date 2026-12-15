@@ -2142,7 +2142,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
-                                                val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
+                                                val lines = withContext(Dispatchers.IO) { RoomTransactionHistoryDataSource(database.gestionProDao()).saleLinesForSale(sale.id) }
                                                 val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
                                                 val invoice = saleInvoiceMessage(
                                                     businessName = businessProfile.businessName,
@@ -2358,7 +2358,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                                                     transferScope.launch {
                                                                         try {
                                                                             val details = withContext(Dispatchers.IO) {
-                                                                                database.gestionProDao().productionConsumptionsForBatch(batch.id)
+                                                                                RoomTransactionHistoryDataSource(database.gestionProDao()).productionConsumptionsForBatch(batch.id)
                                                                             }
                                                                             productionConsumptionDetails = productionConsumptionDetails + (batch.id to details)
                                                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
