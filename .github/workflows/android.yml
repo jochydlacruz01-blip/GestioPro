@@ -2,7 +2,7 @@ name: GestiónPro Android
 
 on:
   push:
-    branches: [android-native, playstore-production]
+    branches: [android-native, playstore-production, demo-estable]
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
