@@ -5251,6 +5251,42 @@ private fun ProductEditor(
         )
         OutlinedButton(
             onClick = {
+                formError = null
+                onExternalPickerStarted()
+                try {
+                    GmsBarcodeScanning.getClient(context).startScan()
+                        .addOnSuccessListener { barcode ->
+                            val code = barcode.rawValue?.trim().orEmpty()
+                            if (code.isBlank()) {
+                                formError = "No se pudo leer el código adicional."
+                            } else if (code.equals(sku.trim(), true) || additionalBarcodes.any { it.equals(code, true) }) {
+                                formError = "Ese código ya está asociado a este producto."
+                            } else {
+                                newBarcode = code
+                            }
+                        }
+                        .addOnCanceledListener { }
+                        .addOnFailureListener { failure ->
+                            formError = failure.localizedMessage ?: "No se pudo iniciar el escáner."
+                        }
+                        .addOnCompleteListener { onExternalPickerFinished() }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    onExternalPickerFinished()
+                    throw cancelled
+                } catch (failure: Exception) {
+                    onExternalPickerFinished()
+                    formError = failure.localizedMessage ?: "No se pudo abrir el escáner."
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Escanear otro código")
+        }
+        OutlinedButton(
+            onClick = {
                 val code = newBarcode.trim()
                 val repeated = code.equals(sku.trim(), true) || additionalBarcodes.any { it.equals(code, true) }
                 if (code.isBlank()) {
