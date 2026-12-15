@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 27
+    private const val SUPPORTED_SCHEMA_VERSION = 28
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -474,7 +474,7 @@ object DatabaseTransfer {
                 "stock_movements", "sales_returns", "sale_return_lines",
                 "purchase_returns", "purchase_return_lines", "period_closings", "expenses",
                 "cash_opening_balances", "bank_opening_balances",
-                "production_batches", "production_consumptions"
+                "production_batches", "production_consumptions", "product_barcodes"
             )
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
