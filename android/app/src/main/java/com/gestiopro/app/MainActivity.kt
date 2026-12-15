@@ -4431,6 +4431,7 @@ private fun BarcodeScanButton(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var scanError by remember { mutableStateOf<String?>(null) }
     fun resolveBarcode(code: String) {
         scope.launch {
             val product = withContext(Dispatchers.IO) { dao.findActiveProductByBarcode(code) }
@@ -4443,7 +4444,6 @@ private fun BarcodeScanButton(
             }
         }
     }
-    var scanError by remember { mutableStateOf<String?>(null) }
     var externalCode by rememberSaveable { mutableStateOf("") }
     fun processExternalCode() {
         val code = externalCode.trim()
