@@ -103,5 +103,4 @@ jobs:
           script: |
             set -eu
             adb wait-for-device
-            cd android
-            gradle :app:connectedDebugAndroidTest
+            gradle -p android :app:connectedDebugAndroidTest
