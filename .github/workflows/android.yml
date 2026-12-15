@@ -47,9 +47,9 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/29.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/30.json"
           test -s "$schema"
-          echo "Room schema v29 exported: $schema"
+          echo "Room schema v30 exported: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
