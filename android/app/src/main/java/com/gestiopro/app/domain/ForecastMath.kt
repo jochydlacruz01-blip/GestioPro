@@ -70,6 +70,16 @@ fun calculateInventoryHealth(
     return InventoryHealth(healthy, lowStockProductCount, outOfStockProductCount, percent)
 }
 
+/**
+ * Percentage of active products that have a positive stock balance.
+ * Reorder-point health is reported separately and must not be used as availability.
+ */
+fun calculateInventoryAvailabilityPercent(activeProductCount: Int, inStockProductCount: Int): Int {
+    require(activeProductCount >= 0)
+    require(inStockProductCount >= 0 && inStockProductCount <= activeProductCount)
+    return if (activeProductCount == 0) 0 else inStockProductCount * 100 / activeProductCount
+}
+
 data class ReplenishmentForecast(
     val reorderPointMilliUnits: Long,
     val targetStockMilliUnits: Long,
