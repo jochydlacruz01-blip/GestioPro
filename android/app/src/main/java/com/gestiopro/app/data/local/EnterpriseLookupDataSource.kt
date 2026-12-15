@@ -174,8 +174,16 @@ internal class RoomEnterpriseReturnActions(
 /** Directory commands isolate customer, supplier and catalog lifecycle writes from Compose. */
 internal interface EnterpriseDirectoryActions {
     suspend fun insertCustomer(customer: CustomerEntity)
+    suspend fun updateCustomerWithOpeningBalance(
+        customerId: String, name: String, document: String?, phone: String, address: String,
+        amountCents: Long, businessDate: String?
+    )
     suspend fun setCustomerActive(customerId: String, active: Boolean): Int
     suspend fun insertSupplier(supplier: SupplierEntity)
+    suspend fun updateSupplierWithOpeningBalance(
+        supplierId: String, name: String, document: String?, phone: String, address: String,
+        amountCents: Long, businessDate: String?
+    )
     suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
     suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String): Int
 }
@@ -187,11 +195,25 @@ internal class RoomEnterpriseDirectoryActions(
     override suspend fun insertCustomer(customer: CustomerEntity) =
         dao.insertCustomer(customer)
 
+    override suspend fun updateCustomerWithOpeningBalance(
+        customerId: String, name: String, document: String?, phone: String, address: String,
+        amountCents: Long, businessDate: String?
+    ) = dao.updateCustomerWithOpeningBalance(
+        customerId, name, document, phone, address, amountCents, businessDate
+    )
+
     override suspend fun setCustomerActive(customerId: String, active: Boolean) =
         dao.setCustomerActive(customerId, active)
 
     override suspend fun insertSupplier(supplier: SupplierEntity) =
         dao.insertSupplier(supplier)
+
+    override suspend fun updateSupplierWithOpeningBalance(
+        supplierId: String, name: String, document: String?, phone: String, address: String,
+        amountCents: Long, businessDate: String?
+    ) = dao.updateSupplierWithOpeningBalance(
+        supplierId, name, document, phone, address, amountCents, businessDate
+    )
 
     override suspend fun setSupplierActive(supplierId: String, active: Boolean) =
         dao.setSupplierActive(supplierId, active)

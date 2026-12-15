@@ -3214,7 +3214,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                             val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                database.gestionProDao().updateCustomerWithOpeningBalance(
+                                RoomEnterpriseDirectoryActions(database.gestionProDao()).updateCustomerWithOpeningBalance(
                                     customerToEdit.id, name, document.ifBlank { null }, phone, address,
                                     openingCents, openingDate
                                 )
@@ -3243,7 +3243,7 @@ catch (error: Exception) {
                             val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                             val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                database.gestionProDao().updateSupplierWithOpeningBalance(
+                                RoomEnterpriseDirectoryActions(database.gestionProDao()).updateSupplierWithOpeningBalance(
                                     supplierToEdit.id, name, document.ifBlank { null }, phone, address,
                                     openingCents, openingDate
                                 )
