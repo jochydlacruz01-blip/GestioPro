@@ -33,12 +33,13 @@ import java.io.File
         BankOpeningBalanceEntity::class,
         ProductionBatchEntity::class,
         ProductionConsumptionEntity::class,
+        ServiceCategoryEntity::class,
         ServiceEntity::class,
         AppointmentEntity::class,
         BusinessNoteEntity::class,
         ModuleFeatureSettingsEntity::class
     ],
-    version = 29,
+    version = 30,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -527,6 +528,34 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS service_categories (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL COLLATE NOCASE,
+                    description TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    createdAt TEXT NOT NULL,
+                    updatedAt TEXT NOT NULL)""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_service_categories_name ON service_categories(name)")
+                db.execSQL("ALTER TABLE services ADD COLUMN categoryId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_services_categoryId ON services(categoryId)")
+                // Preserve every existing free-text category by promoting it to a managed category.
+                db.execSQL("""INSERT OR IGNORE INTO service_categories(id, name, description, active, createdAt, updatedAt)
+                    SELECT lower(hex(randomblob(16))), trim(category), '', 1, MIN(createdAt), MAX(updatedAt)
+                    FROM services
+                    WHERE trim(category) <> ''
+                    GROUP BY trim(category) COLLATE NOCASE""")
+                db.execSQL("""UPDATE services
+                    SET categoryId = (
+                        SELECT id FROM service_categories
+                        WHERE service_categories.name = trim(services.category) COLLATE NOCASE
+                        LIMIT 1
+                    )
+                    WHERE trim(category) <> ''""")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -535,7 +564,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29
+            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
