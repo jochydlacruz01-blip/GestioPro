@@ -7,7 +7,7 @@
 
 ## 1. Finding
 
-The persistence boundary is not limited to the top-level screen. Nine Compose functions in MainActivity declare a `GestionProDao` parameter, and several execute database queries themselves from `LaunchedEffect` or coroutine scopes. This makes the DAO a UI dependency and allows child composables to perform persistence operations without passing through a single application service.
+The persistence boundary is not limited to the top-level screen. Ten Compose functions in MainActivity declare a `GestionProDao` parameter, and several execute database queries themselves from `LaunchedEffect` or coroutine scopes. This makes the DAO a UI dependency and allows child composables to perform persistence operations without passing through a single application service.
 
 The inventory is based on direct type/signature matches in the reviewed file. It is not a complete repository-wide call graph.
 
