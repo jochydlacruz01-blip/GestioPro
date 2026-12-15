@@ -46,8 +46,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(27, migrations.size)
-        for (version in 1 until 28) {
+        assertEquals(28, migrations.size)
+        for (version in 1 until 29) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -6874,6 +6874,43 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
 
 
 
+
+
+    @Test
+    fun servicesAndAgendaPersistIndependentlyWithoutCreatingSales() = runBlocking {
+        val now = "2026-12-15T12:00:00"
+        dao.insertCustomer(CustomerEntity(
+            id = "agenda-customer", name = "Cliente agenda", createdAt = now
+        ))
+        dao.insertService(ServiceEntity(
+            id = "makeup-service", name = "Maquillaje", category = "Belleza",
+            description = "Servicio de maquillaje", priceCents = 250000L,
+            estimatedCostCents = 50000L, durationMinutes = 60,
+            createdAt = now, updatedAt = now
+        ))
+        dao.insertAppointment(AppointmentEntity(
+            id = "appointment-1", customerId = "agenda-customer", serviceId = "makeup-service",
+            title = "Maquillaje social", scheduledAt = "2026-12-16T10:00:00",
+            durationMinutes = 60, agreedPriceCents = 250000L, status = "confirmed",
+            notes = "Prueba de agenda", createdAt = now, updatedAt = now
+        ))
+        dao.insertBusinessNote(BusinessNoteEntity(
+            id = "note-1", customerId = "agenda-customer", appointmentId = "appointment-1",
+            title = "Preferencia", content = "Tonos neutros", reminderAt = null,
+            createdAt = now, updatedAt = now
+        ))
+        dao.saveModuleFeatureSettings(ModuleFeatureSettingsEntity(
+            servicesEnabled = true, agendaEnabled = false, updatedAt = now
+        ))
+
+        assertEquals(1, dao.activeServices().size)
+        assertEquals("makeup-service", dao.appointmentById("appointment-1")?.serviceId)
+        assertEquals(1, dao.allBusinessNotes().size)
+        val settings = dao.moduleFeatureSettings()
+        assertTrue(settings?.servicesEnabled == true)
+        assertFalse(settings?.agendaEnabled == true)
+        assertEquals(0, dao.salesCount())
+    }
 
 }
 
