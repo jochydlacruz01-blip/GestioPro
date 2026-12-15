@@ -467,15 +467,16 @@ object DatabaseTransfer {
                 "La copia usa un esquema $backupSchemaVersion no compatible. Esta versión admite esquemas " +
                     "$MIN_SUPPORTED_SCHEMA_VERSION a $SUPPORTED_SCHEMA_VERSION."
             }
-            val requiredTables = setOf(
+            val requiredTables = mutableSetOf(
                 "customers", "products", "sales", "sale_lines", "payments",
                 "suppliers", "purchases", "purchase_lines", "supplier_payments",
                 "customer_opening_balance_payments", "supplier_opening_balance_payments",
                 "stock_movements", "sales_returns", "sale_return_lines",
                 "purchase_returns", "purchase_return_lines", "period_closings", "expenses",
                 "cash_opening_balances", "bank_opening_balances",
-                "production_batches", "production_consumptions", "product_barcodes"
+                "production_batches", "production_consumptions"
             )
+            if (backupSchemaVersion >= 28) requiredTables += "product_barcodes"
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
