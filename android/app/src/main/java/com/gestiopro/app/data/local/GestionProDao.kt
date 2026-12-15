@@ -218,6 +218,23 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProduct(product: ProductEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertProductBarcode(barcode: ProductBarcodeEntity)
+
+    @Query("""
+        SELECT p.* FROM product_barcodes b
+        INNER JOIN products p ON p.id = b.productId
+        WHERE b.barcode = :barcode COLLATE NOCASE AND p.active = 1
+        LIMIT 1
+    """)
+    abstract suspend fun findActiveProductByBarcode(barcode: String): ProductEntity?
+
+    @Query("SELECT barcode FROM product_barcodes WHERE productId = :productId ORDER BY barcode COLLATE NOCASE")
+    abstract suspend fun productBarcodes(productId: String): List<String>
+
+    @Query("SELECT productId FROM product_barcodes WHERE barcode = :barcode COLLATE NOCASE LIMIT 1")
+    abstract suspend fun productIdForBarcode(barcode: String): String?
+
     /** Creates a product and records its opening stock as an auditable inventory movement. */
     @Transaction
     open suspend fun createProductWithOpeningStock(product: ProductEntity) {
@@ -229,7 +246,9 @@ abstract class GestionProDao {
         require(product.leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(product.safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
         require(product.updatedAt.isNotBlank()) { "La fecha de registro es obligatoria." }
-        insertProduct(product.copy(sku = product.sku.trim(), name = product.name.trim()))
+        val normalizedSku = product.sku.trim()
+        insertProduct(product.copy(sku = normalizedSku, name = product.name.trim()))
+        insertProductBarcode(ProductBarcodeEntity(normalizedSku, product.id, product.updatedAt))
         if (product.stockMilliUnits > 0L) {
             insertStockMovements(listOf(StockMovementEntity(
                 id = UUID.randomUUID().toString(),
@@ -681,11 +700,19 @@ abstract class GestionProDao {
         require(safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
         val previous = findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
         if (previous.costCents != costCents) requireOpenPeriod(updatedAt)
+        val normalizedSku = sku.trim()
+        val barcodeOwner = productIdForBarcode(normalizedSku)
+        require(barcodeOwner == null || barcodeOwner == productId) {
+            "El código de barras ya está asignado a otro producto."
+        }
         val changed = updateProductRecord(
-            productId, sku.trim(), name.trim(), description.trim(),
+            productId, normalizedSku, name.trim(), description.trim(),
             costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt
         )
         check(changed == 1) { "No se pudo actualizar el producto." }
+        if (barcodeOwner == null) {
+            insertProductBarcode(ProductBarcodeEntity(normalizedSku, productId, updatedAt))
+        }
         if (previous.costCents != costCents) {
             insertStockMovements(listOf(StockMovementEntity(
                 id = UUID.randomUUID().toString(),
