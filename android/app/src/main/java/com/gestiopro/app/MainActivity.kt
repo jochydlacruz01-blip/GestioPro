@@ -1841,7 +1841,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         if (imageUri != null) {
                                             ProductPhotoSharing.saveProductPhoto(context, productId, imageUri)
                                         }
-                                        database.gestionProDao().createProductWithOpeningStock(ProductEntity(
+                                        RoomEnterpriseDirectoryActions(database.gestionProDao()).createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
                                             leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
@@ -3370,7 +3370,7 @@ catch (error: Exception) {
                     transferScope.launch {
                         try {
                             withContext(Dispatchers.IO) {
-                                database.gestionProDao().updateProductDetails(
+                                RoomEnterpriseDirectoryActions(database.gestionProDao()).updateProductDetails(
                                     productToEdit.id, sku, name, description,
                                     cents(cost), cents(price), leadTimeDays.toInt(),
                                     safetyStockDays.toInt(), LocalDateTime.now().toString()

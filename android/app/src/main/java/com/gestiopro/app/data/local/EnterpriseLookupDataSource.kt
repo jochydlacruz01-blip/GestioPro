@@ -186,6 +186,21 @@ internal interface EnterpriseDirectoryActions {
     )
     suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
     suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String): Int
+    suspend fun createProductWithOpeningStock(
+        product: ProductEntity,
+        additionalBarcodes: List<String> = emptyList()
+    )
+    suspend fun updateProductDetails(
+        productId: String,
+        sku: String,
+        name: String,
+        description: String,
+        costCents: Long,
+        priceCents: Long,
+        leadTimeDays: Int,
+        safetyStockDays: Int,
+        updatedAt: String
+    ): Int
 }
 
 /** Legacy Room adapter; this boundary does not yet enforce tenant or branch ownership. */
@@ -220,6 +235,26 @@ internal class RoomEnterpriseDirectoryActions(
 
     override suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String) =
         dao.setProductActive(productId, active, updatedAt)
+
+    override suspend fun createProductWithOpeningStock(
+        product: ProductEntity,
+        additionalBarcodes: List<String>
+    ) = dao.createProductWithOpeningStock(product, additionalBarcodes)
+
+    override suspend fun updateProductDetails(
+        productId: String,
+        sku: String,
+        name: String,
+        description: String,
+        costCents: Long,
+        priceCents: Long,
+        leadTimeDays: Int,
+        safetyStockDays: Int,
+        updatedAt: String
+    ) = dao.updateProductDetails(
+        productId, sku, name, description, costCents, priceCents,
+        leadTimeDays, safetyStockDays, updatedAt
+    )
 }
 
 /** Cancellation commands keep inventory reversal rules inside the existing Room transactions. */
