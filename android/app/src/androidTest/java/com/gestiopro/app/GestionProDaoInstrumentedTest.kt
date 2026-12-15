@@ -46,8 +46,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(26, migrations.size)
-        for (version in 1 until 27) {
+        assertEquals(27, migrations.size)
+        for (version in 1 until 28) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -6723,6 +6723,58 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
     fun cleanup() {
         isolatedPreferences.values.forEach { it.edit().clear().commit() }
         root.deleteRecursively()
+    }
+
+
+
+    @Test
+    fun productBarcodeAliasesResolveToOneProductAndNeverDuplicateStock() = runBlocking {
+        val product = ProductEntity(
+            id = "barcode-product",
+            sku = "PRIMARY-001",
+            name = "Producto con varios códigos",
+            costCents = 500,
+            priceCents = 900,
+            stockMilliUnits = 7_000,
+            active = true,
+            updatedAt = "2026-12-14T12:00:00"
+        )
+        dao.createProductWithOpeningStock(product)
+        dao.registerProductBarcode(product.id, "7501234567890", product.updatedAt)
+        dao.registerProductBarcode(product.id, "  7501234567891  ", product.updatedAt)
+
+        assertEquals(product.id, dao.findActiveProductByBarcode("PRIMARY-001")?.id)
+        assertEquals(product.id, dao.findActiveProductByBarcode("7501234567890")?.id)
+        assertEquals(product.id, dao.findActiveProductByBarcode("7501234567891")?.id)
+        assertEquals(listOf("7501234567890", "7501234567891", "PRIMARY-001"), dao.productBarcodes(product.id))
+        assertEquals(7_000L, dao.findProduct(product.id)?.stockMilliUnits)
+        assertEquals(1, dao.allProducts().count { it.id == product.id })
+    }
+
+    @Test
+    fun productBarcodeCannotBeAssignedToAnotherProductOrArchivedProductCannotBeScanned() = runBlocking {
+        val first = ProductEntity(
+            id = "barcode-owner-a", sku = "OWNER-A", name = "Producto A",
+            costCents = 100, priceCents = 200, stockMilliUnits = 1_000,
+            updatedAt = "2026-12-14T12:00:00"
+        )
+        val second = ProductEntity(
+            id = "barcode-owner-b", sku = "OWNER-B", name = "Producto B",
+            costCents = 100, priceCents = 200, stockMilliUnits = 1_000,
+            updatedAt = "2026-12-14T12:00:00"
+        )
+        dao.createProductWithOpeningStock(first)
+        dao.createProductWithOpeningStock(second)
+        dao.registerProductBarcode(first.id, "SHARED-CODE", first.updatedAt)
+        var rejected = false
+        try {
+            dao.registerProductBarcode(second.id, " shared-code ", second.updatedAt)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Un código no puede apuntar a dos productos.", rejected)
+        dao.setProductActive(first.id, false, "2026-12-14T12:01:00")
+        assertEquals(null, dao.findActiveProductByBarcode("SHARED-CODE"))
     }
 
 
