@@ -4586,7 +4586,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         if (isSale) {
             BarcodeScanButton(
                 products = products,
-                dao = dao,
+                dataSource = dataSource,
                 onProductFound = { addScannedProduct(it) },
                 onUnknownCode = { code ->
                     productSearchQuery = code
