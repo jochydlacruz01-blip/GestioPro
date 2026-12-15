@@ -482,3 +482,72 @@ data class ProductBarcodeEntity(
     val productId: String,
     val createdAt: String
 )
+
+
+/** Optional service catalog entry. Services never own or mutate physical stock. */
+@Entity(tableName = "services", indices = [Index("active"), Index("category")])
+data class ServiceEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val category: String,
+    val description: String,
+    val priceCents: Long,
+    val estimatedCostCents: Long?,
+    val durationMinutes: Int,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** A booking is operational only; it does not create a sale or a payment. */
+@Entity(
+    tableName = "appointments",
+    foreignKeys = [
+        ForeignKey(entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = ServiceEntity::class, parentColumns = ["id"], childColumns = ["serviceId"], onDelete = ForeignKey.RESTRICT)
+    ],
+    indices = [Index("customerId"), Index("serviceId"), Index("scheduledAt"), Index("status")]
+)
+data class AppointmentEntity(
+    @PrimaryKey val id: String,
+    val customerId: String?,
+    val serviceId: String?,
+    val title: String,
+    val scheduledAt: String,
+    val durationMinutes: Int,
+    val agreedPriceCents: Long,
+    /** pending, confirmed, completed, cancelled */
+    val status: String,
+    val notes: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** General, customer-linked, or appointment-linked notes. */
+@Entity(
+    tableName = "business_notes",
+    foreignKeys = [
+        ForeignKey(entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = AppointmentEntity::class, parentColumns = ["id"], childColumns = ["appointmentId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("customerId"), Index("appointmentId"), Index("createdAt")]
+)
+data class BusinessNoteEntity(
+    @PrimaryKey val id: String,
+    val customerId: String?,
+    val appointmentId: String?,
+    val title: String,
+    val content: String,
+    val reminderAt: String?,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** Independent feature switches; disabling a module never deletes its records. */
+@Entity(tableName = "module_feature_settings")
+data class ModuleFeatureSettingsEntity(
+    @PrimaryKey val id: String = "default",
+    @ColumnInfo(defaultValue = "0") val servicesEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val agendaEnabled: Boolean = false,
+    val updatedAt: String
+)
