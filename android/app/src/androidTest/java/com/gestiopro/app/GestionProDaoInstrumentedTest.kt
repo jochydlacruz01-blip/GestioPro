@@ -5,6 +5,9 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gestiopro.app.data.local.*
@@ -6866,22 +6869,39 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun migrationTwentyEightToTwentyNineCreatesServicesAgendaNotesAndIndependentFlags() {
-        val db = database.openHelper.writableDatabase
-        GestionProDatabase.MIGRATION_28_29.migrate(db)
+        val helper = MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "migration-28-29-${java.util.UUID.randomUUID()}.db"
+        helper.createDatabase(databaseName, 28).close()
 
-        val expectedTables = setOf("services", "appointments", "business_notes", "module_feature_settings")
-        val actualTables = db.query(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-        ).use { cursor ->
-            buildSet {
-                while (cursor.moveToNext()) add(cursor.getString(0))
+        val migrated = helper.runMigrationsAndValidate(
+            databaseName,
+            29,
+            true,
+            GestionProDatabase.MIGRATION_28_29
+        )
+        try {
+            val expectedTables = setOf("services", "appointments", "business_notes", "module_feature_settings")
+            val actualTables = migrated.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).use { cursor ->
+                buildSet {
+                    while (cursor.moveToNext()) add(cursor.getString(0))
+                }
             }
-        }
-        assertTrue("La migración debe crear todas las tablas de Servicios y Agenda.", actualTables.containsAll(expectedTables))
-        db.query("SELECT servicesEnabled, agendaEnabled FROM module_feature_settings WHERE id = 'default'").use { cursor ->
-            assertTrue("Debe existir la configuración inicial de módulos.", cursor.moveToFirst())
-            assertEquals(0, cursor.getInt(0))
-            assertEquals(0, cursor.getInt(1))
+            assertTrue("La migración real desde v28 debe crear todas las tablas de Servicios y Agenda.", actualTables.containsAll(expectedTables))
+            migrated.query("SELECT servicesEnabled, agendaEnabled FROM module_feature_settings WHERE id = 'default'").use { cursor ->
+                assertTrue("Debe existir la configuración inicial de módulos.", cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+                assertEquals(0, cursor.getInt(1))
+            }
+        } finally {
+            migrated.close()
+            InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(databaseName)
         }
     }
 
