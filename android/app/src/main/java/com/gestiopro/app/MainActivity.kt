@@ -4432,18 +4432,35 @@ private fun BarcodeScanButton(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanError by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+
     fun resolveBarcode(code: String) {
+        val normalizedCode = code.trim()
+        if (normalizedCode.isEmpty()) {
+            scanError = "El código leído está vacío. Intenta nuevamente."
+            return
+        }
         scope.launch {
-            val product = withContext(Dispatchers.IO) { dao.findActiveProductByBarcode(code) }
-            if (product != null) {
-                onProductFound(product)
-                scanError = null
-            } else {
-                onUnknownCode(code)
-                scanError = "No se encontró un producto activo con ese código."
+            try {
+                val product = withContext(Dispatchers.IO) {
+                    dao.findActiveProductByBarcode(normalizedCode)
+                }
+                if (product != null) {
+                    onProductFound(product)
+                    scanError = null
+                } else {
+                    onUnknownCode(normalizedCode)
+                    scanError = "No se encontró un producto activo con ese código."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                scanError = failure.localizedMessage
+                    ?: "No se pudo consultar el producto. Intenta nuevamente."
             }
         }
     }
+
     var externalCode by rememberSaveable { mutableStateOf("") }
     fun processExternalCode() {
         val code = externalCode.trim()
@@ -4452,6 +4469,7 @@ private fun BarcodeScanButton(
             resolveBarcode(code)
         }
     }
+
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
             value = externalCode,
@@ -4473,28 +4491,48 @@ private fun BarcodeScanButton(
         )
         OutlinedButton(
             onClick = {
-                scanError = null
-                GmsBarcodeScanning.getClient(context).startScan()
-                    .addOnSuccessListener { barcode ->
-                        val code = barcode.rawValue?.trim().orEmpty()
-                        if (code.isBlank()) {
-                            scanError = "No se pudo leer el código. Intenta nuevamente."
-                        } else {
-                            resolveBarcode(code)
-                        }
+                if (!scanning) {
+                    scanError = null
+                    scanning = true
+                    try {
+                        GmsBarcodeScanning.getClient(context).startScan()
+                            .addOnSuccessListener { barcode ->
+                                val code = barcode.rawValue?.trim().orEmpty()
+                                if (code.isBlank()) {
+                                    scanError = "No se pudo leer el código. Intenta nuevamente."
+                                } else {
+                                    resolveBarcode(code)
+                                }
+                            }
+                            .addOnCanceledListener {
+                                // Cancelar el escáner es una acción normal del usuario.
+                                scanError = null
+                            }
+                            .addOnFailureListener { failure ->
+                                scanError = failure.localizedMessage
+                                    ?: "No se pudo iniciar el lector. Comprueba Google Play Services."
+                            }
+                            .addOnCompleteListener {
+                                scanning = false
+                            }
+                    } catch (cancelled: CancellationException) {
+                        scanning = false
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        scanning = false
+                        scanError = failure.localizedMessage
+                            ?: "No se pudo abrir el lector. Puedes introducir el código manualmente."
                     }
-                    .addOnCanceledListener { }
-                    .addOnFailureListener { failure ->
-                        scanError = failure.localizedMessage ?: "No se pudo iniciar el lector. Comprueba Google Play Services."
-                    }
+                }
             },
+            enabled = !scanning,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
         ) {
             Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Escanear con cámara")
+            Text(if (scanning) "Abriendo lector…" else "Escanear con cámara")
         }
         if (scanError != null) Text(scanError!!, color = Red, fontSize = 12.sp)
     }
