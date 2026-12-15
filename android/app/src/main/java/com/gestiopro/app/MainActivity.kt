@@ -2119,7 +2119,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
                                 val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
+                                withContext(Dispatchers.IO) { RoomEnterpriseTransactionActions(database.gestionProDao()).createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Venta registrada; inventario descontado."
                                 salesPageIndex = 0
                                 refresh++
@@ -2193,7 +2193,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 val now = LocalDateTime.now().toString()
                                 val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
                                 val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
+                                withContext(Dispatchers.IO) { RoomEnterpriseTransactionActions(database.gestionProDao()).createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -2310,7 +2310,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             item {
                                 ProductionModuleEditor(products = products) { batch, ingredients ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().registerProductionBatch(batch, ingredients)
+                                        RoomEnterpriseTransactionActions(database.gestionProDao()).registerProductionBatch(batch, ingredients)
                                     }
                                     message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
                                     failure = null
