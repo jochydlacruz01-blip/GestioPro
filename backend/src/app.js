@@ -1,6 +1,7 @@
 import express from "express";
 import { mapPlaySubscription } from "./entitlement.js";
 import { fetchVerifiedSubscription, acknowledgeIfRequired } from "./play-api.js";
+import { verifyPubSubPush } from "./rtdn.js";
 
 function bearerToken(request) {
   const header = request.get("authorization") ?? "";
@@ -8,12 +9,32 @@ function bearerToken(request) {
   return match?.[1] ?? null;
 }
 
-export function createApp({ firebaseAuth, publisher, repository, clock = () => new Date() }) {
+export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = null, rtdnAuth = null, verifyRtdnPush = verifyPubSubPush, clock = () => new Date() }) {
   const app = express();
   app.disable("x-powered-by");
-  app.use(express.json({ limit: "8kb", strict: true }));
+  app.use(express.json({ limit: "64kb", strict: true }));
 
   app.get("/healthz", (_request, response) => response.status(200).json({ status: "ok" }));
+
+  app.post("/v1/google-play/rtdn", async (request, response) => {
+    if (!rtdnHandler || !rtdnAuth?.audience || !rtdnAuth?.serviceAccountEmail) {
+      return response.status(503).json({ code: "RTDN_NOT_CONFIGURED" });
+    }
+    try {
+      await verifyRtdnPush(request, rtdnAuth);
+      const result = await rtdnHandler(request.body);
+      return response.status(200).json({ status: "processed", result });
+    } catch (error) {
+      if (/OIDC|bearer token|identity is not authorized/i.test(error?.message ?? "")) {
+        return response.status(401).json({ code: "UNAUTHORIZED_PUSH" });
+      }
+      if (/Invalid Pub\/Sub|Unexpected Android package|Unsupported or invalid subscription/i.test(error?.message ?? "")) {
+        return response.status(400).json({ code: "INVALID_NOTIFICATION" });
+      }
+      // 5xx asks Pub/Sub to retry transient Play API/database failures.
+      return response.status(503).json({ code: "RTDN_PROCESSING_FAILED" });
+    }
+  });
 
   app.post("/v1/google-play/subscriptions/verify", async (request, response) => {
     const token = bearerToken(request);
