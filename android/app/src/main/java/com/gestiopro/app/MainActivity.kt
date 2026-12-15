@@ -373,7 +373,7 @@ private fun GestionProApp(
     var currencyChangeAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
     LaunchedEffect(refresh) {
-        currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
+        currencyChangeAllowed = withContext(Dispatchers.IO) { RoomEnterpriseConfigurationDataSource(database.gestionProDao()).financialOperationCount() == 0 }
     }
     LaunchedEffect(refresh, section, productionPageIndex) {
         if (section == Section.PRODUCTION) {
@@ -730,7 +730,7 @@ catch (error: Exception) {
                         require(!endDate.isBefore(startDate) && !endDate.isAfter(LocalDate.now())) {
                             "El rango del auxiliar de inventario no es válido."
                         }
-                        val freshRows = database.gestionProDao().inventoryMovementsReport(
+                        val freshRows = RoomEnterpriseReportingDataSource(database.gestionProDao()).inventoryMovementsReport(
                             startDate.toString() + "T00:00:00",
                             endDate.plusDays(1).toString() + "T00:00:00"
                         )
@@ -763,7 +763,7 @@ catch (error: Exception) {
                 transferBusy = true
                 try {
                     val rows = withContext(Dispatchers.IO) {
-                        val freshRows = database.gestionProDao().receivablesAging(calculatedAt)
+                        val freshRows = RoomEnterpriseReportingDataSource(database.gestionProDao()).receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(receivablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
@@ -794,7 +794,7 @@ catch (error: Exception) {
                 transferBusy = true
                 try {
                     val rows = withContext(Dispatchers.IO) {
-                        val freshRows = database.gestionProDao().payablesAging(calculatedAt)
+                        val freshRows = RoomEnterpriseReportingDataSource(database.gestionProDao()).payablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(payablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
@@ -934,15 +934,15 @@ catch (error: Exception) {
             } else {
                 reportAuxiliariesLoading = true
                 try {
-                    val dao = database.gestionProDao()
+                    val reporting = RoomEnterpriseReportingDataSource(database.gestionProDao())
                     val loaded = withContext(Dispatchers.IO) {
                         Triple(
-                            dao.inventoryMovementsReport(
+                            reporting.inventoryMovementsReport(
                                 start.toString() + "T00:00:00",
                                 end.plusDays(1).toString() + "T00:00:00"
                             ),
-                            dao.receivablesAging(LocalDate.now().toString()),
-                            dao.payablesAging(LocalDate.now().toString())
+                            reporting.receivablesAging(LocalDate.now().toString()),
+                            reporting.payablesAging(LocalDate.now().toString())
                         )
                     }
                     inventoryReportRows = loaded.first
@@ -2239,7 +2239,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 },
                                 loadReturns = { saleId ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().saleReturnsForSale(saleId)
+                                        RoomTransactionHistoryDataSource(database.gestionProDao()).saleReturnsForSale(saleId)
                                     }
                                 },
                                 save = { operationId, createdAt, sale, drafts, reason, settlement, paymentMethod ->
@@ -2282,7 +2282,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 },
                                 loadReturns = { purchaseId ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
+                                        RoomTransactionHistoryDataSource(database.gestionProDao()).purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
                                 save = { operationId, createdAt, purchase, drafts, reason, settlement, paymentMethod ->
@@ -2588,7 +2588,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el me
                                     onClick = {
                                         transferScope.launch {
                                             try {
-                                                val history = withContext(Dispatchers.IO) { database.gestionProDao().paymentHistoryForSale(sale.id) }
+                                                val history = withContext(Dispatchers.IO) { RoomTransactionHistoryDataSource(database.gestionProDao()).paymentHistoryForSale(sale.id) }
                                                 val latestPayment = history.filter { it.amountCents > 0L && !it.externalReference.orEmpty().startsWith("REVERSAL:") }.maxByOrNull { it.paidAt }
                                                 require(latestPayment != null) { "Esta venta todavía no tiene abonos registrados." }
                                                 val receipt = buildString {
