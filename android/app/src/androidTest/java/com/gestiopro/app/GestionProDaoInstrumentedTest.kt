@@ -4918,9 +4918,13 @@ class GestionProDaoInstrumentedTest {
                 "123456".toCharArray()
             )
 
+            // DatabaseTransfer.export closes and reopens the Room singleton.
+            // The DAO captured before export belongs to the closed instance and its
+            // coroutine scope is cancelled; reacquire the DAO from the reopened database.
+            val daoAfterBackup = GestionProDatabase.getInstance(context).gestionProDao()
             assertEquals(
                 1,
-                persistentDao.setProductStock(product.id, 2_000L, "2026-12-14T12:01:00")
+                daoAfterBackup.setProductStock(product.id, 2_000L, "2026-12-14T12:01:00")
             )
             DatabaseTransfer.restore(
                 context,
