@@ -1769,7 +1769,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item { ReportSectionHeader("Ajustes e historial de inventario") }
                         item {
-                            StockAdjustmentEditor(products.filter { it.active }) { productId, delta, reason, operationId ->
+                            StockAdjustmentEditor(products.filter { it.active }, database.gestionProDao()) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
                                 }
@@ -1834,7 +1834,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 products = products,
                                 onExternalPickerStarted = onExternalPickerStarted,
                                 onExternalPickerFinished = onExternalPickerFinished
-                            ) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
+                            ) { sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -1845,7 +1845,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
                                             leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
-                                        ))
+                                        ), additionalBarcodes)
                                         // Keep a camera capture available until the product transaction
                                         // succeeds; a failed save must remain retryable from this form.
                                         if (imageUri != null) {
@@ -1869,6 +1869,7 @@ catch (e: Exception) {
                         item {
                             BarcodeScanButton(
                                 products = products,
+                                dao = database.gestionProDao(),
                                 onProductFound = {
                                     productFilter = it.sku
                                     productStatusFilter = if (it.active) "ACTIVE" else "ARCHIVED"
@@ -4423,26 +4424,32 @@ internal fun appendDraftTransactionLine(
 @Composable
 private fun BarcodeScanButton(
     products: List<ProductEntity>,
+    dao: GestionProDao,
     onProductFound: (ProductEntity) -> Unit,
     onUnknownCode: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    fun resolveBarcode(code: String) {
+        scope.launch {
+            val product = withContext(Dispatchers.IO) { dao.findActiveProductByBarcode(code) }
+            if (product != null) {
+                onProductFound(product)
+                scanError = null
+            } else {
+                onUnknownCode(code)
+                scanError = "No se encontró un producto activo con ese código."
+            }
+        }
+    }
     var scanError by remember { mutableStateOf<String?>(null) }
     var externalCode by rememberSaveable { mutableStateOf("") }
     fun processExternalCode() {
         val code = externalCode.trim()
         if (code.isNotEmpty()) {
-            val product = findProductByBarcode(products, code)
-            if (product != null) {
-                onProductFound(product)
-                externalCode = ""
-                scanError = null
-            } else {
-                onUnknownCode(code)
-                scanError = "No se encontró un producto activo con ese código."
-                externalCode = ""
-            }
+            externalCode = ""
+            resolveBarcode(code)
         }
     }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -4473,8 +4480,7 @@ private fun BarcodeScanButton(
                         if (code.isBlank()) {
                             scanError = "No se pudo leer el código. Intenta nuevamente."
                         } else {
-                            val product = findProductByBarcode(products, code)
-                            if (product != null) onProductFound(product) else onUnknownCode(code)
+                            resolveBarcode(code)
                         }
                     }
                     .addOnCanceledListener { }
@@ -4580,6 +4586,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         if (isSale) {
             BarcodeScanButton(
                 products = products,
+                dao = dao,
                 onProductFound = { addScannedProduct(it) },
                 onUnknownCode = { code ->
                     productSearchQuery = code
@@ -4933,7 +4940,7 @@ catch (e: Exception) {
     }
 }
 @Composable
-private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (String, Long, String, String) -> Unit) {
+private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionProDao, save: suspend (String, Long, String, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
@@ -4947,6 +4954,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, save: suspend (
     EditorCard("Ajustar inventario") {
         BarcodeScanButton(
             products = products,
+            dao = dao,
             onProductFound = { selectedId = it.id; expanded = false; error = null },
             onUnknownCode = { error = "No existe un producto activo con el código $it." }
         )
@@ -5127,9 +5135,11 @@ private fun ProductEditor(
     products: List<ProductEntity>,
     onExternalPickerStarted: () -> Unit,
     onExternalPickerFinished: () -> Unit,
-    save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
+    save: suspend (String, List<String>, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
     var sku by rememberSaveable { mutableStateOf("") }
+    var additionalBarcodes by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var newBarcode by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var cost by rememberSaveable { mutableStateOf("0.00") }
@@ -5230,6 +5240,44 @@ private fun ProductEditor(
             fontSize = 12.sp,
             lineHeight = 17.sp
         )
+        OutlinedTextField(
+            value = newBarcode,
+            onValueChange = { newBarcode = it.take(100); formError = null },
+            label = { Text("Otro código de barras del mismo producto") },
+            placeholder = { Text("Código adicional de la misma presentación") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        )
+        OutlinedButton(
+            onClick = {
+                val code = newBarcode.trim()
+                val repeated = code.equals(sku.trim(), true) || additionalBarcodes.any { it.equals(code, true) }
+                if (code.isBlank()) {
+                    formError = "Escribe o escanea un código adicional."
+                } else if (repeated) {
+                    formError = "Ese código ya está agregado a este producto."
+                } else {
+                    additionalBarcodes = additionalBarcodes + code
+                    newBarcode = ""
+                    formError = null
+                }
+            },
+            enabled = newBarcode.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
+        ) { Text("Agregar código adicional") }
+        if (additionalBarcodes.isNotEmpty()) {
+            Text("Códigos asociados a este mismo inventario:", color = Muted, fontSize = 12.sp)
+            additionalBarcodes.forEach { code ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(code, modifier = Modifier.weight(1f), color = Color.White, fontSize = 13.sp)
+                    TextButton(onClick = { additionalBarcodes = additionalBarcodes.filterNot { it == code } }) {
+                        Text("Quitar", color = Red)
+                    }
+                }
+            }
+        }
         if (duplicateSku != null) {
             Text("Este código ya pertenece a «${duplicateSku.name}». Usa el producto existente.", color = Red, fontSize = 12.sp)
         }
@@ -5306,8 +5354,8 @@ catch (error: Exception) {
             formError = null
             scope.launch {
                 try {
-                    save(sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
-                    sku = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    save(sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
+                    sku = ""; additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
