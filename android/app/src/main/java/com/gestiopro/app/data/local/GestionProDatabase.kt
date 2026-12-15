@@ -32,9 +32,13 @@ import java.io.File
         CashOpeningBalanceEntity::class,
         BankOpeningBalanceEntity::class,
         ProductionBatchEntity::class,
-        ProductionConsumptionEntity::class
+        ProductionConsumptionEntity::class,
+        ServiceEntity::class,
+        AppointmentEntity::class,
+        BusinessNoteEntity::class,
+        ModuleFeatureSettingsEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -489,6 +493,40 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS services (
+                    id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+                    description TEXT NOT NULL, priceCents INTEGER NOT NULL, estimatedCostCents INTEGER,
+                    durationMinutes INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                    createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_services_active ON services(active)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_services_category ON services(category)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS appointments (
+                    id TEXT NOT NULL PRIMARY KEY, customerId TEXT, serviceId TEXT, title TEXT NOT NULL,
+                    scheduledAt TEXT NOT NULL, durationMinutes INTEGER NOT NULL, agreedPriceCents INTEGER NOT NULL,
+                    status TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                    FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(serviceId) REFERENCES services(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_customerId ON appointments(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_serviceId ON appointments(serviceId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_scheduledAt ON appointments(scheduledAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_status ON appointments(status)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS business_notes (
+                    id TEXT NOT NULL PRIMARY KEY, customerId TEXT, appointmentId TEXT, title TEXT NOT NULL,
+                    content TEXT NOT NULL, reminderAt TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                    FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(appointmentId) REFERENCES appointments(id) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_business_notes_customerId ON business_notes(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_business_notes_appointmentId ON business_notes(appointmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_business_notes_createdAt ON business_notes(createdAt)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS module_feature_settings (
+                    id TEXT NOT NULL PRIMARY KEY, servicesEnabled INTEGER NOT NULL DEFAULT 0,
+                    agendaEnabled INTEGER NOT NULL DEFAULT 0, updatedAt TEXT NOT NULL)""")
+                db.execSQL("INSERT OR IGNORE INTO module_feature_settings(id, servicesEnabled, agendaEnabled, updatedAt) VALUES('default', 0, 0, '')")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -497,7 +535,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27, MIGRATION_27_28
+            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
