@@ -3457,8 +3457,40 @@ abstract class GestionProDao {
         return result
     }
 
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertServiceCategory(category: ServiceCategoryEntity)
+
+    @Query("UPDATE service_categories SET name = :name, description = :description, updatedAt = :updatedAt WHERE id = :categoryId")
+    abstract suspend fun updateServiceCategory(categoryId: String, name: String, description: String, updatedAt: String): Int
+
+    @Query("UPDATE service_categories SET active = :active, updatedAt = :updatedAt WHERE id = :categoryId")
+    abstract suspend fun setServiceCategoryActive(categoryId: String, active: Boolean, updatedAt: String): Int
+
+    @Query("SELECT * FROM service_categories WHERE active = 1 ORDER BY name COLLATE NOCASE")
+    abstract suspend fun activeServiceCategories(): List<ServiceCategoryEntity>
+
+    @Query("SELECT * FROM service_categories ORDER BY active DESC, name COLLATE NOCASE")
+    abstract suspend fun allServiceCategories(): List<ServiceCategoryEntity>
+
+    @Query("SELECT * FROM service_categories WHERE id = :categoryId LIMIT 1")
+    abstract suspend fun serviceCategoryById(categoryId: String): ServiceCategoryEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertService(service: ServiceEntity)
+
+    @Query("""UPDATE services SET name = :name, category = :category, categoryId = :categoryId,
+        description = :description, priceCents = :priceCents, estimatedCostCents = :estimatedCostCents,
+        durationMinutes = :durationMinutes, updatedAt = :updatedAt
+        WHERE id = :serviceId""")
+    abstract suspend fun updateService(
+        serviceId: String, name: String, category: String, categoryId: String?,
+        description: String, priceCents: Long, estimatedCostCents: Long?,
+        durationMinutes: Int, updatedAt: String
+    ): Int
+
+    @Query("UPDATE services SET active = :active, updatedAt = :updatedAt WHERE id = :serviceId")
+    abstract suspend fun setServiceActive(serviceId: String, active: Boolean, updatedAt: String): Int
 
     @Query("SELECT * FROM services WHERE active = 1 ORDER BY category COLLATE NOCASE, name COLLATE NOCASE")
     abstract suspend fun activeServices(): List<ServiceEntity>
