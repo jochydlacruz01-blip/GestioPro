@@ -2744,7 +2744,7 @@ catch (failure: Exception) {
                         item {
                             CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordCashOpeningBalance(
+                                    RoomEnterpriseFinancialActions(database.gestionProDao()).recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
                                     )
                                 }
@@ -2765,7 +2765,7 @@ catch (failure: Exception) {
                         item {
                             BankOpeningBalanceEditor(bankOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordBankOpeningBalance(
+                                    RoomEnterpriseFinancialActions(database.gestionProDao()).recordBankOpeningBalance(
                                         BankOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
                                     )
                                 }
@@ -2881,7 +2881,7 @@ catch (failure: Exception) {
                         item {
                             CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordCashOpeningBalance(
+                                    RoomEnterpriseFinancialActions(database.gestionProDao()).recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
                                             operationId,
                                             businessDate,
@@ -2936,7 +2936,7 @@ catch (failure: Exception) {
                                     transferScope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
-                                                database.gestionProDao().closePeriod(selectedMonth, LocalDateTime.now().toString())
+                                                RoomEnterpriseFinancialActions(database.gestionProDao()).closePeriod(selectedMonth, LocalDateTime.now().toString())
                                             }
                                             if (result.month == previousMonth) previousClosing = result
                                             message = if (result.profitReliable) "Cierre $selectedMonth registrado con costos verificables."

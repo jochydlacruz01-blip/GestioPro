@@ -199,3 +199,25 @@ internal class RoomEnterpriseDirectoryActions(
     override suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String) =
         dao.setProductActive(productId, active, updatedAt)
 }
+
+/** Financial period and opening-balance commands; delegates unchanged transactional rules to Room. */
+internal interface EnterpriseFinancialActions {
+    suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity)
+    suspend fun recordBankOpeningBalance(balance: BankOpeningBalanceEntity)
+    suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity
+}
+
+/** Legacy Room adapter. This boundary does not imply tenant/branch authorization or financial scoping. */
+internal class RoomEnterpriseFinancialActions(
+    private val dao: GestionProDao
+) : EnterpriseFinancialActions {
+    override suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity) =
+        dao.recordCashOpeningBalance(balance)
+
+    override suspend fun recordBankOpeningBalance(balance: BankOpeningBalanceEntity) =
+        dao.recordBankOpeningBalance(balance)
+
+    override suspend fun closePeriod(month: String, closedAt: String) =
+        dao.closePeriod(month, closedAt)
+}
+
