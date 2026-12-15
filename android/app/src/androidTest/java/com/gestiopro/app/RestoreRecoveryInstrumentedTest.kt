@@ -820,11 +820,16 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE customer_opening_balance_payments (id TEXT PRIMARY KEY, customerId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE supplier_opening_balance_payments (id TEXT PRIMARY KEY, supplierId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE production_batches (id TEXT PRIMARY KEY, additionalCostCents INTEGER NOT NULL)",
-                "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)"
+                "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)",
+                "CREATE TABLE product_barcodes (id TEXT PRIMARY KEY)",
+                "CREATE TABLE services (id TEXT PRIMARY KEY)",
+                "CREATE TABLE appointments (id TEXT PRIMARY KEY)",
+                "CREATE TABLE business_notes (id TEXT PRIMARY KEY)",
+                "CREATE TABLE module_feature_settings (id TEXT PRIMARY KEY)"
             )
             tables.forEach(sqlite::execSQL)
             sqlite.execSQL("PRAGMA application_id = 1196707655")
-            sqlite.execSQL("PRAGMA user_version = 25")
+            sqlite.execSQL("PRAGMA user_version = 29")
         } finally {
             sqlite.close()
         }
