@@ -538,7 +538,14 @@ abstract class GestionProDatabase : RoomDatabase() {
                     createdAt TEXT NOT NULL,
                     updatedAt TEXT NOT NULL)""")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_service_categories_name ON service_categories(name)")
-                db.execSQL("ALTER TABLE services ADD COLUMN categoryId TEXT")
+                val serviceColumns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(services)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) serviceColumns += cursor.getString(nameIndex)
+                }
+                if ("categoryId" !in serviceColumns) {
+                    db.execSQL("ALTER TABLE services ADD COLUMN categoryId TEXT")
+                }
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_services_categoryId ON services(categoryId)")
                 // Preserve every existing free-text category by promoting it to a managed category.
                 db.execSQL("""INSERT OR IGNORE INTO service_categories(id, name, description, active, createdAt, updatedAt)
