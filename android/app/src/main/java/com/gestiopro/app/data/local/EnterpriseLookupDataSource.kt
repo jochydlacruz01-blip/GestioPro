@@ -169,3 +169,33 @@ internal class RoomEnterpriseReturnActions(
         dao.createPurchaseReturn(purchaseReturn, lines)
     }
 }
+
+
+/** Directory commands isolate customer, supplier and catalog lifecycle writes from Compose. */
+internal interface EnterpriseDirectoryActions {
+    suspend fun insertCustomer(customer: CustomerEntity)
+    suspend fun setCustomerActive(customerId: String, active: Boolean): Int
+    suspend fun insertSupplier(supplier: SupplierEntity)
+    suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
+    suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String): Int
+}
+
+/** Legacy Room adapter; this boundary does not yet enforce tenant or branch ownership. */
+internal class RoomEnterpriseDirectoryActions(
+    private val dao: GestionProDao
+) : EnterpriseDirectoryActions {
+    override suspend fun insertCustomer(customer: CustomerEntity) =
+        dao.insertCustomer(customer)
+
+    override suspend fun setCustomerActive(customerId: String, active: Boolean) =
+        dao.setCustomerActive(customerId, active)
+
+    override suspend fun insertSupplier(supplier: SupplierEntity) =
+        dao.insertSupplier(supplier)
+
+    override suspend fun setSupplierActive(supplierId: String, active: Boolean) =
+        dao.setSupplierActive(supplierId, active)
+
+    override suspend fun setProductActive(productId: String, active: Boolean, updatedAt: String) =
+        dao.setProductActive(productId, active, updatedAt)
+}
