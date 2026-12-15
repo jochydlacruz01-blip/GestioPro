@@ -1354,11 +1354,11 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Resumen real de tus productos activos", color = Muted, fontSize = 12.sp)
+                                            Text("Porcentaje de productos activos según su punto de reposición", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Stock saludable", color = Muted, fontSize = 12.sp)
+                                            Text("Sobre punto de reposición", color = Muted, fontSize = 12.sp)
                                         }
                                     }
                                     Box(
@@ -1381,7 +1381,7 @@ catch (error: Exception) {
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Text("${inventoryHealth.healthyProducts}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text("Saludables", color = Color(0xFFD4E8E4), fontSize = 12.sp)
+                                            Text("Sobre reposición", color = Color(0xFFD4E8E4), fontSize = 12.sp)
                                         }
                                         Column(
                                             Modifier.weight(1f).background(Color(0xFF49351D), RoundedCornerShape(14.dp)).padding(10.dp),
