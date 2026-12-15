@@ -95,6 +95,12 @@ internal fun findProductByBarcode(products: List<ProductEntity>, scannedCode: St
     return products.firstOrNull { it.active && it.sku.trim().equals(normalizedCode, ignoreCase = true) }
 }
 
+internal fun findProductWithSku(products: List<ProductEntity>, scannedCode: String): ProductEntity? {
+    val normalizedCode = scannedCode.trim()
+    if (normalizedCode.isEmpty()) return null
+    return products.firstOrNull { it.sku.trim().equals(normalizedCode, ignoreCase = true) }
+}
+
 internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: String): Boolean =
     !welcomeAlreadySeen && businessName.isBlank()
 
@@ -1825,6 +1831,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         item {
                             ProductEditor(
                                 suppliers = suppliers,
+                                products = products,
                                 onExternalPickerStarted = onExternalPickerStarted,
                                 onExternalPickerFinished = onExternalPickerFinished
                             ) { sku, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
@@ -5117,6 +5124,7 @@ catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
 @Composable
 private fun ProductEditor(
     suppliers: List<SupplierEntity>,
+    products: List<ProductEntity>,
     onExternalPickerStarted: () -> Unit,
     onExternalPickerFinished: () -> Unit,
     save: suspend (String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
@@ -5140,6 +5148,7 @@ private fun ProductEditor(
     var busy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val duplicateSku = findProductWithSku(products, sku)
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         onExternalPickerFinished()
         // A cancelled gallery picker must not discard the current selection or
@@ -5168,7 +5177,62 @@ private fun ProductEditor(
         cameraUri = null
     }
     EditorCard("Registrar producto") {
-        Field("Código SKU *", sku, { sku = it })
+        OutlinedTextField(
+            value = sku,
+            onValueChange = { sku = it.take(100); formError = null },
+            label = { Text("Código SKU / código de barras *") },
+            placeholder = { Text("Escribe el código o escanéalo") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            trailingIcon = {
+                IconButton(onClick = {
+                    formError = null
+                    onExternalPickerStarted()
+                    try {
+                        GmsBarcodeScanning.getClient(context).startScan()
+                            .addOnSuccessListener { barcode ->
+                                val code = barcode.rawValue?.trim().orEmpty()
+                                if (code.isBlank()) {
+                                    formError = "No se pudo leer el código. Intenta nuevamente o escríbelo manualmente."
+                                } else {
+                                    val existing = findProductWithSku(products, code)
+                                    if (existing != null) {
+                                        formError = "Ese código ya está asignado a «${existing.name}». No se creó otro producto."
+                                    } else {
+                                        sku = code
+                                        formError = null
+                                    }
+                                }
+                            }
+                            .addOnCanceledListener { }
+                            .addOnFailureListener { scanFailure ->
+                                formError = scanFailure.localizedMessage
+                                    ?: "No se pudo iniciar el lector. Comprueba Google Play Services."
+                            }
+                            .addOnCompleteListener { onExternalPickerFinished() }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        onExternalPickerFinished()
+                        throw cancelled
+                    } catch (error: Exception) {
+                        onExternalPickerFinished()
+                        formError = error.localizedMessage
+                            ?: "No se pudo abrir el escáner. Puedes escribir el código manualmente."
+                    }
+                }) {
+                    Icon(Icons.Filled.QrCodeScanner, contentDescription = "Escanear código de barras")
+                }
+            }
+        )
+        Text(
+            "Puedes escanear la etiqueta con la cámara o introducir el código manualmente. También admite lectores USB/Bluetooth.",
+            color = Muted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
+        if (duplicateSku != null) {
+            Text("Este código ya pertenece a «${duplicateSku.name}». Usa el producto existente.", color = Red, fontSize = 12.sp)
+        }
         Field("Nombre del producto *", name, { name = it })
         OutlinedTextField(
             value = description,
@@ -5237,7 +5301,7 @@ catch (error: Exception) {
         if (formError != null) Text(formError!!, color = Red, fontSize = 12.sp)
         val leadValid = leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true
         val safetyValid = safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true
-        Button(enabled = sku.isNotBlank() && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
+        Button(enabled = sku.isNotBlank() && duplicateSku == null && name.isNotBlank() && leadValid && safetyValid && !busy, onClick = {
             busy = true
             formError = null
             scope.launch {
