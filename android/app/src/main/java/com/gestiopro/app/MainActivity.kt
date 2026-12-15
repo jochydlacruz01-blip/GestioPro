@@ -4940,7 +4940,7 @@ catch (e: Exception) {
     }
 }
 @Composable
-private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionProDao, save: suspend (String, Long, String, String) -> Unit) {
+private fun StockAdjustmentEditor(products: List<ProductEntity>, dataSource: EnterpriseLookupDataSource, dao: GestionProDao, save: suspend (String, Long, String, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
