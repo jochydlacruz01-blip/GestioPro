@@ -6681,52 +6681,6 @@ class GestionProDaoInstrumentedTest {
         assertTrue("La misma clave no debe aceptar una devolución a proveedor distinta.", changedPurchaseReturn.isFailure)
     }
 
-}
-
-/**
- * Persistent database/backup tests must never touch the installed app's real
- * database, preferences, cache, or product photos. Every test gets a private
- * directory and namespaced preferences, even when the instrumentation runs on
- * a user's physical device.
- */
-private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
-    private val root = java.io.File(base.cacheDir, "gestiopro-instrumented-${java.util.UUID.randomUUID()}").apply {
-        check(mkdirs() || isDirectory)
-    }
-    private val isolatedPreferences = mutableMapOf<String, SharedPreferences>()
-
-    override fun getApplicationContext(): Context = this
-
-    override fun getDatabasePath(name: String): java.io.File =
-        java.io.File(java.io.File(root, "databases").apply { mkdirs() }, name)
-
-    override fun getFilesDir(): java.io.File =
-        java.io.File(root, "files").apply { mkdirs() }
-
-    override fun getCacheDir(): java.io.File =
-        java.io.File(root, "cache").apply { mkdirs() }
-
-    override fun getNoBackupFilesDir(): java.io.File =
-        java.io.File(root, "no_backup").apply { mkdirs() }
-
-    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-        isolatedPreferences.getOrPut(name) {
-            baseContext.getSharedPreferences("${root.name}-$name", mode)
-        }
-
-    override fun deleteDatabase(name: String): Boolean {
-        val file = getDatabasePath(name)
-        return listOf(file, java.io.File(file.path + "-wal"), java.io.File(file.path + "-shm"))
-            .all { !it.exists() || it.delete() }
-    }
-
-    fun cleanup() {
-        isolatedPreferences.values.forEach { it.edit().clear().commit() }
-        root.deleteRecursively()
-    }
-
-
-
     @Test
     fun productBarcodeAliasesResolveToOneProductAndNeverDuplicateStock() = runBlocking {
         val product = ProductEntity(
@@ -6806,6 +6760,54 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
         })
         assertEquals(4_500L, dao.findProduct(product.id)?.stockMilliUnits)
     }
+
+}
+
+/**
+ * Persistent database/backup tests must never touch the installed app's real
+ * database, preferences, cache, or product photos. Every test gets a private
+ * directory and namespaced preferences, even when the instrumentation runs on
+ * a user's physical device.
+ */
+private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
+    private val root = java.io.File(base.cacheDir, "gestiopro-instrumented-${java.util.UUID.randomUUID()}").apply {
+        check(mkdirs() || isDirectory)
+    }
+    private val isolatedPreferences = mutableMapOf<String, SharedPreferences>()
+
+    override fun getApplicationContext(): Context = this
+
+    override fun getDatabasePath(name: String): java.io.File =
+        java.io.File(java.io.File(root, "databases").apply { mkdirs() }, name)
+
+    override fun getFilesDir(): java.io.File =
+        java.io.File(root, "files").apply { mkdirs() }
+
+    override fun getCacheDir(): java.io.File =
+        java.io.File(root, "cache").apply { mkdirs() }
+
+    override fun getNoBackupFilesDir(): java.io.File =
+        java.io.File(root, "no_backup").apply { mkdirs() }
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        isolatedPreferences.getOrPut(name) {
+            baseContext.getSharedPreferences("${root.name}-$name", mode)
+        }
+
+    override fun deleteDatabase(name: String): Boolean {
+        val file = getDatabasePath(name)
+        return listOf(file, java.io.File(file.path + "-wal"), java.io.File(file.path + "-shm"))
+            .all { !it.exists() || it.delete() }
+    }
+
+    fun cleanup() {
+        isolatedPreferences.values.forEach { it.edit().clear().commit() }
+        root.deleteRecursively()
+    }
+
+
+
+
 
 
 }
