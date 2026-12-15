@@ -11,6 +11,17 @@ interface EnterpriseReportingDataSource {
     suspend fun payablesAging(today: String): List<PayableAgingRow>
 
     suspend fun receivablesAging(today: String): List<ReceivableAgingRow>
+
+    suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
+
+    suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit
+
+    suspend fun periodTransactionsPage(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int
+    ): List<ReportTransactionRow>
 }
 
 /** Behavior-preserving adapter over the current Room queries. */
@@ -26,4 +37,17 @@ internal class RoomEnterpriseReportingDataSource(
     override suspend fun payablesAging(today: String) = dao.payablesAging(today)
 
     override suspend fun receivablesAging(today: String) = dao.receivablesAging(today)
+
+    override suspend fun periodReport(startInclusive: String, endExclusive: String) =
+        dao.periodReport(startInclusive, endExclusive)
+
+    override suspend fun periodProfit(startInclusive: String, endExclusive: String) =
+        dao.periodProfit(startInclusive, endExclusive)
+
+    override suspend fun periodTransactionsPage(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int
+    ) = dao.periodTransactionsPage(startInclusive, endExclusive, limit, offset)
 }

@@ -533,10 +533,11 @@ catch (error: Exception) {
                         withContext(Dispatchers.IO) {
                             val (startDate, endDate) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
                             val dao = database.gestionProDao()
+                            val reporting = RoomEnterpriseReportingDataSource(dao)
                             // Re-read both totals for the exact date range being exported.
                             // UI state may still contain the previous range while its reload is running.
-                            val freshReport = dao.periodReport(startDate, endDate)
-                            val freshProfit = dao.periodProfit(startDate, endDate)
+                            val freshReport = reporting.periodReport(startDate, endDate)
+                            val freshProfit = reporting.periodProfit(startDate, endDate)
                             val document = PdfDocument()
                             try {
                                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -596,7 +597,7 @@ catch (error: Exception) {
                                 var offset = 0
                                 var pageNumber = 2
                                 while (true) {
-                                    val pageRows = dao.periodTransactionsPage(startDate, endDate, 6, offset)
+                                    val pageRows = reporting.periodTransactionsPage(startDate, endDate, 6, offset)
                                     if (pageRows.isEmpty()) break
                                     var detailPage = document.startPage(
                                         PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
@@ -683,15 +684,16 @@ catch (error: Exception) {
                         withContext(Dispatchers.IO) {
                             val (start, end) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
                             val dao = database.gestionProDao()
+                            val reporting = RoomEnterpriseReportingDataSource(dao)
                             // Re-read summary and detail for one identical date range.
-                            val freshReport = dao.periodReport(start, end)
-                            val freshProfit = dao.periodProfit(start, end)
+                            val freshReport = reporting.periodReport(start, end)
+                            val freshProfit = reporting.periodProfit(start, end)
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
                                 writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
                                 var offset = 0
                                 var headerWritten = false
                                 while (true) {
-                                    val page = dao.periodTransactionsPage(start, end, 500, offset)
+                                    val page = reporting.periodTransactionsPage(start, end, 500, offset)
                                     if (page.isEmpty()) {
                                         if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
                                         break
@@ -851,6 +853,7 @@ catch (error: Exception) {
             val reportStart = selectedReportStart.toString()
             val reportEnd = selectedReportEnd.plusDays(1).toString()
             val dao = database.gestionProDao()
+            val reporting = RoomEnterpriseReportingDataSource(dao)
             val today = LocalDate.now()
             val monthStart = today.withDayOfMonth(1).toString()
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
@@ -870,8 +873,8 @@ catch (error: Exception) {
                     receivables = dao.openReceivables(),
                     payables = dao.openPayables(),
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
-                    report = dao.periodReport(reportStart, reportEnd),
-                    profit = dao.periodProfit(reportStart, reportEnd),
+                    report = reporting.periodReport(reportStart, reportEnd),
+                    profit = reporting.periodProfit(reportStart, reportEnd),
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
@@ -971,13 +974,14 @@ catch (error: Exception) {
         try {
             val loadedLedgers = withContext(Dispatchers.IO) {
                 val dao = database.gestionProDao()
+                val reporting = RoomEnterpriseReportingDataSource(dao)
                 val rows = mutableListOf<ReportTransactionRow>()
                 val start = startDate.toString()
                 val end = endDate.plusDays(1).toString()
                 // Keep all cash events in the selected range, independently of opening-balance date.
                 var offset = 0
                 while (true) {
-                    val page = dao.periodTransactionsPage(start, end, 500, offset)
+                    val page = reporting.periodTransactionsPage(start, end, 500, offset)
                     rows.addAll(page.filter { it.cashImpactCents != 0L })
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
