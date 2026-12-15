@@ -6504,6 +6504,10 @@ class GestionProDaoInstrumentedTest {
 
         assertEquals(active.id, findProductByBarcode(products, " SKU-1 ")?.id)
         assertEquals(active.id, findProductByBarcode(products, "sku-1")?.id)
+        assertEquals(active.id, findProductWithSku(products, " SKU-1 ")?.id)
+        assertEquals(archived.id, findProductWithSku(products, " arch-123 ")?.id)
+        assertEquals(null, findProductWithSku(products, "UNKNOWN-999"))
+        assertEquals(null, findProductWithSku(products, "   "))
         assertEquals(null, findProductByBarcode(products, "SKU"))
         assertEquals(null, findProductByBarcode(products, "ARCH-123"))
         assertEquals(null, findProductByBarcode(products, "UNKNOWN-999"))
