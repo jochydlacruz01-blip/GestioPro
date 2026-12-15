@@ -4886,6 +4886,67 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun encryptedBackupRestoresAllProductBarcodeAliasesAndSharedStock() = runBlocking {
+        val context = isolatedTestContext()
+        val password = "123456".toCharArray()
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        try {
+            val persistent = GestionProDatabase.getInstance(context)
+            val persistentDao = persistent.gestionProDao()
+            val product = ProductEntity(
+                id = "backup-barcode-product",
+                sku = "BACKUP-PRIMARY",
+                name = "Producto con códigos respaldados",
+                costCents = 500L,
+                priceCents = 900L,
+                stockMilliUnits = 7_000L,
+                active = true,
+                updatedAt = "2026-12-14T12:00:00"
+            )
+            persistentDao.createProductWithOpeningStock(
+                product,
+                additionalBarcodes = listOf("7501234567890")
+            )
+            persistentDao.registerProductBarcode(product.id, "7501234567891", product.updatedAt)
+
+            val backup = ByteArrayOutputStream()
+            DatabaseTransfer.export(context, backup, password)
+            DatabaseTransfer.verifyBackup(
+                context,
+                ByteArrayInputStream(backup.toByteArray()),
+                "123456".toCharArray()
+            )
+
+            assertEquals(
+                1,
+                persistentDao.setProductStock(product.id, 2_000L, "2026-12-14T12:01:00")
+            )
+            DatabaseTransfer.restore(
+                context,
+                ByteArrayInputStream(backup.toByteArray()),
+                "123456".toCharArray()
+            )
+            GestionProDatabase.closeInstance()
+
+            val restoredDao = GestionProDatabase.getInstance(context).gestionProDao()
+            assertEquals(
+                listOf("7501234567890", "7501234567891", "BACKUP-PRIMARY"),
+                restoredDao.productBarcodes(product.id)
+            )
+            for (barcode in listOf("BACKUP-PRIMARY", "7501234567890", "7501234567891")) {
+                assertEquals(product.id, restoredDao.findActiveProductByBarcode(barcode)?.id)
+            }
+            assertEquals(7_000L, restoredDao.findProduct(product.id)?.stockMilliUnits)
+            assertEquals(1, restoredDao.allProducts().count { it.id == product.id })
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
+            password.fill(0.toChar())
+        }
+    }
+
+    @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = isolatedTestContext()
         val backupPassword = "123456".toCharArray()
