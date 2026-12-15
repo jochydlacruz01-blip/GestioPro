@@ -6778,6 +6778,36 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
     }
 
 
+
+    @Test
+    fun migrationTwentySevenToTwentyEightSeedsExistingSkuWithoutChangingStock() = runBlocking {
+        val product = ProductEntity(
+            id = "legacy-barcode-product",
+            sku = "LEGACY-SKU-28",
+            name = "Producto previo a alias",
+            costCents = 300,
+            priceCents = 600,
+            stockMilliUnits = 4_500,
+            updatedAt = "2026-12-14T12:00:00"
+        )
+        dao.createProductWithOpeningStock(product)
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE product_barcodes")
+
+        GestionProDatabase.MIGRATION_27_28.migrate(db)
+
+        assertEquals(1, db.query("SELECT barcode FROM product_barcodes WHERE productId = 'legacy-barcode-product'").use { cursor ->
+            var count = 0
+            while (cursor.moveToNext()) {
+                assertEquals("LEGACY-SKU-28", cursor.getString(0))
+                count++
+            }
+            count
+        })
+        assertEquals(4_500L, dao.findProduct(product.id)?.stockMilliUnits)
+    }
+
+
 }
 
 
