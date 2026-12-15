@@ -505,12 +505,16 @@ object DatabaseTransfer {
                 "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId"),
                 "production_batches" to setOf("additionalCostCents")
             )
-            val schemaSpecificColumns = (if (backupSchemaVersion >= 25) {
-                mapOf(
-                    "customer_opening_balance_payments" to setOf("reversalOfPaymentId"),
-                    "supplier_opening_balance_payments" to setOf("reversalOfPaymentId")
-                )
-            } else emptyMap()
+            val schemaSpecificColumns =
+                (if (backupSchemaVersion >= 25) {
+                    mapOf(
+                        "customer_opening_balance_payments" to setOf("reversalOfPaymentId"),
+                        "supplier_opening_balance_payments" to setOf("reversalOfPaymentId")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 30) {
+                    mapOf("services" to setOf("categoryId"))
+                } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
             allRequiredColumns.forEach { (table, columns) ->
                 val foundColumns = mutableSetOf<String>()
