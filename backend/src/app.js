@@ -1,0 +1,81 @@
+import express from "express";
+import { mapPlaySubscription } from "./entitlement.js";
+import { fetchVerifiedSubscription, acknowledgeIfRequired } from "./play-api.js";
+
+function bearerToken(request) {
+  const header = request.get("authorization") ?? "";
+  const match = /^Bearer ([^\s]+)$/i.exec(header);
+  return match?.[1] ?? null;
+}
+
+export function createApp({ firebaseAuth, publisher, repository, clock = () => new Date() }) {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "8kb", strict: true }));
+
+  app.get("/healthz", (_request, response) => response.status(200).json({ status: "ok" }));
+
+  app.post("/v1/google-play/subscriptions/verify", async (request, response) => {
+    const token = bearerToken(request);
+    if (!token) {
+      return response.status(401).json({ code: "UNAUTHENTICATED", message: "A valid Firebase session is required." });
+    }
+
+    let decoded;
+    try {
+      decoded = await firebaseAuth.verifyIdToken(token, true);
+    } catch {
+      return response.status(401).json({ code: "UNAUTHENTICATED", message: "The Firebase session is invalid or expired." });
+    }
+
+    const keys = Object.keys(request.body ?? {});
+    const purchaseToken = request.body?.purchaseToken;
+    if (
+      keys.length !== 1 ||
+      keys[0] !== "purchaseToken" ||
+      typeof purchaseToken !== "string" ||
+      purchaseToken.length < 1 ||
+      purchaseToken.length > 4096
+    ) {
+      return response.status(400).json({ code: "INVALID_REQUEST", message: "Only a valid purchaseToken is accepted." });
+    }
+
+    try {
+      const playSubscription = await fetchVerifiedSubscription(publisher, purchaseToken);
+      const verification = mapPlaySubscription(playSubscription, clock());
+
+      const owned = await repository.claimOrUpdate({
+        purchaseToken,
+        firebaseUid: decoded.uid,
+        verification
+      });
+      if (!owned) {
+        return response.status(403).json({
+          code: "PURCHASE_OWNED_BY_OTHER_ACCOUNT",
+          message: "This purchase is already associated with another account."
+        });
+      }
+
+      await acknowledgeIfRequired(publisher, playSubscription, purchaseToken);
+      return response.status(200).json(verification);
+    } catch (error) {
+      if (error?.code === "PRODUCT_NOT_ALLOWED") {
+        return response.status(403).json({ code: "PRODUCT_NOT_ALLOWED", message: "The purchase is not for the supported subscription." });
+      }
+      if (error?.code === 401 || error?.code === 403) {
+        return response.status(503).json({ code: "VERIFICATION_UNAVAILABLE", message: "Google Play verification is temporarily unavailable." });
+      }
+      // Never log request bodies, bearer tokens, or purchase tokens.
+      return response.status(503).json({ code: "VERIFICATION_UNAVAILABLE", message: "Subscription verification is temporarily unavailable." });
+    }
+  });
+
+  app.use((error, _request, response, _next) => {
+    if (error?.type === "entity.too.large" || error instanceof SyntaxError) {
+      return response.status(400).json({ code: "INVALID_REQUEST", message: "Malformed or oversized JSON request." });
+    }
+    return response.status(500).json({ code: "INTERNAL_ERROR", message: "Unexpected server error." });
+  });
+
+  return app;
+}
