@@ -13,6 +13,7 @@ import com.gestiopro.app.data.local.ServiceEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -141,14 +142,49 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         val restoredNotes = restoredDao.allBusinessNotes()
         val restoredFlags = restoredDao.moduleFeatureSettings()
 
+        // DatabaseTransfer.restore closes the previous Room instance. Accessing the DAO
+        // here opens the restored database again, so these assertions also cover reopen.
         assertEquals(listOf(serviceId), restoredServices.map { it.id })
         assertEquals(listOf(appointmentId), restoredAppointments.map { it.id })
         assertEquals(listOf(noteId), restoredNotes.map { it.id })
+        assertFalse(restoredServices.any { it.id == "backup-service-after-snapshot" })
+
+        val restoredService = restoredServices.single()
+        assertEquals("Maquillaje social", restoredService.name)
+        assertEquals("Belleza", restoredService.category)
+        assertEquals("Servicio de prueba para validar respaldo", restoredService.description)
+        assertEquals(250000L, restoredService.priceCents)
+        assertEquals(50000L, restoredService.estimatedCostCents)
+        assertEquals(60, restoredService.durationMinutes)
+        assertEquals(true, restoredService.active)
+        assertEquals(timestamp, restoredService.createdAt)
+        assertEquals(timestamp, restoredService.updatedAt)
+
+        val restoredAppointment = restoredAppointments.single()
+        assertEquals(customerId, restoredAppointment.customerId)
+        assertEquals(serviceId, restoredAppointment.serviceId)
+        assertEquals("Maquillaje para evento", restoredAppointment.title)
+        assertEquals(timestamp, restoredAppointment.scheduledAt)
+        assertEquals(75, restoredAppointment.durationMinutes)
+        assertEquals(275000L, restoredAppointment.agreedPriceCents)
+        assertEquals("confirmed", restoredAppointment.status)
+        assertEquals("Traer referencia de estilo", restoredAppointment.notes)
+        assertEquals(timestamp, restoredAppointment.createdAt)
+        assertEquals(timestamp, restoredAppointment.updatedAt)
+
+        val restoredNote = restoredNotes.single()
+        assertEquals(customerId, restoredNote.customerId)
+        assertEquals(appointmentId, restoredNote.appointmentId)
+        assertEquals("Preferencia del cliente", restoredNote.title)
+        assertEquals("Prefiere tonos naturales", restoredNote.content)
+        assertEquals(timestamp, restoredNote.reminderAt)
+        assertEquals(timestamp, restoredNote.createdAt)
+        assertEquals(timestamp, restoredNote.updatedAt)
+
         assertNotNull(restoredFlags)
-        assertEquals(true, restoredFlags!!.servicesEnabled)
+        assertEquals("default", restoredFlags!!.id)
+        assertEquals(true, restoredFlags.servicesEnabled)
         assertEquals(false, restoredFlags.agendaEnabled)
-        assertEquals("Preferencia del cliente", restoredNotes.single().title)
-        assertEquals(serviceId, restoredServices.single().id)
-        assertEquals(appointmentId, restoredNotes.single().appointmentId)
+        assertEquals(timestamp, restoredFlags.updatedAt)
     }
 }
