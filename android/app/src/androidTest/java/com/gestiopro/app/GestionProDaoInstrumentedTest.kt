@@ -6912,6 +6912,28 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
         assertEquals(0, dao.salesCount())
     }
 
+
+    @Test
+    fun migrationTwentyEightToTwentyNineCreatesServicesAgendaNotesAndIndependentFlags() {
+        val db = database.openHelper.writableDatabase
+        GestionProDatabase.MIGRATION_28_29.migrate(db)
+
+        val expectedTables = setOf("services", "appointments", "business_notes", "module_feature_settings")
+        val actualTables = db.query(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) add(cursor.getString(0))
+            }
+        }
+        assertTrue("La migración debe crear todas las tablas de Servicios y Agenda.", actualTables.containsAll(expectedTables))
+        db.query("SELECT servicesEnabled, agendaEnabled FROM module_feature_settings WHERE id = 'default'").use { cursor ->
+            assertTrue("Debe existir la configuración inicial de módulos.", cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
+            assertEquals(0, cursor.getInt(1))
+        }
+    }
+
 }
 
 
