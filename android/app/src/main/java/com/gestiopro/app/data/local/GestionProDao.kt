@@ -1893,6 +1893,21 @@ abstract class GestionProDao {
     @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
     abstract suspend fun findProduct(productId: String): ProductEntity?
 
+    @Transaction
+    open suspend fun registerProductBarcode(productId: String, barcode: String, createdAt: String) {
+        val normalized = barcode.trim()
+        require(normalized.isNotEmpty()) { "El código de barras no puede estar vacío." }
+        require(normalized.length <= 100) { "El código de barras supera los 100 caracteres." }
+        findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
+        val owner = productIdForBarcode(normalized)
+        require(owner == null || owner == productId) {
+            "Este código de barras ya está asignado a otro producto."
+        }
+        if (owner == null) {
+            insertProductBarcode(ProductBarcodeEntity(normalized, productId, createdAt))
+        }
+    }
+
     @Query("SELECT * FROM purchases WHERE id = :purchaseId LIMIT 1")
     abstract suspend fun findPurchase(purchaseId: String): PurchaseEntity?
 
