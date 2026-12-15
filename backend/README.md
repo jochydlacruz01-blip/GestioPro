@@ -7,7 +7,7 @@ This is an isolated Node.js service for the Demo branch. It is not deployed and 
 - Firebase Admin verifies the Firebase ID token, including revocation, and derives the owner from the verified UID.
 - The request accepts only `purchaseToken`; package and product IDs are fixed server-side.
 - Google Play Developer API `purchases.subscriptionsv2.get` is the source of purchase state.
-- PostgreSQL stores a SHA-256 digest of the purchase token, never the raw token, and enforces one owner per token.
+- PostgreSQL stores a SHA-256 digest for ownership lookup and an AES-256-GCM encrypted token for authenticated RTDN reconciliation; raw tokens are never stored in plaintext.
 - Repeated verification by the same UID updates the existing row; a different UID cannot take ownership.
 - Unknown and pending states fail closed. Read-only mode preserves business data access.
 - A pending acknowledgement is sent to Google only after the product and subscription state have been checked.
@@ -17,7 +17,7 @@ This is an isolated Node.js service for the Demo branch. It is not deployed and 
 - `DATABASE_URL`: PostgreSQL connection string with TLS enabled.
 - `FIREBASE_PROJECT_ID`: Firebase project ID.
 - `FIREBASE_SERVICE_ACCOUNT_JSON_B64`: optional base64-encoded Firebase Admin service-account JSON; otherwise use workload/application default credentials.
-- `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_B64`: base64-encoded service-account JSON with the minimum Google Play Developer API permissions.
+- `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_B64`: base64-encoded service-account JSON with the minimum Google Play Developer API permissions.\n- `PURCHASE_TOKEN_ENCRYPTION_KEY_B64`: base64 encoding of a randomly generated 32-byte AES-256 key, held in a secret manager.\n- `PUBSUB_PUSH_AUDIENCE`: exact HTTPS audience configured on the Pub/Sub push subscription.\n- `PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL`: dedicated service account email used by Pub/Sub for OIDC push authentication.
 - `PORT`: optional HTTP port (default 8080).
 
 Never commit service-account JSON, private keys, tokens, production connection strings, or `.env` files. Use a secret manager in a real deployment.
@@ -30,11 +30,11 @@ npm run check
 npm test
 ```
 
-Apply `db/001_play_purchase_ownership.sql` to a dedicated PostgreSQL database before starting the service.
+Apply `db/001_play_purchase_ownership.sql` and then `db/002_encrypt_purchase_tokens.sql` to a dedicated PostgreSQL database before starting the service. Existing rows without encrypted tokens require a fresh authenticated verification before RTDN can reconcile them.\n\n## Real-time Developer Notifications (RTDN)\n\nConfigure a Pub/Sub push subscription to `POST /v1/google-play/rtdn` with OIDC authentication, the exact audience and dedicated service-account email configured above. Grant that service account permission to invoke the HTTPS endpoint. The handler verifies the OIDC token, validates the package/product, treats the notification only as a trigger, re-fetches the current subscription from Google Play, and updates only a purchase already claimed by a Firebase UID. Pub/Sub retries on transient 5xx failures. Unknown purchase tokens are acknowledged without granting access. Apply the encryption migration and configure the encryption key before enabling this push subscription.
 
 ## Important deployment gates
 
-This service is not production-ready until it has TLS termination, a managed secret store, a persistent PostgreSQL instance with backups, distributed rate limiting, monitoring/alerting, RTDN delivery and signature/authentication validation, token-chain ownership handling for replacements/upgrades, and real Google Play license-tester integration tests.
+This service is not production-ready until it has TLS termination, a managed secret store, a persistent PostgreSQL instance with backups, distributed rate limiting, monitoring/alerting, token-chain ownership handling for replacements/upgrades, real Google Play license-tester integration tests, and operational replay/dead-letter monitoring.
 
 The service intentionally does not infer free-trial status from incomplete subscription data. Do not display a 30-day trial as active until the actual Play Console offer has been created and eligibility is verified.
 
