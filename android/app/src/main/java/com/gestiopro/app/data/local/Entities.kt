@@ -484,8 +484,22 @@ data class ProductBarcodeEntity(
 )
 
 
+/** User-managed service categories; archived categories remain available to historical services. */
+@Entity(
+    tableName = "service_categories",
+    indices = [Index(value = ["name"], unique = true)]
+)
+data class ServiceCategoryEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    val description: String,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String
+)
+
 /** Optional service catalog entry. Services never own or mutate physical stock. */
-@Entity(tableName = "services", indices = [Index("active"), Index("category")])
+@Entity(tableName = "services", indices = [Index("active"), Index("category"), Index("categoryId")])
 data class ServiceEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -496,7 +510,8 @@ data class ServiceEntity(
     val durationMinutes: Int,
     @ColumnInfo(defaultValue = "1") val active: Boolean = true,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val categoryId: String? = null
 )
 
 /** A booking is operational only; it does not create a sale or a payment. */
