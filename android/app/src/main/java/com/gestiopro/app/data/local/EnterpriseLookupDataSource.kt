@@ -27,3 +27,33 @@ internal class RoomEnterpriseLookupDataSource(
     override suspend fun openSupplierOpeningBalances() =
         dao.openSupplierOpeningBalances()
 }
+
+
+/**
+ * Narrow command boundary for stock adjustments.
+ * The caller supplies the original timestamp and operation ID unchanged.
+ */
+internal interface EnterpriseStockAdjustmentActions {
+    suspend fun adjustStock(
+        productId: String,
+        delta: Long,
+        reason: String,
+        occurredAt: String,
+        operationId: String
+    )
+}
+
+/** Behavior-preserving Room adapter; authorization/scope is not yet implemented here. */
+internal class RoomEnterpriseStockAdjustmentActions(
+    private val dao: GestionProDao
+) : EnterpriseStockAdjustmentActions {
+    override suspend fun adjustStock(
+        productId: String,
+        delta: Long,
+        reason: String,
+        occurredAt: String,
+        operationId: String
+    ) {
+        dao.adjustStock(productId, delta, reason, occurredAt, operationId)
+    }
+}

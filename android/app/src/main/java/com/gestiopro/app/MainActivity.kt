@@ -1771,7 +1771,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         item {
                             StockAdjustmentEditor(products.filter { it.active }, RoomEnterpriseLookupDataSource(database.gestionProDao())) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
+                                    RoomEnterpriseStockAdjustmentActions(database.gestionProDao()).adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
                                 }
                                 message = "Ajuste de inventario registrado."
                                 refresh++
