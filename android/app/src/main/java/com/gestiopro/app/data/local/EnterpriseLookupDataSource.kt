@@ -77,3 +77,43 @@ internal class RoomEnterpriseExpenseActions(
         dao.voidExpense(expenseId, reason, occurredAt)
     }
 }
+
+
+/** Commands for settling legacy opening balances; operation references remain unchanged. */
+internal interface EnterpriseOpeningBalancePaymentActions {
+    suspend fun registerCustomerPayment(
+        customerId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String?, paymentMethod: String
+    ): com.gestiopro.app.domain.PaymentValidation
+    suspend fun registerSupplierPayment(
+        supplierId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String?, paymentMethod: String
+    ): com.gestiopro.app.domain.PaymentValidation
+    suspend fun customerOperationExists(customerId: String, externalReference: String): Boolean
+    suspend fun supplierOperationExists(supplierId: String, externalReference: String): Boolean
+}
+
+/** Compatibility adapter delegates to the existing transactional Room methods. */
+internal class RoomEnterpriseOpeningBalancePaymentActions(
+    private val dao: GestionProDao
+) : EnterpriseOpeningBalancePaymentActions {
+    override suspend fun registerCustomerPayment(
+        customerId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String?, paymentMethod: String
+    ) = dao.registerCustomerOpeningBalancePayment(
+        customerId, amountCents, paidAt, note, externalReference, paymentMethod
+    )
+
+    override suspend fun registerSupplierPayment(
+        supplierId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String?, paymentMethod: String
+    ) = dao.registerSupplierOpeningBalancePayment(
+        supplierId, amountCents, paidAt, note, externalReference, paymentMethod
+    )
+
+    override suspend fun customerOperationExists(customerId: String, externalReference: String) =
+        dao.customerOpeningBalancePaymentHistory(customerId).any { it.externalReference == externalReference }
+
+    override suspend fun supplierOperationExists(supplierId: String, externalReference: String) =
+        dao.supplierOpeningBalancePaymentHistory(supplierId).any { it.externalReference == externalReference }
+}

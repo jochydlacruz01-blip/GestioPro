@@ -2487,15 +2487,13 @@ catch (error: Exception) {
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
-                                        dao.registerCustomerOpeningBalancePayment(
+                                        RoomEnterpriseOpeningBalancePaymentActions(dao).registerCustomerPayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
-                                        val alreadyApplied = dao.customerOpeningBalancePaymentHistory(accountId).any {
-                                            it.externalReference == operationKey
-                                        }
+                                        val alreadyApplied = RoomEnterpriseOpeningBalancePaymentActions(dao).customerOperationExists(accountId, operationKey)
                                         if (alreadyApplied) null else throw failure
                                     }
                                 }
@@ -2628,15 +2626,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
-                                        dao.registerSupplierOpeningBalancePayment(
+                                        RoomEnterpriseOpeningBalancePaymentActions(dao).registerSupplierPayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
-                                        val alreadyApplied = dao.supplierOpeningBalancePaymentHistory(accountId).any {
-                                            it.externalReference == operationKey
-                                        }
+                                        val alreadyApplied = RoomEnterpriseOpeningBalancePaymentActions(dao).supplierOperationExists(accountId, operationKey)
                                         if (alreadyApplied) null else throw failure
                                     }
                                 }
