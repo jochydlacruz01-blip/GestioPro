@@ -4428,6 +4428,33 @@ internal fun appendDraftTransactionLine(
     }
 }
 
+internal fun adjustDraftTransactionLineQuantity(
+    cart: List<DraftTransactionLine>,
+    line: DraftTransactionLine,
+    deltaMilliUnits: Long,
+    isSale: Boolean
+): List<DraftTransactionLine> {
+    require(deltaMilliUnits == 1000L || deltaMilliUnits == -1000L) {
+        "El ajuste debe ser de una unidad."
+    }
+    val index = cart.indexOf(line)
+    require(index >= 0) { "El artículo ya no está en el carrito." }
+    val updatedQuantity = Math.addExact(line.quantityMilliUnits, deltaMilliUnits)
+    if (updatedQuantity <= 0L) return cart.toMutableList().also { it.removeAt(index) }
+
+    if (isSale) {
+        val otherQuantity = cart.asSequence()
+            .filterIndexed { itemIndex, item -> itemIndex != index && item.product.id == line.product.id }
+            .fold(0L) { total, item -> Math.addExact(total, item.quantityMilliUnits) }
+        require(Math.addExact(otherQuantity, updatedQuantity) <= line.product.stockMilliUnits) {
+            "La cantidad supera la existencia disponible."
+        }
+    }
+    return cart.toMutableList().also {
+        it[index] = line.copy(quantityMilliUnits = updatedQuantity)
+    }
+}
+
 @Composable
 private fun BarcodeScanButton(
     products: List<ProductEntity>,
@@ -4779,7 +4806,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             money(item.lineTotalCents),
                             color = Color(0xFF08DFFF),
@@ -4789,10 +4816,33 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                        TextButton(
-                            onClick = { cart = cart - item },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) { Text("Quitar", color = Red, fontSize = 12.sp) }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        cart = adjustDraftTransactionLineQuantity(cart, item, -1000L, isSale)
+                                        error = null
+                                    }.onFailure { error = it.message ?: "No se pudo reducir la cantidad." }
+                                },
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                            ) { Text("−", color = Color.White, fontSize = 18.sp) }
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        cart = adjustDraftTransactionLineQuantity(cart, item, 1000L, isSale)
+                                        error = null
+                                    }.onFailure { error = it.message ?: "No se pudo aumentar la cantidad." }
+                                },
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                            ) { Text("+", color = Blue, fontSize = 18.sp) }
+                            TextButton(
+                                onClick = { cart = cart - item },
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                            ) { Text("Quitar", color = Red, fontSize = 11.sp) }
+                        }
                     }
                 }
             }
