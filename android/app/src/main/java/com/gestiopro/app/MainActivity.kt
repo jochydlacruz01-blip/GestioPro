@@ -4468,34 +4468,7 @@ private fun BarcodeScanButton(
         }
     }
 
-    var externalCode by rememberSaveable { mutableStateOf("") }
-    fun processExternalCode() {
-        val code = externalCode.trim()
-        if (code.isNotEmpty()) {
-            externalCode = ""
-            resolveBarcode(code)
-        }
-    }
-
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            value = externalCode,
-            onValueChange = { externalCode = it.take(100) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Código · lector USB/Bluetooth") },
-            placeholder = { Text("Escanea aquí con tu lector externo") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { processExternalCode() }),
-            trailingIcon = {
-                if (externalCode.isNotEmpty()) {
-                    IconButton(onClick = { processExternalCode() }) {
-                        Icon(Icons.Filled.Check, contentDescription = "Buscar código")
-                    }
-                }
-            },
-            shape = RoundedCornerShape(14.dp)
-        )
         OutlinedButton(
             onClick = {
                 if (!scanning) {
@@ -4528,7 +4501,7 @@ private fun BarcodeScanButton(
                     } catch (failure: Exception) {
                         scanning = false
                         scanError = failure.localizedMessage
-                            ?: "No se pudo abrir el lector. Puedes introducir el código manualmente."
+                            ?: "No se pudo abrir la cámara. Comprueba Google Play Services e intenta nuevamente."
                     }
                 }
             },
