@@ -8,3 +8,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Firebase Demo app configuration is local and must not be committed.
+android/app/google-services.json
