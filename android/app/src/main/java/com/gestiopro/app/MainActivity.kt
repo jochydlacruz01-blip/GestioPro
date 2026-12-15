@@ -1331,9 +1331,9 @@ catch (error: Exception) {
                                 }
                             }
                             val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
-                            val available = (activeProducts.size - outOfStock).coerceAtLeast(0)
+                            val available = activeProducts.count { it.stockMilliUnits > 0L }
+                            val availabilityPercent = calculateInventoryAvailabilityPercent(activeProducts.size, available)
                             val inventoryHealth = calculateInventoryHealth(activeProducts.size, lowStock.size, outOfStock)
-                            val availabilityPercent = inventoryHealth.healthyPercent
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1354,11 +1354,11 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Porcentaje de productos activos según su punto de reposición", color = Muted, fontSize = 12.sp)
+                                            Text("Porcentaje de productos activos que tienen existencias", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Sobre punto de reposición", color = Muted, fontSize = 12.sp)
+                                            Text("Con existencia", color = Muted, fontSize = 12.sp)
                                         }
                                     }
                                     Box(
@@ -1380,8 +1380,8 @@ catch (error: Exception) {
                                             Modifier.weight(1f).background(Color(0xFF123D3A), RoundedCornerShape(14.dp)).padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
-                                            Text("${inventoryHealth.healthyProducts}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text("Sobre reposición", color = Color(0xFFD4E8E4), fontSize = 12.sp)
+                                            Text("$available", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text("Con existencia", color = Color(0xFFD4E8E4), fontSize = 12.sp)
                                         }
                                         Column(
                                             Modifier.weight(1f).background(Color(0xFF49351D), RoundedCornerShape(14.dp)).padding(10.dp),
