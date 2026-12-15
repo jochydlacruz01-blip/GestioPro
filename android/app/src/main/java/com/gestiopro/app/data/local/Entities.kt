@@ -473,7 +473,7 @@ data class ProductionConsumptionEntity(
         childColumns = ["productId"],
         onDelete = ForeignKey.CASCADE
     )],
-    indices = [Index(value = ["barcode"], unique = true), Index(value = ["productId"])]
+    indices = [Index(value = ["productId"])]
 )
 data class ProductBarcodeEntity(
     @PrimaryKey
