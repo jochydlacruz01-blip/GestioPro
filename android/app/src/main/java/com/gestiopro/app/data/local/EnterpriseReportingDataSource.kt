@@ -22,6 +22,19 @@ interface EnterpriseReportingDataSource {
         limit: Int,
         offset: Int
     ): List<ReportTransactionRow>
+
+    suspend fun cashOpeningBalancesPage(limit: Int, offset: Int): List<CashOpeningBalanceEntity>
+
+    suspend fun bankOpeningBalancesPage(limit: Int, offset: Int): List<BankOpeningBalanceEntity>
+
+    suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot
+
+    suspend fun bankMovementsBetween(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<BankMovementRow>
 }
 
 /** Behavior-preserving adapter over the current Room queries. */
@@ -50,4 +63,19 @@ internal class RoomEnterpriseReportingDataSource(
         limit: Int,
         offset: Int
     ) = dao.periodTransactionsPage(startInclusive, endExclusive, limit, offset)
+
+    override suspend fun cashOpeningBalancesPage(limit: Int, offset: Int) =
+        dao.cashOpeningBalancesPage(limit, offset)
+
+    override suspend fun bankOpeningBalancesPage(limit: Int, offset: Int) =
+        dao.bankOpeningBalancesPage(limit, offset)
+
+    override suspend fun bankBalanceAt(endExclusive: String) = dao.bankBalanceAt(endExclusive)
+
+    override suspend fun bankMovementsBetween(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int
+    ) = dao.bankMovementsBetween(startInclusive, endExclusive, limit, offset)
 }

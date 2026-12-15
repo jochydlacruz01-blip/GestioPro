@@ -912,13 +912,14 @@ catch (e: Exception) {
         bankBalanceSnapshot = null
         try {
             val dao = database.gestionProDao()
+            val reporting = RoomEnterpriseReportingDataSource(dao)
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                dao.cashOpeningBalancesPage(10, 0) to dao.bankOpeningBalancesPage(10, 0)
+                reporting.cashOpeningBalancesPage(10, 0) to reporting.bankOpeningBalancesPage(10, 0)
             }
             cashOpeningHistory = loadedOpeningHistory.first
             bankOpeningHistory = loadedOpeningHistory.second
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
-            bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
+            bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { reporting.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
@@ -989,7 +990,7 @@ catch (error: Exception) {
                 val bankRows = mutableListOf<BankMovementRow>()
                 var bankOffset = 0
                 while (true) {
-                    val page = dao.bankMovementsBetween(
+                    val page = reporting.bankMovementsBetween(
                         start + "T00:00:00", end + "T00:00:00", 500, bankOffset
                     )
                     bankRows.addAll(page)
