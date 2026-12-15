@@ -60,6 +60,50 @@ class TransactionCartTest {
         assertEquals(50_000L, cart.single().lineTotalCents)
     }
     @Test
+    fun quantityControlsIncreaseAndDecreaseCartLineByOneUnit() {
+        val product = product(stockMilliUnits = 5_000L)
+        val cart = appendDraftTransactionLine(emptyList(), product, 2_000L, 20_000L, true)
+
+        val increased = adjustDraftTransactionLineQuantity(cart, cart.single(), 1_000L, true)
+        assertEquals(3_000L, increased.single().quantityMilliUnits)
+        assertEquals(60_000L, increased.single().lineTotalCents)
+
+        val decreased = adjustDraftTransactionLineQuantity(increased, increased.single(), -1_000L, true)
+        assertEquals(2_000L, decreased.single().quantityMilliUnits)
+        assertEquals(40_000L, decreased.single().lineTotalCents)
+    }
+
+    @Test
+    fun quantityControlsCannotIncreaseSaleBeyondAvailableStock() {
+        val product = product(stockMilliUnits = 2_000L)
+        val cart = appendDraftTransactionLine(emptyList(), product, 2_000L, 20_000L, true)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            adjustDraftTransactionLineQuantity(cart, cart.single(), 1_000L, true)
+        }
+    }
+
+    @Test
+    fun reducingCartLineToZeroRemovesIt() {
+        val product = product()
+        val cart = appendDraftTransactionLine(emptyList(), product, 1_000L, 20_000L, true)
+
+        val updated = adjustDraftTransactionLineQuantity(cart, cart.single(), -1_000L, true)
+
+        assertEquals(emptyList<DraftTransactionLine>(), updated)
+    }
+
+    @Test
+    fun purchaseQuantityControlsDoNotApplySaleStockLimit() {
+        val product = product(stockMilliUnits = 0L)
+        val cart = appendDraftTransactionLine(emptyList(), product, 1_000L, 20_000L, false)
+
+        val updated = adjustDraftTransactionLineQuantity(cart, cart.single(), 1_000L, false)
+
+        assertEquals(2_000L, updated.single().quantityMilliUnits)
+    }
+
+    @Test
     fun barcodeLookupMatchesTrimmedSkuWithoutMatchingPartialCodes() {
         val product = product()
         assertEquals(product.id, findProductByBarcode(listOf(product), "  sku-1  ")?.id)
