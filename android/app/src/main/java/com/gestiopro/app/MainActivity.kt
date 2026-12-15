@@ -1746,7 +1746,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     }) { Text(if (c.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedCustomerStatementId == c.id) {
-                                    AccountStatementPanel(title = c.name, customerId = c.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
+                                    AccountStatementPanel(title = c.name, customerId = c.id, dataSource = RoomAccountStatementDataSource(database.gestionProDao()), refreshKey = refresh, onChanged = { refresh++ })
                                 }
                             }
                         }
@@ -2100,7 +2100,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     ) { Text(if (supplier.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedSupplierStatementId == supplier.id) {
-                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dao = database.gestionProDao(), refreshKey = refresh, onChanged = { refresh++ })
+                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dataSource = RoomAccountStatementDataSource(database.gestionProDao()), refreshKey = refresh, onChanged = { refresh++ })
                                 }
                             }
                         }
@@ -3655,7 +3655,7 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
 @Composable
 private fun AccountStatementPanel(
     title: String,
-    dao: GestionProDao,
+    dataSource: AccountStatementDataSource,
     refreshKey: Int,
     customerId: String? = null,
     supplierId: String? = null,
@@ -3676,17 +3676,17 @@ private fun AccountStatementPanel(
         try {
             val result = withContext(Dispatchers.IO) {
                 if (customerId != null) {
-                    dao.customerAccountStatement(customerId) to (
-                        dao.customerOpeningBalancePaymentHistory(customerId)
+                    dataSource.customerAccountStatement(customerId) to (
+                        dataSource.customerOpeningBalancePaymentHistory(customerId)
                             .mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allPaymentsForCustomer(customerId)
+                        dataSource.allPaymentsForCustomer(customerId)
                             .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
                     )
                 } else if (supplierId != null) {
-                    dao.supplierAccountStatement(supplierId) to (
-                        dao.supplierOpeningBalancePaymentHistory(supplierId)
+                    dataSource.supplierAccountStatement(supplierId) to (
+                        dataSource.supplierOpeningBalancePaymentHistory(supplierId)
                             .mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allSupplierPaymentsForSupplier(supplierId)
+                        dataSource.allSupplierPaymentsForSupplier(supplierId)
                             .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
                     )
                 } else emptyList<AccountStatementRow>() to emptySet()
@@ -3779,19 +3779,19 @@ catch (error: Exception) {
                             try {
                                 withContext(Dispatchers.IO) {
                                     if (customerId != null && row.operationType == "Abono") {
-                                        dao.reverseSalePayment(
+                                        dataSource.reverseSalePayment(
                                             row.referenceId, LocalDateTime.now().toString(), reversalReason
                                         )
                                     } else if (customerId != null) {
-                                        dao.reverseCustomerOpeningBalancePayment(
+                                        dataSource.reverseCustomerOpeningBalancePayment(
                                             row.referenceId, LocalDateTime.now().toString(), reversalReason
                                         )
                                     } else if (supplierId != null && row.operationType == "Pago") {
-                                        dao.reverseSupplierPayment(
+                                        dataSource.reverseSupplierPayment(
                                             row.referenceId, LocalDateTime.now().toString(), reversalReason
                                         )
                                     } else if (supplierId != null) {
-                                        dao.reverseSupplierOpeningBalancePayment(
+                                        dataSource.reverseSupplierOpeningBalancePayment(
                                             row.referenceId, LocalDateTime.now().toString(), reversalReason
                                         )
                                     } else error("No se identificó la cuenta que se va a corregir.")
