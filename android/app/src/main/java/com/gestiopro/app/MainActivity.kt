@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -4640,16 +4641,21 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
             )
             if (recentlySold.isNotEmpty()) {
-                Text("Últimos productos vendidos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Text("Acceso rápido · recientes", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     recentlySold.forEach { recent ->
                         AssistChip(
                             onClick = { addScannedProduct(recent) },
-                            label = { Text(recent.name + " · " + money(recent.priceCents), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            label = {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(recent.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(money(recent.priceCents), maxLines = 1, fontSize = 10.sp, color = Muted)
+                                }
+                            },
                             leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
                         )
                     }
@@ -4782,7 +4788,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
+        Text(
+            if (cart.isEmpty()) "Carrito · vacío" else "Carrito · ${cart.size} línea(s) · ${cart.sumOf { it.quantityMilliUnits }.let(::quantity)} unidades",
+            color = if (cart.isEmpty()) Muted else Blue,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        if (cart.isEmpty()) Text("Agrega productos para comenzar la operación.", color = Muted, fontSize = 12.sp)
         cart.forEach { item ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
