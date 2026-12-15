@@ -57,3 +57,56 @@ The current Room entities are designed for one local business. The inspected ent
 ## Migration gate
 
 Do not change the production schema until the ownership policy is approved in the Enterprise design, all foreign-key paths are mapped, legacy assignment is explicit, and migration tests prove data preservation and isolation. No functional application code was changed by this audit.
+
+## Exact annotation verification (follow-up)
+
+This section was checked against the complete 485-line source file, entity by entity, using each `@Entity` declaration's own annotation block. It supersedes any ambiguity from earlier automated extraction.
+
+### Confirmed global uniqueness and primary-key behavior
+
+- `customers.document` and `suppliers.document` each have a unique index within their own table. They are not one shared namespace. SQLite unique indexes permit multiple NULL values; this does not enforce tenant-scoped uniqueness.
+- `products.sku` is globally unique in the current local database.
+- `payments.externalReference` and `supplier_payments.externalReference` are separately unique per table; nullable values can repeat as NULL.
+- `customer_opening_balance_payments.externalReference` and `supplier_opening_balance_payments.externalReference` are unique within their respective tables.
+- `reversalOfPaymentId` is unique separately in each opening-balance payment table. This supports at most one row referring to a given non-NULL reversal target in that table; it does not itself prove that the target exists or that it belongs to the same customer/supplier.
+- `production_batches.operationId` is unique in the current database.
+- `period_closings.month` is unique in the current database.
+- `product_barcodes.barcode` is the primary key and is declared with SQLite NOCASE collation, so barcode identity is globally unique case-insensitively in this database.
+- Every entity's `id` primary key is a single-column key. There are no composite tenant/branch primary keys or unique ownership keys in the inspected declarations.
+
+### Confirmed foreign-key coverage and notable omissions
+
+The declared foreign keys are:
+
+- `sales.customerId → customers.id` (nullable child column).
+- `sale_lines.saleId → sales.id`; `sale_lines.productId → products.id`.
+- `payments.saleId → sales.id`.
+- `purchases.supplierId → suppliers.id` (nullable child column).
+- `purchase_lines.purchaseId → purchases.id`; `purchase_lines.productId → products.id`.
+- `supplier_payments.purchaseId → purchases.id`.
+- Customer/supplier opening-balance payment rows reference their corresponding customer/supplier.
+- `stock_movements.productId → products.id`.
+- `sales_returns.saleId → sales.id`.
+- `sale_return_lines.returnId → sales_returns.id`; `sale_return_lines.productId → products.id`.
+- `purchase_returns.purchaseId → purchases.id`.
+- `purchase_return_lines.returnId → purchase_returns.id`; `purchase_return_lines.purchaseLineId → purchase_lines.id`; `purchase_return_lines.productId → products.id`.
+- `production_batches.productId → products.id`.
+- `production_consumptions.batchId → production_batches.id`; `production_consumptions.productId → products.id`.
+- `product_barcodes.productId → products.id`.
+
+Important missing constraints visible in the declarations:
+
+1. `ProductEntity.supplierId` has an index but no declared foreign key to `suppliers.id`.
+2. `SaleReturnLineEntity.saleLineId` has an index but no declared foreign key to `sale_lines.id`. Therefore Room/SQLite does not enforce that a returned sale line exists or belongs to the sale referenced by the return header.
+3. `CustomerOpeningBalancePaymentEntity.reversalOfPaymentId` and `SupplierOpeningBalancePaymentEntity.reversalOfPaymentId` have unique indexes but no declared self-referencing foreign keys.
+4. The current declarations do not include tenant or branch ownership columns, composite foreign keys, or tenant/branch-consistent parent keys.
+
+### Implications for Enterprise design
+
+- Do not simply add `tenantId` to each entity and retain the current single-column foreign keys. The target schema must use ownership-aware candidate keys and composite references where parent/child ownership must match.
+- Decide whether barcode uniqueness is tenant-wide or branch-specific before replacing the current global NOCASE primary key. Preserve normalization/collation semantics deliberately.
+- Decide the intended scope of SKU, customer/supplier document, external idempotency references, reversal references, production operation IDs, and closing period keys before creating replacement indexes.
+- Review whether the missing supplier and sale-line references are intentional legacy behavior or integrity gaps. Any new constraints require migration preflight against existing rows; do not silently reject or rewrite legacy data.
+- Add negative migration/database tests for missing parents, cross-tenant parent references, cross-branch parent references, duplicate scoped identifiers, case-variant barcodes, orphan supplier IDs, and orphan returned sale-line IDs.
+
+**Verification boundary:** this is a static inspection of the Room entity annotations. It does not prove that every DAO write path validates these relationships, nor does it inspect generated SQLite schema, historical migration outcomes, or runtime database contents. Those remain separate audit tasks. No application code or database schema was changed.
