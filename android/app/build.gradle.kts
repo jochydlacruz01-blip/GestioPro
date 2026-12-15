@@ -54,6 +54,10 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-functions")
+    // Firebase account sign-in uses Android Credential Manager (stable APIs).
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
