@@ -7,11 +7,12 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/app.js && node --check src/play-api.js && node --check src/repository.js && node --check src/entitlement.js"
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/play-api.js && node --check src/repository.js && node --check src/entitlement.js && node --check src/rtdn.js && node --check src/token-crypto.js"
   },
   "dependencies": {
     "express": "^5.1.0",
     "firebase-admin": "^13.4.0",
+    "google-auth-library": "^9.15.1",
     "googleapis": "^150.0.1",
     "pg": "^8.16.3"
   }
