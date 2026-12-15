@@ -835,8 +835,35 @@ class RestoreRecoveryInstrumentedTest {
         }
 
         try {
-            // Schema 24 backups remain valid and are upgraded by the restore migration path.
+            // Current v29 backups must include the new Services and Agenda tables.
             com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
+            val missingFeatureTable = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                missingFeatureTable.execSQL("DROP TABLE services")
+            } finally {
+                missingFeatureTable.close()
+            }
+            assertTrue(
+                "Un respaldo v29 sin el catálogo de servicios debe rechazarse.",
+                runCatching { com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot) }.isFailure
+            )
+            val restoreFeatureTable = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                restoreFeatureTable.execSQL("CREATE TABLE services (id TEXT PRIMARY KEY)")
+            } finally {
+                restoreFeatureTable.close()
+            }
+            com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
+
+            // Schema 24 backups remain valid and are upgraded by the restore migration path.
             val versioned = android.database.sqlite.SQLiteDatabase.openDatabase(
                 snapshot.absolutePath,
                 null,
