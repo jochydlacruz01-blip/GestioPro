@@ -117,3 +117,23 @@ internal class RoomEnterpriseOpeningBalancePaymentActions(
     override suspend fun supplierOperationExists(supplierId: String, externalReference: String) =
         dao.supplierOpeningBalancePaymentHistory(supplierId).any { it.externalReference == externalReference }
 }
+
+
+/** Commands for customer receivables and supplier payables; preserves Room validation and ledger semantics. */
+internal interface EnterpriseTransactionPaymentActions {
+    suspend fun registerSalePayment(saleId: String, amountCents: Long, paidAt: String, note: String, externalReference: String?, paymentMethod: String): com.gestiopro.app.domain.PaymentValidation
+    suspend fun registerPurchasePayment(purchaseId: String, amountCents: Long, paidAt: String, note: String, externalReference: String?, paymentMethod: String): com.gestiopro.app.domain.PaymentValidation
+    suspend fun salePaymentOperationExists(saleId: String, externalReference: String): Boolean
+    suspend fun purchasePaymentOperationExists(purchaseId: String, externalReference: String): Boolean
+}
+
+internal class RoomEnterpriseTransactionPaymentActions(private val dao: GestionProDao) : EnterpriseTransactionPaymentActions {
+    override suspend fun registerSalePayment(saleId: String, amountCents: Long, paidAt: String, note: String, externalReference: String?, paymentMethod: String) =
+        dao.registerPayment(saleId, amountCents, paidAt, note, externalReference, paymentMethod)
+    override suspend fun registerPurchasePayment(purchaseId: String, amountCents: Long, paidAt: String, note: String, externalReference: String?, paymentMethod: String) =
+        dao.registerSupplierPayment(purchaseId, amountCents, paidAt, note, externalReference, paymentMethod)
+    override suspend fun salePaymentOperationExists(saleId: String, externalReference: String) =
+        dao.paymentHistoryForSale(saleId).any { it.externalReference == externalReference }
+    override suspend fun purchasePaymentOperationExists(purchaseId: String, externalReference: String) =
+        dao.supplierPaymentsForPurchase(purchaseId).any { it.externalReference == externalReference }
+}

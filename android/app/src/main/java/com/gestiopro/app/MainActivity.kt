@@ -2510,17 +2510,15 @@ catch (failure: Exception) {
                         item {
                             PaymentEditor(receivables, customers) { saleId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    val dao = database.gestionProDao()
+                                    val actions = RoomEnterpriseTransactionPaymentActions(database.gestionProDao())
                                     try {
-                                        dao.registerPayment(
+                                        actions.registerSalePayment(
                                             saleId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
-                                        val alreadyApplied = dao.paymentHistoryForSale(saleId).any {
-                                            it.externalReference == operationKey
-                                        }
+                                        val alreadyApplied = actions.salePaymentOperationExists(saleId, operationKey)
                                         if (alreadyApplied) null else throw failure
                                     }
                                 }
@@ -2649,17 +2647,15 @@ catch (failure: Exception) {
                         item {
                             SupplierPaymentEditor(payables, suppliers) { purchaseId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    val dao = database.gestionProDao()
+                                    val actions = RoomEnterpriseTransactionPaymentActions(database.gestionProDao())
                                     try {
-                                        dao.registerSupplierPayment(
+                                        actions.registerPurchasePayment(
                                             purchaseId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
-                                        val alreadyApplied = dao.supplierPaymentsForPurchase(purchaseId).any {
-                                            it.externalReference == operationKey
-                                        }
+                                        val alreadyApplied = actions.purchasePaymentOperationExists(purchaseId, operationKey)
                                         if (alreadyApplied) null else throw failure
                                     }
                                 }
