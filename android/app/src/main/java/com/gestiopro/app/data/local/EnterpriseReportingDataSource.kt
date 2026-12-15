@@ -35,6 +35,14 @@ interface EnterpriseReportingDataSource {
         limit: Int = 50,
         offset: Int = 0
     ): List<BankMovementRow>
+
+    suspend fun dashboardSummary(localDate: String): DashboardSummary
+
+    suspend fun monthlySalesTotals(): List<MonthlyAmount>
+
+    suspend fun monthlyPurchaseTotals(): List<MonthlyAmount>
+
+    suspend fun recentBusinessActivities(limit: Int): List<ReportTransactionRow>
 }
 
 /** Behavior-preserving adapter over the current Room queries. */
@@ -78,4 +86,12 @@ internal class RoomEnterpriseReportingDataSource(
         limit: Int,
         offset: Int
     ) = dao.bankMovementsBetween(startInclusive, endExclusive, limit, offset)
+
+    override suspend fun dashboardSummary(localDate: String) = dao.dashboardSummary(localDate)
+
+    override suspend fun monthlySalesTotals() = dao.monthlySalesTotals()
+
+    override suspend fun monthlyPurchaseTotals() = dao.monthlyPurchaseTotals()
+
+    override suspend fun recentBusinessActivities(limit: Int) = dao.recentBusinessActivities(limit)
 }

@@ -270,6 +270,8 @@ private data class DashboardLoad(
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
     val recentActivities: List<ReportTransactionRow>,
+    val monthlySalesHistory: List<MonthlyAmount>,
+    val monthlyPurchaseHistory: List<MonthlyAmount>,
 )
 
 @Composable
@@ -859,11 +861,11 @@ catch (error: Exception) {
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
             val demandStart = today.minusDays(90).toString()
             val loaded = withContext(Dispatchers.IO) {
-                val salesHistory = dao.monthlySalesTotals()
-                val purchaseHistory = dao.monthlyPurchaseTotals()
+                val salesHistory = reporting.monthlySalesTotals()
+                val purchaseHistory = reporting.monthlyPurchaseTotals()
                 val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
-                    summary = dao.dashboardSummary(today.toString()),
+                    summary = reporting.dashboardSummary(today.toString()),
                     customers = dao.allCustomers(),
                     products = dao.allProducts(),
                     suppliers = dao.allSuppliers(),
@@ -878,7 +880,9 @@ catch (error: Exception) {
                     previousClosing = dao.periodClosingForMonth(previousMonth),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
-                    recentActivities = dao.recentBusinessActivities(10),
+                    recentActivities = reporting.recentBusinessActivities(10),
+                    monthlySalesHistory = salesHistory,
+                    monthlyPurchaseHistory = purchaseHistory,
                 )
             }
             summary = loaded.summary
@@ -898,8 +902,8 @@ catch (error: Exception) {
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
             recentActivities = loaded.recentActivities
-            monthlySalesHistory = withContext(Dispatchers.IO) { dao.monthlySalesTotals() }
-            monthlyPurchaseHistory = withContext(Dispatchers.IO) { dao.monthlyPurchaseTotals() }
+            monthlySalesHistory = loaded.monthlySalesHistory
+            monthlyPurchaseHistory = loaded.monthlyPurchaseHistory
             failure = null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) {
