@@ -2540,7 +2540,7 @@ catch (failure: Exception) {
                         items(receivables, key = { it.id }) { sale ->
                             val customer = customers.firstOrNull { it.id == sale.customerId }
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                SaleReceivableHistoryCard(sale, customer?.name ?: "Venta directa", database.gestionProDao(), refresh)
+                                SaleReceivableHistoryCard(sale, customer?.name ?: "Venta directa", RoomTransactionHistoryDataSource(database.gestionProDao()), refresh)
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank() && products.any { it.active },
                                     onClick = {
@@ -2679,7 +2679,7 @@ catch (failure: Exception) {
                         item { Text("Compras pendientes: " + payables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (payables.isEmpty()) item { PanelCard("Sin cuentas pendientes", "No hay compras con saldo pendiente.") }
                         items(payables, key = { it.id }) { purchase ->
-                            SupplierPayableHistoryCard(purchase, suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor", database.gestionProDao(), refresh)
+                            SupplierPayableHistoryCard(purchase, suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor", RoomTransactionHistoryDataSource(database.gestionProDao()), refresh)
                         }
                     }
                     Section.CASH_FLOW -> {
@@ -3573,12 +3573,12 @@ private fun PurchaseReturnHistoryInline(purchaseId: String, dataSource: Transact
 }
 
 @Composable
-private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, dao: GestionProDao, refreshKey: Int) {
+private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, dataSource: TransactionHistoryDataSource, refreshKey: Int) {
     var payments by remember(sale.id) { mutableStateOf(emptyList<PaymentEntity>()) }
     var returns by remember(sale.id) { mutableStateOf(emptyList<SaleReturnEntity>()) }
     LaunchedEffect(sale.id, refreshKey) {
         val history = withContext(Dispatchers.IO) {
-            dao.paymentHistoryForSale(sale.id) to dao.saleReturnsForSale(sale.id)
+            dataSource.paymentHistoryForSale(sale.id) to dataSource.saleReturnsForSale(sale.id)
         }
         payments = history.first
         returns = history.second
@@ -3613,12 +3613,12 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
 }
 
 @Composable
-private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: String, dao: GestionProDao, refreshKey: Int) {
+private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: String, dataSource: TransactionHistoryDataSource, refreshKey: Int) {
     var payments by remember(purchase.id) { mutableStateOf(emptyList<SupplierPaymentEntity>()) }
     var returns by remember(purchase.id) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
     LaunchedEffect(purchase.id, refreshKey) {
         val history = withContext(Dispatchers.IO) {
-            dao.supplierPaymentsForPurchase(purchase.id) to dao.purchaseReturnsForPurchase(purchase.id)
+            dataSource.supplierPaymentsForPurchase(purchase.id) to dataSource.purchaseReturnsForPurchase(purchase.id)
         }
         payments = history.first
         returns = history.second
