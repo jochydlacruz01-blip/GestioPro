@@ -84,6 +84,25 @@ class ForecastMathTest {
     }
 
     @Test
+    fun availabilityPercentUsesPositiveStockNotReorderPoint() {
+        assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+        assertEquals(50, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(4, 2))
+        assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(5, 0))
+    }
+
+    @Test
+    fun emptyInventoryHasZeroAvailabilityPercent() {
+        assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(0, 0))
+    }
+
+    @Test
+    fun availabilityPercentRejectsInvalidCounts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(2, 3)
+        }
+    }
+
+    @Test
     fun requiresAtLeastThreeMonths() {
         assertNull(forecastNextMonth(listOf(10_000L, 12_000L)))
     }
