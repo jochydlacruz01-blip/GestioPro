@@ -2254,7 +2254,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                             draft.condition
                                         )
                                     }
-                                    withContext(Dispatchers.IO) { database.gestionProDao().createSaleReturn(ret, returnLines) }
+                                    withContext(Dispatchers.IO) { RoomEnterpriseReturnActions(database.gestionProDao()).createSaleReturn(ret, returnLines) }
                                     message = "Devolución registrada: ${drafts.size} artículo(s); saldos e inventario actualizados."
                                     refresh++
                                 }
@@ -2296,7 +2296,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         )
                                     }
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().createPurchaseReturn(header, returnLines)
+                                        RoomEnterpriseReturnActions(database.gestionProDao()).createPurchaseReturn(header, returnLines)
                                     }
                                     message = "Devolución al proveedor registrada: ${drafts.size} artículo(s); inventario y saldo actualizados."
                                     refresh++

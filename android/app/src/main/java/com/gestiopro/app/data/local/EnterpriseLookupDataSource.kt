@@ -137,3 +137,35 @@ internal class RoomEnterpriseTransactionPaymentActions(private val dao: GestionP
     override suspend fun purchasePaymentOperationExists(purchaseId: String, externalReference: String) =
         dao.supplierPaymentsForPurchase(purchaseId).any { it.externalReference == externalReference }
 }
+
+
+/** Commands for sales and supplier returns; Room retains all validation and atomic ledger updates. */
+internal interface EnterpriseReturnActions {
+    suspend fun createSaleReturn(
+        saleReturn: SaleReturnEntity,
+        lines: List<SaleReturnLineEntity>
+    )
+    suspend fun createPurchaseReturn(
+        purchaseReturn: PurchaseReturnEntity,
+        lines: List<PurchaseReturnLineEntity>
+    )
+}
+
+/** Behavior-preserving adapter over the existing transactional return operations. */
+internal class RoomEnterpriseReturnActions(
+    private val dao: GestionProDao
+) : EnterpriseReturnActions {
+    override suspend fun createSaleReturn(
+        saleReturn: SaleReturnEntity,
+        lines: List<SaleReturnLineEntity>
+    ) {
+        dao.createSaleReturn(saleReturn, lines)
+    }
+
+    override suspend fun createPurchaseReturn(
+        purchaseReturn: PurchaseReturnEntity,
+        lines: List<PurchaseReturnLineEntity>
+    ) {
+        dao.createPurchaseReturn(purchaseReturn, lines)
+    }
+}
