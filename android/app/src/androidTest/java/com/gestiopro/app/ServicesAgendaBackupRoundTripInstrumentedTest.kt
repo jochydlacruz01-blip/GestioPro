@@ -9,6 +9,7 @@ import com.gestiopro.app.data.local.CustomerEntity
 import com.gestiopro.app.data.local.DatabaseTransfer
 import com.gestiopro.app.data.local.GestionProDatabase
 import com.gestiopro.app.data.local.ModuleFeatureSettingsEntity
+import com.gestiopro.app.data.local.ServiceCategoryEntity
 import com.gestiopro.app.data.local.ServiceEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,6 +37,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         val dao = GestionProDatabase.getInstance(context).gestionProDao()
         val customerId = "backup-service-customer"
         val serviceId = "backup-service-makeup"
+        val categoryId = "backup-service-category"
         val appointmentId = "backup-service-appointment"
         val noteId = "backup-service-note"
 
@@ -44,6 +46,16 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
                 id = customerId,
                 name = "Cliente de prueba de respaldo",
                 createdAt = timestamp
+            )
+        )
+        dao.insertServiceCategory(
+            ServiceCategoryEntity(
+                id = categoryId,
+                name = "Belleza",
+                description = "Servicios estéticos y cuidado personal",
+                active = true,
+                createdAt = timestamp,
+                updatedAt = timestamp
             )
         )
         dao.insertService(
@@ -57,7 +69,8 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
                 durationMinutes = 60,
                 active = true,
                 createdAt = timestamp,
-                updatedAt = timestamp
+                updatedAt = timestamp,
+                categoryId = categoryId
             )
         )
         dao.insertAppointment(
@@ -138,6 +151,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
 
         val restoredDao = GestionProDatabase.getInstance(context).gestionProDao()
         val restoredServices = restoredDao.allServices()
+        val restoredCategories = restoredDao.allServiceCategories()
         val restoredAppointments = restoredDao.allAppointments()
         val restoredNotes = restoredDao.allBusinessNotes()
         val restoredFlags = restoredDao.moduleFeatureSettings()
@@ -145,6 +159,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         // DatabaseTransfer.restore closes the previous Room instance. Accessing the DAO
         // here opens the restored database again, so these assertions also cover reopen.
         assertEquals(listOf(serviceId), restoredServices.map { it.id })
+        assertEquals(listOf(categoryId), restoredCategories.map { it.id })
         assertEquals(listOf(appointmentId), restoredAppointments.map { it.id })
         assertEquals(listOf(noteId), restoredNotes.map { it.id })
         assertFalse(restoredServices.any { it.id == "backup-service-after-snapshot" })
@@ -159,6 +174,28 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         assertEquals(true, restoredService.active)
         assertEquals(timestamp, restoredService.createdAt)
         assertEquals(timestamp, restoredService.updatedAt)
+        assertEquals(categoryId, restoredService.categoryId)
+
+        val restoredCategory = restoredCategories.single()
+        assertEquals("Belleza", restoredCategory.name)
+        assertEquals("Servicios estéticos y cuidado personal", restoredCategory.description)
+        assertEquals(true, restoredCategory.active)
+
+        // Catalog maintenance is editable and archival preserves existing records.
+        assertEquals(1, restoredDao.updateService(
+            serviceId, "Maquillaje profesional", "Belleza", categoryId,
+            "Servicio actualizado", 300000L, 60000L, 90, timestamp
+        ))
+        assertEquals(1, restoredDao.updateServiceCategory(
+            categoryId, "Estética", "Belleza y cuidado personal", timestamp
+        ))
+        assertEquals("Maquillaje profesional", restoredDao.serviceById(serviceId)!!.name)
+        assertEquals("Estética", restoredDao.serviceCategoryById(categoryId)!!.name)
+        assertEquals(1, restoredDao.setServiceActive(serviceId, false, timestamp))
+        assertEquals(1, restoredDao.setServiceCategoryActive(categoryId, false, timestamp))
+        assertFalse(restoredDao.activeServices().any { it.id == serviceId })
+        assertFalse(restoredDao.activeServiceCategories().any { it.id == categoryId })
+        assertEquals(serviceId, restoredDao.allServices().single().id)
 
         val restoredAppointment = restoredAppointments.single()
         assertEquals(customerId, restoredAppointment.customerId)
