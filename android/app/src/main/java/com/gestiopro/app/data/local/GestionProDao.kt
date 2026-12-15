@@ -3464,6 +3464,9 @@ abstract class GestionProDao {
     @Query("UPDATE service_categories SET name = :name, description = :description, updatedAt = :updatedAt WHERE id = :categoryId")
     abstract suspend fun updateServiceCategory(categoryId: String, name: String, description: String, updatedAt: String): Int
 
+    @Query("UPDATE services SET category = :categoryName WHERE categoryId = :categoryId")
+    abstract suspend fun updateServicesCategoryLabel(categoryId: String, categoryName: String): Int
+
     @Query("UPDATE service_categories SET active = :active, updatedAt = :updatedAt WHERE id = :categoryId")
     abstract suspend fun setServiceCategoryActive(categoryId: String, active: Boolean, updatedAt: String): Int
 
