@@ -46,7 +46,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.01.00"))
     // Firebase is intentionally scoped to the isolated Demo branch/application.
-    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation(platform("com.google.firebase:firebase-bom:34.19.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-functions")
