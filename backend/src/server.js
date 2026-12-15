@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { initializeApp, applicationDefault, cert, getApps } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { Pool } from "pg";
+import { createApp } from "./app.js";
+import { createPlayPublisher } from "./play-api.js";
+import { PurchaseOwnershipRepository } from "./repository.js";
+
+function required(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+function loadFirebaseAdmin() {
+  if (getApps().length) return getAuth();
+  const projectId = required("FIREBASE_PROJECT_ID");
+  const encoded = process.env.FIREBASE_SERVICE_ACCOUNT_JSON_B64;
+  const credential = encoded
+    ? cert(JSON.parse(Buffer.from(encoded, "base64").toString("utf8")))
+    : applicationDefault();
+  initializeApp({ credential, projectId });
+  return getAuth();
+}
+
+function loadPlayCredentials() {
+  return JSON.parse(Buffer.from(required("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_B64"), "base64").toString("utf8"));
+}
+
+const pool = new Pool({ connectionString: required("DATABASE_URL"), ssl: { rejectUnauthorized: true } });
+const repository = new PurchaseOwnershipRepository(pool);
+const firebaseAuth = loadFirebaseAdmin();
+const publisher = createPlayPublisher({ credentials: loadPlayCredentials() });
+const app = createApp({ firebaseAuth, publisher, repository });
+const port = Number(process.env.PORT ?? 8080);
+
+const server = app.listen(port, "0.0.0.0", () => {
+  process.stdout.write(`PrimordiaSyn billing verification service listening on port ${port}\n`);
+});
+
+async function shutdown() {
+  server.close(async () => {
+    await repository.close();
+    process.exit(0);
+  });
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
