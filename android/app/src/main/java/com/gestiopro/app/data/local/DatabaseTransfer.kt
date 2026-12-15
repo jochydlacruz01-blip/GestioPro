@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 29
+    private const val SUPPORTED_SCHEMA_VERSION = 30
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -482,6 +482,7 @@ object DatabaseTransfer {
                     "services", "appointments", "business_notes", "module_feature_settings"
                 )
             }
+            if (backupSchemaVersion >= 30) requiredTables += "service_categories"
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
@@ -504,7 +505,7 @@ object DatabaseTransfer {
                 "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId"),
                 "production_batches" to setOf("additionalCostCents")
             )
-            val schemaSpecificColumns = if (backupSchemaVersion >= 25) {
+            val schemaSpecificColumns = (if (backupSchemaVersion >= 25) {
                 mapOf(
                     "customer_opening_balance_payments" to setOf("reversalOfPaymentId"),
                     "supplier_opening_balance_payments" to setOf("reversalOfPaymentId")
