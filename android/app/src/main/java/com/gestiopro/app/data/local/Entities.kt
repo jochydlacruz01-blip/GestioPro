@@ -464,3 +464,21 @@ data class ProductionConsumptionEntity(
     val unitCostCents: Long,
     val totalCostCents: Long
 )
+
+@Entity(
+    tableName = "product_barcodes",
+    foreignKeys = [ForeignKey(
+        entity = ProductEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["productId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index(value = ["barcode"], unique = true), Index(value = ["productId"])]
+)
+data class ProductBarcodeEntity(
+    @PrimaryKey
+    @ColumnInfo(collate = ColumnInfo.NOCASE)
+    val barcode: String,
+    val productId: String,
+    val createdAt: String
+)
