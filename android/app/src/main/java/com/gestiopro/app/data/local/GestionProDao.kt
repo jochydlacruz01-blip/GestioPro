@@ -237,7 +237,7 @@ abstract class GestionProDao {
 
     /** Creates a product and records its opening stock as an auditable inventory movement. */
     @Transaction
-    open suspend fun createProductWithOpeningStock(product: ProductEntity) {
+    open suspend fun createProductWithOpeningStock(product: ProductEntity, additionalBarcodes: List<String> = emptyList()) {
         requireOpenPeriod(product.updatedAt)
         require(product.sku.isNotBlank()) { "El código SKU es obligatorio." }
         require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
@@ -247,8 +247,21 @@ abstract class GestionProDao {
         require(product.safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
         require(product.updatedAt.isNotBlank()) { "La fecha de registro es obligatoria." }
         val normalizedSku = product.sku.trim()
+        val normalizedBarcodes = (listOf(normalizedSku) + additionalBarcodes)
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+        require(normalizedBarcodes.distinctBy { it.lowercase(java.util.Locale.ROOT) }.size == normalizedBarcodes.size) {
+            "El producto contiene códigos de barras repetidos."
+        }
+        normalizedBarcodes.forEach { code ->
+            require(productIdForBarcode(code) == null) {
+                "El código de barras $code ya está asignado a otro producto."
+            }
+        }
         insertProduct(product.copy(sku = normalizedSku, name = product.name.trim()))
-        insertProductBarcode(ProductBarcodeEntity(normalizedSku, product.id, product.updatedAt))
+        normalizedBarcodes.forEach { code ->
+            insertProductBarcode(ProductBarcodeEntity(code, product.id, product.updatedAt))
+        }
         if (product.stockMilliUnits > 0L) {
             insertStockMovements(listOf(StockMovementEntity(
                 id = UUID.randomUUID().toString(),
