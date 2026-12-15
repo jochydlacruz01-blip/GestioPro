@@ -14,20 +14,19 @@ Estado: especificación técnica; no hay backend desplegado ni credenciales conf
 
 `POST /v1/google-play/subscriptions/verify`
 
-Autenticación: sesión de cuenta de PrimordiaSyn, aún por definir. No confiar en un accountId enviado sin autenticar.
+Autenticación: Firebase ID token en `Authorization: Bearer <token>`. El servidor valida firma, issuer, audience, expiración y revocación; la identidad se deriva exclusivamente del `uid` verificado. No aceptar un identificador de cuenta/negocio enviado por el cliente.
 
-Request conceptual:
-- `packageName`: validado por el servidor contra `com.gestiopro.app` (no confiar en el valor enviado).
-- `productId`: validado contra la lista permitida.
-- `purchaseToken`: token recibido de Google Play Billing. Tratar como secreto; TLS obligatorio; no escribirlo en logs.
+Request implementado en el contrato OpenAPI (`docs/PLAY_BILLING_VERIFY_API.yaml`):
+- `purchaseToken`: único campo del cuerpo JSON. Tratarlo como secreto; TLS obligatorio; no escribirlo en logs.
+- El servidor fija `packageName` en `com.gestiopro.app` y valida el `productId` obtenido de Google Play contra `primordiasyn_subscription`; ninguno se acepta desde el cliente.
 
 El backend:
 1. Verifica la identidad del usuario/negocio.
 2. Llama a Google Play Developer API `purchases.subscriptionsv2.get` con package name y purchase token.
 3. Comprueba producto, estado, fechas, acknowledgement y vínculo con tokens anteriores cuando aplique.
 4. Impide asociar el mismo token a múltiples negocios/cuentas.
-5. Reconoce y procesa la compra una sola vez.
-6. Acknowledges una nueva compra dentro del plazo requerido, preferiblemente desde backend.
+5. Asocia el token de forma única al `uid` autenticado; solicitudes repetidas del mismo propietario son idempotentes y un token de otro propietario se rechaza.
+6. Reconoce y procesa la compra una sola vez. Acknowledges una nueva compra dentro del plazo requerido, preferiblemente desde backend y sólo después de validar el estado con Google Play.
 7. Guarda un registro mínimo auditable y devuelve el entitlement actual.
 
 Response conceptual:
