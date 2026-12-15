@@ -1617,7 +1617,7 @@ catch (error: Exception) {
                                     withContext(Dispatchers.IO) {
                                         val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                         val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                        database.gestionProDao().insertCustomer(CustomerEntity(
+                                        RoomEnterpriseDirectoryActions(database.gestionProDao()).insertCustomer(CustomerEntity(
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -1737,7 +1737,7 @@ catch (error: Exception) {
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (c.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
                                             try {
-                                                withContext(Dispatchers.IO) { database.gestionProDao().setCustomerActive(c.id, !c.active) }
+                                                withContext(Dispatchers.IO) { RoomEnterpriseDirectoryActions(database.gestionProDao()).setCustomerActive(c.id, !c.active) }
                                                 message = if (c.active) "Cliente archivado; su historial se conserva." else "Cliente reactivado."
                                                 refresh++
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -1993,7 +1993,7 @@ catch (error: Exception) {
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
                                                 try {
-                                                    withContext(Dispatchers.IO) { database.gestionProDao().setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
+                                                    withContext(Dispatchers.IO) { RoomEnterpriseDirectoryActions(database.gestionProDao()).setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
                                                     message = if (p.active) "Producto archivado; se conserva su historial." else "Producto reactivado."
                                                     refresh++
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -2026,7 +2026,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 withContext(Dispatchers.IO) {
                                     val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                     val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                    database.gestionProDao().insertSupplier(SupplierEntity(
+                                    RoomEnterpriseDirectoryActions(database.gestionProDao()).insertSupplier(SupplierEntity(
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -2090,7 +2090,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         onClick = {
                                             transferScope.launch {
                                                 try {
-                                                    withContext(Dispatchers.IO) { database.gestionProDao().setSupplierActive(supplier.id, !supplier.active) }
+                                                    withContext(Dispatchers.IO) { RoomEnterpriseDirectoryActions(database.gestionProDao()).setSupplierActive(supplier.id, !supplier.active) }
                                                     message = if (supplier.active) "Proveedor archivado; su historial se conserva." else "Proveedor reactivado."
                                                     refresh++
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
