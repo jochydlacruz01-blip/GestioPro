@@ -95,14 +95,14 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         )
 
         val encryptedBackup = ByteArrayOutputStream()
-        DatabaseTransfer.export(context, encryptedBackup, "SrvAgenda29!".toCharArray())
+        DatabaseTransfer.export(context, encryptedBackup, "SAG029".toCharArray())
         val backupBytes = encryptedBackup.toByteArray()
         assert(backupBytes.isNotEmpty())
 
         DatabaseTransfer.verifyBackup(
             context,
             ByteArrayInputStream(backupBytes),
-            "SrvAgenda29!".toCharArray()
+            "SAG029".toCharArray()
         )
 
         // Mutate the live database after the snapshot. Restore must return the exact saved state.
@@ -132,7 +132,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         DatabaseTransfer.restore(
             context,
             ByteArrayInputStream(backupBytes),
-            "SrvAgenda29!".toCharArray()
+            "SAG029".toCharArray()
         )
 
         val restoredDao = GestionProDatabase.getInstance(context).gestionProDao()
