@@ -477,6 +477,11 @@ object DatabaseTransfer {
                 "production_batches", "production_consumptions"
             )
             if (backupSchemaVersion >= 28) requiredTables += "product_barcodes"
+            if (backupSchemaVersion >= 29) {
+                requiredTables += setOf(
+                    "services", "appointments", "business_notes", "module_feature_settings"
+                )
+            }
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
