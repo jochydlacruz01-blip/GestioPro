@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.gestiopro.app.data.local.AppointmentEntity
 import com.gestiopro.app.data.local.BusinessNoteEntity
 import com.gestiopro.app.data.local.CustomerEntity
+import com.gestiopro.app.data.local.DatabaseTransfer
 import com.gestiopro.app.data.local.GestionProDatabase
 import com.gestiopro.app.data.local.ModuleFeatureSettingsEntity
 import com.gestiopro.app.data.local.ServiceEntity
@@ -94,7 +95,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         )
 
         val encryptedBackup = ByteArrayOutputStream()
-        DatabaseTransfer.export(context, encryptedBackup, "SrvAgenda29!" .toCharArray())
+        DatabaseTransfer.export(context, encryptedBackup, "SrvAgenda29!".toCharArray())
         val backupBytes = encryptedBackup.toByteArray()
         assert(backupBytes.isNotEmpty())
 
