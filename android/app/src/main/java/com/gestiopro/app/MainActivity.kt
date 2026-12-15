@@ -3276,7 +3276,7 @@ catch (error: Exception) {
                         colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = {
                         transferScope.launch {
                             try {
-                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidSale(saleToCancel.id, LocalDateTime.now().toString()) }
+                                withContext(Dispatchers.IO) { RoomEnterpriseCancellationActions(database.gestionProDao()).cancelUnpaidSale(saleToCancel.id, LocalDateTime.now().toString()) }
                                 saleCancelTarget = null
                                 message = "Venta anulada e inventario restaurado."
                                 refresh++
@@ -3303,7 +3303,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                         colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = {
                         transferScope.launch {
                             try {
-                                withContext(Dispatchers.IO) { database.gestionProDao().cancelUnpaidPurchase(purchaseToCancel.id, LocalDateTime.now().toString()) }
+                                withContext(Dispatchers.IO) { RoomEnterpriseCancellationActions(database.gestionProDao()).cancelUnpaidPurchase(purchaseToCancel.id, LocalDateTime.now().toString()) }
                                 purchaseCancelTarget = null
                                 message = "Compra anulada e inventario revertido."
                                 refresh++

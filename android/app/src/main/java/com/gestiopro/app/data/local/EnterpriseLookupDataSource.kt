@@ -222,6 +222,23 @@ internal class RoomEnterpriseDirectoryActions(
         dao.setProductActive(productId, active, updatedAt)
 }
 
+/** Cancellation commands keep inventory reversal rules inside the existing Room transactions. */
+internal interface EnterpriseCancellationActions {
+    suspend fun cancelUnpaidSale(saleId: String, cancelledAt: String)
+    suspend fun cancelUnpaidPurchase(purchaseId: String, cancelledAt: String)
+}
+
+/** Legacy Room adapter; it does not yet apply tenant or branch authorization. */
+internal class RoomEnterpriseCancellationActions(
+    private val dao: GestionProDao
+) : EnterpriseCancellationActions {
+    override suspend fun cancelUnpaidSale(saleId: String, cancelledAt: String) =
+        dao.cancelUnpaidSale(saleId, cancelledAt)
+
+    override suspend fun cancelUnpaidPurchase(purchaseId: String, cancelledAt: String) =
+        dao.cancelUnpaidPurchase(purchaseId, cancelledAt)
+}
+
 /** Financial period and opening-balance commands; delegates unchanged transactional rules to Room. */
 internal interface EnterpriseFinancialActions {
     suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity)
