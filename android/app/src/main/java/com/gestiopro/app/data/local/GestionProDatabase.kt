@@ -12,6 +12,7 @@ import java.io.File
     entities = [
         CustomerEntity::class,
         ProductEntity::class,
+        ProductBarcodeEntity::class,
         SaleEntity::class,
         SaleLineEntity::class,
         PaymentEntity::class,
@@ -33,7 +34,7 @@ import java.io.File
         ProductionBatchEntity::class,
         ProductionConsumptionEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -431,6 +432,30 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds barcode aliases while preserving every existing product SKU as its first barcode. */
+        internal val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS product_barcodes (
+                        barcode TEXT NOT NULL COLLATE NOCASE,
+                        productId TEXT NOT NULL,
+                        createdAt TEXT NOT NULL,
+                        PRIMARY KEY(barcode),
+                        FOREIGN KEY(productId) REFERENCES products(id)
+                            ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_product_barcodes_productId ON product_barcodes(productId)")
+                db.execSQL("""
+                    INSERT OR IGNORE INTO product_barcodes(barcode, productId, createdAt)
+                    SELECT trim(sku), id, updatedAt
+                    FROM products
+                    WHERE trim(sku) != ''
+                    ORDER BY rowid
+                """.trimIndent())
+            }
+        }
+
         internal val MIGRATION_23_24 = object : Migration(23, 24) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""CREATE TABLE IF NOT EXISTS customer_opening_balance_payments (
@@ -472,7 +497,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27
+            MIGRATION_26_27, MIGRATION_27_28
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
