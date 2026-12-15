@@ -106,7 +106,7 @@ internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: S
     !welcomeAlreadySeen && businessName.isBlank()
 
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SERVICES, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
 
 internal data class MainActivityRetainedState(
     val unlocked: Boolean,
@@ -1128,6 +1128,7 @@ catch (error: Exception) {
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                             val moreEntries = listOf(
                                 "Clientes" to Section.CUSTOMERS,
+                                "Servicios" to Section.SERVICES,
                                 "Proveedores" to Section.SUPPLIERS,
                                 "Compras" to Section.PURCHASES,
                                 "Devoluciones de ventas" to Section.RETURNS,
@@ -1142,6 +1143,7 @@ catch (error: Exception) {
                             moreEntries.forEach { (label, destination) ->
                                 val menuIcon = when (destination) {
                                     Section.CUSTOMERS -> Icons.Filled.People
+                                    Section.SERVICES -> Icons.Filled.Build
                                     Section.SUPPLIERS -> Icons.Filled.Store
                                     Section.PURCHASES -> Icons.Filled.ShoppingBag
                                     Section.RETURNS -> Icons.Filled.Undo
@@ -1467,6 +1469,7 @@ catch (error: Exception) {
                                 Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
                                 Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
                                 Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+        Triple("Servicios", Icons.Filled.Build, Section.SERVICES),
                                 Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
                                 Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
                                 Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
@@ -1751,6 +1754,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 }
                             }
                         }
+                    }
+                    Section.SERVICES -> {
+                        item { ServicesCatalogScreen(database.gestionProDao(), refresh) { refresh++ } }
                     }
                     Section.PRODUCTS -> {
                         item { ReportSectionHeader("Inventario y existencias") }
@@ -6126,11 +6132,246 @@ private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, 
     }
 }
 
+
+@Composable
+private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
+    var categories by remember { mutableStateOf(emptyList<ServiceCategoryEntity>()) }
+    var includeArchived by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var editingService by remember { mutableStateOf<ServiceEntity?>(null) }
+    var showServiceEditor by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<ServiceCategoryEntity?>(null) }
+    var showCategoryEditor by remember { mutableStateOf(false) }
+    var serviceName by rememberSaveable { mutableStateOf("") }
+    var serviceDescription by rememberSaveable { mutableStateOf("") }
+    var servicePrice by rememberSaveable { mutableStateOf("") }
+    var serviceCost by rememberSaveable { mutableStateOf("") }
+    var serviceDuration by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryName by rememberSaveable { mutableStateOf("") }
+    var categoryDescription by rememberSaveable { mutableStateOf("") }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(refreshKey, includeArchived) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { dao.allServices() to dao.allServiceCategories() }
+            services = if (includeArchived) loaded.first else loaded.first.filter { it.active }
+            categories = if (includeArchived) loaded.second else loaded.second.filter { it.active }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message ?: "No se pudo cargar el catálogo de servicios." }
+    }
+
+    fun startNewService() {
+        editingService = null
+        serviceName = ""
+        serviceDescription = ""
+        servicePrice = ""
+        serviceCost = ""
+        serviceDuration = ""
+        selectedCategoryId = categories.firstOrNull { it.active }?.id
+        showServiceEditor = true
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(22.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB18CFF).copy(alpha = 0.65f))
+        ) {
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF17234A), Color(0xFF111A38), Color(0xFF24183F)))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Catálogo de servicios", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Administra los servicios de tu negocio, sus precios y categorías. Los servicios no descuentan inventario.", color = Muted, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { startNewService() }, enabled = categories.any { it.active }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B7BFF), contentColor = Color.White)) {
+                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(5.dp)); Text("Nuevo servicio")
+                    }
+                    OutlinedButton(onClick = { editingCategory = null; categoryName = ""; categoryDescription = ""; showCategoryEditor = true }) {
+                        Icon(Icons.Filled.Category, null); Spacer(Modifier.width(5.dp)); Text("Categorías")
+                    }
+                }
+                if (categories.none { it.active }) Text("Crea primero una categoría para comenzar a registrar servicios.", color = Gold, fontSize = 12.sp)
+            }
+        }
+        if (notice != null) Text(notice!!, color = Green, fontSize = 13.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp)
+        OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar servicio o categoría") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${services.size} servicios", color = Color.White, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Incluir archivados", color = Muted, fontSize = 12.sp)
+                Switch(checked = includeArchived, onCheckedChange = { includeArchived = it })
+            }
+        }
+        val visibleServices = services.filter { search.isBlank() || it.name.contains(search, true) || it.category.contains(search, true) || it.description.contains(search, true) }
+        if (visibleServices.isEmpty()) PanelCard("Todavía no hay servicios", "Crea tu catálogo personalizado y organiza los servicios por categorías.")
+        visibleServices.forEach { service ->
+            val categoryLabel = categories.firstOrNull { it.id == service.categoryId }?.name ?: service.category
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6C65B7).copy(alpha = 0.5f))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(service.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(categoryLabel, color = Color(0xFFC4AEFF), fontSize = 12.sp)
+                        }
+                        Text(money(service.priceCents), color = Green, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    }
+                    if (service.description.isNotBlank()) Text(service.description, color = Muted, fontSize = 13.sp)
+                    Text(buildString {
+                        if (service.durationMinutes > 0) append("Duración: ${service.durationMinutes} min")
+                        if (service.estimatedCostCents != null) {
+                            if (isNotEmpty()) append(" · ")
+                            append("Costo estimado: ${money(service.estimatedCostCents)}")
+                        }
+                    }.ifBlank { "Precio configurable al facturar" }, color = Muted, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            editingService = service
+                            serviceName = service.name
+                            serviceDescription = service.description
+                            servicePrice = BigDecimal.valueOf(service.priceCents, 2).toPlainString()
+                            serviceCost = service.estimatedCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
+                            serviceDuration = if (service.durationMinutes > 0) service.durationMinutes.toString() else ""
+                            selectedCategoryId = service.categoryId ?: categories.firstOrNull { it.name.equals(service.category, true) }?.id
+                            showServiceEditor = true
+                        }) { Text("Editar", color = Blue) }
+                        TextButton(onClick = {
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { dao.setServiceActive(service.id, !service.active, LocalDateTime.now().toString()) }
+                                    notice = if (service.active) "Servicio archivado. Las operaciones históricas se conservan." else "Servicio reactivado."
+                                    error = null
+                                    onChanged()
+                                } catch (failure: Exception) { error = failure.message ?: "No se pudo actualizar el servicio." }
+                            }
+                        }) { Text(if (service.active) "Archivar" else "Reactivar", color = if (service.active) Gold else Green) }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = Blue.copy(alpha = 0.25f))
+        Text("Categorías del negocio", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        categories.forEach { category ->
+            Row(Modifier.fillMaxWidth().background(Color(0xFF101B35), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(category.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    if (category.description.isNotBlank()) Text(category.description, color = Muted, fontSize = 12.sp)
+                }
+                TextButton(onClick = { editingCategory = category; categoryName = category.name; categoryDescription = category.description; showCategoryEditor = true }) { Text("Editar", color = Blue) }
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { dao.setServiceCategoryActive(category.id, !category.active, LocalDateTime.now().toString()) }
+                            notice = if (category.active) "Categoría archivada; los servicios históricos se conservan." else "Categoría reactivada."
+                            error = null
+                            onChanged()
+                        } catch (failure: Exception) { error = failure.message ?: "No se pudo actualizar la categoría." }
+                    }
+                }) { Text(if (category.active) "Archivar" else "Reactivar", color = if (category.active) Gold else Green) }
+            }
+        }
+    }
+
+    if (showServiceEditor) {
+        AlertDialog(
+            onDismissRequest = { showServiceEditor = false },
+            title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(serviceName, { serviceName = it }, label = { Text("Nombre del servicio") }, singleLine = true)
+                    Box {
+                        OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
+                        DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                            categories.filter { it.active }.forEach { category ->
+                                DropdownMenuItem(text = { Text(category.name) }, onClick = { selectedCategoryId = category.id; categoryMenuExpanded = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(serviceDescription, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio de venta") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo estimado (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            val cleanName = serviceName.trim()
+                            require(cleanName.isNotEmpty()) { "Escribe el nombre del servicio." }
+                            val category = categories.firstOrNull { it.id == selectedCategoryId && it.active } ?: throw IllegalArgumentException("Selecciona una categoría activa.")
+                            fun parseAmount(raw: String, required: Boolean): Long? {
+                                if (raw.isBlank()) { require(!required) { "Indica el precio de venta." }; return null }
+                                val value = BigDecimal(raw.trim().replace(",", ".")).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+                                require(value >= 0L) { "Los importes no pueden ser negativos." }
+                                return value
+                            }
+                            val price = parseAmount(servicePrice, true)!!
+                            val cost = parseAmount(serviceCost, false)
+                            val now = LocalDateTime.now().toString()
+                            withContext(Dispatchers.IO) {
+                                val current = editingService
+                                if (current == null) dao.insertService(ServiceEntity(UUID.randomUUID().toString(), cleanName, category.name, serviceDescription.trim(), price, cost, serviceDuration.toIntOrNull() ?: 0, true, now, now, category.id))
+                                else dao.updateService(current.id, cleanName, category.name, category.id, serviceDescription.trim(), price, cost, serviceDuration.toIntOrNull() ?: 0, now)
+                            }
+                            showServiceEditor = false
+                            notice = if (editingService == null) "Servicio agregado al catálogo." else "Servicio actualizado. Las facturas anteriores mantienen sus datos."
+                            error = null
+                            onChanged()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "No se pudo guardar el servicio." }
+                    }
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showServiceEditor = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showCategoryEditor) {
+        AlertDialog(
+            onDismissRequest = { showCategoryEditor = false },
+            title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(categoryName, { categoryName = it }, label = { Text("Nombre de categoría") }, singleLine = true)
+                    OutlinedTextField(categoryDescription, { categoryDescription = it }, label = { Text("Descripción (opcional)") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            val cleanName = categoryName.trim()
+                            require(cleanName.isNotEmpty()) { "Escribe el nombre de la categoría." }
+                            val now = LocalDateTime.now().toString()
+                            withContext(Dispatchers.IO) {
+                                val current = editingCategory
+                                if (current == null) dao.insertServiceCategory(ServiceCategoryEntity(UUID.randomUUID().toString(), cleanName, categoryDescription.trim(), true, now, now))
+                                else dao.updateServiceCategory(current.id, cleanName, categoryDescription.trim(), now)
+                            }
+                            showCategoryEditor = false
+                            notice = if (editingCategory == null) "Categoría creada." else "Categoría actualizada."
+                            error = null
+                            onChanged()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "No se pudo guardar la categoría. Verifica que no exista otra con el mismo nombre." }
+                    }
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showCategoryEditor = false }) { Text("Cancelar") } }
+        )
+    }
+}
+
 private fun sectionAccentColor(section: Section): Color = when (section) {
     Section.HOME -> Color(0xFF58A6FF)
     Section.SALES -> Color(0xFF29C7F2)
     Section.PURCHASES -> Color(0xFFB18CFF)
     Section.PRODUCTS -> Color(0xFF35D4C5)
+    Section.SERVICES -> Color(0xFFB18CFF)
     Section.CUSTOMERS -> Color(0xFFFFB45C)
     Section.SUPPLIERS -> Color(0xFF45D6A4)
     Section.RECEIVABLES -> Color(0xFF42D99A)
