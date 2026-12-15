@@ -2137,7 +2137,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
-                                SaleReturnHistoryInline(sale.id, database.gestionProDao())
+                                SaleReturnHistoryInline(sale.id, RoomTransactionHistoryDataSource(database.gestionProDao()))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = {
                                         transferScope.launch {
@@ -2210,8 +2210,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         items(purchases, key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
-                                PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
-                                PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
+                                PurchaseLineHistoryInline(purchase.id, RoomTransactionHistoryDataSource(database.gestionProDao()))
+                                PurchaseReturnHistoryInline(purchase.id, RoomTransactionHistoryDataSource(database.gestionProDao()))
                                 if (purchase.status != "cancelled") {
                                     TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
@@ -3510,10 +3510,10 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
 }
 
 @Composable
-private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
+private fun SaleReturnHistoryInline(saleId: String, dataSource: TransactionHistoryDataSource) {
     var returns by remember(saleId) { mutableStateOf(emptyList<SaleReturnEntity>()) }
     LaunchedEffect(saleId) {
-        returns = withContext(Dispatchers.IO) { dao.saleReturnsForSale(saleId) }
+        returns = withContext(Dispatchers.IO) { dataSource.saleReturnsForSale(saleId) }
     }
     if (returns.isNotEmpty()) {
         Text("Devoluciones registradas", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -3529,14 +3529,14 @@ private fun SaleReturnHistoryInline(saleId: String, dao: GestionProDao) {
 }
 
 @Composable
-private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
+private fun PurchaseLineHistoryInline(purchaseId: String, dataSource: TransactionHistoryDataSource) {
     var lines by remember(purchaseId) {
         mutableStateOf(emptyList<Pair<PurchaseLineEntity, Long?>>())
     }
     LaunchedEffect(purchaseId) {
         lines = withContext(Dispatchers.IO) {
-            dao.purchaseLinesForPurchase(purchaseId).map { line ->
-                line to dao.findProduct(line.productId)?.stockMilliUnits
+            dataSource.purchaseLinesForPurchase(purchaseId).map { line ->
+                line to dataSource.findProduct(line.productId)?.stockMilliUnits
             }
         }
     }
@@ -3554,10 +3554,10 @@ private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
 }
 
 @Composable
-private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) {
+private fun PurchaseReturnHistoryInline(purchaseId: String, dataSource: TransactionHistoryDataSource) {
     var returns by remember(purchaseId) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
     LaunchedEffect(purchaseId) {
-        returns = withContext(Dispatchers.IO) { dao.purchaseReturnsForPurchase(purchaseId) }
+        returns = withContext(Dispatchers.IO) { dataSource.purchaseReturnsForPurchase(purchaseId) }
     }
     if (returns.isNotEmpty()) {
         Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
