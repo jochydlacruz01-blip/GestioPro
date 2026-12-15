@@ -1,240 +1,214 @@
-# Enterprise DAO query and transaction scope matrix
+# Enterprise DAO query scope matrix
 
-**Branch:** `enterprise-development`  
-**Source:** `android/app/src/main/java/com/gestiopro/app/data/local/GestionProDao.kt`  
-**Source blob:** `5fbecf6a112c4a97c5d29af19ca30f65612329cb`  
-**Method:** extracción estática de declaraciones Room `@Query` y `@Transaction`. Inventario inicial; no sustituye la revisión semántica de cuerpos, callers ni comportamiento en ejecución.
+- Branch: `enterprise-development`
+- Source commit audited: `548b1bd3af82c732ae29c4cf9bb06ce39a62a695`
+- Source: `android/app/src/main/java/com/gestiopro/app/data/local/GestionProDao.kt`
+- Explicit `@Query` methods extracted: **143**
+- Explicit `@Transaction open suspend` methods extracted: **30**
+- Audit type: static source extraction; no runtime authorization or isolation tests were executed.
 
-## Hallazgo principal
+## Executive result
 
-El DAO mantiene alcance local/global de una sola empresa. Las consultas no deben considerarse seguras para multiempresa: no reciben contexto autenticado de tenant/sucursal ni aplican predicados de aislamiento. Las transacciones garantizan atomicidad, pero no autorización ni aislamiento.
+The current DAO remains a single-business/local persistence layer. Its SQL and method signatures do not establish an authenticated tenant or authorized branch context. Filtering by a business object ID is not tenant authorization. Every Enterprise read/write must use a validated immutable context and enforce ownership in both domain/backend checks and relational constraints.
 
-## Frecuencia de referencias SQL
+The inventory below lists each extracted query method. Table and predicate detection is lexical and may not fully model CTEs, nested subqueries, or dynamic SQL; review the complete source before implementation.
 
-| Tabla | Referencias |
-|---|---:|
-| `balances` | 1 |
-| `bank_opening_balances` | 7 |
-| `cash_opening_balances` | 6 |
-| `customer_opening_balance_payments` | 17 |
-| `customers` | 14 |
-| `expenses` | 13 |
-| `movements` | 2 |
-| `opening` | 2 |
-| `payments` | 14 |
-| `period_closings` | 4 |
-| `product_barcodes` | 3 |
-| `production_batches` | 6 |
-| `production_consumptions` | 3 |
-| `products` | 22 |
-| `purchase_lines` | 4 |
-| `purchase_return_lines` | 5 |
-| `purchase_returns` | 11 |
-| `purchases` | 19 |
-| `sale_lines` | 7 |
-| `sale_return_lines` | 8 |
-| `sales` | 24 |
-| `sales_returns` | 15 |
-| `stock_movements` | 21 |
-| `supplier_opening_balance_payments` | 17 |
-| `supplier_payments` | 14 |
-| `suppliers` | 14 |
+## Query inventory
 
-## Inventario de operaciones
+| # | DAO method | Tables detected | Predicate columns detected | Required Enterprise scope |
+|---:|---|---|---|---|
+| 1 | `financialOperationCount` | products, sale_lines, purchase_lines, sales, purchases, payments, supplier_payments, customer_opening_balance_payments, supplier_opening_balance_payments, stock_movements, sales_returns, sale_return_lines, purchase_returns, purchase_return_lines, period_closings, cash_opening_balances, bank_opening_balances, expenses, production_batches, production_consumptions, customers, suppliers | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 2 | `productionBatchesPage` | production_batches | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 3 | `productionBatchByOperationId` | production_batches | operationId | Tenant + authorized branch; validate parent/child scope. |
+| 4 | `productionBatchCount` | production_batches | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 5 | `updateProductStockAndCost` | products | id, active | Tenant/company scope; catalog sharing policy must be explicit. |
+| 6 | `productionConsumptionsForBatch` | production_consumptions | batchId | Tenant + authorized branch; validate parent/child scope. |
+| 7 | `findActiveProductByBarcode` | product_barcodes, products | b.barcode, p.active | Tenant/company scope; catalog sharing policy must be explicit. |
+| 8 | `productBarcodes` | product_barcodes | productId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 9 | `productIdForBarcode` | product_barcodes | barcode | Tenant/company scope; catalog sharing policy must be explicit. |
+| 10 | `customerOpeningBalancePaymentsTotal` | customer_opening_balance_payments | customerId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 11 | `supplierOpeningBalancePaymentsTotal` | supplier_opening_balance_payments | supplierId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 12 | `customerOpeningBalancePaymentCount` | customer_opening_balance_payments | customerId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 13 | `supplierOpeningBalancePaymentCount` | supplier_opening_balance_payments | supplierId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 14 | `customerOpeningBalancePaymentHistory` | customer_opening_balance_payments | customerId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 15 | `supplierOpeningBalancePaymentHistory` | supplier_opening_balance_payments | supplierId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 16 | `customerOpeningBalancePaymentById` | customer_opening_balance_payments | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 17 | `customerOpeningBalancePaymentByExternalReference` | customer_opening_balance_payments | externalReference | Tenant/company scope; catalog sharing policy must be explicit. |
+| 18 | `supplierOpeningBalancePaymentById` | supplier_opening_balance_payments | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 19 | `supplierOpeningBalancePaymentByExternalReference` | supplier_opening_balance_payments | externalReference | Tenant/company scope; catalog sharing policy must be explicit. |
+| 20 | `customerOpeningBalancePaymentReversalCount` | customer_opening_balance_payments | reversalOfPaymentId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 21 | `customerOpeningBalancePaymentReversalByPaymentId` | customer_opening_balance_payments | reversalOfPaymentId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 22 | `supplierOpeningBalancePaymentReversalCount` | supplier_opening_balance_payments | reversalOfPaymentId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 23 | `supplierOpeningBalancePaymentReversalByPaymentId` | supplier_opening_balance_payments | reversalOfPaymentId | Tenant/company scope; catalog sharing policy must be explicit. |
+| 24 | `cashOpeningBalanceOperationCount` | cash_opening_balances | id | Tenant + authorized branch; validate parent/child scope. |
+| 25 | `cashOpeningBalanceById` | cash_opening_balances | id | Tenant + authorized branch; validate parent/child scope. |
+| 26 | `cashOpeningBalancesForDate` | cash_opening_balances | businessDate | Tenant + authorized branch; validate parent/child scope. |
+| 27 | `cashOpeningBalancesPage` | cash_opening_balances | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 28 | `bankOpeningBalanceOperationCount` | bank_opening_balances | id | Tenant + authorized branch; validate parent/child scope. |
+| 29 | `bankOpeningBalanceById` | bank_opening_balances | id | Tenant + authorized branch; validate parent/child scope. |
+| 30 | `bankOpeningBalancesForDate` | bank_opening_balances | businessDate | Tenant + authorized branch; validate parent/child scope. |
+| 31 | `bankOpeningBalancesPage` | bank_opening_balances | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 32 | `expenseOperationCount` | expenses | id | Tenant + authorized branch; validate parent/child scope. |
+| 33 | `updateCustomerDetails` | customers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 34 | `updateCustomerOpeningBalance` | customers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 35 | `setCustomerActive` | customers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 36 | `updateSupplierDetails` | suppliers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 37 | `updateSupplierOpeningBalance` | suppliers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 38 | `setSupplierActive` | suppliers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 39 | `updateProductRecord` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 40 | `setProductActive` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 41 | `periodClosingForMonth` | period_closings | month | Tenant + authorized branch; validate parent/child scope. |
+| 42 | `allPeriodClosings` | period_closings | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 43 | `closedPeriodCountForDate` | period_closings | month | Tenant + authorized branch; validate parent/child scope. |
+| 44 | `periodProfit` | sales, stock_movements, sale_lines, sales_returns, sale_return_lines | s.createdAt, EX, sm2.sourceId, sm2.movementType, sr.createdAt, movementType, sm.createdAt, sl.costSnapshotKnown, srl.condition, sm.movementType | Tenant + authorized branch; validate parent/child scope. |
+| 45 | `expensesBetween` | expenses | occurredAt, voidedAt | Tenant + authorized branch; validate parent/child scope. |
+| 46 | `voidedExpensesBetween` | expenses | occurredAt, voidedAt | Tenant + authorized branch; validate parent/child scope. |
+| 47 | `expenseById` | expenses | id | Tenant + authorized branch; validate parent/child scope. |
+| 48 | `markExpenseVoided` | expenses | id, voidedAt | Tenant + authorized branch; validate parent/child scope. |
+| 49 | `expensesTotalBetween` | expenses | occurredAt, voidedAt | Tenant + authorized branch; validate parent/child scope. |
+| 50 | `monthlySalesTotals` | sales, stock_movements, sales_returns | EX, sm.sourceId, sm.movementType, movementType | Tenant + authorized branch; validate parent/child scope. |
+| 51 | `monthlyExpenseTotals` | expenses | voidedAt | Tenant + authorized branch; validate parent/child scope. |
+| 52 | `monthlyPurchaseTotals` | purchases, stock_movements, purchase_returns | EX, sm.sourceId, sm.movementType, movementType | Tenant + authorized branch; validate parent/child scope. |
+| 53 | `decrementStockIfAvailable` | products | id, active, stockMilliUnits | Tenant/company scope; catalog sharing policy must be explicit. |
+| 54 | `incrementStockIfActive` | products | id, active | Tenant/company scope; catalog sharing policy must be explicit. |
+| 55 | `updateProductCostIfActive` | products | id, active | Tenant/company scope; catalog sharing policy must be explicit. |
+| 56 | `updateProductCostForReturn` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 57 | `productDemandBetween` | sales, sale_lines, stock_movements, sales_returns, sale_return_lines | s.createdAt, EX, sm2.sourceId, sm2.movementType, sm.sourceId, sm.movementType, sm.createdAt, sr.createdAt, srl.condition | Tenant + authorized branch; validate parent/child scope. |
+| 58 | `periodReport` | sales, stock_movements, sales_returns, payments, customer_opening_balance_payments, purchases, purchase_returns, supplier_payments, supplier_opening_balance_payments, expenses, customers, suppliers, cash_opening_balances | s.createdAt, EX, sm2.sourceId, sm2.movementType, createdAt, movementType, sm.createdAt, paidAt, p.createdAt, occurredAt, voidedAt, settlement, p.saleId, p.paidAt, sr.saleId, sr.settlement, sr.createdAt, sm.sourceId, sm.movementType, c.openingBalanceCents, pay.paidAt, sp.purchaseId, sp.paidAt, pr.purchaseId, pr.settlement, pr.createdAt, s.openingBalanceCents, businessDate | Tenant + authorized branch; validate parent/child scope. |
+| 59 | `bankBalanceAt` | bank_opening_balances, payments, opening, customer_opening_balance_payments, supplier_payments, supplier_opening_balance_payments, expenses, sales_returns, purchase_returns, movements | businessDate, paidAt, occurredAt, voidedAt, createdAt, settlement | Tenant + authorized branch; validate parent/child scope. |
+| 60 | `bankMovementsBetween` | bank_opening_balances, payments, sales, customers, opening, customer_opening_balance_payments, supplier_payments, purchases, suppliers, supplier_opening_balance_payments, expenses, sales_returns, purchase_returns, movements, balances | businessDate, pay.paidAt, e.occurredAt, e.voidedAt, ret.settlement, ret.createdAt, previousMovement.occurredAt, previousMovement.operationType, previousMovement.referenceId, occurredAt | Tenant + authorized branch; validate parent/child scope. |
+| 61 | `periodTransactionsPage` | payments, stock_movements, sales_returns, sales, customers, sale_lines, supplier_payments, purchase_returns, purchases, suppliers, purchase_lines, production_consumptions, products, production_batches, sale_return_lines, purchase_return_lines, customer_opening_balance_payments, supplier_opening_balance_payments, expenses | initialPay.saleId, initialPay.amountCents, cancel.sourceId, cancel.movementType, cancel.createdAt, pay.saleId, pay.paidAt, ret.saleId, ret.settlement, ret.createdAt, s.createdAt, pay.purchaseId, ret.purchaseId, p.createdAt, pc.batchId, pb.createdAt, movementType, createdAt, sr.createdAt, pr.createdAt, e.voidedAt, e.occurredAt | Tenant + authorized branch; validate parent/child scope. |
+| 62 | `recentBusinessActivities` | payments, sales, customers, purchases, suppliers, customer_opening_balance_payments, supplier_payments, supplier_opening_balance_payments, expenses, sales_returns, purchase_returns, production_batches, products, stock_movements | initialPay.saleId, initialPay.amountCents, e.voidedAt, movementType, sm.movementType | Tenant + authorized branch; validate parent/child scope. |
+| 63 | `customerAccountStatement` | customers, customer_opening_balance_payments, sales, stock_movements, payments, sales_returns | c.id, c.openingBalanceCents, pay.customerId, s.customerId, EX, sm.sourceId, sm.movementType, ret.settlement, movementType | Tenant + authorized branch; validate parent/child scope. |
+| 64 | `supplierAccountStatement` | suppliers, supplier_opening_balance_payments, purchases, stock_movements, supplier_payments, purchase_returns | s.id, s.openingBalanceCents, pay.supplierId, p.supplierId, EX, sm.sourceId, sm.movementType, ret.settlement, movementType | Tenant + authorized branch; validate parent/child scope. |
+| 65 | `openCustomerOpeningBalances` | customers, customer_opening_balance_payments | none detected | Tenant/company scope; catalog sharing policy must be explicit. |
+| 66 | `openSupplierOpeningBalances` | suppliers, supplier_opening_balance_payments | none detected | Tenant/company scope; catalog sharing policy must be explicit. |
+| 67 | `findCustomer` | customers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 68 | `findSupplier` | suppliers | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 69 | `findProduct` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 70 | `findPurchase` | purchases | id | Tenant + authorized branch; validate parent/child scope. |
+| 71 | `findSale` | sales | id | Tenant + authorized branch; validate parent/child scope. |
+| 72 | `paymentsForSale` | payments | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 73 | `allCustomers` | customers | none detected | Tenant/company scope; catalog sharing policy must be explicit. |
+| 74 | `recentlySoldProducts` | products, sale_lines, sales | p.active | Tenant + authorized branch; validate parent/child scope. |
+| 75 | `activeProducts` | products | active | Tenant/company scope; catalog sharing policy must be explicit. |
+| 76 | `allProducts` | products | none detected | Tenant/company scope; catalog sharing policy must be explicit. |
+| 77 | `openReceivables` | sales | balanceCents | Tenant + authorized branch; validate parent/child scope. |
+| 78 | `overdueReceivables` | sales | balanceCents, dueAt | Tenant + authorized branch; validate parent/child scope. |
+| 79 | `receivablesAging` | sales, customers, customer_opening_balance_payments | s.balanceCents, pay.customerId, pay.paidAt, c.openingBalanceCents | Tenant + authorized branch; validate parent/child scope. |
+| 80 | `payablesAging` | supplier_payments, purchases, suppliers, supplier_opening_balance_payments | pay.purchaseId, pay.paidAt, p.totalCents, pay.supplierId, s.openingBalanceCents | Tenant + authorized branch; validate parent/child scope. |
+| 81 | `openPayables` | purchases | balanceCents | Tenant + authorized branch; validate parent/child scope. |
+| 82 | `supplierPaymentsForPurchase` | supplier_payments | purchaseId | Tenant + authorized branch; validate parent/child scope. |
+| 83 | `supplierPaymentById` | supplier_payments | id | Tenant + authorized branch; validate parent/child scope. |
+| 84 | `supplierPaymentByExternalReference` | supplier_payments | externalReference | Tenant + authorized branch; validate parent/child scope. |
+| 85 | `allSupplierPaymentsForSupplier` | supplier_payments, purchases | p.supplierId | Tenant + authorized branch; validate parent/child scope. |
+| 86 | `supplierPaymentReferenceCount` | supplier_payments | externalReference | Tenant + authorized branch; validate parent/child scope. |
+| 87 | `paymentHistoryForSale` | payments | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 88 | `allPaymentsForCustomer` | payments, sales | sale.customerId | Tenant + authorized branch; validate parent/child scope. |
+| 89 | `saleById` | sales | id | Tenant + authorized branch; validate parent/child scope. |
+| 90 | `saleReturnCount` | sales_returns | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 91 | `saleReturnById` | sales_returns | id | Tenant + authorized branch; validate parent/child scope. |
+| 92 | `saleReturnLinesById` | sale_return_lines | returnId | Tenant + authorized branch; validate parent/child scope. |
+| 93 | `saleReturnsForSale` | sales_returns | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 94 | `salePaymentCount` | payments | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 95 | `purchasePaymentCount` | supplier_payments | purchaseId | Tenant + authorized branch; validate parent/child scope. |
+| 96 | `purchaseLinesForPurchase` | purchase_lines | purchaseId | Tenant + authorized branch; validate parent/child scope. |
+| 97 | `purchaseLineById` | purchase_lines | id | Tenant + authorized branch; validate parent/child scope. |
+| 98 | `returnedQuantityForPurchaseLine` | purchase_return_lines | purchaseLineId | Tenant + authorized branch; validate parent/child scope. |
+| 99 | `returnedAmountForPurchaseLine` | purchase_return_lines | purchaseLineId | Tenant + authorized branch; validate parent/child scope. |
+| 100 | `purchaseReturnCount` | purchase_returns | purchaseId | Tenant + authorized branch; validate parent/child scope. |
+| 101 | `purchaseReturnById` | purchase_returns | id | Tenant + authorized branch; validate parent/child scope. |
+| 102 | `purchaseReturnLinesById` | purchase_return_lines | returnId | Tenant + authorized branch; validate parent/child scope. |
+| 103 | `purchaseReturnsForPurchase` | purchase_returns | purchaseId | Tenant + authorized branch; validate parent/child scope. |
+| 104 | `applyReturnToPurchase` | purchases | id | Tenant + authorized branch; validate parent/child scope. |
+| 105 | `markSaleCancelled` | sales | id | Tenant + authorized branch; validate parent/child scope. |
+| 106 | `markPurchaseCancelled` | purchases | id | Tenant + authorized branch; validate parent/child scope. |
+| 107 | `purchaseCostMovements` | stock_movements | sourceId, movementType | Tenant + authorized branch; validate parent/child scope. |
+| 108 | `hasLaterStockMovement` | stock_movements | later.productId, later.rowid, original.id, EX, originalSale.sourceId, originalSale.productId, originalSale.movementType, originalSale.rowid | Tenant + authorized branch; validate parent/child scope. |
+| 109 | `restoreProductCost` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 110 | `addStockForReversal` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 111 | `subtractStockForReversal` | products | id, stockMilliUnits | Tenant/company scope; catalog sharing policy must be explicit. |
+| 112 | `purchaseById` | purchases | id | Tenant + authorized branch; validate parent/child scope. |
+| 113 | `salesPage` | sales | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 114 | `salesCount` | sales | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 115 | `salesForReturnSelection` | sales | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 116 | `totalReceivablesCents` | sales | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 117 | `allSuppliers` | suppliers | none detected | Tenant/company scope; catalog sharing policy must be explicit. |
+| 118 | `purchasesPage` | purchases | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 119 | `purchasesCount` | purchases | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 120 | `purchasesForReturnSelection` | purchases | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 121 | `updateSalePayment` | sales | id | Tenant + authorized branch; validate parent/child scope. |
+| 122 | `updatePurchasePayment` | purchases | id | Tenant + authorized branch; validate parent/child scope. |
+| 123 | `dashboardSummary` | sales, stock_movements, sales_returns, customers, customer_opening_balance_payments, purchases, suppliers, supplier_opening_balance_payments, products | EX, sm.sourceId, sm.movementType, movementType, active | Tenant + authorized branch; validate parent/child scope. |
+| 124 | `paymentById` | payments | id | Tenant + authorized branch; validate parent/child scope. |
+| 125 | `paymentByExternalReference` | payments | externalReference | Tenant + authorized branch; validate parent/child scope. |
+| 126 | `paymentReferenceCount` | payments | externalReference | Tenant + authorized branch; validate parent/child scope. |
+| 127 | `saleLinesForSale` | sale_lines | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 128 | `saleLineById` | sale_lines | id | Tenant + authorized branch; validate parent/child scope. |
+| 129 | `returnedQuantityForSaleLine` | sale_return_lines | saleLineId | Tenant + authorized branch; validate parent/child scope. |
+| 130 | `totalReturnsForSale` | sales_returns | saleId | Tenant + authorized branch; validate parent/child scope. |
+| 131 | `returnedAmountForSaleLine` | sale_return_lines | saleLineId | Tenant + authorized branch; validate parent/child scope. |
+| 132 | `addReturnedStock` | products | id | Tenant/company scope; catalog sharing policy must be explicit. |
+| 133 | `applyReturnToSale` | sales | id | Tenant + authorized branch; validate parent/child scope. |
+| 134 | `saleReturnLinesForReturn` | sale_return_lines | returnId | Tenant + authorized branch; validate parent/child scope. |
+| 135 | `setProductStock` | products | id, active | Tenant/company scope; catalog sharing policy must be explicit. |
+| 136 | `stockMovementsForProduct` | stock_movements | productId | Tenant + authorized branch; validate parent/child scope. |
+| 137 | `cancellationMovements` | stock_movements | sourceId, movementType | Tenant + authorized branch; validate parent/child scope. |
+| 138 | `recentStockMovements` | stock_movements | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 139 | `stockMovementsPage` | stock_movements | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 140 | `stockMovementCount` | stock_movements | none detected | Tenant + authorized branch; validate parent/child scope. |
+| 141 | `inventoryMovementsReport` | stock_movements, products | sm.createdAt, sm.productId | Tenant + authorized branch; validate parent/child scope. |
+| 142 | `adjustmentOperationCount` | stock_movements | movementType, sourceId | Tenant + authorized branch; validate parent/child scope. |
+| 143 | `adjustmentMovementsByOperationId` | stock_movements | movementType, sourceId | Tenant + authorized branch; validate parent/child scope. |
 
-| Tipo | Método | Tablas detectadas en SQL | Evaluación actual | Requisito Enterprise |
-|---|---|---|---|---|
-| Query | `financialOperationCount` | `products`, `sale_lines`, `purchase_lines`, `sales`, `purchases`, `payments`, `supplier_payments`, `customer_opening_balance_payments`, `supplier_opening_balance_payments`, `stock_movements`, `sales_returns`, `sale_return_lines`, `purchase_returns`, `purchase_return_lines`, `period_closings`, `cash_opening_balances`, `bank_opening_balances`, `expenses`, `production_batches`, `production_consumptions`, `customers`, `suppliers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productionBatchesPage` | `production_batches` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productionBatchByOperationId` | `production_batches` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productionBatchCount` | `production_batches` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateProductStockAndCost` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productionConsumptionsForBatch` | `production_consumptions` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `findActiveProductByBarcode` | `product_barcodes`, `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productBarcodes` | `product_barcodes` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productIdForBarcode` | `product_barcodes` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `createProductWithOpeningStock` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `customerOpeningBalancePaymentsTotal` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentsTotal` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerOpeningBalancePaymentCount` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentCount` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerOpeningBalancePaymentHistory` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentHistory` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerOpeningBalancePaymentById` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerOpeningBalancePaymentByExternalReference` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentById` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentByExternalReference` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerOpeningBalancePaymentReversalCount` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerOpeningBalancePaymentReversalByPaymentId` | `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentReversalCount` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierOpeningBalancePaymentReversalByPaymentId` | `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `reverseCustomerOpeningBalancePayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `reverseSupplierOpeningBalancePayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `registerCustomerOpeningBalancePayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `registerSupplierOpeningBalancePayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `cashOpeningBalanceOperationCount` | `cash_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `cashOpeningBalanceById` | `cash_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `cashOpeningBalancesForDate` | `cash_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `cashOpeningBalancesPage` | `cash_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `recordCashOpeningBalance` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `bankOpeningBalanceOperationCount` | `bank_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `bankOpeningBalanceById` | `bank_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `bankOpeningBalancesForDate` | `bank_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `bankOpeningBalancesPage` | `bank_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `recordBankOpeningBalance` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `expenseOperationCount` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateCustomerDetails` | `customers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateCustomerOpeningBalance` | `customers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `updateCustomerWithOpeningBalance` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `setCustomerActive` | `customers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateSupplierDetails` | `suppliers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateSupplierOpeningBalance` | `suppliers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `updateSupplierWithOpeningBalance` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `setSupplierActive` | `suppliers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateProductRecord` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `updateProductDetails` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `setProductActive` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `periodClosingForMonth` | `period_closings` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `allPeriodClosings` | `period_closings` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `closedPeriodCountForDate` | `period_closings` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `periodProfit` | `sales`, `stock_movements`, `sale_lines`, `sales_returns`, `sale_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `closePeriod` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `expensesBetween` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `voidedExpensesBetween` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `expenseById` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `markExpenseVoided` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `expensesTotalBetween` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `monthlySalesTotals` | `sales`, `stock_movements`, `sales_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `monthlyExpenseTotals` | `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `monthlyPurchaseTotals` | `purchases`, `stock_movements`, `purchase_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `voidExpense` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `recordExpense` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `decrementStockIfAvailable` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `incrementStockIfActive` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateProductCostIfActive` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateProductCostForReturn` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `productDemandBetween` | `sales`, `sale_lines`, `stock_movements`, `sales_returns`, `sale_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `periodReport` | `sales`, `stock_movements`, `sales_returns`, `payments`, `customer_opening_balance_payments`, `purchases`, `purchase_returns`, `supplier_payments`, `supplier_opening_balance_payments`, `expenses`, `customers`, `suppliers`, `cash_opening_balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `bankBalanceAt` | `bank_opening_balances`, `payments`, `opening`, `customer_opening_balance_payments`, `supplier_payments`, `supplier_opening_balance_payments`, `expenses`, `sales_returns`, `purchase_returns`, `movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `bankMovementsBetween` | `bank_opening_balances`, `payments`, `sales`, `customers`, `opening`, `customer_opening_balance_payments`, `supplier_payments`, `purchases`, `suppliers`, `supplier_opening_balance_payments`, `expenses`, `sales_returns`, `purchase_returns`, `movements`, `balances` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `periodTransactionsPage` | `payments`, `stock_movements`, `sales_returns`, `sales`, `customers`, `sale_lines`, `supplier_payments`, `purchase_returns`, `purchases`, `suppliers`, `purchase_lines`, `production_consumptions`, `products`, `production_batches`, `sale_return_lines`, `purchase_return_lines`, `customer_opening_balance_payments`, `supplier_opening_balance_payments`, `expenses` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `recentBusinessActivities` | `payments`, `sales`, `customers`, `purchases`, `suppliers`, `customer_opening_balance_payments`, `supplier_payments`, `supplier_opening_balance_payments`, `expenses`, `sales_returns`, `purchase_returns`, `production_batches`, `products`, `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `customerAccountStatement` | `customers`, `customer_opening_balance_payments`, `sales`, `stock_movements`, `payments`, `sales_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierAccountStatement` | `suppliers`, `supplier_opening_balance_payments`, `purchases`, `stock_movements`, `supplier_payments`, `purchase_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `openCustomerOpeningBalances` | `customers`, `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `openSupplierOpeningBalances` | `suppliers`, `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `findCustomer` | `customers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `findSupplier` | `suppliers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `findProduct` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `registerProductBarcode` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `findPurchase` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `findSale` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `paymentsForSale` | `payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `allCustomers` | `customers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `recentlySoldProducts` | `products`, `sale_lines`, `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `activeProducts` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `allProducts` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `openReceivables` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `overdueReceivables` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `receivablesAging` | `sales`, `customers`, `customer_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `payablesAging` | `supplier_payments`, `purchases`, `suppliers`, `supplier_opening_balance_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `openPayables` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierPaymentsForPurchase` | `supplier_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierPaymentById` | `supplier_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierPaymentByExternalReference` | `supplier_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `allSupplierPaymentsForSupplier` | `supplier_payments`, `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `supplierPaymentReferenceCount` | `supplier_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `reverseSupplierPayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `paymentHistoryForSale` | `payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `allPaymentsForCustomer` | `payments`, `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleById` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleReturnCount` | `sales_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleReturnById` | `sales_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleReturnLinesById` | `sale_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleReturnsForSale` | `sales_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `salePaymentCount` | `payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchasePaymentCount` | `supplier_payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseLinesForPurchase` | `purchase_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseLineById` | `purchase_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `purchaseLineNetAmountCents` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `returnedQuantityForPurchaseLine` | `purchase_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `returnedAmountForPurchaseLine` | `purchase_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseReturnCount` | `purchase_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseReturnById` | `purchase_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseReturnLinesById` | `purchase_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseReturnsForPurchase` | `purchase_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `applyReturnToPurchase` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `markSaleCancelled` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `markPurchaseCancelled` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseCostMovements` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `hasLaterStockMovement` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `restoreProductCost` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `addStockForReversal` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `subtractStockForReversal` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchaseById` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `salesPage` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `salesCount` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `salesForReturnSelection` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `totalReceivablesCents` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `allSuppliers` | `suppliers` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchasesPage` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchasesCount` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `purchasesForReturnSelection` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updateSalePayment` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `updatePurchasePayment` | `purchases` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `dashboardSummary` | `sales`, `stock_movements`, `sales_returns`, `customers`, `customer_opening_balance_payments`, `purchases`, `suppliers`, `supplier_opening_balance_payments`, `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `createSaleWithLines` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `cancelUnpaidSale` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `cancelUnpaidPurchase` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `createPurchaseWithLines` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `createPurchaseReturn` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `createSaleWithInitialPayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `createPurchaseWithInitialPayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `registerSupplierPayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `registerSupplierPayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `registerPayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `paymentById` | `payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `paymentByExternalReference` | `payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `paymentReferenceCount` | `payments` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `reverseSalePayment` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `saleLinesForSale` | `sale_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleLineById` | `sale_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `saleLineNetAmountCents` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `returnedQuantityForSaleLine` | `sale_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `totalReturnsForSale` | `sales_returns` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `returnedAmountForSaleLine` | `sale_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `addReturnedStock` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `applyReturnToSale` | `sales` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `saleReturnLinesForReturn` | `sale_return_lines` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `createSaleReturn` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Query | `setProductStock` | `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `stockMovementsForProduct` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `cancellationMovements` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `recentStockMovements` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `stockMovementsPage` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `stockMovementCount` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `inventoryMovementsReport` | `stock_movements`, `products` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `adjustmentOperationCount` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Query | `adjustmentMovementsByOperationId` | `stock_movements` | Alcance global; no se detecta tenantId/branchId en SQL. | Exigir tenant autenticado; branchId cuando aplique; joins y relaciones dentro del mismo tenant. |
-| Transaction | `adjustStock` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
-| Transaction | `registerProductionBatch` | Ver cuerpo del método | Atomicidad sin autorización ni aislamiento de tenant. | Exigir TenantContext inmutable y BranchContext/CompanyScope autorizado; validar cada registro e idempotency key dentro de la transacción. |
+## Transaction method inventory
 
-## Reglas obligatorias para la migración
+1. `createProductWithOpeningStock` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+2. `reverseCustomerOpeningBalancePayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+3. `reverseSupplierOpeningBalancePayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+4. `registerCustomerOpeningBalancePayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+5. `registerSupplierOpeningBalancePayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+6. `recordCashOpeningBalance` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+7. `recordBankOpeningBalance` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+8. `updateCustomerWithOpeningBalance` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+9. `updateSupplierWithOpeningBalance` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+10. `updateProductDetails` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+11. `closePeriod` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+12. `voidExpense` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+13. `recordExpense` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+14. `registerProductBarcode` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+15. `reverseSupplierPayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+16. `purchaseLineNetAmountCents` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+17. `createSaleWithLines` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+18. `cancelUnpaidSale` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+19. `cancelUnpaidPurchase` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+20. `createPurchaseWithLines` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+21. `createPurchaseReturn` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+22. `createSaleWithInitialPayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+23. `createPurchaseWithInitialPayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+24. `registerSupplierPayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+25. `registerPayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+26. `reverseSalePayment` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+27. `saleLineNetAmountCents` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+28. `createSaleReturn` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+29. `adjustStock` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
+30. `registerProductionBatch` — Room atomicity is not authorization. Require tenant context, branch context where applicable, parent ownership validation, idempotency, and atomic audit/outbox writes.
 
-1. La extracción de tablas es sintáctica. Un método transaccional puede llamar otros métodos DAO y tocar más tablas de las que aparecen en su firma.
-2. `@Transaction` no sustituye la validación de membresía, permisos, tenant ni sucursal.
-3. Los inserts Room sin `@Query` también requieren ownership explícito y validación de claves foráneas.
-4. No se debe aceptar `tenantId = NULL` como contexto confiable. Los registros legacy requieren asignación explícita y conciliación.
-5. El inventario no se aísla añadiendo `branchId` a `products`: existencias y costos deben residir en balances/ledger por tenant, sucursal y producto.
-6. Las claves de idempotencia deben estar acotadas por tenant y tipo de operación.
-7. Toda lectura, exportación, paginación y agregado debe usar un scope inmutable; evitar que el contexto cambie entre páginas.
+## Mandatory controls before Enterprise activation
 
-## Conteos extraídos
+1. **Authenticated context:** every use case receives a server-validated tenant context; branch operations require an authorized branch context. Never trust caller-supplied IDs as proof of membership.
+2. **Composite ownership constraints:** tenant-owned records need tenant-scoped unique keys; child foreign keys must include ownership keys so cross-tenant references are impossible at the database layer.
+3. **Parent-child validation:** sale lines, payments and returns must belong to the same tenant and branch as their sale; purchase and production children follow the same rule.
+4. **Catalog policy:** explicitly decide tenant-wide vs branch-local customers, suppliers, products and barcodes. Re-scope current global unique indexes accordingly.
+5. **Branch inventory:** do not treat `ProductEntity.stockMilliUnits` as Enterprise stock. Use tenant + branch + product balances and an append-only movement ledger.
+6. **Scoped aggregates:** dashboard, cash/bank, period closing, receivables/payables and exports must run within one authorized scope and consistent snapshot.
+7. **Scoped idempotency:** operation IDs and external references must be unique within their intended tenant/scope.
+8. **Audit and sync outbox:** sensitive writes append immutable audit and outbox records atomically; retries cannot duplicate business effects.
+9. **Forward-only migration:** preserve Room schema 28 history; explicitly provision tenant/initial branch and reconcile legacy inventory. Never silently assign legacy data.
+10. **Negative tests:** test cross-tenant and cross-branch reads/writes, revoked membership, role denial, replay, concurrency, and rollback for each query family.
 
-- Consultas `@Query`: 143
-- Métodos `@Transaction`: 31
-- Líneas fuente: 3459
+## Limits
 
-## Siguiente revisión
-
-Revisar semánticamente los cuerpos transaccionales y sus callers; después inspeccionar `Entities.kt` para foreign keys, índices únicos y propiedad padre-hijo. Definir pruebas negativas entre tenants/sucursales antes de tocar el schema Room. No se modificó código funcional.
+- This is a source-level inventory, not proof of runtime behavior or complete semantic call-graph coverage.
+- It covers explicit `@Query` declarations and explicit open suspend transaction methods; `@Insert`, `@Update`, `@Delete`, raw SQL elsewhere, and indirect call paths require separate review.
+- No code, Room schema, migration, UI, authentication, backup format, or other branch was changed by this audit.
