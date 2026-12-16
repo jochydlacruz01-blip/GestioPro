@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeRtdnMessage, createRtdnHandler } from "../src/rtdn.js";
+import { decodeRtdnMessage, createRtdnHandler, verifyPubSubPush } from "../src/rtdn.js";
 
 function envelope(payload) {
   return { message: { data: Buffer.from(JSON.stringify(payload)).toString("base64"), messageId: "pubsub-1" } };
@@ -52,4 +52,40 @@ test("RTDN for an unclaimed token never grants access", async () => {
   const repository = { async findPurchaseTokenForNotification() { return null; } };
   const handler = createRtdnHandler({ publisher, repository });
   assert.deepEqual(await handler(envelope(payload)), { processed: false, reason: "UNCLAIMED_PURCHASE" });
+});
+
+test("Pub/Sub OIDC verifier accepts a normal bearer token and checks audience and service identity", async () => {
+  let input;
+  const request = { get(name) { assert.equal(name, "authorization"); return "Bearer token-string-with-s"; } };
+  const client = {
+    async verifyIdToken(args) {
+      input = args;
+      return { getPayload: () => ({
+        email: "push@example.iam.gserviceaccount.com",
+        email_verified: true,
+        aud: "https://primordiasyn.example/rtdn"
+      }) };
+    }
+  };
+  const claims = await verifyPubSubPush(request, {
+    audience: "https://primordiasyn.example/rtdn",
+    serviceAccountEmail: "push@example.iam.gserviceaccount.com"
+  }, client);
+  assert.equal(input.idToken, "token-string-with-s");
+  assert.equal(input.audience, "https://primordiasyn.example/rtdn");
+  assert.equal(claims.email_verified, true);
+});
+
+test("Pub/Sub OIDC verifier rejects invalid credentials with a stable auth code", async () => {
+  const request = { get: () => "Bearer invalid-token" };
+  const client = { async verifyIdToken() { throw new Error("invalid signature"); } };
+  await assert.rejects(
+    verifyPubSubPush(request, { audience: "https://example.test", serviceAccountEmail: "push@example.test" }, client),
+    (error) => error.code === "UNAUTHORIZED_PUSH"
+  );
+});
+
+test("malformed RTDN JSON is rejected as a permanent input error", () => {
+  const malformed = { message: { data: Buffer.from("{not-json").toString("base64") } };
+  assert.throws(() => decodeRtdnMessage(malformed), (error) => error.code === "INVALID_RTDN");
 });
