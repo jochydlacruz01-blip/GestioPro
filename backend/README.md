@@ -12,7 +12,7 @@ This is an isolated Node.js service for the Demo branch. It is not deployed and 
 - Unknown and pending states fail closed. Read-only mode preserves business data access.
 - A pending acknowledgement is sent to Google only after the product and subscription state have been checked.
 
-## Health and readiness
+## Client IP and rate limiting\n\n- Subscription verification uses a shared PostgreSQL rate limiter: 60 requests per minute per client IP and 10 per minute per verified Firebase UID. If the limiter database is unavailable, verification fails closed with HTTP 503.\n- By default, Express does not trust `X-Forwarded-For`; the immediate socket peer is used as the IP identity. When deployed behind a reverse proxy, set `TRUST_PROXY_CIDRS` to a comma-separated list of the exact trusted proxy IPs/CIDR ranges. The proxy must overwrite or safely construct forwarded headers. Never use `*` or trust arbitrary client-supplied forwarded headers.\n\n## Health and readiness
 
 - `GET /healthz` is a process liveness check and does not depend on external services.
 - `GET /readyz` checks PostgreSQL connectivity and returns HTTP 503 when the ownership database is unavailable. It does not claim that Google Play or Firebase credentials have been validated.
