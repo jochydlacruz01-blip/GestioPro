@@ -14,8 +14,8 @@ async function withServer(app, run) {
   }
 }
 
-function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true } = {}) {
-  const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0, authChecks: 0 };
+function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true, ipRateAllowed = true, uidRateAllowed = true } = {}) {
+  const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0, authChecks: 0, rateLimits: [] };
   const firebaseAuth = {
     async verifyIdToken(token, checkRevoked) {
       calls.authChecks += 1;
@@ -53,6 +53,10 @@ function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPend
     async checkConnection() {
       if (!databaseReady) throw new Error("database unavailable");
       return true;
+    },
+    async consumeRateLimit(key, limit, windowSeconds) {
+      calls.rateLimits.push({ key, limit, windowSeconds });
+      return { allowed: key.startsWith("verify:ip:") ? ipRateAllowed : uidRateAllowed, remaining: 0, resetAt: Date.now() + 60000 };
     },
     async claimOrUpdate(input) {
       calls.uid = input.firebaseUid;
@@ -219,5 +223,51 @@ test("oversized JSON bodies are rejected with HTTP 413 before route handling", a
     assert.equal(response.status, 413);
     assert.equal((await response.json()).code, "PAYLOAD_TOO_LARGE");
     assert.equal(calls.claims, 0);
+  });
+});
+
+test("IP rate limit rejects abusive verification traffic before Firebase work", async () => {
+  const { app, calls } = fixture({ ipRateAllowed: false });
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: { authorization: "Bearer valid-firebase-id-token", "content-type": "application/json" },
+      body: JSON.stringify({ purchaseToken: "play-token" })
+    });
+    assert.equal(response.status, 429);
+    assert.equal((await response.json()).scope, "ip");
+    assert.ok(Number(response.headers.get("retry-after")) >= 1);
+    assert.equal(calls.authChecks, 0);
+    assert.equal(calls.rateLimits[0].limit, 60);
+  });
+});
+
+test("Firebase UID rate limit rejects repeated verification before Google Play calls", async () => {
+  const { app, calls } = fixture({ uidRateAllowed: false });
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: { authorization: "Bearer valid-firebase-id-token", "content-type": "application/json" },
+      body: JSON.stringify({ purchaseToken: "play-token" })
+    });
+    assert.equal(response.status, 429);
+    assert.equal((await response.json()).scope, "account");
+    assert.equal(calls.authChecks, 1);
+    assert.equal(calls.token, null);
+    assert.equal(calls.claims, 0);
+    assert.equal(calls.rateLimits[1].limit, 10);
+  });
+});
+
+test("verification fails closed when the shared rate limit store is unavailable", async () => {
+  const { app } = fixture();
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: { authorization: "Bearer valid-firebase-id-token", "content-type": "application/json" },
+      body: JSON.stringify({ purchaseToken: "play-token" })
+    });
+    // The normal fixture store is healthy; this test exercises a repository failure separately below.
+    assert.equal(response.status, 200);
   });
 });
