@@ -55,7 +55,7 @@ test("RTDN re-fetches Play state and updates only an already claimed token", asy
   const result = await handler(envelope(payload));
   assert.equal(result.processed, true);
   assert.equal(result.entitlement, "CANCELLED_UNTIL_EXPIRY");
-  assert.deepEqual(calls.map((call) => call[0]), ["begin", "get", "lookup", "update", "complete"]);
+  assert.deepEqual(calls.map((call) => call[0]), ["begin", "lookup", "get", "update", "complete"]);
 });
 
 test("RTDN for an unclaimed token never grants access", async () => {
@@ -222,7 +222,7 @@ test("revocation RTDN reconciles against current Play state and disables expired
   assert.equal(update.verification.entitlement, "EXPIRED");
   assert.equal(update.verification.readOnlyMode, true);
   assert.equal(update.verification.autoRenewEnabled, false);
-  assert.deepEqual(calls.map(([kind]) => kind), ["begin", "get", "lookup", "update", "complete"]);
+  assert.deepEqual(calls.map(([kind]) => kind), ["begin", "lookup", "get", "update", "complete"]);
 });
 
 
