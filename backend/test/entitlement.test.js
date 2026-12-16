@@ -77,3 +77,36 @@ test("acknowledgement state is detected explicitly", () => {
   assert.equal(isAcknowledgementPending(subscription("SUBSCRIPTION_STATE_ACTIVE")), true);
   assert.equal(isAcknowledgementPending({ acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED" }), false);
 });
+
+test("free trial is derived only from the verified product offer phase", () => {
+  const active = subscription("SUBSCRIPTION_STATE_ACTIVE");
+  assert.equal(mapPlaySubscription({
+    ...active,
+    lineItems: [{ ...active.lineItems[0], offerPhase: { freeTrial: {} } }]
+  }, now).isFreeTrial, true);
+
+  assert.equal(mapPlaySubscription({
+    ...active,
+    lineItems: [{ ...active.lineItems[0], offerPhase: { basePrice: {} } }]
+  }, now).isFreeTrial, false);
+
+  assert.equal(mapPlaySubscription({
+    ...active,
+    lineItems: [
+      { productId: "other_product", offerPhase: { freeTrial: {} } },
+      { ...active.lineItems[0] }
+    ]
+  }, now).isFreeTrial, null);
+});
+
+test("free trial proration preserves the original phase classification", () => {
+  const active = subscription("SUBSCRIPTION_STATE_ACTIVE");
+  const result = mapPlaySubscription({
+    ...active,
+    lineItems: [{
+      ...active.lineItems[0],
+      offerPhase: { prorationPeriod: { originalOfferPhaseType: "FREE_TRIAL" } }
+    }]
+  }, now);
+  assert.equal(result.isFreeTrial, true);
+});
