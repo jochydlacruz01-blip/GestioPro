@@ -231,6 +231,11 @@ export class PurchaseOwnershipRepository {
     );
   }
 
+  async checkConnection() {
+    await this.pool.query("SELECT 1");
+    return true;
+  }
+
   async close() {
     await this.pool.end();
   }
