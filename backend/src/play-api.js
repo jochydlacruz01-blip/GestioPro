@@ -1,12 +1,13 @@
 import { google } from "googleapis";
 import { PACKAGE_NAME, PRODUCT_ID } from "./entitlement.js";
+import { playApiTimeoutMs } from "./resource-limits.js";
 
 export function createPlayPublisher({ credentials }) {
   const auth = new google.auth.GoogleAuth({
     credentials,
     scopes: ["https://www.googleapis.com/auth/androidpublisher"]
   });
-  return google.androidpublisher({ version: "v3", auth });
+  return google.androidpublisher({ version: "v3", auth, timeout: playApiTimeoutMs() });
 }
 
 export async function fetchVerifiedSubscription(publisher, purchaseToken) {
