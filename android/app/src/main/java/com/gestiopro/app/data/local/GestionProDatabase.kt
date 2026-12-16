@@ -42,7 +42,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 32,
+    version = 33,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -708,6 +708,44 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Preserve every historic service line and associate migrated legacy
+                // charges with their appointment when the original charge had one.
+                db.execSQL("""CREATE TABLE sale_service_lines_new (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    saleId TEXT NOT NULL,
+                    serviceId TEXT,
+                    description TEXT NOT NULL,
+                    quantityMilliUnits INTEGER NOT NULL CHECK(quantityMilliUnits > 0),
+                    unitPriceCents INTEGER NOT NULL CHECK(unitPriceCents >= 0),
+                    lineTotalCents INTEGER NOT NULL CHECK(lineTotalCents >= 0),
+                    unitCostCents INTEGER,
+                    legacyChargeId TEXT,
+                    appointmentId TEXT,
+                    FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(appointmentId) REFERENCES appointments(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("""
+                    INSERT INTO sale_service_lines_new (
+                        id, saleId, serviceId, description, quantityMilliUnits,
+                        unitPriceCents, lineTotalCents, unitCostCents, legacyChargeId, appointmentId
+                    )
+                    SELECT line.id, line.saleId, line.serviceId, line.description, line.quantityMilliUnits,
+                           line.unitPriceCents, line.lineTotalCents, line.unitCostCents, line.legacyChargeId,
+                           charge.appointmentId
+                    FROM sale_service_lines line
+                    LEFT JOIN service_charges charge ON charge.id = line.legacyChargeId
+                """)
+                db.execSQL("DROP TABLE sale_service_lines")
+                db.execSQL("ALTER TABLE sale_service_lines_new RENAME TO sale_service_lines")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_saleId ON sale_service_lines(saleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_serviceId ON sale_service_lines(serviceId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_legacyChargeId ON sale_service_lines(legacyChargeId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_appointmentId ON sale_service_lines(appointmentId)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -717,7 +755,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
-            MIGRATION_31_32
+            MIGRATION_31_32, MIGRATION_32_33
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

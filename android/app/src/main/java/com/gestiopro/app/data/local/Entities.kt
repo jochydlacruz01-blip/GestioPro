@@ -531,16 +531,25 @@ data class ServicePaymentEntity(
 /** A service line belongs to the same invoice as product lines and never references inventory. */
 @Entity(
     tableName = "sale_service_lines",
-    foreignKeys = [ForeignKey(
-        entity = SaleEntity::class,
-        parentColumns = ["id"],
-        childColumns = ["saleId"],
-        onDelete = ForeignKey.CASCADE
-    )],
+    foreignKeys = [
+        ForeignKey(
+            entity = SaleEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["saleId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = AppointmentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["appointmentId"],
+            onDelete = ForeignKey.RESTRICT
+        )
+    ],
     indices = [
         Index("saleId"),
         Index("serviceId"),
-        Index(value = ["legacyChargeId"], unique = true)
+        Index(value = ["legacyChargeId"], unique = true),
+        Index(value = ["appointmentId"], unique = true)
     ]
 )
 data class SaleServiceLineEntity(
@@ -555,7 +564,9 @@ data class SaleServiceLineEntity(
     /** Null means the service cost was not known when the invoice was created. */
     val unitCostCents: Long?,
     /** Links a converted legacy charge exactly once; null for new sales. */
-    val legacyChargeId: String? = null
+    val legacyChargeId: String? = null,
+    /** Links a performed appointment to its single unified invoice service line. */
+    val appointmentId: String? = null
 )
 
 /** User-managed service categories; archived categories remain available to historical services. */

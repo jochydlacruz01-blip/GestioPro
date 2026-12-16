@@ -289,6 +289,9 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertSaleServiceLines(lines: List<SaleServiceLineEntity>)
 
+    @Query("SELECT * FROM sale_service_lines WHERE appointmentId = :appointmentId LIMIT 1")
+    abstract suspend fun saleServiceLineForAppointment(appointmentId: String): SaleServiceLineEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPayment(payment: PaymentEntity)
 
@@ -2575,6 +2578,28 @@ abstract class GestionProDao {
                     line.lineTotalCents == calculateLineTotalCents(line.quantityMilliUnits, line.unitPriceCents) &&
                     (line.unitCostCents == null || line.unitCostCents >= 0L)
             }) { "El detalle de servicios contiene cantidades o importes inconsistentes." }
+            val linkedAppointments = serviceLines.mapNotNull { it.appointmentId }
+            require(linkedAppointments.distinct().size == linkedAppointments.size) {
+                "Una cita no puede facturarse dos veces en la misma venta."
+            }
+            serviceLines.forEach { line ->
+                line.appointmentId?.let { appointmentId ->
+                    val appointment = appointmentById(appointmentId)
+                        ?: throw IllegalArgumentException("La cita vinculada no existe.")
+                    require(appointment.status == "completed") {
+                        "Solo se puede facturar un servicio cuya cita esté realizada."
+                    }
+                    require(appointment.customerId == null || appointment.customerId == sale.customerId) {
+                        "La cita pertenece a otro cliente."
+                    }
+                    require(appointment.serviceId == null || appointment.serviceId == line.serviceId) {
+                        "El servicio de la factura no coincide con el servicio de la cita."
+                    }
+                    require(saleServiceLineForAppointment(appointmentId) == null) {
+                        "Esta cita ya está vinculada a una factura."
+                    }
+                }
+            }
             val serviceLinesWithCostSnapshot = serviceLines.map { line ->
                 line.serviceId?.let { serviceId ->
                     val service = serviceById(serviceId)

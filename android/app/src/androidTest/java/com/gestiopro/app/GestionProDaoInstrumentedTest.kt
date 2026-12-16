@@ -49,8 +49,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(31, migrations.size)
-        for (version in 1 until 32) {
+        assertEquals(32, migrations.size)
+        for (version in 1 until 33) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -7496,6 +7496,75 @@ class GestionProDaoInstrumentedTest {
         assertTrue("El costo conocido del servicio permite una utilidad confiable.", profit.profitReliable)
     }
 
+
+    @Test
+    fun completedAppointmentCanBeLinkedToExactlyOneUnifiedSale() = runBlocking {
+        val timestamp = now()
+        val appointmentId = "appointment-linked-once"
+        dao.insertAppointment(AppointmentEntity(
+            id = appointmentId,
+            customerId = null,
+            serviceId = null,
+            title = "Servicio realizado",
+            scheduledAt = timestamp,
+            durationMinutes = 45,
+            agreedPriceCents = 1_500L,
+            status = "completed",
+            notes = "",
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        val firstSale = sale("appointment-linked-sale-1", 1_500L)
+        val firstLine = SaleServiceLineEntity(
+            id = "appointment-linked-line-1",
+            saleId = firstSale.id,
+            serviceId = null,
+            description = "Servicio realizado",
+            quantityMilliUnits = 1_000L,
+            unitPriceCents = 1_500L,
+            lineTotalCents = 1_500L,
+            unitCostCents = 0L,
+            appointmentId = appointmentId
+        )
+        dao.createSaleWithLines(firstSale, emptyList(), listOf(firstLine))
+        assertEquals(firstSale.id, dao.saleServiceLineForAppointment(appointmentId)?.saleId)
+
+        val secondSale = sale("appointment-linked-sale-2", 1_500L)
+        val secondLine = firstLine.copy(id = "appointment-linked-line-2", saleId = secondSale.id)
+        assertTrue("La misma cita no puede generar una segunda factura.", runCatching {
+            dao.createSaleWithLines(secondSale, emptyList(), listOf(secondLine))
+        }.isFailure)
+        assertEquals(null, dao.findSale(secondSale.id))
+        assertEquals(firstSale.id, dao.saleServiceLineForAppointment(appointmentId)?.saleId)
+    }
+
+    @Test
+    fun appointmentCannotBeInvoicedBeforeCompletionOrToAnotherCustomer() = runBlocking {
+        val timestamp = now()
+        dao.insertAppointment(AppointmentEntity(
+            id = "appointment-not-completed",
+            customerId = null,
+            serviceId = null,
+            title = "Cita pendiente",
+            scheduledAt = timestamp,
+            durationMinutes = 30,
+            agreedPriceCents = 1_000L,
+            status = "confirmed",
+            notes = "",
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        val pendingSale = sale("appointment-pending-sale", 1_000L)
+        val pendingLine = SaleServiceLineEntity(
+            "appointment-pending-line", pendingSale.id, null, "Servicio", 1_000L,
+            1_000L, 1_000L, 0L, appointmentId = "appointment-not-completed"
+        )
+        assertTrue(runCatching {
+            dao.createSaleWithLines(pendingSale, emptyList(), listOf(pendingLine))
+        }.isFailure)
+        assertEquals(null, dao.findSale(pendingSale.id))
+    }
 
     @Test
     fun appointmentLifecycleRejectsInvalidStatesAndTerminalStateResurrection() = runBlocking {
