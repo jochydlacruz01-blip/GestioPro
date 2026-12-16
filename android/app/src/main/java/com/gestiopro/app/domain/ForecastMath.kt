@@ -29,10 +29,8 @@ fun forecastNextMonth(monthlySalesCents: List<Long>): SalesForecast? {
     val margin = maxOf(mean * 0.20, deviation)
 
     fun boundedLong(value: Double): Long {
-        require(value.isFinite() && value <= Long.MAX_VALUE.toDouble()) {
-            "La predicción supera el límite permitido."
-        }
-        return value.coerceAtLeast(0.0).toLong()
+        require(value.isFinite()) { "La predicción no es un número válido." }
+        return value.coerceIn(0.0, Long.MAX_VALUE.toDouble()).toLong()
     }
 
     return SalesForecast(

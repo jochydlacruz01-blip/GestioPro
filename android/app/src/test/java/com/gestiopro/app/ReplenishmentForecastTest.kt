@@ -52,6 +52,15 @@ class ReplenishmentForecastTest {
     }
 
     @Test
+    fun forecastBoundsSaturateInsteadOfFailingAtMaximumRepresentableSales() {
+        val forecast = com.gestiopro.app.domain.forecastNextMonth(
+            listOf(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE)
+        )
+        assertEquals(Long.MAX_VALUE, forecast?.expectedCents)
+        assertEquals(Long.MAX_VALUE, forecast?.upperBoundCents)
+    }
+
+    @Test
     fun calculatesReorderPointAndTargetFromLeadTimeAndSafetyStock() {
         val forecast = forecastReplenishment(9_000L, 1_000L, 7, 7)
         assertEquals(1_400L, forecast.reorderPointMilliUnits)
