@@ -371,6 +371,12 @@ private fun GestionProApp(
         }
     }
     val context = LocalContext.current
+    // Compose owns stable interfaces, not DAO instances. Room remains behind these adapters.
+    val transactionHistoryReads = remember(database) { RoomTransactionHistoryDataSource(database.gestionProDao()) }
+    val lookupReads = remember(database) { RoomEnterpriseLookupDataSource(database.gestionProDao()) }
+    val accountStatementReads = remember(database) { RoomAccountStatementDataSource(database.gestionProDao()) }
+    val operationalReads = remember(database) { RoomEnterpriseOperationalReadDataSource(database.gestionProDao()) }
+    val reportingReads = remember(database) { RoomEnterpriseReportingDataSource(database.gestionProDao()) }
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
@@ -381,7 +387,7 @@ private fun GestionProApp(
         if (section == Section.PRODUCTION) {
             try {
                 val page = withContext(Dispatchers.IO) {
-                    val reads = RoomEnterpriseOperationalReadDataSource(database.gestionProDao())
+                    val reads = operationalReads
                     reads.productionBatchesPage(HISTORY_PAGE_SIZE, productionPageIndex * HISTORY_PAGE_SIZE) to reads.productionBatchCount()
                 }
                 productionBatches = page.first
@@ -734,7 +740,7 @@ catch (error: Exception) {
                         require(!endDate.isBefore(startDate) && !endDate.isAfter(LocalDate.now())) {
                             "El rango del auxiliar de inventario no es válido."
                         }
-                        val freshRows = RoomEnterpriseReportingDataSource(database.gestionProDao()).inventoryMovementsReport(
+                        val freshRows = reportingReads.inventoryMovementsReport(
                             startDate.toString() + "T00:00:00",
                             endDate.plusDays(1).toString() + "T00:00:00"
                         )
@@ -767,7 +773,7 @@ catch (error: Exception) {
                 transferBusy = true
                 try {
                     val rows = withContext(Dispatchers.IO) {
-                        val freshRows = RoomEnterpriseReportingDataSource(database.gestionProDao()).receivablesAging(calculatedAt)
+                        val freshRows = reportingReads.receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(receivablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
@@ -798,7 +804,7 @@ catch (error: Exception) {
                 transferBusy = true
                 try {
                     val rows = withContext(Dispatchers.IO) {
-                        val freshRows = RoomEnterpriseReportingDataSource(database.gestionProDao()).payablesAging(calculatedAt)
+                        val freshRows = reportingReads.payablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
                             it.write(payablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
@@ -824,7 +830,7 @@ catch (error: Exception) {
     LaunchedEffect(refresh, stockMovementPage) {
         try {
             val pageResult = withContext(Dispatchers.IO) {
-                val reads = RoomEnterpriseOperationalReadDataSource(database.gestionProDao())
+                val reads = operationalReads
                 reads.stockMovementsPage(30, stockMovementPage * 30) to reads.stockMovementCount()
             }
             stockMovementHistory = pageResult.first
@@ -944,7 +950,7 @@ catch (error: Exception) {
             } else {
                 reportAuxiliariesLoading = true
                 try {
-                    val reporting = RoomEnterpriseReportingDataSource(database.gestionProDao())
+                    val reporting = reportingReads
                     val loaded = withContext(Dispatchers.IO) {
                         Triple(
                             reporting.inventoryMovementsReport(
@@ -1761,7 +1767,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     }) { Text(if (c.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedCustomerStatementId == c.id) {
-                                    AccountStatementPanel(title = c.name, customerId = c.id, dataSource = RoomAccountStatementDataSource(database.gestionProDao()), refreshKey = refresh, onChanged = { refresh++ })
+                                    AccountStatementPanel(title = c.name, customerId = c.id, dataSource = accountStatementReads, refreshKey = refresh, onChanged = { refresh++ })
                                 }
                             }
                         }
@@ -1784,7 +1790,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item { ReportSectionHeader("Ajustes e historial de inventario") }
                         item {
-                            StockAdjustmentEditor(products.filter { it.active }, RoomEnterpriseLookupDataSource(database.gestionProDao())) { productId, delta, reason, operationId ->
+                            StockAdjustmentEditor(products.filter { it.active }, lookupReads) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
                                     RoomEnterpriseStockAdjustmentActions(database.gestionProDao()).adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
                                 }
@@ -1884,7 +1890,7 @@ catch (e: Exception) {
                         item {
                             BarcodeScanButton(
                                 products = products,
-                                dataSource = RoomEnterpriseLookupDataSource(database.gestionProDao()),
+                                dataSource = lookupReads,
                                 onProductFound = {
                                     productFilter = it.sku
                                     productStatusFilter = if (it.active) "ACTIVE" else "ARCHIVED"
@@ -2115,7 +2121,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     ) { Text(if (supplier.active) "Archivar" else "Reactivar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
                                 if (expandedSupplierStatementId == supplier.id) {
-                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dataSource = RoomAccountStatementDataSource(database.gestionProDao()), refreshKey = refresh, onChanged = { refresh++ })
+                                    AccountStatementPanel(title = supplier.name, supplierId = supplier.id, dataSource = accountStatementReads, refreshKey = refresh, onChanged = { refresh++ })
                                 }
                             }
                         }
@@ -2123,7 +2129,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, RoomEnterpriseLookupDataSource(database.gestionProDao())) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, lookupReads) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2152,12 +2158,12 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
-                                SaleReturnHistoryInline(sale.id, RoomTransactionHistoryDataSource(database.gestionProDao()))
+                                SaleReturnHistoryInline(sale.id, transactionHistoryReads)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
-                                                val lines = withContext(Dispatchers.IO) { RoomTransactionHistoryDataSource(database.gestionProDao()).saleLinesForSale(sale.id) }
+                                                val lines = withContext(Dispatchers.IO) { transactionHistoryReads.saleLinesForSale(sale.id) }
                                                 val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
                                                 val invoice = saleInvoiceMessage(
                                                     businessName = businessProfile.businessName,
@@ -2200,7 +2206,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                     Section.PURCHASES -> {
                         item { ReportSectionHeader("Registrar y consultar compras") }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, RoomEnterpriseLookupDataSource(database.gestionProDao())) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, lookupReads) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2225,8 +2231,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         items(purchases, key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
-                                PurchaseLineHistoryInline(purchase.id, RoomTransactionHistoryDataSource(database.gestionProDao()))
-                                PurchaseReturnHistoryInline(purchase.id, RoomTransactionHistoryDataSource(database.gestionProDao()))
+                                PurchaseLineHistoryInline(purchase.id, transactionHistoryReads)
+                                PurchaseReturnHistoryInline(purchase.id, transactionHistoryReads)
                                 if (purchase.status != "cancelled") {
                                     TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                 }
@@ -2241,7 +2247,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 sales = sales.filter { it.status != "cancelled" },
                                 loadLines = { saleId ->
                                     withContext(Dispatchers.IO) {
-                                        val history = RoomTransactionHistoryDataSource(database.gestionProDao())
+                                        val history = transactionHistoryReads
                                         history.saleLinesForSale(saleId).map { line ->
                                             SaleReturnOption(
                                                 line,
@@ -2254,7 +2260,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 },
                                 loadReturns = { saleId ->
                                     withContext(Dispatchers.IO) {
-                                        RoomTransactionHistoryDataSource(database.gestionProDao()).saleReturnsForSale(saleId)
+                                        transactionHistoryReads.saleReturnsForSale(saleId)
                                     }
                                 },
                                 save = { operationId, createdAt, sale, drafts, reason, settlement, paymentMethod ->
@@ -2283,7 +2289,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 purchases = purchases.filter { it.status != "cancelled" },
                                 loadLines = { purchaseId ->
                                     withContext(Dispatchers.IO) {
-                                        val history = RoomTransactionHistoryDataSource(database.gestionProDao())
+                                        val history = transactionHistoryReads
                                         history.purchaseLinesForPurchase(purchaseId).map { line ->
                                             PurchaseReturnOption(
                                                 line,
@@ -2297,7 +2303,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 },
                                 loadReturns = { purchaseId ->
                                     withContext(Dispatchers.IO) {
-                                        RoomTransactionHistoryDataSource(database.gestionProDao()).purchaseReturnsForPurchase(purchaseId)
+                                        transactionHistoryReads.purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
                                 save = { operationId, createdAt, purchase, drafts, reason, settlement, paymentMethod ->
@@ -2373,7 +2379,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                                                     transferScope.launch {
                                                                         try {
                                                                             val details = withContext(Dispatchers.IO) {
-                                                                                RoomTransactionHistoryDataSource(database.gestionProDao()).productionConsumptionsForBatch(batch.id)
+                                                                                transactionHistoryReads.productionConsumptionsForBatch(batch.id)
                                                                             }
                                                                             productionConsumptionDetails = productionConsumptionDetails + (batch.id to details)
                                                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -2495,7 +2501,7 @@ catch (error: Exception) {
                         item {
                             OpeningBalancePaymentEditor(
                                 title = "Abonar saldo inicial de cliente",
-                                dataSource = RoomEnterpriseLookupDataSource(database.gestionProDao()),
+                                dataSource = lookupReads,
                                 customerAccount = true,
                                 refreshKey = refresh
                             ) { accountId, amount, note, method, operationKey ->
@@ -2551,7 +2557,7 @@ catch (failure: Exception) {
                         items(receivables, key = { it.id }) { sale ->
                             val customer = customers.firstOrNull { it.id == sale.customerId }
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                SaleReceivableHistoryCard(sale, customer?.name ?: "Venta directa", RoomTransactionHistoryDataSource(database.gestionProDao()), refresh)
+                                SaleReceivableHistoryCard(sale, customer?.name ?: "Venta directa", transactionHistoryReads, refresh)
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank() && products.any { it.active },
                                     onClick = {
@@ -2603,7 +2609,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el me
                                     onClick = {
                                         transferScope.launch {
                                             try {
-                                                val history = withContext(Dispatchers.IO) { RoomTransactionHistoryDataSource(database.gestionProDao()).paymentHistoryForSale(sale.id) }
+                                                val history = withContext(Dispatchers.IO) { transactionHistoryReads.paymentHistoryForSale(sale.id) }
                                                 val latestPayment = history.filter { it.amountCents > 0L && !it.externalReference.orEmpty().startsWith("REVERSAL:") }.maxByOrNull { it.paidAt }
                                                 require(latestPayment != null) { "Esta venta todavía no tiene abonos registrados." }
                                                 val receipt = buildString {
@@ -2632,7 +2638,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                         item {
                             OpeningBalancePaymentEditor(
                                 title = "Pagar saldo inicial de proveedor",
-                                dataSource = RoomEnterpriseLookupDataSource(database.gestionProDao()),
+                                dataSource = lookupReads,
                                 customerAccount = false,
                                 refreshKey = refresh
                             ) { accountId, amount, note, method, operationKey ->
@@ -2686,7 +2692,7 @@ catch (failure: Exception) {
                         item { Text("Compras pendientes: " + payables.size, color = Color.White, fontWeight = FontWeight.Bold) }
                         if (payables.isEmpty()) item { PanelCard("Sin cuentas pendientes", "No hay compras con saldo pendiente.") }
                         items(payables, key = { it.id }) { purchase ->
-                            SupplierPayableHistoryCard(purchase, suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor", RoomTransactionHistoryDataSource(database.gestionProDao()), refresh)
+                            SupplierPayableHistoryCard(purchase, suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor", transactionHistoryReads, refresh)
                         }
                     }
                     Section.CASH_FLOW -> {
