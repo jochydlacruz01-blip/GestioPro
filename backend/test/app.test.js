@@ -15,9 +15,10 @@ async function withServer(app, run) {
 }
 
 function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true } = {}) {
-  const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0 };
+  const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0, authChecks: 0 };
   const firebaseAuth = {
     async verifyIdToken(token, checkRevoked) {
+      calls.authChecks += 1;
       assert.equal(token, "valid-firebase-id-token");
       assert.equal(checkRevoked, true);
       return { uid: "verified-user-123" };
@@ -92,6 +93,24 @@ test("request rejects client-supplied account or product fields", async () => {
     });
     assert.equal(response.status, 400);
     assert.equal((await response.json()).code, "INVALID_REQUEST");
+  });
+});
+
+test("invalid verification payload is rejected before Firebase token verification", async () => {
+  const { app, calls } = fixture();
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer valid-firebase-id-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ purchaseToken: "valid-token", unexpected: "field" })
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "INVALID_REQUEST");
+    assert.equal(calls.authChecks, 0);
+    assert.equal(calls.claims, 0);
   });
 });
 
