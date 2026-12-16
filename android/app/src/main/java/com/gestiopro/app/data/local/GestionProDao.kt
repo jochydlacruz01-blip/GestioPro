@@ -3773,7 +3773,32 @@ abstract class GestionProDao {
     abstract suspend fun appointmentById(appointmentId: String): AppointmentEntity?
 
     @Query("UPDATE appointments SET status = :status, updatedAt = :updatedAt WHERE id = :appointmentId")
-    abstract suspend fun updateAppointmentStatus(appointmentId: String, status: String, updatedAt: String): Int
+    protected abstract suspend fun persistAppointmentStatus(appointmentId: String, status: String, updatedAt: String): Int
+
+    /**
+     * Enforces the appointment lifecycle at the data boundary. A completed or cancelled
+     * appointment is terminal; retries of the same status remain idempotent.
+     */
+    @Transaction
+    open suspend fun updateAppointmentStatus(appointmentId: String, status: String, updatedAt: String): Int {
+        require(status in setOf("pending", "confirmed", "completed", "cancelled")) {
+            "El estado de la cita no es válido."
+        }
+        require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        val current = appointmentById(appointmentId)
+            ?: throw IllegalArgumentException("La cita no existe.")
+        if (current.status == status) return 1
+        val allowedNext = when (current.status) {
+            "pending" -> setOf("confirmed", "completed", "cancelled")
+            "confirmed" -> setOf("completed", "cancelled")
+            "completed", "cancelled" -> emptySet()
+            else -> emptySet()
+        }
+        require(status in allowedNext) {
+            "No se puede cambiar una cita de ${current.status} a ${status}."
+        }
+        return persistAppointmentStatus(appointmentId, status, updatedAt)
+    }
 
     @Query("UPDATE appointments SET notes = :notes, updatedAt = :updatedAt WHERE id = :appointmentId")
     abstract suspend fun updateAppointmentNotes(appointmentId: String, notes: String, updatedAt: String): Int
