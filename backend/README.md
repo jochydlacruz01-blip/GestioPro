@@ -33,7 +33,7 @@ npm run check
 npm test
 ```
 
-Apply `db/001_play_purchase_ownership.sql` and then `db/002_purchase_token_security.sql` to a dedicated PostgreSQL database before starting the service. Existing rows without encrypted tokens require a fresh authenticated verification before RTDN can reconcile them.
+Apply `db/001_play_purchase_ownership.sql`, `db/002_purchase_token_security.sql`, and `db/003_rtdn_event_ledger.sql` in order to a dedicated PostgreSQL database before starting the service. Existing rows without encrypted tokens require a fresh authenticated verification before RTDN can reconcile them.
 
 ## Real-time Developer Notifications (RTDN)
 
@@ -43,6 +43,6 @@ Configure a Pub/Sub push subscription to `POST /v1/google-play/rtdn` with OIDC a
 
 This service is not production-ready until it has TLS termination, a managed secret store, a persistent PostgreSQL instance with backups, distributed rate limiting, monitoring/alerting, real Google Play license-tester integration tests, and operational replay/dead-letter monitoring.
 
-The service intentionally does not infer free-trial status from incomplete subscription data. Do not display a 30-day trial as active until the actual Play Console offer has been created and eligibility is verified.
+The service reports free-trial status only when Google Play's verified `offerPhase` for the supported product explicitly identifies `freeTrial` (or a proration phase whose original offer phase is `FREE_TRIAL`). Missing phase data remains unknown. Do not display a 30-day trial as active until the actual Play Console offer has been created and eligibility is verified.
 
 No infrastructure is provisioned by this repository change. No billing plan is activated and no production secrets are required for unit tests.
