@@ -42,10 +42,9 @@ export function mapPlaySubscription(subscription, now = new Date()) {
     entitlement = "EXPIRED";
   }
 
-  const autoRenewEnabled =
-    allowedItem.autoRenewingPlan?.autoRenewEnabled ??
-    subscription.lineItems?.[0]?.autoRenewingPlan?.autoRenewEnabled ??
-    null;
+  // Read renewal state only from the line item whose product was validated.
+  // Falling back to another line item could incorrectly report renewal for this product.
+  const autoRenewEnabled = allowedItem.autoRenewingPlan?.autoRenewEnabled ?? null;
 
   return {
     entitlement,
