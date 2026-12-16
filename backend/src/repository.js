@@ -146,38 +146,67 @@ export class PurchaseOwnershipRepository {
 
   async updateFromNotification({ purchaseToken, verification, messageId, leaseGeneration }) {
     const tokenHash = hashPurchaseToken(purchaseToken);
-    const result = await this.pool.query(
-      `UPDATE play_purchase_ownership
-       SET product_id = $2, entitlement = $3, expiry_time = $4,
-           auto_renew_enabled = $5, last_verified_at = NOW()
-       WHERE purchase_token_sha256 = $1
-         AND EXISTS (
-           SELECT 1 FROM play_rtdn_event_ledger
-           WHERE message_id = $6 AND processing_status = 'PROCESSING'
-             AND lease_generation = $7
-         )
-       RETURNING firebase_uid`,
-      [tokenHash, verification.productId, verification.entitlement, verification.expiryTime,
-        verification.autoRenewEnabled, messageId, leaseGeneration]
-    );
-    return result.rowCount === 1;
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const lease = await client.query(
+        `SELECT lease_generation FROM play_rtdn_event_ledger
+         WHERE message_id = $1 AND processing_status = 'PROCESSING'
+         FOR UPDATE`,
+        [messageId]
+      );
+      if (lease.rowCount !== 1 || Number(lease.rows[0].lease_generation) !== Number(leaseGeneration)) {
+        await client.query("COMMIT");
+        return false;
+      }
+      const result = await client.query(
+        `UPDATE play_purchase_ownership
+         SET product_id = $2, entitlement = $3, expiry_time = $4,
+             auto_renew_enabled = $5, last_verified_at = NOW()
+         WHERE purchase_token_sha256 = $1
+         RETURNING firebase_uid`,
+        [tokenHash, verification.productId, verification.entitlement, verification.expiryTime, verification.autoRenewEnabled]
+      );
+      await client.query("COMMIT");
+      return result.rowCount === 1;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async markExpiredFromNotification(purchaseToken, { messageId, leaseGeneration }) {
     const tokenHash = hashPurchaseToken(purchaseToken);
-    const result = await this.pool.query(
-      `UPDATE play_purchase_ownership
-       SET entitlement = 'EXPIRED', auto_renew_enabled = FALSE, last_verified_at = NOW()
-       WHERE purchase_token_sha256 = $1
-         AND EXISTS (
-           SELECT 1 FROM play_rtdn_event_ledger
-           WHERE message_id = $2 AND processing_status = 'PROCESSING'
-             AND lease_generation = $3
-         )
-       RETURNING firebase_uid`,
-      [tokenHash, messageId, leaseGeneration]
-    );
-    return result.rowCount === 1;
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const lease = await client.query(
+        `SELECT lease_generation FROM play_rtdn_event_ledger
+         WHERE message_id = $1 AND processing_status = 'PROCESSING'
+         FOR UPDATE`,
+        [messageId]
+      );
+      if (lease.rowCount !== 1 || Number(lease.rows[0].lease_generation) !== Number(leaseGeneration)) {
+        await client.query("COMMIT");
+        return false;
+      }
+      const result = await client.query(
+        `UPDATE play_purchase_ownership
+         SET entitlement = 'EXPIRED', auto_renew_enabled = FALSE, last_verified_at = NOW()
+         WHERE purchase_token_sha256 = $1
+         RETURNING firebase_uid`,
+        [tokenHash]
+      );
+      await client.query("COMMIT");
+      return result.rowCount === 1;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async beginRtdnEvent({ messageId, purchaseToken }) {
