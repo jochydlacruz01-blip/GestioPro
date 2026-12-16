@@ -218,17 +218,13 @@ export class PurchaseOwnershipRepository {
         await client.query("COMMIT");
         return { status: "IN_PROGRESS" };
       }
-      await client.query(
+      const reclaimed = await client.query(
         `UPDATE play_rtdn_event_ledger
          SET processing_status = 'PROCESSING', attempts = attempts + 1,
              lease_generation = lease_generation + 1,
              updated_at = NOW(), last_error_code = NULL
          WHERE message_id = $1
          RETURNING lease_generation`,
-        [messageId]
-      );
-      const reclaimed = await client.query(
-        "UPDATE play_rtdn_event_ledger SET updated_at = updated_at WHERE message_id = $1 RETURNING lease_generation",
         [messageId]
       );
       await client.query("COMMIT");
@@ -247,7 +243,6 @@ export class PurchaseOwnershipRepository {
        SET processing_status = 'PROCESSED', processed_at = NOW(),
            updated_at = NOW(), last_error_code = NULL
        WHERE message_id = $1 AND processing_status = 'PROCESSING'
-         AND lease_generation = $3
          AND lease_generation = $2`,
       [messageId, leaseGeneration]
     );
