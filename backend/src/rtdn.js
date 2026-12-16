@@ -103,8 +103,6 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
           throw error;
         }
       };
-      const subscription = await fetchVerifiedSubscription(publisher, notification.purchaseToken);
-      const verification = mapPlaySubscription(subscription, clock());
       const storedToken = await repository.findPurchaseTokenForNotification(notification.purchaseToken);
       if (!storedToken) {
         await completeEvent();
@@ -113,6 +111,26 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
       if (storedToken !== notification.purchaseToken) {
         throw new Error("Purchase token integrity check failed.");
       }
+
+      let subscription;
+      try {
+        subscription = await fetchVerifiedSubscription(publisher, notification.purchaseToken);
+      } catch (error) {
+        // Google documents HTTP 410 for permanently invalid tokens and subscriptions
+        // expired beyond the API retention window. Both must fail closed, not retry forever.
+        const status = Number(error?.code ?? error?.response?.status ?? error?.status);
+        if (status !== 410) throw error;
+        const expired = await repository.markExpiredFromNotification(notification.purchaseToken);
+        if (!expired) {
+          const updateError = new Error("Expired purchase could not be reconciled in the ownership ledger.");
+          updateError.code = "RTDN_LEDGER_UPDATE_FAILED";
+          throw updateError;
+        }
+        await completeEvent();
+        return { processed: true, entitlement: "EXPIRED", reason: "PLAY_TOKEN_NO_LONGER_QUERYABLE" };
+      }
+
+      const verification = mapPlaySubscription(subscription, clock());
       const updated = await repository.updateFromNotification({
         purchaseToken: notification.purchaseToken,
         verification
