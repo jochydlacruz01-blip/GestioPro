@@ -6415,6 +6415,7 @@ private fun sectionAccentColor(section: Section): Color = when (section) {
     Section.PURCHASES -> Color(0xFFB18CFF)
     Section.PRODUCTS -> Color(0xFF35D4C5)
     Section.SERVICES -> Color(0xFFB18CFF)
+    Section.AGENDA -> Color(0xFF16D9FF)
     Section.CUSTOMERS -> Color(0xFFFFB45C)
     Section.SUPPLIERS -> Color(0xFF45D6A4)
     Section.RECEIVABLES -> Color(0xFF42D99A)
