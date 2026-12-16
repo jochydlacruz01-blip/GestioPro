@@ -6882,7 +6882,9 @@ class GestionProDaoInstrumentedTest {
                 ('legacy-partial-31', NULL, NULL, NULL, 'Maquillaje histórico', '2026-11-02T10:00:00',
                  20000, NULL, 'partially_paid', '2026-11-02T10:00:00', '2026-11-02T10:00:00'),
                 ('legacy-voided-31', NULL, NULL, NULL, 'Cargo anulado', '2026-11-03T10:00:00',
-                 7000, 2000, 'voided', '2026-11-03T10:00:00', '2026-11-03T10:00:00')
+                 7000, 2000, 'voided', '2026-11-03T10:00:00', '2026-11-03T10:00:00'),
+                ('legacy-free-31', NULL, NULL, NULL, 'Consulta gratuita', '2026-11-04T10:00:00',
+                 0, 0, 'open', '2026-11-04T10:00:00', '2026-11-04T10:00:00')
         """.trimIndent())
         db.execSQL("""
             INSERT INTO service_payments (
@@ -6937,6 +6939,14 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1, openSaleCount)
         assertEquals(0, voidedSaleCount)
 
+        val freeServiceStatus = db.query("""
+            SELECT status FROM sales WHERE id = 'legacy-service-sale:legacy-free-31'
+        """.trimIndent()).use { cursor ->
+            assertTrue("El servicio gratuito debe migrarse como factura pagada.", cursor.moveToFirst())
+            cursor.getString(0)
+        }
+        assertEquals("paid", freeServiceStatus)
+
         // Re-running the migration must not duplicate invoices, lines, payments or reversals.
         GestionProDatabase.MIGRATION_31_32.migrate(db)
         val rowCounts = db.query("""
@@ -6948,7 +6958,7 @@ class GestionProDaoInstrumentedTest {
             assertTrue(cursor.moveToFirst())
             listOf(cursor.getInt(0), cursor.getInt(1), cursor.getInt(2))
         }
-        assertEquals(listOf(2, 2, 3), rowCounts)
+        assertEquals(listOf(3, 3, 3), rowCounts)
     }
 
     @Test
