@@ -67,6 +67,7 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
 
       const owned = await repository.claimOrUpdate({
         purchaseToken,
+        linkedPurchaseToken: playSubscription.linkedPurchaseToken ?? null,
         firebaseUid: decoded.uid,
         verification
       });
