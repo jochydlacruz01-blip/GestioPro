@@ -253,7 +253,8 @@ export class PurchaseOwnershipRepository {
     await this.pool.query(
       `UPDATE play_rtdn_event_ledger
        SET processing_status = 'FAILED', updated_at = NOW(), last_error_code = $2
-       WHERE message_id = $1 AND processing_status = 'PROCESSING'`,
+       WHERE message_id = $1 AND processing_status = 'PROCESSING'
+         AND lease_generation = $3`,
       [messageId, String(errorCode).slice(0, 80), leaseGeneration]
     );
   }
