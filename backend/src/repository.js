@@ -206,17 +206,17 @@ export class PurchaseOwnershipRepository {
       );
       if (existing.rowCount !== 1 || existing.rows[0].purchase_token_sha256 !== tokenHash) {
         await client.query("COMMIT");
-        return "CONFLICT";
+        return { status: "CONFLICT" };
       }
       const row = existing.rows[0];
       if (row.processing_status === "PROCESSED") {
         await client.query("COMMIT");
-        return "DUPLICATE";
+        return { status: "DUPLICATE" };
       }
       if (row.processing_status === "PROCESSING" &&
           Date.now() - new Date(row.updated_at).getTime() < 5 * 60 * 1000) {
         await client.query("COMMIT");
-        return "IN_PROGRESS";
+        return { status: "IN_PROGRESS" };
       }
       await client.query(
         `UPDATE play_rtdn_event_ledger
@@ -228,7 +228,7 @@ export class PurchaseOwnershipRepository {
         [messageId]
       );
       const reclaimed = await client.query(
-        "SELECT lease_generation FROM play_rtdn_event_ledger WHERE message_id = $1",
+        "UPDATE play_rtdn_event_ledger SET updated_at = updated_at WHERE message_id = $1 RETURNING lease_generation",
         [messageId]
       );
       await client.query("COMMIT");
