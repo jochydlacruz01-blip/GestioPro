@@ -151,6 +151,17 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     );
     assert.equal(staleRow.rows[0].attempts, 2);
     assert.equal(staleRow.rows[0].processing_status, "PROCESSING");
+
+    // Multiple Pub/Sub deliveries for the same message can arrive at once.
+    // PostgreSQL row locking must allow exactly one worker to claim it.
+    const concurrentClaims = await Promise.all(
+      Array.from({ length: 8 }, () => repository.beginRtdnEvent({
+        messageId: "integration-rtdn-concurrent",
+        purchaseToken: "integration-token-a"
+      }))
+    );
+    assert.equal(concurrentClaims.filter((state) => state === "CLAIMED").length, 1);
+    assert.equal(concurrentClaims.filter((state) => state === "IN_PROGRESS").length, 7);
   } finally {
     await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership").catch(() => {});
     await pool.end();
