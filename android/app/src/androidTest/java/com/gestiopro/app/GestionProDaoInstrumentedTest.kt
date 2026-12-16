@@ -49,7 +49,7 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(31, migrations.size)
+        assertEquals(32, migrations.size)
         for (version in 1 until 32) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
@@ -4270,7 +4270,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(31, cursor.getInt(0))
+                assertEquals(32, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -7091,6 +7091,18 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun serviceOnlySaleCanBeSavedWithoutCreatingInventoryLinesOrStockMovements() = runBlocking {
         val timestamp = now()
+        dao.insertService(ServiceEntity(
+            id = "service-makeup",
+            name = "Maquillaje",
+            category = "Belleza",
+            description = "Servicio de maquillaje",
+            priceCents = 8_000L,
+            estimatedCostCents = 3_000L,
+            durationMinutes = 30,
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
         val saleId = "unified-service-only-sale"
         val serviceLine = SaleServiceLineEntity(
             id = "unified-service-only-line", saleId = saleId, serviceId = "service-makeup",
