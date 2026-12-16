@@ -49,18 +49,8 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
   });
 
   app.post("/v1/google-play/subscriptions/verify", async (request, response) => {
-    const token = bearerToken(request);
-    if (!token) {
-      return response.status(401).json({ code: "UNAUTHENTICATED", message: "A valid Firebase session is required." });
-    }
-
-    let decoded;
-    try {
-      decoded = await firebaseAuth.verifyIdToken(token, true);
-    } catch {
-      return response.status(401).json({ code: "UNAUTHENTICATED", message: "The Firebase session is invalid or expired." });
-    }
-
+    // Reject malformed or unexpected client input before invoking Firebase
+    // token verification, reducing avoidable authentication work under abuse.
     const keys = Object.keys(request.body ?? {});
     const purchaseToken = request.body?.purchaseToken;
     if (
@@ -71,6 +61,18 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
       purchaseToken.length > 4096
     ) {
       return response.status(400).json({ code: "INVALID_REQUEST", message: "Only a valid purchaseToken is accepted." });
+    }
+
+    const token = bearerToken(request);
+    if (!token) {
+      return response.status(401).json({ code: "UNAUTHENTICATED", message: "A valid Firebase session is required." });
+    }
+
+    let decoded;
+    try {
+      decoded = await firebaseAuth.verifyIdToken(token, true);
+    } catch {
+      return response.status(401).json({ code: "UNAUTHENTICATED", message: "The Firebase session is invalid or expired." });
     }
 
     try {
