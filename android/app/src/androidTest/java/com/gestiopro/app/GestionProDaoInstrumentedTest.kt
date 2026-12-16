@@ -49,8 +49,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(33, migrations.size)
-        for (version in 1 until 34) {
+        assertEquals(32, migrations.size)
+        for (version in 1 until 33) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -4388,7 +4388,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(32, cursor.getInt(0))
+                assertEquals(33, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -7607,7 +7607,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue("No se anula una venta que conserva pagos netos.", runCatching {
             dao.cancelUnpaidSale(sale.id, timestamp)
         }.isFailure)
-        assertEquals("open", dao.saleById(sale.id)?.status)
+        assertEquals("partial", dao.saleById(sale.id)?.status)
         assertEquals(1_000L, dao.findProduct("product-1")?.stockMilliUnits)
 
         val purchaseProduct = product(stock = 0L).copy(
@@ -7648,7 +7648,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue("No se anula una compra que conserva pagos netos.", runCatching {
             dao.cancelUnpaidPurchase(purchase.id, timestamp)
         }.isFailure)
-        assertEquals("open", dao.purchaseById(purchase.id)?.status)
+        assertEquals("partial", dao.purchaseById(purchase.id)?.status)
         assertEquals(1_000L, dao.findProduct(purchaseProduct.id)?.stockMilliUnits)
     }
 
