@@ -23,7 +23,7 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       const sql = await readFile(new URL(`../db/${migration}`, import.meta.url), "utf8");
       await pool.query(sql);
     }
-    await pool.query("TRUNCATE TABLE play_purchase_ownership");
+    await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership");
 
     assert.equal(await repository.claimOrUpdate({
       purchaseToken: "integration-token-a",
@@ -62,8 +62,26 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     );
     assert.equal(stored.rowCount, 1);
     assert.notEqual(stored.rows[0].token_ciphertext, "integration-token-a");
+
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-1",
+      purchaseToken: "integration-token-a"
+    }), "CLAIMED");
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-1",
+      purchaseToken: "integration-token-a"
+    }), "IN_PROGRESS");
+    assert.equal(await repository.completeRtdnEvent("integration-rtdn-1"), true);
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-1",
+      purchaseToken: "integration-token-a"
+    }), "DUPLICATE");
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-1",
+      purchaseToken: "different-token"
+    }), "CONFLICT");
   } finally {
-    await pool.query("TRUNCATE TABLE play_purchase_ownership").catch(() => {});
+    await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership").catch(() => {});
     await pool.end();
   }
 });
