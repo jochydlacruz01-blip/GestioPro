@@ -14,7 +14,7 @@ async function withServer(app, run) {
   }
 }
 
-function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true, ipRateAllowed = true, uidRateAllowed = true, rateLimitUnavailable = false } = {}) {
+function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true, ipRateAllowed = true, uidRateAllowed = true, rateLimitUnavailable = false, trustedProxyCidrs = [] } = {}) {
   const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0, authChecks: 0, rateLimits: [] };
   const firebaseAuth = {
     async verifyIdToken(token, checkRevoked) {
@@ -67,7 +67,7 @@ function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPend
     }
   };
   return {
-    app: createApp({ firebaseAuth, publisher, repository, clock: () => new Date("2026-12-15T12:00:00.000Z") }),
+    app: createApp({ firebaseAuth, publisher, repository, trustedProxyCidrs, clock: () => new Date("2026-12-15T12:00:00.000Z") }),
     calls
   };
 }
@@ -271,5 +271,33 @@ test("verification fails closed when the shared rate limit store is unavailable"
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, "RATE_LIMIT_UNAVAILABLE");
     assert.equal(calls.authChecks, 0);
+  });
+});
+
+
+test("untrusted X-Forwarded-For cannot spoof the IP rate-limit identity", async () => {
+  const { app, calls } = fixture();
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: { authorization: "Bearer valid-firebase-id-token", "content-type": "application/json", "x-forwarded-for": "198.51.100.77" },
+      body: JSON.stringify({ purchaseToken: "play-token" })
+    });
+    assert.equal(response.status, 200);
+    assert.match(calls.rateLimits[0].key, /127\\.0\\.0\\.1/);
+    assert.doesNotMatch(calls.rateLimits[0].key, /198\\.51\\.100\\.77/);
+  });
+});
+
+test("configured trusted proxy CIDR supplies the forwarded client IP to rate limiting", async () => {
+  const { app, calls } = fixture({ trustedProxyCidrs: ["127.0.0.1/32"] });
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: { authorization: "Bearer valid-firebase-id-token", "content-type": "application/json", "x-forwarded-for": "198.51.100.77" },
+      body: JSON.stringify({ purchaseToken: "play-token" })
+    });
+    assert.equal(response.status, 200);
+    assert.match(calls.rateLimits[0].key, /198\\.51\\.100\\.77/);
   });
 });
