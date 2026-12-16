@@ -2235,13 +2235,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 sales = sales.filter { it.status != "cancelled" },
                                 loadLines = { saleId ->
                                     withContext(Dispatchers.IO) {
-                                        val dao = database.gestionProDao()
-                                        dao.saleLinesForSale(saleId).map { line ->
+                                        val history = RoomTransactionHistoryDataSource(database.gestionProDao())
+                                        history.saleLinesForSale(saleId).map { line ->
                                             SaleReturnOption(
                                                 line,
-                                                dao.returnedQuantityForSaleLine(line.id),
-                                                dao.returnedAmountForSaleLine(line.id),
-                                                dao.saleLineNetAmountCents(saleId, line.id)
+                                                history.returnedQuantityForSaleLine(line.id),
+                                                history.returnedAmountForSaleLine(line.id),
+                                                history.saleLineNetAmountCents(saleId, line.id)
                                             )
                                         }
                                     }
@@ -2277,14 +2277,14 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 purchases = purchases.filter { it.status != "cancelled" },
                                 loadLines = { purchaseId ->
                                     withContext(Dispatchers.IO) {
-                                        val dao = database.gestionProDao()
-                                        dao.purchaseLinesForPurchase(purchaseId).map { line ->
+                                        val history = RoomTransactionHistoryDataSource(database.gestionProDao())
+                                        history.purchaseLinesForPurchase(purchaseId).map { line ->
                                             PurchaseReturnOption(
                                                 line,
-                                                dao.returnedQuantityForPurchaseLine(line.id),
-                                                dao.returnedAmountForPurchaseLine(line.id),
-                                                dao.purchaseLineNetAmountCents(purchaseId, line.id),
-                                                dao.findProduct(line.productId)?.stockMilliUnits ?: 0L
+                                                history.returnedQuantityForPurchaseLine(line.id),
+                                                history.returnedAmountForPurchaseLine(line.id),
+                                                history.purchaseLineNetAmountCents(purchaseId, line.id),
+                                                history.findProduct(line.productId)?.stockMilliUnits ?: 0L
                                             )
                                         }
                                     }
