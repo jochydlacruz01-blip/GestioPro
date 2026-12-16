@@ -88,6 +88,25 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
                 updatedAt = timestamp
             )
         )
+        // Exercise the new schema-31 service accounting tables through the encrypted backup.
+        val financialDb = GestionProDatabase.getInstance(context).openHelper.writableDatabase
+        financialDb.execSQL(
+            """INSERT INTO service_charges(
+                id, appointmentId, serviceId, customerId, description, performedAt,
+                amountCents, costCents, status, createdAt, updatedAt
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            arrayOf("backup-service-charge", appointmentId, serviceId, customerId,
+                "Maquillaje social realizado", timestamp, 275000L, 50000L, "open", timestamp, timestamp)
+        )
+        financialDb.execSQL(
+            """INSERT INTO service_payments(
+                id, chargeId, amountCents, paymentMethod, paidAt, note,
+                externalReference, reversedAt, reversalReason
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            arrayOf("backup-service-payment", "backup-service-charge", 100000L,
+                "efectivo", timestamp, "Abono de prueba", null, null, null)
+        )
+
         dao.insertBusinessNote(
             BusinessNoteEntity(
                 id = noteId,
@@ -163,6 +182,19 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         assertEquals(listOf(appointmentId), restoredAppointments.map { it.id })
         assertEquals(listOf(noteId), restoredNotes.map { it.id })
         assertFalse(restoredServices.any { it.id == "backup-service-after-snapshot" })
+        val restoredDb = GestionProDatabase.getInstance(context).openHelper.readableDatabase
+        restoredDb.query("SELECT amountCents, costCents, status FROM service_charges WHERE id = 'backup-service-charge'").use { cursor ->
+            assertEquals(true, cursor.moveToFirst())
+            assertEquals(275000L, cursor.getLong(0))
+            assertEquals(50000L, cursor.getLong(1))
+            assertEquals("open", cursor.getString(2))
+        }
+        restoredDb.query("SELECT amountCents, paymentMethod, note FROM service_payments WHERE id = 'backup-service-payment'").use { cursor ->
+            assertEquals(true, cursor.moveToFirst())
+            assertEquals(100000L, cursor.getLong(0))
+            assertEquals("efectivo", cursor.getString(1))
+            assertEquals("Abono de prueba", cursor.getString(2))
+        }
 
         val restoredService = restoredServices.single()
         assertEquals("Maquillaje social", restoredService.name)
