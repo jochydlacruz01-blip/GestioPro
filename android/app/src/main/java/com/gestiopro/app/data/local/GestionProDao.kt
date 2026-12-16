@@ -2155,9 +2155,14 @@ abstract class GestionProDao {
             FROM purchases p
             LEFT JOIN suppliers s ON s.id = p.supplierId
             WHERE p.status != 'cancelled'
-              AND p.totalCents > COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
-                  WHERE pay.purchaseId = p.id
-                    AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+              AND p.totalCents > (
+                  COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                      WHERE pay.purchaseId = p.id
+                        AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+                  - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                      WHERE ret.purchaseId = p.id AND ret.settlement = 'refund'
+                        AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+              )
 
             UNION ALL
 

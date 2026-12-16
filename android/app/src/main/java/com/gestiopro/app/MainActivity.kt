@@ -4707,7 +4707,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val selected = products.firstOrNull { it.id == productId }
     val filteredServices = remember(services, serviceSearchQuery) {
         val query = serviceSearchQuery.trim()
-        services.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true) }
+        services.filter {
+            query.isBlank() || it.name.contains(query, ignoreCase = true) ||
+                it.category.contains(query, ignoreCase = true) || it.description.contains(query, ignoreCase = true)
+        }
             .sortedBy { it.name.lowercase(Locale.ROOT) }
     }
     val filteredProducts = remember(products, productSearchQuery) {
@@ -4876,57 +4879,78 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             }
         }
         if (isSale) {
-            Box {
-                OutlinedButton(
-                    onClick = { serviceSearchQuery = ""; serviceExpanded = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = services.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
-                ) { Text("Agregar servicio del catálogo", maxLines = 2, softWrap = true) }
-                DropdownMenu(
-                    expanded = serviceExpanded,
-                    onDismissRequest = { serviceExpanded = false },
-                    modifier = Modifier.heightIn(max = 420.dp)
-                ) {
-                    OutlinedTextField(
-                        value = serviceSearchQuery,
-                        onValueChange = { serviceSearchQuery = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        singleLine = true,
-                        placeholder = { Text("Buscar servicio") },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
-                    )
-                    if (filteredServices.isEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text("No hay servicios que coincidan.") },
-                            onClick = { serviceExpanded = false },
-                            enabled = false
-                        )
-                    } else {
-                        filteredServices.forEach { service ->
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(service.name, fontWeight = FontWeight.SemiBold)
-                                        Text(money(service.priceCents) + " · " + service.durationMinutes + " min", color = Muted, fontSize = 11.sp)
+            OutlinedButton(
+                onClick = { serviceSearchQuery = ""; serviceExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = services.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
+            ) { Text("Agregar servicio del catálogo", maxLines = 2, softWrap = true) }
+            if (serviceExpanded) {
+                androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xFF0B1934),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
+                        shadowElevation = 20.dp
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Seleccionar servicio", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text("Busca por nombre, categoría o descripción. Se agrega a la misma venta que los productos.", color = Muted, fontSize = 13.sp)
+                            OutlinedTextField(
+                                value = serviceSearchQuery,
+                                onValueChange = { serviceSearchQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                placeholder = { Text("Nombre, categoría o descripción del servicio") },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF08DFFF)) },
+                                trailingIcon = {
+                                    if (serviceSearchQuery.isNotEmpty()) IconButton(onClick = { serviceSearchQuery = "" }) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
                                     }
                                 },
-                                onClick = {
-                                    runCatching {
-                                        cart = appendDraftServiceLine(cart, service)
-                                        error = null
-                                    }.onFailure { error = it.message ?: "No se pudo agregar el servicio." }
-                                    serviceExpanded = false
-                                    serviceSearchQuery = ""
-                                }
+                                shape = RoundedCornerShape(14.dp)
                             )
+                            Text("${filteredServices.size} servicio(s)", color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            if (filteredServices.isEmpty()) {
+                                Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), contentAlignment = Alignment.Center) {
+                                    Text("No se encontraron servicios con ese criterio.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            } else {
+                                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(filteredServices, key = { it.id }) { service ->
+                                        TextButton(
+                                            onClick = {
+                                                runCatching { cart = appendDraftServiceLine(cart, service); error = null }
+                                                    .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                                serviceExpanded = false
+                                                serviceSearchQuery = ""
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White, containerColor = Color(0xFF102444)),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    Text(service.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                    Text("${service.category} · ${service.durationMinutes} min", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(money(service.priceCents), color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        HorizontalDivider(color = Color(0xFF08DFFF).copy(alpha = 0.12f))
+                                    }
+                                }
+                            }
+                            TextButton(onClick = { serviceExpanded = false; serviceSearchQuery = "" }, modifier = Modifier.align(Alignment.End)) { Text("Cerrar", color = Color(0xFF08DFFF)) }
                         }
                     }
                 }
             }
         }
-        Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
         Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
         Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
             try {

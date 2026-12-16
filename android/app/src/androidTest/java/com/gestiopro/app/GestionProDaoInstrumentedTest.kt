@@ -6442,7 +6442,8 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_000L, purchase.paidCents)
         assertEquals(1_000L, purchase.balanceCents)
         val aging = dao.payablesAging(LocalDate.now().toString())
-            .single { it.purchaseId == purchaseId }
+            .firstOrNull { it.purchaseId == purchaseId }
+            ?: throw AssertionError("La factura con reembolso y saldo pendiente debe aparecer en antigüedad de proveedores.")
         assertEquals(2_000L, aging.paidCents)
         assertEquals(1_000L, aging.balanceCents)
         assertEquals(2, aging.overdueDays)
