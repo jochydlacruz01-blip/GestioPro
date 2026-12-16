@@ -31,6 +31,9 @@ test("RTDN re-fetches Play state and updates only an already claimed token", asy
     }};
   }}}};
   const repository = {
+    async beginRtdnEvent(input) { calls.push(["begin", input]); return "CLAIMED"; },
+    async completeRtdnEvent(id) { calls.push(["complete", id]); return true; },
+    async failRtdnEvent(id) { calls.push(["fail", id]); },
     async findPurchaseTokenForNotification(token) { calls.push(["lookup", token]); return token; },
     async updateFromNotification(input) { calls.push(["update", input]); return true; }
   };
@@ -38,7 +41,7 @@ test("RTDN re-fetches Play state and updates only an already claimed token", asy
   const result = await handler(envelope(payload));
   assert.equal(result.processed, true);
   assert.equal(result.entitlement, "CANCELLED_UNTIL_EXPIRY");
-  assert.deepEqual(calls.map((call) => call[0]), ["get", "lookup", "update"]);
+  assert.deepEqual(calls.map((call) => call[0]), ["begin", "get", "lookup", "update", "complete"]);
 });
 
 test("RTDN for an unclaimed token never grants access", async () => {
@@ -49,7 +52,12 @@ test("RTDN for an unclaimed token never grants access", async () => {
   const publisher = { purchases: { subscriptionsv2: { async get() {
     return { data: { subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", lineItems: [{ productId: "primordiasyn_subscription", expiryTime: "2027-01-01T00:00:00.000Z" }] }};
   }}}};
-  const repository = { async findPurchaseTokenForNotification() { return null; } };
+  const repository = {
+    async beginRtdnEvent() { return "CLAIMED"; },
+    async completeRtdnEvent() { return true; },
+    async failRtdnEvent() {},
+    async findPurchaseTokenForNotification() { return null; }
+  };
   const handler = createRtdnHandler({ publisher, repository });
   assert.deepEqual(await handler(envelope(payload)), { processed: false, reason: "UNCLAIMED_PURCHASE" });
 });
@@ -88,4 +96,29 @@ test("Pub/Sub OIDC verifier rejects invalid credentials with a stable auth code"
 test("malformed RTDN JSON is rejected as a permanent input error", () => {
   const malformed = { message: { data: Buffer.from("{not-json").toString("base64") } };
   assert.throws(() => decodeRtdnMessage(malformed), (error) => error.code === "INVALID_RTDN");
+});
+
+test("RTDN duplicate delivery is acknowledged without reprocessing", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    subscriptionNotification: { version: "1.0", notificationType: 2, purchaseToken: "purchase-token", subscriptionId: "primordiasyn_subscription" }
+  };
+  let playCalls = 0;
+  const publisher = { purchases: { subscriptionsv2: { async get() { playCalls++; throw new Error("must not be called"); } } } };
+  const repository = {
+    async beginRtdnEvent() { return "DUPLICATE"; }
+  };
+  const handler = createRtdnHandler({ publisher, repository });
+  assert.deepEqual(await handler(envelope(payload)), { processed: true, duplicate: true });
+  assert.equal(playCalls, 0);
+});
+
+test("RTDN concurrent delivery requests retry instead of acknowledging in-flight work", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    subscriptionNotification: { version: "1.0", notificationType: 2, purchaseToken: "purchase-token", subscriptionId: "primordiasyn_subscription" }
+  };
+  const repository = { async beginRtdnEvent() { return "IN_PROGRESS"; } };
+  const handler = createRtdnHandler({ publisher: {}, repository });
+  await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_RETRY");
 });
