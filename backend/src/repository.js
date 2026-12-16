@@ -36,6 +36,24 @@ export class PurchaseOwnershipRepository {
           await client.query("COMMIT");
           return false;
         }
+        const cycleCheck = await client.query(
+          `WITH RECURSIVE purchase_chain(token_hash, linked_hash) AS (
+             SELECT purchase_token_sha256, linked_purchase_token_sha256
+             FROM play_purchase_ownership WHERE purchase_token_sha256 = $1
+             UNION
+             SELECT parent.purchase_token_sha256, parent.linked_purchase_token_sha256
+             FROM play_purchase_ownership parent
+             JOIN purchase_chain child ON parent.purchase_token_sha256 = child.linked_hash
+           )
+           SELECT EXISTS (
+             SELECT 1 FROM purchase_chain WHERE token_hash = $2
+           ) AS would_create_cycle`,
+          [linkedHash, tokenHash]
+        );
+        if (cycleCheck.rows[0]?.would_create_cycle === true) {
+          await client.query("COMMIT");
+          return false;
+        }
       }
       const result = await client.query(
         `INSERT INTO play_purchase_ownership
