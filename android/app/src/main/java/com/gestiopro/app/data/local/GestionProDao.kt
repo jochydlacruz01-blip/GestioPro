@@ -788,6 +788,12 @@ abstract class GestionProDao {
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
+          - COALESCE((SELECT SUM((ssl.quantityMilliUnits * ssl.unitCostCents + 500) / 1000)
+            FROM sale_service_lines ssl INNER JOIN sales s ON s.id = ssl.saleId
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+              AND ssl.unitCostCents IS NOT NULL
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
@@ -803,6 +809,12 @@ abstract class GestionProDao {
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
+          + COALESCE((SELECT SUM((ssl.quantityMilliUnits * ssl.unitCostCents + 500) / 1000)
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
+              INNER JOIN sale_service_lines ssl ON ssl.saleId = sm.sourceId
+              WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+                AND ssl.unitCostCents IS NOT NULL), 0)
           AS grossProfitCents,
           CASE WHEN
             EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
@@ -814,6 +826,10 @@ abstract class GestionProDao {
               INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
               WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
                 AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0)
+            OR EXISTS(SELECT 1 FROM sale_service_lines ssl
+              INNER JOIN sales s ON s.id = ssl.saleId
+              WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+                AND ssl.unitCostCents IS NULL)
             OR EXISTS(SELECT 1 FROM stock_movements sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.movementType = 'SALE_CANCEL'
