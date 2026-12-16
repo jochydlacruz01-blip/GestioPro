@@ -134,7 +134,7 @@ fun forecastReplenishment(
     val numerator = java.math.BigInteger.valueOf(soldLast90DaysMilliUnits)
     val longMax = java.math.BigInteger.valueOf(Long.MAX_VALUE)
     fun boundedLong(value: java.math.BigInteger): Long =
-        value.min(longMax).longValueExact()
+        value.min(longMax).toLong()
     fun ceilDivide(value: java.math.BigInteger, divisor: java.math.BigInteger): java.math.BigInteger {
         if (value.signum() == 0) return java.math.BigInteger.ZERO
         return value.add(divisor).subtract(java.math.BigInteger.ONE).divide(divisor)
