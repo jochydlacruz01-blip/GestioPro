@@ -1641,7 +1641,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun manualSalePriceOverrideKeepsCatalogCostProfitInventoryAndCashConsistent() = runBlocking {
         val timestamp = now()
-        val original = product(stock = 2_000L)
+        val original = product(stock = 2_000L).copy(costCents = 500L, priceCents = 1_000L)
         dao.createProductWithOpeningStock(original)
 
         // The catalog remains at RD$10 while this transaction is manually priced at RD$15.
@@ -1668,9 +1668,9 @@ class GestionProDaoInstrumentedTest {
         val profit = dao.periodProfit(date + "T00:00:00", end)
 
         assertEquals("El precio habitual no debe cambiar por editar el precio en el carrito.", 1_000L, savedProduct.priceCents)
-        assertEquals("El costo del producto debe permanecer intacto.", 5_000L, savedProduct.costCents)
+        assertEquals("El costo del producto debe permanecer intacto.", 500L, savedProduct.costCents)
         assertEquals("La línea debe guardar el precio manual.", salePriceCents, savedLine.unitPriceCents)
-        assertEquals("La línea debe conservar el costo histórico.", 5_000L, savedLine.unitCostCents)
+        assertEquals("La línea debe conservar el costo histórico.", 500L, savedLine.unitCostCents)
         assertEquals("La venta debe cobrar el precio manual.", salePriceCents, dao.findSale(saleId)?.totalCents)
         assertEquals("El inventario debe descontar una unidad.", 1_000L, savedProduct.stockMilliUnits)
         assertEquals("La caja debe reflejar el cobro real.", salePriceCents, report.cashCollectionsCents)
