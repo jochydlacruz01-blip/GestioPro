@@ -109,7 +109,7 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
         return { processed: false, reason: "OWNERSHIP_NOT_FOUND" };
       }
       await acknowledgeIfRequired(publisher, subscription, notification.purchaseToken);
-      await repository.completeRtdnEvent(messageId);
+      await completeEvent();
       return { processed: true, entitlement: verification.entitlement };
     } catch (error) {
       await repository.failRtdnEvent(messageId, error?.code ?? "PROCESSING_FAILED").catch(() => {});
