@@ -3,6 +3,7 @@ package com.gestiopro.app
 import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.isBelowReorderPoint
 import com.gestiopro.app.domain.calculateInventoryHealth
+import com.gestiopro.app.domain.calculateInventoryAvailabilityPercent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -35,6 +36,19 @@ class ReplenishmentForecastTest {
         assertEquals(2, health.lowStockProducts)
         assertEquals(1, health.outOfStockProducts)
         assertEquals(70, health.healthyPercent)
+    }
+
+    @Test
+    fun inventoryPercentagesDoNotOverflowForLargeCatalogs() {
+        val maximum = Int.MAX_VALUE
+        assertEquals(100, calculateInventoryAvailabilityPercent(maximum, maximum))
+        assertEquals(49, calculateInventoryAvailabilityPercent(maximum, maximum / 2))
+        val health = calculateInventoryHealth(
+            activeProductCount = maximum,
+            lowStockProductCount = 0,
+            outOfStockProductCount = 0
+        )
+        assertEquals(100, health.healthyPercent)
     }
 
     @Test

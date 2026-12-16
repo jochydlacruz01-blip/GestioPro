@@ -66,7 +66,8 @@ fun calculateInventoryHealth(
     require(lowStockProductCount >= 0 && outOfStockProductCount >= 0)
     require(lowStockProductCount + outOfStockProductCount <= activeProductCount)
     val healthy = activeProductCount - lowStockProductCount - outOfStockProductCount
-    val percent = if (activeProductCount == 0) 0 else healthy * 100 / activeProductCount
+    val percent = if (activeProductCount == 0) 0 else
+        (healthy.toLong() * 100L / activeProductCount.toLong()).toInt()
     return InventoryHealth(healthy, lowStockProductCount, outOfStockProductCount, percent)
 }
 
@@ -77,7 +78,8 @@ fun calculateInventoryHealth(
 fun calculateInventoryAvailabilityPercent(activeProductCount: Int, inStockProductCount: Int): Int {
     require(activeProductCount >= 0)
     require(inStockProductCount >= 0 && inStockProductCount <= activeProductCount)
-    return if (activeProductCount == 0) 0 else inStockProductCount * 100 / activeProductCount
+    return if (activeProductCount == 0) 0 else
+        (inStockProductCount.toLong() * 100L / activeProductCount.toLong()).toInt()
 }
 
 data class ReplenishmentForecast(
