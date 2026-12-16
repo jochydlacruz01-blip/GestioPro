@@ -9,8 +9,11 @@ function bearerToken(request) {
   return match?.[1] ?? null;
 }
 
-export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = null, rtdnAuth = null, verifyRtdnPush = verifyPubSubPush, clock = () => new Date() }) {
+export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = null, rtdnAuth = null, verifyRtdnPush = verifyPubSubPush, clock = () => new Date(), trustedProxyCidrs = [] }) {
   const app = express();
+  // Forwarded client IPs are trusted only when the immediate proxy matches an
+  // explicitly configured CIDR. An empty list keeps X-Forwarded-For untrusted.
+  app.set("trust proxy", trustedProxyCidrs);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb", strict: true }));
 
@@ -63,7 +66,7 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
       return response.status(400).json({ code: "INVALID_REQUEST", message: "Only a valid purchaseToken is accepted." });
     }
 
-    const clientIp = request.socket?.remoteAddress ?? "unknown";
+    const clientIp = request.ip ?? request.socket?.remoteAddress ?? "unknown";
     let ipLimit;
     try {
       ipLimit = await repository.consumeRateLimit(`verify:ip:${clientIp}`, 60, 60);
