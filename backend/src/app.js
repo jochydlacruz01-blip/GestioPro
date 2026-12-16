@@ -14,7 +14,19 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb", strict: true }));
 
+  // Liveness is process-only; readiness confirms the persistent ownership store is reachable.
   app.get("/healthz", (_request, response) => response.status(200).json({ status: "ok" }));
+  app.get("/readyz", async (_request, response) => {
+    try {
+      if (typeof repository?.checkConnection !== "function") {
+        return response.status(503).json({ status: "not_ready", dependency: "database" });
+      }
+      await repository.checkConnection();
+      return response.status(200).json({ status: "ready" });
+    } catch {
+      return response.status(503).json({ status: "not_ready", dependency: "database" });
+    }
+  });
 
   app.post("/v1/google-play/rtdn", async (request, response) => {
     if (!rtdnHandler || !rtdnAuth?.audience || !rtdnAuth?.serviceAccountEmail) {
