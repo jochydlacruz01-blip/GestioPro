@@ -110,3 +110,13 @@ test("free trial proration preserves the original phase classification", () => {
   }, now);
   assert.equal(result.isFreeTrial, true);
 });
+
+
+test("revoked pending purchase state never retains paid access", () => {
+  const result = mapPlaySubscription(
+    subscription("SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"),
+    now
+  );
+  assert.equal(result.entitlement, "REVOKED");
+  assert.equal(result.readOnlyMode, true);
+});
