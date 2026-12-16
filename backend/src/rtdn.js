@@ -33,7 +33,7 @@ export function decodeRtdnMessage(envelope) {
 
 export async function verifyPubSubPush(request, { audience, serviceAccountEmail }) {
   const header = request.get("authorization") ?? "";
-  const match = /^Bearer (\\S+)$/i.exec(header);
+  const match = /^Bearer (\S+)$/i.exec(header);
   if (!match) {
     const error = new Error("Missing Pub/Sub OIDC bearer token.");
     error.code = "UNAUTHORIZED_PUSH";
