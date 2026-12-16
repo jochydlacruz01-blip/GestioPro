@@ -19,7 +19,7 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
   const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
   try {
-    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql"]) {
+    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql", "003_rtdn_event_ledger.sql"]) {
       const sql = await readFile(new URL(`../db/${migration}`, import.meta.url), "utf8");
       await pool.query(sql);
     }
