@@ -82,6 +82,14 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
       throw error;
     }
     try {
+      const completeEvent = async () => {
+        const completed = await repository.completeRtdnEvent(messageId);
+        if (completed !== true) {
+          const error = new Error("RTDN event could not be durably marked as processed.");
+          error.code = "RTDN_LEDGER_UPDATE_FAILED";
+          throw error;
+        }
+      };
       const subscription = await fetchVerifiedSubscription(publisher, notification.purchaseToken);
       const verification = mapPlaySubscription(subscription, clock());
       const storedToken = await repository.findPurchaseTokenForNotification(notification.purchaseToken);
