@@ -11,17 +11,29 @@ export class PurchaseOwnershipRepository {
     this.encryptionKey = encryptionKey;
   }
 
-  async claimOrUpdate({ purchaseToken, firebaseUid, verification }) {
+  async claimOrUpdate({ purchaseToken, linkedPurchaseToken = null, firebaseUid, verification }) {
     const tokenHash = hashPurchaseToken(purchaseToken);
     const encrypted = encryptPurchaseToken(purchaseToken, this.encryptionKey);
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+      if (linkedPurchaseToken) {
+        const linkedHash = hashPurchaseToken(linkedPurchaseToken);
+        const linkedOwner = await client.query(
+          "SELECT firebase_uid FROM play_purchase_ownership WHERE purchase_token_sha256 = $1 FOR UPDATE",
+          [linkedHash]
+        );
+        if (linkedOwner.rowCount === 1 && linkedOwner.rows[0].firebase_uid !== firebaseUid) {
+          await client.query("COMMIT");
+          return false;
+        }
+      }
+      const linkedHash = linkedPurchaseToken ? hashPurchaseToken(linkedPurchaseToken) : null;
       const result = await client.query(
         `INSERT INTO play_purchase_ownership
           (purchase_token_sha256, firebase_uid, product_id, entitlement, expiry_time, auto_renew_enabled,
-           token_ciphertext, token_iv, token_auth_tag, token_key_version, last_verified_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+           token_ciphertext, token_iv, token_auth_tag, token_key_version, linked_purchase_token_sha256, last_verified_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
          ON CONFLICT (purchase_token_sha256) DO UPDATE SET
            product_id = EXCLUDED.product_id,
            entitlement = EXCLUDED.entitlement,
@@ -31,19 +43,21 @@ export class PurchaseOwnershipRepository {
            token_iv = EXCLUDED.token_iv,
            token_auth_tag = EXCLUDED.token_auth_tag,
            token_key_version = EXCLUDED.token_key_version,
+           linked_purchase_token_sha256 = EXCLUDED.linked_purchase_token_sha256,
            last_verified_at = NOW()
          WHERE play_purchase_ownership.firebase_uid = EXCLUDED.firebase_uid
          RETURNING firebase_uid`,
         [
           tokenHash, firebaseUid, verification.productId, verification.entitlement,
           verification.expiryTime, verification.autoRenewEnabled,
-          encrypted.ciphertext, encrypted.iv, encrypted.authTag, encrypted.keyVersion
+          encrypted.ciphertext, encrypted.iv, encrypted.authTag, encrypted.keyVersion, linkedHash
         ]
       );
       await client.query("COMMIT");
       return result.rowCount === 1;
     } catch (error) {
       await client.query("ROLLBACK");
+      if (error?.code === "23505") return false;
       throw error;
     } finally {
       client.release();
