@@ -17,6 +17,14 @@ class ReplenishmentForecastTest {
     }
 
     @Test
+    fun zeroOrNegativeStockIsUnavailable() {
+        assertEquals(true, com.gestiopro.app.domain.isOutOfStock(0L))
+        assertEquals(true, com.gestiopro.app.domain.isOutOfStock(-1L))
+        assertEquals(true, com.gestiopro.app.domain.isOutOfStock(-1_000L))
+        assertEquals(false, com.gestiopro.app.domain.isOutOfStock(1L))
+    }
+
+    @Test
     fun inventoryHealthCountsLowAndEmptyProductsSeparatelyFromAvailability() {
         val health = calculateInventoryHealth(
             activeProductCount = 10,

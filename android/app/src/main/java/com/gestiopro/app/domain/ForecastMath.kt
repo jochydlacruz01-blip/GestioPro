@@ -108,8 +108,8 @@ fun isBelowReorderPoint(
         currentStockMilliUnits <= forecast.reorderPointMilliUnits
 }
 
-/** A product is out of stock only when its recorded balance is exactly zero. */
-fun isOutOfStock(currentStockMilliUnits: Long): Boolean = currentStockMilliUnits == 0L
+/** A product is unavailable when its recorded balance is zero or negative. */
+fun isOutOfStock(currentStockMilliUnits: Long): Boolean = currentStockMilliUnits <= 0L
 
 
 /**
