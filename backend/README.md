@@ -46,3 +46,8 @@ This service is not production-ready until it has TLS termination, a managed sec
 The service reports free-trial status only when Google Play's verified `offerPhase` for the supported product explicitly identifies `freeTrial` (or a proration phase whose original offer phase is `FREE_TRIAL`). Missing phase data remains unknown. Do not display a 30-day trial as active until the actual Play Console offer has been created and eligibility is verified.
 
 No infrastructure is provisioned by this repository change. No billing plan is activated and no production secrets are required for unit tests.
+
+
+### Expired or permanently unavailable purchase tokens
+
+RTDN processing first confirms that the purchase token is already encrypted in the ownership ledger. If Google Play returns HTTP 410 for that owned token, the service marks the entitlement EXPIRED and disables renewal in the ledger. Google documents 410 for permanently invalid tokens and subscriptions that are no longer queryable after the retention window; neither condition can retain paid access. The event is acknowledged only after the durable ledger update succeeds. Other Google API errors remain retryable and do not mutate entitlement state.
