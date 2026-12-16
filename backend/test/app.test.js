@@ -14,8 +14,8 @@ async function withServer(app, run) {
   }
 }
 
-function fixture({ owned = true, linkedPurchaseToken = null } = {}) {
-  const calls = { uid: null, token: null, linkedToken: null, claims: 0 };
+function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false } = {}) {
+  const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0 };
   const firebaseAuth = {
     async verifyIdToken(token, checkRevoked) {
       assert.equal(token, "valid-firebase-id-token");
@@ -33,7 +33,7 @@ function fixture({ owned = true, linkedPurchaseToken = null } = {}) {
             data: {
               ...(linkedPurchaseToken ? { linkedPurchaseToken } : {}),
               subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
-              acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+              acknowledgementState: acknowledgementPending ? "ACKNOWLEDGEMENT_STATE_PENDING" : "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
               lineItems: [{
                 productId: "primordiasyn_subscription",
                 expiryTime: "2027-01-15T12:00:00.000Z",
@@ -42,6 +42,9 @@ function fixture({ owned = true, linkedPurchaseToken = null } = {}) {
             }
           };
         }
+      },
+      subscriptions: {
+        async acknowledge() { calls.acknowledgements += 1; }
       }
     }
   };
@@ -143,9 +146,7 @@ test("verified replacement purchase passes Google's linked token into ownership 
 });
 
 test("purchase ownership conflict is rejected before acknowledgement", async () => {
-  const { app } = fixture({ owned: false });
-  let acknowledgeCalls = 0;
-  app.locals.acknowledgeCalls = () => acknowledgeCalls;
+  const { app, calls } = fixture({ owned: false, acknowledgementPending: true });
   await withServer(app, async (base) => {
     const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
       method: "POST",
@@ -156,6 +157,6 @@ test("purchase ownership conflict is rejected before acknowledgement", async () 
       body: JSON.stringify({ purchaseToken: "already-owned-token" })
     });
     assert.equal(response.status, 403);
-    assert.equal(acknowledgeCalls, 0);
+    assert.equal(calls.acknowledgements, 0);
   });
 });
