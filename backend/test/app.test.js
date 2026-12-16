@@ -14,7 +14,7 @@ async function withServer(app, run) {
   }
 }
 
-function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true, ipRateAllowed = true, uidRateAllowed = true } = {}) {
+function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true, ipRateAllowed = true, uidRateAllowed = true, rateLimitUnavailable = false } = {}) {
   const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0, authChecks: 0, rateLimits: [] };
   const firebaseAuth = {
     async verifyIdToken(token, checkRevoked) {
@@ -56,6 +56,7 @@ function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPend
     },
     async consumeRateLimit(key, limit, windowSeconds) {
       calls.rateLimits.push({ key, limit, windowSeconds });
+      if (rateLimitUnavailable) throw new Error("rate limit store unavailable");
       return { allowed: key.startsWith("verify:ip:") ? ipRateAllowed : uidRateAllowed, remaining: 0, resetAt: Date.now() + 60000 };
     },
     async claimOrUpdate(input) {
@@ -260,14 +261,15 @@ test("Firebase UID rate limit rejects repeated verification before Google Play c
 });
 
 test("verification fails closed when the shared rate limit store is unavailable", async () => {
-  const { app } = fixture();
+  const { app, calls } = fixture({ rateLimitUnavailable: true });
   await withServer(app, async (base) => {
     const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
       method: "POST",
       headers: { authorization: "Bearer valid-firebase-id-token", "content-type": "application/json" },
       body: JSON.stringify({ purchaseToken: "play-token" })
     });
-    // The normal fixture store is healthy; this test exercises a repository failure separately below.
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, "RATE_LIMIT_UNAVAILABLE");
+    assert.equal(calls.authChecks, 0);
   });
 });
