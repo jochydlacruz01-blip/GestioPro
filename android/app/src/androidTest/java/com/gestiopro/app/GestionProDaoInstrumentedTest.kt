@@ -6396,11 +6396,16 @@ class GestionProDaoInstrumentedTest {
             updatedAt = timestamp
         )
         dao.createProductWithOpeningStock(item)
+        dao.insertSupplier(SupplierEntity(
+            id = "supplier-refund-aging-vendor",
+            name = "Proveedor devolución y antigüedad",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
         val purchaseId = "supplier-refund-aging-purchase"
         val lineId = "supplier-refund-aging-line"
         dao.createPurchaseWithLines(
             PurchaseEntity(
-                id = purchaseId, supplierId = null, subtotalCents = 5_000L,
+                id = purchaseId, supplierId = "supplier-refund-aging-vendor", subtotalCents = 5_000L,
                 discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
                 balanceCents = 5_000L, status = "open", createdAt = timestamp,
                 dueAt = LocalDate.now().minusDays(2).toString()
