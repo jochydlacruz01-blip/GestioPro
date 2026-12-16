@@ -284,8 +284,8 @@ test("untrusted X-Forwarded-For cannot spoof the IP rate-limit identity", async 
       body: JSON.stringify({ purchaseToken: "play-token" })
     });
     assert.equal(response.status, 200);
-    assert.match(calls.rateLimits[0].key, /127\\.0\\.0\\.1/);
-    assert.doesNotMatch(calls.rateLimits[0].key, /198\\.51\\.100\\.77/);
+    assert.match(calls.rateLimits[0].key, /127\.0\.0\.1/);
+    assert.doesNotMatch(calls.rateLimits[0].key, /198\.51\.100\.77/);
   });
 });
 
@@ -298,6 +298,6 @@ test("configured trusted proxy CIDR supplies the forwarded client IP to rate lim
       body: JSON.stringify({ purchaseToken: "play-token" })
     });
     assert.equal(response.status, 200);
-    assert.match(calls.rateLimits[0].key, /198\\.51\\.100\\.77/);
+    assert.match(calls.rateLimits[0].key, /198\.51\.100\.77/);
   });
 });
