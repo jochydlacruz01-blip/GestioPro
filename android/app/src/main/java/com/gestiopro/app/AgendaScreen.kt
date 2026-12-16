@@ -1,0 +1,129 @@
+package com.gestiopro.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gestiopro.app.data.local.AppointmentEntity
+import com.gestiopro.app.data.local.CustomerEntity
+import com.gestiopro.app.data.local.ServiceEntity
+import com.gestiopro.app.data.local.GestionProDao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+@Composable
+internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val formatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
+    var appointments by remember { mutableStateOf(emptyList<AppointmentEntity>()) }
+    var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
+    var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
+    var title by remember { mutableStateOf("") }
+    var dateTime by remember { mutableStateOf(LocalDateTime.now().plusHours(1).withSecond(0).format(formatter)) }
+    var duration by remember { mutableStateOf("60") }
+    var price by remember { mutableStateOf("") }
+    var customer by remember { mutableStateOf<CustomerEntity?>(null) }
+    var service by remember { mutableStateOf<ServiceEntity?>(null) }
+    var customerMenu by remember { mutableStateOf(false) }
+    var serviceMenu by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(refreshKey) {
+        try {
+            val result = withContext(Dispatchers.IO) { Triple(dao.allAppointments(), dao.allCustomers(), dao.activeServices()) }
+            appointments = result.first
+            customers = result.second
+            services = result.third
+        } catch (e: Exception) { error = e.message ?: "No se pudo cargar la agenda." }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Agenda de servicios", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+        Text("Las citas organizan el trabajo; no generan ventas ni ingresos hasta registrar un cobro real.", color = Color(0xFFAFC7E8), fontSize = 13.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
+                OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Box {
+                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(customer?.name ?: "Seleccionar cliente (opcional)") }
+                    DropdownMenu(customerMenu, { customerMenu = false }) {
+                        DropdownMenuItem(text = { Text("Sin cliente") }, onClick = { customer = null; customerMenu = false })
+                        customers.filter { it.active }.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { customer = c; customerMenu = false }) }
+                    }
+                }
+                Box {
+                    OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(service?.name ?: "Seleccionar servicio (opcional)") }
+                    DropdownMenu(serviceMenu, { serviceMenu = false }) {
+                        DropdownMenuItem(text = { Text("Sin servicio") }, onClick = { service = null; serviceMenu = false })
+                        services.forEach { s -> DropdownMenuItem(text = { Text(s.name) }, onClick = {
+                            service = s
+                            if (title.isBlank()) title = s.name
+                            if (price.isBlank()) price = BigDecimal.valueOf(s.priceCents, 2).toPlainString()
+                            duration = s.durationMinutes.toString()
+                            serviceMenu = false
+                        }) }
+                    }
+                }
+                OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                Button(onClick = {
+                    try {
+                        val name = title.trim().ifBlank { service?.name.orEmpty() }
+                        require(name.isNotBlank()) { "Escribe el motivo o elige un servicio." }
+                        val scheduled = LocalDateTime.parse(dateTime.trim(), formatter)
+                        val minutes = duration.toIntOrNull() ?: 0
+                        require(minutes in 1..1440) { "La duración debe ser de 1 a 1440 minutos." }
+                        val cents = if (price.isBlank() && service != null) service!!.priceCents else
+                            BigDecimal(price.ifBlank { "0" }).setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
+                        require(cents >= 0) { "El precio no puede ser negativo." }
+                        val now = LocalDateTime.now().toString()
+                        val entry = AppointmentEntity(UUID.randomUUID().toString(), customer?.id, service?.id, name, scheduled.toString(), minutes, cents, "pending", "", now, now)
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { dao.insertAppointment(entry) }
+                                title = ""; price = ""; customer = null; service = null
+                                notice = "Cita guardada. No se ha registrado ingreso ni cobro."
+                                error = null
+                                onChanged()
+                            } catch (e: Exception) { error = e.message ?: "No se pudo guardar la cita." }
+                        }
+                    } catch (e: Exception) { error = e.message ?: "Revisa los datos." }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Guardar cita") }
+                notice?.let { Text(it, color = Color(0xFF25E69A), fontSize = 12.sp) }
+                error?.let { Text(it, color = Color(0xFFFF526D), fontSize = 12.sp) }
+            }
+        }
+        Text("Citas registradas: " + appointments.size, color = Color.White, fontWeight = FontWeight.Bold)
+        appointments.forEach { a ->
+            val customerName = customers.firstOrNull { it.id == a.customerId }?.name ?: "Sin cliente"
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(customerName + " · " + a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min", color = Color(0xFFAFC7E8), fontSize = 12.sp)
+                    Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + a.status, color = Color(0xFF16D9FF), fontSize = 12.sp)
+                    if (a.status != "completed" && a.status != "cancelled") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
+                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Servicio realizado. Registra el cobro por separado."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Realizado") }
+                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "cancelled", LocalDateTime.now().toString()) }; notice = "Cita cancelada."; onChanged() } }) { Text("Cancelar") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
