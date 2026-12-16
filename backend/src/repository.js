@@ -288,6 +288,31 @@ export class PurchaseOwnershipRepository {
     );
   }
 
+  async consumeRateLimit(key, limit, windowSeconds) {
+    if (typeof key !== "string" || key.length < 1 ||
+        !Number.isInteger(limit) || limit < 1 ||
+        !Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > 3600) {
+      throw new TypeError("Rate limit key, limit, or window is invalid.");
+    }
+    const keyHash = createHash("sha256").update(key, "utf8").digest("hex");
+    const result = await this.pool.query(
+      `INSERT INTO billing_rate_limit_buckets (key_hash, window_epoch, request_count)
+       VALUES ($1, floor(extract(epoch FROM clock_timestamp()) / $2)::bigint, 1)
+       ON CONFLICT (key_hash) DO UPDATE SET
+         window_epoch = EXCLUDED.window_epoch,
+         request_count = CASE
+           WHEN billing_rate_limit_buckets.window_epoch = EXCLUDED.window_epoch
+             THEN billing_rate_limit_buckets.request_count + 1
+           ELSE 1
+         END
+       RETURNING request_count, window_epoch`,
+      [keyHash, windowSeconds]
+    );
+    const row = result.rows[0];
+    const resetAt = (Number(row.window_epoch) + windowSeconds) * 1000;
+    return { allowed: Number(row.request_count) <= limit, remaining: Math.max(0, limit - Number(row.request_count)), resetAt };
+  }
+
   async checkConnection() {
     await this.pool.query("SELECT 1");
     return true;
