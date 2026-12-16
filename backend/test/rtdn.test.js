@@ -162,3 +162,20 @@ test("RTDN does not acknowledge an event when its durable completion write fails
   await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_LEDGER_UPDATE_FAILED");
   assert.equal(failed, true);
 });
+
+test("Pub/Sub OIDC verifier rejects mismatched service identity as unauthorized", async () => {
+  const request = { get: () => "Bearer valid-signature" };
+  const client = {
+    async verifyIdToken() {
+      return { getPayload: () => ({
+        email: "attacker@example.iam.gserviceaccount.com",
+        email_verified: true,
+        aud: "https://example.test"
+      }) };
+    }
+  };
+  await assert.rejects(
+    verifyPubSubPush(request, { audience: "https://example.test", serviceAccountEmail: "push@example.iam.gserviceaccount.com" }, client),
+    (error) => error.code === "UNAUTHORIZED_PUSH"
+  );
+});
