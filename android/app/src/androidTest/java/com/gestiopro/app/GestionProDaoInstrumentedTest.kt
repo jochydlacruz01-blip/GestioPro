@@ -7439,6 +7439,40 @@ class GestionProDaoInstrumentedTest {
         assertTrue("El costo conocido del servicio permite una utilidad confiable.", profit.profitReliable)
     }
 
+
+    @Test
+    fun appointmentLifecycleRejectsInvalidStatesAndTerminalStateResurrection() = runBlocking {
+        val timestamp = now()
+        val appointmentId = "appointment-lifecycle-guard"
+        dao.insertAppointment(AppointmentEntity(
+            id = appointmentId,
+            customerId = null,
+            serviceId = null,
+            title = "Cita de prueba",
+            scheduledAt = timestamp,
+            durationMinutes = 30,
+            agreedPriceCents = 0L,
+            status = "pending",
+            notes = "",
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        assertEquals(1, dao.updateAppointmentStatus(appointmentId, "confirmed", timestamp))
+        assertEquals("confirmed", dao.appointmentById(appointmentId)?.status)
+        assertEquals(1, dao.updateAppointmentStatus(appointmentId, "completed", timestamp))
+        assertEquals("completed", dao.appointmentById(appointmentId)?.status)
+        assertTrue("Una cita realizada no debe volver a pendiente.", runCatching {
+            dao.updateAppointmentStatus(appointmentId, "pending", timestamp)
+        }.isFailure)
+        assertTrue("Una cita realizada no debe poder cancelarse retroactivamente.", runCatching {
+            dao.updateAppointmentStatus(appointmentId, "cancelled", timestamp)
+        }.isFailure)
+        assertTrue("No se aceptan estados inventados.", runCatching {
+            dao.updateAppointmentStatus(appointmentId, "paid", timestamp)
+        }.isFailure)
+        assertEquals("completed", dao.appointmentById(appointmentId)?.status)
+    }
 }
 
 /**
@@ -7490,39 +7524,6 @@ private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) 
 
 
 
-    @Test
-    fun appointmentLifecycleRejectsInvalidStatesAndTerminalStateResurrection() = runBlocking {
-        val timestamp = now()
-        val appointmentId = "appointment-lifecycle-guard"
-        dao.insertAppointment(AppointmentEntity(
-            id = appointmentId,
-            customerId = null,
-            serviceId = null,
-            title = "Cita de prueba",
-            scheduledAt = timestamp,
-            durationMinutes = 30,
-            agreedPriceCents = 0L,
-            status = "pending",
-            notes = "",
-            createdAt = timestamp,
-            updatedAt = timestamp
-        ))
-
-        assertEquals(1, dao.updateAppointmentStatus(appointmentId, "confirmed", timestamp))
-        assertEquals("confirmed", dao.appointmentById(appointmentId)?.status)
-        assertEquals(1, dao.updateAppointmentStatus(appointmentId, "completed", timestamp))
-        assertEquals("completed", dao.appointmentById(appointmentId)?.status)
-        assertTrue("Una cita realizada no debe volver a pendiente.", runCatching {
-            dao.updateAppointmentStatus(appointmentId, "pending", timestamp)
-        }.isFailure)
-        assertTrue("Una cita realizada no debe poder cancelarse retroactivamente.", runCatching {
-            dao.updateAppointmentStatus(appointmentId, "cancelled", timestamp)
-        }.isFailure)
-        assertTrue("No se aceptan estados inventados.", runCatching {
-            dao.updateAppointmentStatus(appointmentId, "paid", timestamp)
-        }.isFailure)
-        assertEquals("completed", dao.appointmentById(appointmentId)?.status)
-    }
 }
 
 
