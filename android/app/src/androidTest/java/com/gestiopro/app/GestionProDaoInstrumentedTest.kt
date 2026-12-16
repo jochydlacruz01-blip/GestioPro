@@ -1727,6 +1727,23 @@ class GestionProDaoInstrumentedTest {
         assertEquals(10_000L, saleRow.amountCents)
         assertTrue(saleRow.details.contains("Producto A"))
         assertTrue(saleRow.details.contains("Producto B"))
+        dao.insertSaleServiceLines(listOf(
+            SaleServiceLineEntity(
+                id = "report-initial-cash-service-line",
+                saleId = "report-initial-cash",
+                serviceId = null,
+                description = "Lavado de cabello",
+                quantityMilliUnits = 1_000L,
+                unitPriceCents = 2_000L,
+                lineTotalCents = 2_000L,
+                unitCostCents = 500L
+            )
+        ))
+        val mixedSaleRow = dao.periodTransactionsPage(
+            today.toString(), today.plusDays(1).toString(), 100, 0
+        ).single { it.operationType == "Venta" && it.referenceId == "report-initial-cash" }
+        assertTrue("El detalle debe incluir servicios de la misma factura.", mixedSaleRow.details.contains("Lavado de cabello"))
+        assertTrue(mixedSaleRow.details.contains("Producto A"))
         assertEquals(1, rows.count { it.operationType == "Venta" && it.referenceId == "report-initial-cash" })
         // Initial collection is consolidated into the sale row; it must not
         // appear as a second "Cobro" row. Later collections remain independent rows.

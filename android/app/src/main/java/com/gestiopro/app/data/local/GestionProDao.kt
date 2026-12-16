@@ -1451,7 +1451,17 @@ abstract class GestionProDao {
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
-                   COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || CASE WHEN s.deliveryCents > 0 THEN ' · Delivery ¤ ' || printf('%d.%02d', s.deliveryCents / 100, s.deliveryCents % 100) ELSE '' END AS details,
+                   TRIM(
+                       COALESCE((SELECT GROUP_CONCAT(sl.description, ' / ')
+                           FROM sale_lines sl WHERE sl.saleId = s.id), '') ||
+                       CASE WHEN EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.saleId = s.id)
+                           THEN CASE WHEN EXISTS (SELECT 1 FROM sale_lines sl WHERE sl.saleId = s.id)
+                               THEN ' / ' ELSE '' END ||
+                               COALESCE((SELECT GROUP_CONCAT(ssl.description, ' / ')
+                                   FROM sale_service_lines ssl WHERE ssl.saleId = s.id), '')
+                           ELSE '' END ||
+                       CASE WHEN s.deliveryCents > 0 THEN ' · Delivery ¤ ' || printf('%d.%02d', s.deliveryCents / 100, s.deliveryCents % 100) ELSE '' END
+                   ) AS details,
                    (s.subtotalCents - s.discountCents + s.deliveryCents) AS amountCents,
                    COALESCE((SELECT SUM(initialPay.amountCents) FROM payments initialPay
                        WHERE initialPay.saleId = s.id
@@ -1486,9 +1496,7 @@ abstract class GestionProDao {
                    ELSE 'open' END AS status
             FROM sales s
             LEFT JOIN customers c ON c.id = s.customerId
-            LEFT JOIN sale_lines sl ON sl.saleId = s.id
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-            GROUP BY s.id
 
             UNION ALL
 
@@ -1702,7 +1710,13 @@ abstract class GestionProDao {
                        WHERE initialPay.saleId = s.id
                          AND initialPay.amountCents > 0
                          AND LOWER(TRIM(COALESCE(initialPay.note, ''))) = 'pago inicial'
-                   ), '') ELSE 'Venta registrada' END AS details,
+                   ), '') ELSE 'Venta registrada' END ||
+                   CASE WHEN EXISTS (SELECT 1 FROM sale_lines sl WHERE sl.saleId = s.id)
+                       THEN ' · ' || COALESCE((SELECT GROUP_CONCAT(sl.description, ' / ')
+                           FROM sale_lines sl WHERE sl.saleId = s.id), '') ELSE '' END ||
+                   CASE WHEN EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.saleId = s.id)
+                       THEN ' · Servicio: ' || COALESCE((SELECT GROUP_CONCAT(ssl.description, ' / ')
+                           FROM sale_service_lines ssl WHERE ssl.saleId = s.id), '') ELSE '' END AS details,
                    s.totalCents AS amountCents,
                    COALESCE((SELECT SUM(initialPay.amountCents) FROM payments initialPay
                        WHERE initialPay.saleId = s.id
