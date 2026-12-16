@@ -2433,9 +2433,10 @@ abstract class GestionProDao {
             }
             stage = "VALIDATE_SALE_LINES"
             if (saleLinesWithCostSnapshot.isNotEmpty()) validateSaleLines(sale, saleLinesWithCostSnapshot)
-            val combinedSubtotal = saleLinesWithCostSnapshot.fold(0L) { total, line ->
-                Math.addExact(total, line.lineTotalCents)
-            } + serviceLines.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) }
+            val combinedSubtotal = Math.addExact(
+                saleLinesWithCostSnapshot.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) },
+                serviceLines.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) }
+            )
             require(combinedSubtotal == sale.subtotalCents) {
                 "El subtotal no coincide con los productos y servicios de la venta."
             }
@@ -3115,6 +3116,9 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM sale_lines WHERE saleId = :saleId")
     abstract suspend fun saleLinesForSale(saleId: String): List<SaleLineEntity>
+
+    @Query("SELECT * FROM sale_service_lines WHERE saleId = :saleId ORDER BY id")
+    abstract suspend fun saleServiceLinesForSale(saleId: String): List<SaleServiceLineEntity>
     @Query("SELECT * FROM sale_lines WHERE id = :lineId LIMIT 1")
     abstract suspend fun saleLineById(lineId: String): SaleLineEntity?
 

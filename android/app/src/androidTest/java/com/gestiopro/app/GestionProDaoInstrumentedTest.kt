@@ -49,8 +49,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(30, migrations.size)
-        for (version in 1 until 31) {
+        assertEquals(31, migrations.size)
+        for (version in 1 until 32) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -7037,6 +7037,82 @@ class GestionProDaoInstrumentedTest {
             2, statement.count { it.operationType == "Cobro de servicio" })
         assertEquals(1, statement.count { it.operationType == "Reversión de cobro de servicio" && it.debitCents == 3_000L })
     }
+    @Test
+    fun unifiedSaleStoresProductsAndServicesOnceAndOnlyProductsReduceStock() = runBlocking {
+        val timestamp = now()
+        val product = ProductEntity(
+            id = "unified-sale-product", sku = "UNIFIED-001", name = "Champú",
+            costCents = 2_000L, priceCents = 10_000L, stockMilliUnits = 3_000L,
+            active = true, updatedAt = timestamp
+        )
+        dao.insertProduct(product)
+        val saleId = "unified-product-service-sale"
+        val productLine = SaleLineEntity(
+            id = "unified-product-line", saleId = saleId, productId = product.id,
+            description = product.name, quantityMilliUnits = 1_000L,
+            unitPriceCents = 10_000L, lineTotalCents = 10_000L,
+            unitCostCents = 2_000L, costSnapshotKnown = true
+        )
+        val serviceLine = SaleServiceLineEntity(
+            id = "unified-service-line", saleId = saleId, serviceId = null,
+            description = "Lavado de cabello", quantityMilliUnits = 1_000L,
+            unitPriceCents = 5_000L, lineTotalCents = 5_000L,
+            unitCostCents = null
+        )
+        val sale = SaleEntity(
+            id = saleId, customerId = null, subtotalCents = 15_000L,
+            discountCents = 0L, totalCents = 15_000L, paidCents = 0L,
+            balanceCents = 15_000L, status = "open", createdAt = timestamp
+        )
+
+        dao.createSaleWithInitialPayment(
+            sale, listOf(productLine), 15_000L, timestamp, "Efectivo",
+            serviceLines = listOf(serviceLine)
+        )
+
+        assertEquals(2_000L, dao.findProduct(product.id)?.stockMilliUnits)
+        assertEquals(1, dao.saleLinesForSale(saleId).size)
+        assertEquals(1, dao.saleServiceLinesForSale(saleId).size)
+        assertEquals(15_000L, dao.findSale(saleId)?.totalCents)
+        assertEquals(0L, dao.findSale(saleId)?.balanceCents)
+        assertEquals(15_000L, dao.paymentsForSale(saleId).sumOf { it.amountCents })
+
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals(15_000L, report.salesTotalCents)
+        assertEquals(15_000L, report.collectionsCents)
+        assertEquals(15_000L, report.cashCollectionsCents)
+    }
+
+    @Test
+    fun serviceOnlySaleCanBeSavedWithoutCreatingInventoryLinesOrStockMovements() = runBlocking {
+        val timestamp = now()
+        val saleId = "unified-service-only-sale"
+        val serviceLine = SaleServiceLineEntity(
+            id = "unified-service-only-line", saleId = saleId, serviceId = "service-makeup",
+            description = "Maquillaje", quantityMilliUnits = 1_000L,
+            unitPriceCents = 8_000L, lineTotalCents = 8_000L,
+            unitCostCents = 3_000L
+        )
+        val sale = SaleEntity(
+            id = saleId, customerId = null, subtotalCents = 8_000L,
+            discountCents = 0L, totalCents = 8_000L, paidCents = 0L,
+            balanceCents = 8_000L, status = "open", createdAt = timestamp
+        )
+
+        dao.createSaleWithInitialPayment(
+            sale, emptyList(), 8_000L, timestamp, "Transferencia",
+            serviceLines = listOf(serviceLine)
+        )
+
+        assertTrue(dao.saleLinesForSale(saleId).isEmpty())
+        assertEquals(listOf(serviceLine), dao.saleServiceLinesForSale(saleId))
+        assertEquals(8_000L, dao.findSale(saleId)?.totalCents)
+        assertEquals("Transferencia", dao.paymentsForSale(saleId).single().paymentMethod)
+        assertTrue(dao.stockMovementsForSource(saleId).isEmpty())
+    }
+
 }
 
 /**
