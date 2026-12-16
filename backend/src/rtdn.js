@@ -94,7 +94,7 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
       const verification = mapPlaySubscription(subscription, clock());
       const storedToken = await repository.findPurchaseTokenForNotification(notification.purchaseToken);
       if (!storedToken) {
-        await repository.completeRtdnEvent(messageId);
+        await completeEvent();
         return { processed: false, reason: "UNCLAIMED_PURCHASE" };
       }
       if (storedToken !== notification.purchaseToken) {
@@ -105,7 +105,7 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
         verification
       });
       if (!updated) {
-        await repository.completeRtdnEvent(messageId);
+        await completeEvent();
         return { processed: false, reason: "OWNERSHIP_NOT_FOUND" };
       }
       await acknowledgeIfRequired(publisher, subscription, notification.purchaseToken);
