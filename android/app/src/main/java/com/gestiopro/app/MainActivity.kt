@@ -2178,8 +2178,18 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     TextButton(onClick = {
                                         transferScope.launch {
                                             try {
-                                                val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
-                                                val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
+                                                val dao = database.gestionProDao()
+                                                val (lines, serviceLines) = withContext(Dispatchers.IO) {
+                                                    dao.saleLinesForSale(sale.id) to dao.saleServiceLinesForSale(sale.id)
+                                                }
+                                                val detail = buildList {
+                                                    addAll(lines.map { line ->
+                                                        "• Producto · ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}"
+                                                    })
+                                                    addAll(serviceLines.map { line ->
+                                                        "• Servicio · ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}"
+                                                    })
+                                                }.joinToString("\n")
                                                 val invoice = saleInvoiceMessage(
                                                     businessName = businessProfile.businessName,
                                                     ownerName = businessProfile.ownerName,
