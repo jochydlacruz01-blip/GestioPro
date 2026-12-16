@@ -31,7 +31,7 @@ export function decodeRtdnMessage(envelope) {
   return { payload, notification };
 }
 
-export async function verifyPubSubPush(request, { audience, serviceAccountEmail }) {
+export async function verifyPubSubPush(request, { audience, serviceAccountEmail }, client = oauthClient) {
   const header = request.get("authorization") ?? "";
   const match = /^Bearer (\S+)$/i.exec(header);
   if (!match) {
@@ -41,7 +41,7 @@ export async function verifyPubSubPush(request, { audience, serviceAccountEmail 
   }
   let ticket;
   try {
-    ticket = await oauthClient.verifyIdToken({ idToken: match[1], audience });
+    ticket = await client.verifyIdToken({ idToken: match[1], audience });
   } catch {
     const error = new Error("Pub/Sub OIDC token verification failed.");
     error.code = "UNAUTHORIZED_PUSH";
