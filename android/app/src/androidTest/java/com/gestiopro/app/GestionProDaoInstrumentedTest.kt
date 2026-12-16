@@ -1877,6 +1877,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun agingReportsExcludeOpeningBalancesThatAreNotEffectiveYet() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = today.toString() + "T10:00:00"
+        dao.insertCustomer(CustomerEntity(
+            id = "future-opening-customer", name = "Cliente saldo futuro", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 7_000L, openingBalanceAt = today.plusDays(1).toString()
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "future-opening-supplier", name = "Proveedor saldo futuro", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 8_000L, openingBalanceAt = today.plusDays(1).toString()
+        ))
+
+        assertFalse(dao.receivablesAging(today.toString()).any {
+            it.saleId == "OPENING-future-opening-customer"
+        })
+        assertFalse(dao.payablesAging(today.toString()).any {
+            it.purchaseId == "OPENING-future-opening-supplier"
+        })
+        assertEquals(7_000L, dao.receivablesAging(today.plusDays(1).toString())
+            .single { it.saleId == "OPENING-future-opening-customer" }.balanceCents)
+        assertEquals(8_000L, dao.payablesAging(today.plusDays(1).toString())
+            .single { it.purchaseId == "OPENING-future-opening-supplier" }.balanceCents)
+    }
+
+    @Test
     fun receivablesAgingUsesPaymentLedgerAtRequestedHistoricalCutoff() = runBlocking {
         val today = LocalDate.now()
         val timestamp = today.toString() + "T10:00:00"

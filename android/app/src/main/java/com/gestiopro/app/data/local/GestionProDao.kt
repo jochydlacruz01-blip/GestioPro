@@ -2205,6 +2205,7 @@ abstract class GestionProDao {
                 FROM customer_opening_balance_payments pay
                 WHERE pay.customerId = c.id
                   AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+              AND COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) <= :today
         )
         ORDER BY CASE WHEN sourceType = 'Saldo inicial' THEN 0
                       WHEN dueDate IS NULL THEN 2
@@ -2272,6 +2273,7 @@ abstract class GestionProDao {
                 FROM supplier_opening_balance_payments pay
                 WHERE pay.supplierId = s.id
                   AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+              AND COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) <= :today
         )
         ORDER BY CASE WHEN sourceType = 'Saldo inicial' THEN 0
                       WHEN dueDate IS NULL THEN 2
