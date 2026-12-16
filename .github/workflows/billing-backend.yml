@@ -46,8 +46,6 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Apply non-breaking dependency security updates
-        run: npm audit fix --no-fund
       - name: Audit production dependencies
         run: npm audit --omit=dev
       - name: Check JavaScript syntax
