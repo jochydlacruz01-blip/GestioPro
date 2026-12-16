@@ -5003,14 +5003,20 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     items(filteredServices, key = { it.id }) { service ->
                                         TextButton(
                                             onClick = {
-                                                val eligibleAppointments = completedAppointments.filter { appointment ->
+                                                val matchingAppointments = completedAppointments.filter { appointment ->
                                                     (appointment.customerId == null ||
                                                         (partyId.isNotBlank() && appointment.customerId == partyId)) &&
-                                                        (appointment.serviceId == null || appointment.serviceId == service.id) &&
-                                                        cart.none { it.appointmentId == appointment.id }
+                                                        (appointment.serviceId == null || appointment.serviceId == service.id)
                                                 }
-                                                if (eligibleAppointments.isNotEmpty()) {
-                                                    appointmentServiceSelection = service
+                                                val eligibleAppointments = matchingAppointments.filter { appointment ->
+                                                    cart.none { it.appointmentId == appointment.id }
+                                                }
+                                                if (matchingAppointments.isNotEmpty()) {
+                                                    if (eligibleAppointments.isNotEmpty()) {
+                                                        appointmentServiceSelection = service
+                                                    } else {
+                                                        error = "La cita correspondiente ya está vinculada a una venta."
+                                                    }
                                                 } else {
                                                     runCatching { cart = appendDraftServiceLine(cart, service); error = null }
                                                         .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
