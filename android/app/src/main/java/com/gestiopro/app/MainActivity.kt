@@ -377,11 +377,21 @@ private fun GestionProApp(
     val accountStatementReads = remember(database) { RoomAccountStatementDataSource(database.gestionProDao()) }
     val operationalReads = remember(database) { RoomEnterpriseOperationalReadDataSource(database.gestionProDao()) }
     val reportingReads = remember(database) { RoomEnterpriseReportingDataSource(database.gestionProDao()) }
+    val configurationReads = remember(database) { configurationReads }
+    val directoryActions = remember(database) { directoryActions }
+    val stockAdjustmentActions = remember(database) { stockAdjustmentActions }
+    val expenseActions = remember(database) { expenseActions }
+    val openingBalancePaymentActions = remember(database) { RoomEnterpriseOpeningBalancePaymentActions(database.gestionProDao()) }
+    val transactionPaymentActions = remember(database) { transactionPaymentActions }
+    val returnActions = remember(database) { returnActions }
+    val transactionActions = remember(database) { transactionActions }
+    val financialActions = remember(database) { financialActions }
+    val cancellationActions = remember(database) { cancellationActions }
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
     LaunchedEffect(refresh) {
-        currencyChangeAllowed = withContext(Dispatchers.IO) { RoomEnterpriseConfigurationDataSource(database.gestionProDao()).financialOperationCount() == 0 }
+        currencyChangeAllowed = withContext(Dispatchers.IO) { configurationReads.financialOperationCount() == 0 }
     }
     LaunchedEffect(refresh, section, productionPageIndex) {
         if (section == Section.PRODUCTION) {
@@ -541,7 +551,7 @@ catch (error: Exception) {
                         withContext(Dispatchers.IO) {
                             val (startDate, endDate) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
                             val dao = database.gestionProDao()
-                            val reporting = RoomEnterpriseReportingDataSource(dao)
+                            val reporting = reportingReads
                             // Re-read both totals for the exact date range being exported.
                             // UI state may still contain the previous range while its reload is running.
                             val freshReport = reporting.periodReport(startDate, endDate)
@@ -692,7 +702,7 @@ catch (error: Exception) {
                         withContext(Dispatchers.IO) {
                             val (start, end) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
                             val dao = database.gestionProDao()
-                            val reporting = RoomEnterpriseReportingDataSource(dao)
+                            val reporting = reportingReads
                             // Re-read summary and detail for one identical date range.
                             val freshReport = reporting.periodReport(start, end)
                             val freshProfit = reporting.periodProfit(start, end)
@@ -861,9 +871,9 @@ catch (error: Exception) {
             val reportStart = selectedReportStart.toString()
             val reportEnd = selectedReportEnd.plusDays(1).toString()
             val dao = database.gestionProDao()
-            val reads = RoomEnterpriseOperationalReadDataSource(dao)
-            val history = RoomTransactionHistoryDataSource(dao)
-            val reporting = RoomEnterpriseReportingDataSource(dao)
+            val reads = operationalReads
+            val history = transactionHistoryReads
+            val reporting = reportingReads
             val today = LocalDate.now()
             val monthStart = today.withDayOfMonth(1).toString()
             val nextMonth = today.withDayOfMonth(1).plusMonths(1).toString()
@@ -924,7 +934,7 @@ catch (e: Exception) {
         bankBalanceSnapshot = null
         try {
             val dao = database.gestionProDao()
-            val reporting = RoomEnterpriseReportingDataSource(dao)
+            val reporting = reportingReads
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
                 reporting.cashOpeningBalancesPage(10, 0) to reporting.bankOpeningBalancesPage(10, 0)
             }
@@ -987,7 +997,7 @@ catch (error: Exception) {
         try {
             val loadedLedgers = withContext(Dispatchers.IO) {
                 val dao = database.gestionProDao()
-                val reporting = RoomEnterpriseReportingDataSource(dao)
+                val reporting = reportingReads
                 val rows = mutableListOf<ReportTransactionRow>()
                 val start = startDate.toString()
                 val end = endDate.plusDays(1).toString()
@@ -1024,8 +1034,8 @@ catch (error: Exception) {
     LaunchedEffect(refresh, salesPageIndex, section) {
         try {
             val dao = database.gestionProDao()
-            val reads = RoomEnterpriseOperationalReadDataSource(dao)
-            val history = RoomTransactionHistoryDataSource(dao)
+            val reads = operationalReads
+            val history = transactionHistoryReads
             val result = withContext(Dispatchers.IO) {
                 val rows = if (section == Section.RETURNS) history.salesForReturnSelection()
                     else reads.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
@@ -1042,8 +1052,8 @@ catch (error: Exception) {
     LaunchedEffect(refresh, purchasesPageIndex, section) {
         try {
             val dao = database.gestionProDao()
-            val reads = RoomEnterpriseOperationalReadDataSource(dao)
-            val history = RoomTransactionHistoryDataSource(dao)
+            val reads = operationalReads
+            val history = transactionHistoryReads
             val result = withContext(Dispatchers.IO) {
                 val rows = if (section == Section.PURCHASE_RETURNS) history.purchasesForReturnSelection()
                     else reads.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
@@ -1638,7 +1648,7 @@ catch (error: Exception) {
                                     withContext(Dispatchers.IO) {
                                         val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                         val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                        RoomEnterpriseDirectoryActions(database.gestionProDao()).insertCustomer(CustomerEntity(
+                                        directoryActions.insertCustomer(CustomerEntity(
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -1758,7 +1768,7 @@ catch (error: Exception) {
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (c.active) Red else Color(0xFF35D4A0)),onClick = {
                                         transferScope.launch {
                                             try {
-                                                withContext(Dispatchers.IO) { RoomEnterpriseDirectoryActions(database.gestionProDao()).setCustomerActive(c.id, !c.active) }
+                                                withContext(Dispatchers.IO) { directoryActions.setCustomerActive(c.id, !c.active) }
                                                 message = if (c.active) "Cliente archivado; su historial se conserva." else "Cliente reactivado."
                                                 refresh++
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -1792,7 +1802,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         item {
                             StockAdjustmentEditor(products.filter { it.active }, lookupReads) { productId, delta, reason, operationId ->
                                 withContext(Dispatchers.IO) {
-                                    RoomEnterpriseStockAdjustmentActions(database.gestionProDao()).adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
+                                    stockAdjustmentActions.adjustStock(productId, delta, reason, LocalDateTime.now().toString(), operationId)
                                 }
                                 message = "Ajuste de inventario registrado."
                                 refresh++
@@ -1862,7 +1872,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         if (imageUri != null) {
                                             ProductPhotoSharing.saveProductPhoto(context, productId, imageUri)
                                         }
-                                        RoomEnterpriseDirectoryActions(database.gestionProDao()).createProductWithOpeningStock(ProductEntity(
+                                        directoryActions.createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
                                             leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
@@ -2014,7 +2024,7 @@ catch (error: Exception) {
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
                                                 try {
-                                                    withContext(Dispatchers.IO) { RoomEnterpriseDirectoryActions(database.gestionProDao()).setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
+                                                    withContext(Dispatchers.IO) { directoryActions.setProductActive(p.id, !p.active, LocalDateTime.now().toString()) }
                                                     message = if (p.active) "Producto archivado; se conserva su historial." else "Producto reactivado."
                                                     refresh++
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -2047,7 +2057,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 withContext(Dispatchers.IO) {
                                     val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                     val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                    RoomEnterpriseDirectoryActions(database.gestionProDao()).insertSupplier(SupplierEntity(
+                                    directoryActions.insertSupplier(SupplierEntity(
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -2111,7 +2121,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         onClick = {
                                             transferScope.launch {
                                                 try {
-                                                    withContext(Dispatchers.IO) { RoomEnterpriseDirectoryActions(database.gestionProDao()).setSupplierActive(supplier.id, !supplier.active) }
+                                                    withContext(Dispatchers.IO) { directoryActions.setSupplierActive(supplier.id, !supplier.active) }
                                                     message = if (supplier.active) "Proveedor archivado; su historial se conserva." else "Proveedor reactivado."
                                                     refresh++
                                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -2140,7 +2150,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
                                 val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
-                                withContext(Dispatchers.IO) { RoomEnterpriseTransactionActions(database.gestionProDao()).createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
+                                withContext(Dispatchers.IO) { transactionActions.createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Venta registrada; inventario descontado."
                                 salesPageIndex = 0
                                 refresh++
@@ -2214,7 +2224,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 val now = LocalDateTime.now().toString()
                                 val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
                                 val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
-                                withContext(Dispatchers.IO) { RoomEnterpriseTransactionActions(database.gestionProDao()).createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
+                                withContext(Dispatchers.IO) { transactionActions.createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -2275,7 +2285,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                             draft.condition
                                         )
                                     }
-                                    withContext(Dispatchers.IO) { RoomEnterpriseReturnActions(database.gestionProDao()).createSaleReturn(ret, returnLines) }
+                                    withContext(Dispatchers.IO) { returnActions.createSaleReturn(ret, returnLines) }
                                     message = "Devolución registrada: ${drafts.size} artículo(s); saldos e inventario actualizados."
                                     refresh++
                                 }
@@ -2317,7 +2327,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         )
                                     }
                                     withContext(Dispatchers.IO) {
-                                        RoomEnterpriseReturnActions(database.gestionProDao()).createPurchaseReturn(header, returnLines)
+                                        returnActions.createPurchaseReturn(header, returnLines)
                                     }
                                     message = "Devolución al proveedor registrada: ${drafts.size} artículo(s); inventario y saldo actualizados."
                                     refresh++
@@ -2331,7 +2341,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             item {
                                 ProductionModuleEditor(products = products) { batch, ingredients ->
                                     withContext(Dispatchers.IO) {
-                                        RoomEnterpriseTransactionActions(database.gestionProDao()).registerProductionBatch(batch, ingredients)
+                                        transactionActions.registerProductionBatch(batch, ingredients)
                                     }
                                     message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
                                     failure = null
@@ -2508,13 +2518,13 @@ catch (error: Exception) {
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
-                                        RoomEnterpriseOpeningBalancePaymentActions(dao).registerCustomerPayment(
+                                        openingBalancePaymentActions.registerCustomerPayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
-                                        val alreadyApplied = RoomEnterpriseOpeningBalancePaymentActions(dao).customerOperationExists(accountId, operationKey)
+                                        val alreadyApplied = openingBalancePaymentActions.customerOperationExists(accountId, operationKey)
                                         if (alreadyApplied) null else throw failure
                                     }
                                 }
@@ -2531,7 +2541,7 @@ catch (failure: Exception) {
                         item {
                             PaymentEditor(receivables, customers) { saleId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    val actions = RoomEnterpriseTransactionPaymentActions(database.gestionProDao())
+                                    val actions = transactionPaymentActions
                                     try {
                                         actions.registerSalePayment(
                                             saleId, cents(amount), LocalDateTime.now().toString(), note,
@@ -2645,13 +2655,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
-                                        RoomEnterpriseOpeningBalancePaymentActions(dao).registerSupplierPayment(
+                                        openingBalancePaymentActions.registerSupplierPayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
                                             externalReference = operationKey, paymentMethod = method
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
-                                        val alreadyApplied = RoomEnterpriseOpeningBalancePaymentActions(dao).supplierOperationExists(accountId, operationKey)
+                                        val alreadyApplied = openingBalancePaymentActions.supplierOperationExists(accountId, operationKey)
                                         if (alreadyApplied) null else throw failure
                                     }
                                 }
@@ -2668,7 +2678,7 @@ catch (failure: Exception) {
                         item {
                             SupplierPaymentEditor(payables, suppliers) { purchaseId, amount, note, method, operationKey ->
                                 val result = withContext(Dispatchers.IO) {
-                                    val actions = RoomEnterpriseTransactionPaymentActions(database.gestionProDao())
+                                    val actions = transactionPaymentActions
                                     try {
                                         actions.registerPurchasePayment(
                                             purchaseId, cents(amount), LocalDateTime.now().toString(), note,
@@ -2765,7 +2775,7 @@ catch (failure: Exception) {
                         item {
                             CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
-                                    RoomEnterpriseFinancialActions(database.gestionProDao()).recordCashOpeningBalance(
+                                    financialActions.recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
                                     )
                                 }
@@ -2786,7 +2796,7 @@ catch (failure: Exception) {
                         item {
                             BankOpeningBalanceEditor(bankOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
-                                    RoomEnterpriseFinancialActions(database.gestionProDao()).recordBankOpeningBalance(
+                                    financialActions.recordBankOpeningBalance(
                                         BankOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
                                     )
                                 }
@@ -2902,7 +2912,7 @@ catch (failure: Exception) {
                         item {
                             CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
-                                    RoomEnterpriseFinancialActions(database.gestionProDao()).recordCashOpeningBalance(
+                                    financialActions.recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
                                             operationId,
                                             businessDate,
@@ -2957,7 +2967,7 @@ catch (failure: Exception) {
                                     transferScope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
-                                                RoomEnterpriseFinancialActions(database.gestionProDao()).closePeriod(selectedMonth, LocalDateTime.now().toString())
+                                                financialActions.closePeriod(selectedMonth, LocalDateTime.now().toString())
                                             }
                                             if (result.month == previousMonth) previousClosing = result
                                             message = if (result.profitReliable) "Cierre $selectedMonth registrado con costos verificables."
@@ -3192,7 +3202,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             ExpenseEditor { operationId, category, description, amount, method, note ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
-                                    RoomEnterpriseExpenseActions(database.gestionProDao()).recordExpense(ExpenseEntity(
+                                    expenseActions.recordExpense(ExpenseEntity(
                                         operationId, category, description, cents(amount),
                                         now, method, note, now
                                     ))
@@ -3235,7 +3245,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                             val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                RoomEnterpriseDirectoryActions(database.gestionProDao()).updateCustomerWithOpeningBalance(
+                                directoryActions.updateCustomerWithOpeningBalance(
                                     customerToEdit.id, name, document.ifBlank { null }, phone, address,
                                     openingCents, openingDate
                                 )
@@ -3264,7 +3274,7 @@ catch (error: Exception) {
                             val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                             val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
                             withContext(Dispatchers.IO) {
-                                RoomEnterpriseDirectoryActions(database.gestionProDao()).updateSupplierWithOpeningBalance(
+                                directoryActions.updateSupplierWithOpeningBalance(
                                     supplierToEdit.id, name, document.ifBlank { null }, phone, address,
                                     openingCents, openingDate
                                 )
@@ -3297,7 +3307,7 @@ catch (error: Exception) {
                         colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = {
                         transferScope.launch {
                             try {
-                                withContext(Dispatchers.IO) { RoomEnterpriseCancellationActions(database.gestionProDao()).cancelUnpaidSale(saleToCancel.id, LocalDateTime.now().toString()) }
+                                withContext(Dispatchers.IO) { cancellationActions.cancelUnpaidSale(saleToCancel.id, LocalDateTime.now().toString()) }
                                 saleCancelTarget = null
                                 message = "Venta anulada e inventario restaurado."
                                 refresh++
@@ -3324,7 +3334,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la vent
                         colors = ButtonDefaults.textButtonColors(contentColor = Red),onClick = {
                         transferScope.launch {
                             try {
-                                withContext(Dispatchers.IO) { RoomEnterpriseCancellationActions(database.gestionProDao()).cancelUnpaidPurchase(purchaseToCancel.id, LocalDateTime.now().toString()) }
+                                withContext(Dispatchers.IO) { cancellationActions.cancelUnpaidPurchase(purchaseToCancel.id, LocalDateTime.now().toString()) }
                                 purchaseCancelTarget = null
                                 message = "Compra anulada e inventario revertido."
                                 refresh++
@@ -3365,7 +3375,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                             transferScope.launch {
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        RoomEnterpriseExpenseActions(database.gestionProDao()).voidExpense(expenseTarget.id, expenseVoidReason, LocalDateTime.now().toString())
+                                        expenseActions.voidExpense(expenseTarget.id, expenseVoidReason, LocalDateTime.now().toString())
                                     }
                                     expenseToVoid = null
                                     message = "Gasto anulado; el movimiento quedó en el historial."
@@ -3391,7 +3401,7 @@ catch (error: Exception) {
                     transferScope.launch {
                         try {
                             withContext(Dispatchers.IO) {
-                                RoomEnterpriseDirectoryActions(database.gestionProDao()).updateProductDetails(
+                                directoryActions.updateProductDetails(
                                     productToEdit.id, sku, name, description,
                                     cents(cost), cents(price), leadTimeDays.toInt(),
                                     safetyStockDays.toInt(), LocalDateTime.now().toString()
