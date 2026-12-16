@@ -1364,7 +1364,7 @@ catch (error: Exception) {
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Con existencia", color = Muted, fontSize = 12.sp)
+                                            Text("$available de ${activeProducts.size} productos activos", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                         }
                                     }
                                     Box(

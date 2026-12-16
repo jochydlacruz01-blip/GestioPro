@@ -87,6 +87,7 @@ class ForecastMathTest {
     fun availabilityPercentUsesPositiveStockNotReorderPoint() {
         assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
         assertEquals(50, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(4, 2))
+        assertEquals(40, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(5, 2))
         assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(5, 0))
     }
 

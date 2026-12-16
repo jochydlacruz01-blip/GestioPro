@@ -1595,6 +1595,50 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun editedProductPriceIsUsedBySaleAndIncludedInCashDrawer() = runBlocking {
+        val timestamp = now()
+        val original = product(stock = 2_000L)
+        dao.createProductWithOpeningStock(original)
+
+        assertEquals(1, dao.updateProductDetails(
+            productId = original.id,
+            sku = original.sku,
+            name = original.name,
+            description = original.description,
+            costCents = original.costCents,
+            priceCents = 2_500L,
+            leadTimeDays = original.leadTimeDays,
+            safetyStockDays = original.safetyStockDays,
+            updatedAt = timestamp
+        ))
+        val updated = dao.findProduct(original.id)!!
+        assertEquals(2_500L, updated.priceCents)
+
+        val saleId = "edited-production-price-cash-sale"
+        val sale = sale(saleId, updated.priceCents).copy(createdAt = timestamp)
+        val line = saleLine(saleId).copy(
+            unitPriceCents = updated.priceCents,
+            lineTotalCents = updated.priceCents,
+            unitCostCents = updated.costCents
+        )
+        dao.createSaleWithInitialPayment(
+            sale = sale,
+            lines = listOf(line),
+            initialPaymentCents = updated.priceCents,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo"
+        )
+
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals(2_500L, dao.findSale(saleId)?.totalCents)
+        assertEquals(2_500L, dao.paymentHistoryForSale(saleId).sumOf { it.amountCents })
+        assertEquals(2_500L, report.cashCollectionsCents)
+        assertEquals(2_500L, report.cashAvailableCents)
+    }
+
+    @Test
     fun cashSaleInitialTransferIsVisibleInBankWithoutOpeningBalance() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
