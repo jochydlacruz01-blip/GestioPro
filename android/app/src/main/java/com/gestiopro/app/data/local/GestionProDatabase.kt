@@ -611,6 +611,100 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_saleId ON sale_service_lines(saleId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_serviceId ON sale_service_lines(serviceId)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_legacyChargeId ON sale_service_lines(legacyChargeId)")
+
+                // Convert active historical service charges into the unified sales ledger.
+                // Keep legacy rows untouched; legacyChargeId prevents financial double counting.
+                db.execSQL("""
+                    INSERT OR IGNORE INTO sales (
+                        id, customerId, subtotalCents, discountCents, totalCents,
+                        paidCents, balanceCents, status, createdAt, dueAt, deliveryCents
+                    )
+                    SELECT
+                        'legacy-service-sale:' || sc.id,
+                        sc.customerId,
+                        sc.amountCents,
+                        0,
+                        sc.amountCents,
+                        COALESCE((
+                            SELECT SUM(sp.amountCents)
+                            FROM service_payments sp
+                            WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                        ), 0),
+                        MAX(0, sc.amountCents - COALESCE((
+                            SELECT SUM(sp.amountCents)
+                            FROM service_payments sp
+                            WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                        ), 0)),
+                        CASE
+                            WHEN sc.amountCents = 0 THEN 'paid'
+                            WHEN COALESCE((
+                                SELECT SUM(sp.amountCents)
+                                FROM service_payments sp
+                                WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                            ), 0) <= 0 THEN 'open'
+                            WHEN COALESCE((
+                                SELECT SUM(sp.amountCents)
+                                FROM service_payments sp
+                                WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                            ), 0) < sc.amountCents THEN 'partial'
+                            ELSE 'paid'
+                        END,
+                        sc.performedAt,
+                        NULL,
+                        0
+                    FROM service_charges sc
+                    WHERE sc.status != 'voided'
+                """)
+                db.execSQL("""
+                    INSERT OR IGNORE INTO sale_service_lines (
+                        id, saleId, serviceId, description, quantityMilliUnits,
+                        unitPriceCents, lineTotalCents, unitCostCents, legacyChargeId
+                    )
+                    SELECT
+                        'legacy-service-line:' || sc.id,
+                        'legacy-service-sale:' || sc.id,
+                        sc.serviceId,
+                        sc.description,
+                        1000,
+                        sc.amountCents,
+                        sc.amountCents,
+                        sc.costCents,
+                        sc.id
+                    FROM service_charges sc
+                    WHERE sc.status != 'voided'
+                """)
+                db.execSQL("""
+                    INSERT OR IGNORE INTO payments (
+                        id, saleId, amountCents, paidAt, note, externalReference, paymentMethod
+                    )
+                    SELECT
+                        'legacy-service-payment:' || sp.id,
+                        'legacy-service-sale:' || sp.chargeId,
+                        sp.amountCents,
+                        sp.paidAt,
+                        sp.note,
+                        'LEGACY_SERVICE_PAYMENT:' || sp.id,
+                        sp.paymentMethod
+                    FROM service_payments sp
+                    INNER JOIN service_charges sc ON sc.id = sp.chargeId
+                    WHERE sc.status != 'voided'
+                """)
+                db.execSQL("""
+                    INSERT OR IGNORE INTO payments (
+                        id, saleId, amountCents, paidAt, note, externalReference, paymentMethod
+                    )
+                    SELECT
+                        'legacy-service-reversal:' || sp.id,
+                        'legacy-service-sale:' || sp.chargeId,
+                        -sp.amountCents,
+                        sp.reversedAt,
+                        COALESCE(sp.reversalReason, 'Reversión de cobro histórico'),
+                        'LEGACY_SERVICE_REVERSAL:' || sp.id,
+                        sp.paymentMethod
+                    FROM service_payments sp
+                    INNER JOIN service_charges sc ON sc.id = sp.chargeId
+                    WHERE sc.status != 'voided' AND sp.reversedAt IS NOT NULL
+                """)
             }
         }
 
