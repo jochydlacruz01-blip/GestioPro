@@ -256,7 +256,7 @@ test("RTDN marks an owned token expired when Play returns permanent HTTP 410", a
     entitlement: "EXPIRED",
     reason: "PLAY_TOKEN_NO_LONGER_QUERYABLE"
   });
-  assert.deepEqual(calls, ["begin", "lookup", ["expire", "old-owned-token"], "complete"]);
+  assert.deepEqual(calls, ["begin", "lookup", ["expire", "old-owned-token", { messageId: "pubsub-1", leaseGeneration: 1 }], "complete"]);
 });
 
 test("RTDN does not acknowledge HTTP 410 if the durable expiry update fails", async () => {
