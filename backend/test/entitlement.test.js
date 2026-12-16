@@ -58,6 +58,17 @@ test("malformed expiry is rejected", () => {
   );
 });
 
+test("renewal state is read only from the supported product line item", () => {
+  const result = mapPlaySubscription({
+    subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+    lineItems: [
+      { productId: "unrelated_product", autoRenewingPlan: { autoRenewEnabled: true } },
+      { productId: "primordiasyn_subscription", expiryTime: "2026-12-20T12:00:00.000Z" }
+    ]
+  }, now);
+  assert.equal(result.autoRenewEnabled, null);
+});
+
 test("trial status is not guessed from incomplete Play data", () => {
   assert.equal(mapPlaySubscription(subscription("SUBSCRIPTION_STATE_ACTIVE"), now).isFreeTrial, null);
 });
