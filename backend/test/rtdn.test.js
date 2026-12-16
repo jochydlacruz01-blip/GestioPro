@@ -16,6 +16,20 @@ test("RTDN validates package and product before processing", () => {
   assert.throws(() => decodeRtdnMessage(envelope({ ...payload, subscriptionNotification: { ...payload.subscriptionNotification, subscriptionId: "other" } })));
 });
 
+test("RTDN test notification is accepted without touching Play or the database", async () => {
+  const handler = createRtdnHandler({
+    publisher: {},
+    repository: {
+      async beginRtdnEvent() { throw new Error("test notification must not create a purchase event"); }
+    }
+  });
+  const result = await handler(envelope({
+    packageName: "com.gestiopro.app",
+    testNotification: { version: "1.0" }
+  }));
+  assert.deepEqual(result, { processed: true, testNotification: true });
+});
+
 test("RTDN re-fetches Play state and updates only an already claimed token", async () => {
   const payload = {
     packageName: "com.gestiopro.app",
