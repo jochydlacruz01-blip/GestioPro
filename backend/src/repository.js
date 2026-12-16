@@ -144,27 +144,38 @@ export class PurchaseOwnershipRepository {
     }, this.encryptionKey);
   }
 
-  async updateFromNotification({ purchaseToken, verification }) {
+  async updateFromNotification({ purchaseToken, verification, messageId, leaseGeneration }) {
     const tokenHash = hashPurchaseToken(purchaseToken);
     const result = await this.pool.query(
       `UPDATE play_purchase_ownership
        SET product_id = $2, entitlement = $3, expiry_time = $4,
            auto_renew_enabled = $5, last_verified_at = NOW()
        WHERE purchase_token_sha256 = $1
+         AND EXISTS (
+           SELECT 1 FROM play_rtdn_event_ledger
+           WHERE message_id = $6 AND processing_status = 'PROCESSING'
+             AND lease_generation = $7
+         )
        RETURNING firebase_uid`,
-      [tokenHash, verification.productId, verification.entitlement, verification.expiryTime, verification.autoRenewEnabled]
+      [tokenHash, verification.productId, verification.entitlement, verification.expiryTime,
+        verification.autoRenewEnabled, messageId, leaseGeneration]
     );
     return result.rowCount === 1;
   }
 
-  async markExpiredFromNotification(purchaseToken) {
+  async markExpiredFromNotification(purchaseToken, { messageId, leaseGeneration }) {
     const tokenHash = hashPurchaseToken(purchaseToken);
     const result = await this.pool.query(
       `UPDATE play_purchase_ownership
        SET entitlement = 'EXPIRED', auto_renew_enabled = FALSE, last_verified_at = NOW()
        WHERE purchase_token_sha256 = $1
+         AND EXISTS (
+           SELECT 1 FROM play_rtdn_event_ledger
+           WHERE message_id = $2 AND processing_status = 'PROCESSING'
+             AND lease_generation = $3
+         )
        RETURNING firebase_uid`,
-      [tokenHash]
+      [tokenHash, messageId, leaseGeneration]
     );
     return result.rowCount === 1;
   }
@@ -179,18 +190,18 @@ export class PurchaseOwnershipRepository {
       await client.query("BEGIN");
       const inserted = await client.query(
         `INSERT INTO play_rtdn_event_ledger
-          (message_id, purchase_token_sha256, processing_status)
-         VALUES ($1, $2, 'PROCESSING')
+          (message_id, purchase_token_sha256, processing_status, lease_generation)
+         VALUES ($1, $2, 'PROCESSING', 1)
          ON CONFLICT (message_id) DO NOTHING
          RETURNING message_id`,
         [messageId, tokenHash]
       );
       if (inserted.rowCount === 1) {
         await client.query("COMMIT");
-        return "CLAIMED";
+        return { status: "CLAIMED", leaseGeneration: 1 };
       }
       const existing = await client.query(
-        "SELECT purchase_token_sha256, processing_status, updated_at FROM play_rtdn_event_ledger WHERE message_id = $1 FOR UPDATE",
+        "SELECT purchase_token_sha256, processing_status, updated_at, lease_generation FROM play_rtdn_event_ledger WHERE message_id = $1 FOR UPDATE",
         [messageId]
       );
       if (existing.rowCount !== 1 || existing.rows[0].purchase_token_sha256 !== tokenHash) {
@@ -210,12 +221,18 @@ export class PurchaseOwnershipRepository {
       await client.query(
         `UPDATE play_rtdn_event_ledger
          SET processing_status = 'PROCESSING', attempts = attempts + 1,
+             lease_generation = lease_generation + 1,
              updated_at = NOW(), last_error_code = NULL
-         WHERE message_id = $1`,
+         WHERE message_id = $1
+         RETURNING lease_generation`,
+        [messageId]
+      );
+      const reclaimed = await client.query(
+        "SELECT lease_generation FROM play_rtdn_event_ledger WHERE message_id = $1",
         [messageId]
       );
       await client.query("COMMIT");
-      return "CLAIMED";
+      return { status: "CLAIMED", leaseGeneration: reclaimed.rows[0].lease_generation };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -224,23 +241,25 @@ export class PurchaseOwnershipRepository {
     }
   }
 
-  async completeRtdnEvent(messageId) {
+  async completeRtdnEvent(messageId, leaseGeneration) {
     const result = await this.pool.query(
       `UPDATE play_rtdn_event_ledger
        SET processing_status = 'PROCESSED', processed_at = NOW(),
            updated_at = NOW(), last_error_code = NULL
-       WHERE message_id = $1 AND processing_status = 'PROCESSING'`,
-      [messageId]
+       WHERE message_id = $1 AND processing_status = 'PROCESSING'
+         AND lease_generation = $3
+         AND lease_generation = $2`,
+      [messageId, leaseGeneration]
     );
     return result.rowCount === 1;
   }
 
-  async failRtdnEvent(messageId, errorCode = "PROCESSING_FAILED") {
+  async failRtdnEvent(messageId, leaseGeneration, errorCode = "PROCESSING_FAILED") {
     await this.pool.query(
       `UPDATE play_rtdn_event_ledger
        SET processing_status = 'FAILED', updated_at = NOW(), last_error_code = $2
        WHERE message_id = $1 AND processing_status = 'PROCESSING'`,
-      [messageId, String(errorCode).slice(0, 80)]
+      [messageId, String(errorCode).slice(0, 80), leaseGeneration]
     );
   }
 
