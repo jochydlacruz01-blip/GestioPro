@@ -63,6 +63,18 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
       return response.status(400).json({ code: "INVALID_REQUEST", message: "Only a valid purchaseToken is accepted." });
     }
 
+    const clientIp = request.socket?.remoteAddress ?? "unknown";
+    let ipLimit;
+    try {
+      ipLimit = await repository.consumeRateLimit(`verify:ip:${clientIp}`, 60, 60);
+    } catch {
+      return response.status(503).json({ code: "RATE_LIMIT_UNAVAILABLE" });
+    }
+    if (!ipLimit.allowed) {
+      response.set("Retry-After", String(Math.max(1, Math.ceil((ipLimit.resetAt - Date.now()) / 1000))));
+      return response.status(429).json({ code: "RATE_LIMITED", scope: "ip" });
+    }
+
     const token = bearerToken(request);
     if (!token) {
       return response.status(401).json({ code: "UNAUTHENTICATED", message: "A valid Firebase session is required." });
@@ -73,6 +85,17 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
       decoded = await firebaseAuth.verifyIdToken(token, true);
     } catch {
       return response.status(401).json({ code: "UNAUTHENTICATED", message: "The Firebase session is invalid or expired." });
+    }
+
+    let userLimit;
+    try {
+      userLimit = await repository.consumeRateLimit(`verify:uid:${decoded.uid}`, 10, 60);
+    } catch {
+      return response.status(503).json({ code: "RATE_LIMIT_UNAVAILABLE" });
+    }
+    if (!userLimit.allowed) {
+      response.set("Retry-After", String(Math.max(1, Math.ceil((userLimit.resetAt - Date.now()) / 1000))));
+      return response.status(429).json({ code: "RATE_LIMITED", scope: "account" });
     }
 
     try {
