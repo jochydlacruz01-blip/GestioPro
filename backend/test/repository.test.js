@@ -73,3 +73,17 @@ test("first claim without a linked token remains supported", async () => {
   const insert = pool.statements.find((item) => item.sql.includes("INSERT INTO"));
   assert.equal(insert.values[10], null);
 });
+
+test("legacy purchase row without encrypted token is safely treated as unclaimed by RTDN", async () => {
+  const pool = {
+    async query() {
+      return {
+        rowCount: 1,
+        rows: [{ token_ciphertext: null, token_iv: null, token_auth_tag: null, token_key_version: null }]
+      };
+    },
+    async end() {}
+  };
+  const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
+  assert.equal(await repository.findPurchaseTokenForNotification("legacy-token"), null);
+});
