@@ -117,7 +117,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(customerName + " · " + a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min", color = Color(0xFFAFC7E8), fontSize = 12.sp)
-                    Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + a.status, color = Color(0xFF16D9FF), fontSize = 12.sp)
+                    Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + appointmentStatusLabel(a.status), color = Color(0xFF16D9FF), fontSize = 12.sp)
                     OutlinedTextField(editedNotes, { editedNotes = it.take(2000) }, label = { Text("Notas / recordatorio") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3)
                     OutlinedButton(onClick = {
                         scope.launch {
@@ -131,13 +131,22 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                     }, modifier = Modifier.fillMaxWidth()) { Text("Guardar notas") }
                     if (a.status != "completed" && a.status != "cancelled") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
-                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Cita marcada como realizada. Para cobrar, agrega el servicio desde Ventas."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Realizado") }
-                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "cancelled", LocalDateTime.now().toString()) }; notice = "Cita cancelada."; onChanged() } }) { Text("Cancelar") }
+                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo confirmar la cita." } } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
+                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Cita marcada como realizada. Para cobrar, agrega el servicio desde Ventas."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo completar la cita." } } }, modifier = Modifier.weight(1f)) { Text("Realizado") }
+                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "cancelled", LocalDateTime.now().toString()) }; notice = "Cita cancelada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo cancelar la cita." } } }) { Text("Cancelar") }
                         }
                     }
                 }
             }
         }
     }
+}
+
+
+private fun appointmentStatusLabel(status: String): String = when (status) {
+    "pending" -> "Pendiente"
+    "confirmed" -> "Confirmada"
+    "completed" -> "Realizada"
+    "cancelled" -> "Cancelada"
+    else -> "Estado desconocido"
 }
