@@ -42,7 +42,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 33,
+    version = 34,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -746,6 +746,29 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sales_returns ADD COLUMN refundStatus TEXT NOT NULL DEFAULT 'not_applicable'")
+                db.execSQL("ALTER TABLE sales_returns ADD COLUMN refundCompletedAt TEXT")
+                db.execSQL("ALTER TABLE purchase_returns ADD COLUMN refundStatus TEXT NOT NULL DEFAULT 'not_applicable'")
+                db.execSQL("ALTER TABLE purchase_returns ADD COLUMN refundCompletedAt TEXT")
+                // Every legacy refund had already been counted as a real movement.
+                // Preserve its historical effect and date; credit returns never move cash.
+                db.execSQL("""
+                    UPDATE sales_returns
+                    SET refundStatus = CASE WHEN settlement = 'refund' THEN 'completed' ELSE 'not_applicable' END,
+                        refundCompletedAt = CASE WHEN settlement = 'refund' THEN createdAt ELSE NULL END
+                """.trimIndent())
+                db.execSQL("""
+                    UPDATE purchase_returns
+                    SET refundStatus = CASE WHEN settlement = 'refund' THEN 'completed' ELSE 'not_applicable' END,
+                        refundCompletedAt = CASE WHEN settlement = 'refund' THEN createdAt ELSE NULL END
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sales_returns_refundCompletedAt ON sales_returns(refundCompletedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_returns_refundCompletedAt ON purchase_returns(refundCompletedAt)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -755,7 +778,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
-            MIGRATION_31_32, MIGRATION_32_33
+            MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

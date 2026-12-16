@@ -1435,7 +1435,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertSaleReturn(SaleReturnEntity(
             id = "bank-sale-refund", saleId = "bank-sale", amountCents = 2_000L,
             settlement = "refund", reason = "Reembolso de prueba", createdAt = timestamp,
-            paymentMethod = "Transferencia"
+            paymentMethod = "Transferencia",
+            refundStatus = "completed", refundCompletedAt = timestamp
         ))
         dao.voidExpense("bank-expense", "Anulación de prueba", timestamp)
         assertTrue(runCatching {
@@ -1444,7 +1445,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "bank-supplier-refund", purchaseId = "bank-purchase", amountCents = 4_000L,
             settlement = "refund", reason = "Reembolso de proveedor", createdAt = timestamp,
-            paymentMethod = "Transferencia"
+            paymentMethod = "Transferencia",
+            refundStatus = "completed", refundCompletedAt = timestamp
         ))
 
         val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
@@ -1518,22 +1520,26 @@ class GestionProDaoInstrumentedTest {
         dao.insertSaleReturn(SaleReturnEntity(
             id = "combined-sale-refund-cash", saleId = "combined-sale",
             amountCents = 4_000L, settlement = "refund", reason = "Devolución efectivo",
-            createdAt = timestamp, paymentMethod = "Efectivo"
+            createdAt = timestamp, paymentMethod = "Efectivo",
+            refundStatus = "completed", refundCompletedAt = timestamp
         ))
         dao.insertSaleReturn(SaleReturnEntity(
             id = "combined-sale-refund-bank", saleId = "combined-sale",
             amountCents = 6_000L, settlement = "refund", reason = "Devolución transferencia",
-            createdAt = timestamp, paymentMethod = "Transferencia"
+            createdAt = timestamp, paymentMethod = "Transferencia",
+            refundStatus = "completed", refundCompletedAt = timestamp
         ))
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "combined-supplier-refund-cash", purchaseId = "combined-purchase",
             amountCents = 3_000L, settlement = "refund", reason = "Reembolso efectivo",
-            createdAt = timestamp, paymentMethod = "Efectivo"
+            createdAt = timestamp, paymentMethod = "Efectivo",
+            refundStatus = "completed", refundCompletedAt = timestamp
         ))
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "combined-supplier-refund-bank", purchaseId = "combined-purchase",
             amountCents = 4_000L, settlement = "refund", reason = "Reembolso transferencia",
-            createdAt = timestamp, paymentMethod = "Transferencia"
+            createdAt = timestamp, paymentMethod = "Transferencia",
+            refundStatus = "completed", refundCompletedAt = timestamp
         ))
 
         val report = dao.periodReport(start, end)
@@ -2926,6 +2932,7 @@ class GestionProDaoInstrumentedTest {
                 "product-1", 500L, 5_000L, 2_500L, "damaged"
             ))
         )
+        dao.completeSaleRefund("return-refund-transfer", now(), "Transferencia")
         dao.createSaleReturn(
             SaleReturnEntity(
                 id = "return-refund-cash",
@@ -2941,6 +2948,7 @@ class GestionProDaoInstrumentedTest {
                 "product-1", 500L, 5_000L, 2_500L, "damaged"
             ))
         )
+        dao.completeSaleRefund("return-refund-cash", now(), "Efectivo")
 
         val report = dao.periodReport(monthStart(), nextMonthStart())
         assertEquals(10_000L, report.refundsCents)
@@ -3899,6 +3907,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseReturnEntity("purchase-closing-return-1", "purchase-closing-return", 2_500L, "refund", "Reembolso del proveedor", timestamp, "Efectivo"),
             listOf(PurchaseReturnLineEntity("purchase-closing-return-line-1", "purchase-closing-return-1", "purchase-closing-return-line", "product-1", 500L, 2_500L))
         )
+        dao.completePurchaseRefund("purchase-closing-return-1", timestamp, "Efectivo")
 
         val closing = dao.closePeriod(month.toString().take(7), now())
 
@@ -4579,6 +4588,7 @@ class GestionProDaoInstrumentedTest {
                 "line-cross-period-cash-sale", "product-1", 500L, 5_000L, 2_500L, "damaged"
             ))
         )
+        dao.completeSaleRefund("cross-period-sale-refund", now(), "Efectivo")
         dao.createPurchaseReturn(
             PurchaseReturnEntity(
                 "cross-period-supplier-refund", "cross-period-cash-purchase", 4_000L,
@@ -4589,6 +4599,7 @@ class GestionProDaoInstrumentedTest {
                 "cross-period-cash-purchase-line", "product-1", 500L, 4_000L
             ))
         )
+        dao.completePurchaseRefund("cross-period-supplier-refund", now(), "Efectivo")
 
         val originalReport = dao.periodReport(closedMonthDate.toString(), currentStart)
         val currentReport = dao.periodReport(currentStart, nextMonthStart)
@@ -7751,6 +7762,19 @@ class GestionProDaoInstrumentedTest {
             }
         }
         assertTrue(foreignKeys.contains("appointments" to "appointmentId"))
+        db.execSQL("INSERT INTO sales_returns (id, saleId, amountCents, settlement, reason, createdAt, paymentMethod) VALUES ('legacy-sale-refund', 'migration-sale-32', 500, 'refund', 'Histórico', '$timestamp', 'Efectivo')")
+        GestionProDatabase.MIGRATION_33_34.migrate(db)
+        val legacyRefunds = db.query("""
+            SELECT refundStatus, refundCompletedAt FROM sales_returns WHERE id = 'legacy-sale-refund'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            cursor.getString(0) to cursor.getString(1)
+        }
+        assertEquals("completed" to timestamp, legacyRefunds)
+        val purchaseRefundColumns = db.query("PRAGMA table_info('purchase_returns')").use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
+        }
+        assertTrue(purchaseRefundColumns.containsAll(setOf("refundStatus", "refundCompletedAt")))
     }
 
     @Test

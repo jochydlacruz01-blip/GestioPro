@@ -2292,6 +2292,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().saleReturnsForSale(saleId)
                                     }
                                 },
+                                completeRefund = { returnId, method ->
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().completeSaleRefund(returnId, LocalDateTime.now().toString(), method)
+                                    }
+                                    message = "Reembolso de venta confirmado."
+                                    refresh++
+                                },
                                 save = { operationId, createdAt, sale, drafts, reason, settlement, paymentMethod ->
                                     val id = operationId
                                     val total = drafts.fold(0L) { sum, draft -> Math.addExact(sum, draft.amountCents) }
@@ -2334,6 +2341,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     withContext(Dispatchers.IO) {
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
+                                },
+                                completeRefund = { returnId, method ->
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().completePurchaseRefund(returnId, LocalDateTime.now().toString(), method)
+                                    }
+                                    message = "Reembolso del proveedor confirmado."
+                                    refresh++
                                 },
                                 save = { operationId, createdAt, purchase, drafts, reason, settlement, paymentMethod ->
                                     val id = operationId
@@ -3896,6 +3910,7 @@ private fun SaleReturnEditor(
     sales: List<SaleEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
+    completeRefund: suspend (String, String) -> Unit,
     save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
@@ -4101,19 +4116,7 @@ catch (e: Exception) {
             )
         }
         if (settlement == "refund") {
-            Box {
-                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text("Método del reembolso: $refundPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = {
-                            refundPaymentMethod = method
-                            refundMethodExpanded = false
-                        })
-                    }
-                }
-            }
+            PanelCard("Reembolso pendiente", "La devolución se registrará ahora. La caja o el banco solo se actualizarán cuando confirmes la entrega real del dinero.")
         }
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
@@ -4123,7 +4126,7 @@ catch (e: Exception) {
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, operationCreatedAt, sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, operationCreatedAt, sale!!, drafts, reason, settlement, "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
@@ -4146,15 +4149,19 @@ catch (e: Exception) {
         if (history.isNotEmpty()) {
             Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
             history.forEach { item ->
-                val settlementLabel = if (item.settlement == "credit") {
-                    "Crédito aplicado"
-                } else {
-                    "Reembolso en " + item.paymentMethod
-                }
+                val settlementLabel = if (item.settlement == "credit") "Crédito aplicado"
+                    else if (item.refundStatus == "completed") "Reembolsado en ${item.paymentMethod} · ${item.refundCompletedAt?.take(16)}"
+                    else "Reembolso pendiente"
                 PanelCard(
                     "${item.createdAt.take(10)} · ${money(item.amountCents)}",
                     settlementLabel + " · " + item.reason
                 )
+                if (item.settlement == "refund" && item.refundStatus == "pending") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Entregado en efectivo") }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Entregado por transferencia") }
+                    }
+                }
             }
         }
     }
@@ -4182,6 +4189,7 @@ private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
+    completeRefund: suspend (String, String) -> Unit,
     save: suspend (String, String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
@@ -4378,19 +4386,7 @@ catch (e: Exception) {
             )
         }
         if (settlement == "refund") {
-            Box {
-                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Método del reembolso recibido: $refundPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = {
-                            refundPaymentMethod = method
-                            refundMethodExpanded = false
-                        })
-                    }
-                }
-            }
+            PanelCard("Reembolso pendiente de recibir", "La devolución se registrará ahora. La caja o el banco solo se actualizarán cuando confirmes que el proveedor entregó el dinero.")
         }
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
@@ -4400,7 +4396,7 @@ catch (e: Exception) {
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, operationCreatedAt, purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, operationCreatedAt, purchase!!, drafts, reason, settlement, "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
@@ -4425,8 +4421,16 @@ catch (e: Exception) {
             history.forEach { item ->
                 PanelCard(
                     "${item.createdAt.take(10)} · ${money(item.amountCents)}",
-                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido en " + item.paymentMethod) + " · " + item.reason
+                    (if (item.settlement == "credit") "Crédito aplicado"
+                    else if (item.refundStatus == "completed") "Reembolso recibido en ${item.paymentMethod} · ${item.refundCompletedAt?.take(16)}"
+                    else "Reembolso pendiente de recibir") + " · " + item.reason
                 )
+                if (item.settlement == "refund" && item.refundStatus == "pending") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Recibido en efectivo") }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Recibido por transferencia") }
+                    }
+                }
             }
         }
     }

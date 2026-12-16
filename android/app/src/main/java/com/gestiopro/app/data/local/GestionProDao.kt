@@ -1207,11 +1207,11 @@ abstract class GestionProDao {
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashExpensesCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedExpensesCents
 ,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
 ,
           COALESCE((SELECT amountCents FROM cash_opening_balances
@@ -1247,10 +1247,10 @@ abstract class GestionProDao {
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
-              WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
-                AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+                AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments
               WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
@@ -1273,10 +1273,10 @@ abstract class GestionProDao {
                   '0001-01-01T00:00:00')
                   AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
-                AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+                AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
           ) AS cashAvailableCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
@@ -1314,12 +1314,12 @@ abstract class GestionProDao {
             WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT -amountCents FROM sales_returns
-            WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND createdAt < :endExclusive AND settlement = 'refund'
+            WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND refundCompletedAt < :endExclusive AND settlement = 'refund'
               AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT amountCents FROM purchase_returns
-            WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND createdAt < :endExclusive AND settlement = 'refund'
+            WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND refundCompletedAt < :endExclusive AND settlement = 'refund'
               AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
         )
         SELECT
@@ -1421,26 +1421,26 @@ abstract class GestionProDao {
             AND e.voidedAt < :endExclusive
 
           UNION ALL
-          SELECT ret.createdAt, 'Devolución de venta', ret.id, COALESCE(c.name, 'Cliente ocasional'),
+          SELECT ret.refundCompletedAt, 'Devolución de venta', ret.id, COALESCE(c.name, 'Cliente ocasional'),
                  ret.reason || ' · Reembolso por transferencia', ret.amountCents, -ret.amountCents
           FROM sales_returns ret
           INNER JOIN sales s ON s.id = ret.saleId
           LEFT JOIN customers c ON c.id = s.customerId
-          WHERE ret.settlement = 'refund'
+          WHERE ret.settlement = 'refund' AND ret.refundStatus = 'completed'
             AND LOWER(TRIM(ret.paymentMethod)) IN ('transferencia', 'transfer')
-            AND ret.createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-            AND ret.createdAt < :endExclusive
+            AND ret.refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND ret.refundCompletedAt < :endExclusive
 
           UNION ALL
-          SELECT ret.createdAt, 'Reembolso de proveedor', ret.id, COALESCE(sp.name, 'Sin proveedor'),
+          SELECT ret.refundCompletedAt, 'Reembolso de proveedor', ret.id, COALESCE(sp.name, 'Sin proveedor'),
                  ret.reason || ' · Reembolso por transferencia', ret.amountCents, ret.amountCents
           FROM purchase_returns ret
           INNER JOIN purchases p ON p.id = ret.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
-          WHERE ret.settlement = 'refund'
+          WHERE ret.settlement = 'refund' AND ret.refundStatus = 'completed'
             AND LOWER(TRIM(ret.paymentMethod)) IN ('transferencia', 'transfer')
-            AND ret.createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-            AND ret.createdAt < :endExclusive
+            AND ret.refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND ret.refundCompletedAt < :endExclusive
         ), balances AS (
           SELECT currentMovement.*,
                  COALESCE((SELECT amountCents FROM opening), 0)
@@ -1674,11 +1674,11 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT sr.createdAt, 'Devolución de venta', sr.id,
+            SELECT CASE WHEN sr.refundStatus = 'completed' THEN sr.refundCompletedAt ELSE sr.createdAt END, 'Devolución de venta', sr.id,
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), '') || ' · ' || sr.paymentMethod,
                    sr.amountCents,
-                   CASE WHEN sr.settlement = 'refund' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
+                   CASE WHEN sr.settlement = 'refund' AND sr.refundStatus = 'completed' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
                    sr.settlement
             FROM sales_returns sr
@@ -1686,16 +1686,17 @@ abstract class GestionProDao {
             LEFT JOIN customers c ON c.id = s.customerId
             LEFT JOIN sale_return_lines srl ON srl.returnId = sr.id
             LEFT JOIN sale_lines sl ON sl.id = srl.saleLineId
-            WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
+            WHERE (CASE WHEN sr.refundStatus = 'completed' THEN sr.refundCompletedAt ELSE sr.createdAt END) >= :startInclusive
+               AND (CASE WHEN sr.refundStatus = 'completed' THEN sr.refundCompletedAt ELSE sr.createdAt END) < :endExclusive
             GROUP BY sr.id
 
             UNION ALL
 
-            SELECT pr.createdAt, 'Devolución a proveedor', pr.id,
+            SELECT CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END, 'Devolución a proveedor', pr.id,
                    COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(GROUP_CONCAT(pl.description, ' / '), '') || ' · ' || pr.paymentMethod,
                    pr.amountCents,
-                   CASE WHEN pr.settlement = 'refund' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
+                   CASE WHEN pr.settlement = 'refund' AND pr.refundStatus = 'completed' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
                    pr.settlement
             FROM purchase_returns pr
@@ -1703,7 +1704,8 @@ abstract class GestionProDao {
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
             LEFT JOIN purchase_return_lines prl ON prl.returnId = pr.id
             LEFT JOIN purchase_lines pl ON pl.id = prl.purchaseLineId
-            WHERE pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive
+            WHERE (CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END) >= :startInclusive
+               AND (CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END) < :endExclusive
             GROUP BY pr.id
 
             UNION ALL
@@ -1875,9 +1877,9 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT sr.createdAt, 'Devolución de venta', sr.id, COALESCE(c.name, 'Cliente ocasional'),
+            SELECT CASE WHEN sr.refundStatus = 'completed' THEN sr.refundCompletedAt ELSE sr.createdAt END, 'Devolución de venta', sr.id, COALESCE(c.name, 'Cliente ocasional'),
                    sr.reason || ' · ' || sr.paymentMethod, sr.amountCents,
-                   CASE WHEN sr.settlement = 'refund' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
+                   CASE WHEN sr.settlement = 'refund' AND sr.refundStatus = 'completed' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END, sr.settlement
             FROM sales_returns sr
             INNER JOIN sales s ON s.id = sr.saleId
@@ -1885,9 +1887,9 @@ abstract class GestionProDao {
 
             UNION ALL
 
-            SELECT pr.createdAt, 'Devolución a proveedor', pr.id, COALESCE(sp.name, 'Sin proveedor'),
+            SELECT CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END, 'Devolución a proveedor', pr.id, COALESCE(sp.name, 'Sin proveedor'),
                    pr.reason || ' · ' || pr.paymentMethod, pr.amountCents,
-                   CASE WHEN pr.settlement = 'refund' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
+                   CASE WHEN pr.settlement = 'refund' AND pr.refundStatus = 'completed' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END, pr.settlement
             FROM purchase_returns pr
             INNER JOIN purchases p ON p.id = pr.purchaseId
@@ -2382,6 +2384,28 @@ abstract class GestionProDao {
     @Query("SELECT * FROM sales_returns WHERE id = :returnId LIMIT 1")
     abstract suspend fun saleReturnById(returnId: String): SaleReturnEntity?
 
+    @Query("UPDATE sales_returns SET refundStatus = 'completed', refundCompletedAt = :completedAt, paymentMethod = :paymentMethod WHERE id = :returnId AND settlement = 'refund' AND refundStatus = 'pending'")
+    abstract suspend fun markSaleRefundCompleted(returnId: String, completedAt: String, paymentMethod: String): Int
+
+    @Transaction
+    open suspend fun completeSaleRefund(returnId: String, completedAt: String, paymentMethod: String) {
+        val refund = saleReturnById(returnId) ?: throw IllegalArgumentException("La devolución de venta no existe.")
+        require(refund.settlement == "refund") { "La devolución no genera un reembolso." }
+        if (refund.refundStatus == "completed") {
+            require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
+                "El reembolso ya fue completado con otros datos."
+            }
+            return
+        }
+        require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
+        require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
+        require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
+        requireOpenPeriod(completedAt)
+        check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
+            "No se pudo confirmar el reembolso de la venta."
+        }
+    }
+
     @Query("SELECT * FROM sale_return_lines WHERE returnId = :returnId ORDER BY id")
     abstract suspend fun saleReturnLinesById(returnId: String): List<SaleReturnLineEntity>
 
@@ -2429,6 +2453,28 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM purchase_returns WHERE id = :returnId LIMIT 1")
     abstract suspend fun purchaseReturnById(returnId: String): PurchaseReturnEntity?
+
+    @Query("UPDATE purchase_returns SET refundStatus = 'completed', refundCompletedAt = :completedAt, paymentMethod = :paymentMethod WHERE id = :returnId AND settlement = 'refund' AND refundStatus = 'pending'")
+    abstract suspend fun markPurchaseRefundCompleted(returnId: String, completedAt: String, paymentMethod: String): Int
+
+    @Transaction
+    open suspend fun completePurchaseRefund(returnId: String, completedAt: String, paymentMethod: String) {
+        val refund = purchaseReturnById(returnId) ?: throw IllegalArgumentException("La devolución al proveedor no existe.")
+        require(refund.settlement == "refund") { "La devolución no genera un reembolso." }
+        if (refund.refundStatus == "completed") {
+            require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
+                "El reembolso ya fue completado con otros datos."
+            }
+            return
+        }
+        require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
+        require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
+        require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
+        requireOpenPeriod(completedAt)
+        check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
+            "No se pudo confirmar el reembolso del proveedor."
+        }
+    }
 
     @Query("SELECT * FROM purchase_return_lines WHERE returnId = :returnId ORDER BY id")
     abstract suspend fun purchaseReturnLinesById(returnId: String): List<PurchaseReturnLineEntity>
@@ -2930,7 +2976,12 @@ abstract class GestionProDao {
         purchaseReturn: PurchaseReturnEntity,
         lines: List<PurchaseReturnLineEntity>
     ) {
-        val normalizedReturn = purchaseReturn.copy(reason = purchaseReturn.reason.trim())
+        val normalizedReturn = purchaseReturn.copy(
+            reason = purchaseReturn.reason.trim(),
+            paymentMethod = "Sin clasificar",
+            refundStatus = if (purchaseReturn.settlement == "refund") "pending" else "not_applicable",
+            refundCompletedAt = null
+        )
         val existingReturn = purchaseReturnById(purchaseReturn.id)
         if (existingReturn != null) {
             val persistedLines = purchaseReturnLinesById(purchaseReturn.id)
@@ -2947,6 +2998,8 @@ abstract class GestionProDao {
         require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
         require(purchaseReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Sin clasificar"))
         require(purchaseReturn.settlement != "credit" || purchaseReturn.paymentMethod == "Sin clasificar")
+        require(purchaseReturn.refundStatus == if (purchaseReturn.settlement == "refund") "pending" else "not_applicable")
+        require(purchaseReturn.refundCompletedAt == null)
         require(purchaseReturn.reason.isNotBlank())
         val purchase = findPurchase(purchaseReturn.purchaseId)
             ?: throw IllegalArgumentException("La compra no existe.")
@@ -3046,7 +3099,7 @@ abstract class GestionProDao {
             nextBalance = purchase.balanceCents
         }
 
-        insertPurchaseReturn(purchaseReturn.copy(reason = purchaseReturn.reason.trim()))
+        insertPurchaseReturn(normalizedReturn)
         insertPurchaseReturnLines(lines)
         val nextStatus = when {
             nextBalance == 0L -> "paid"
@@ -3361,7 +3414,12 @@ abstract class GestionProDao {
     /** Atomically registers a return. settlement is "credit" or "refund". */
     @Transaction
     open suspend fun createSaleReturn(saleReturn: SaleReturnEntity, lines: List<SaleReturnLineEntity>) {
-        val normalizedReturn = saleReturn.copy(reason = saleReturn.reason.trim())
+        val normalizedReturn = saleReturn.copy(
+            reason = saleReturn.reason.trim(),
+            paymentMethod = "Sin clasificar",
+            refundStatus = if (saleReturn.settlement == "refund") "pending" else "not_applicable",
+            refundCompletedAt = null
+        )
         val existingReturn = saleReturnById(saleReturn.id)
         if (existingReturn != null) {
             val persistedLines = saleReturnLinesById(saleReturn.id)
@@ -3378,6 +3436,8 @@ abstract class GestionProDao {
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
         require(saleReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Sin clasificar"))
         require(saleReturn.settlement != "credit" || saleReturn.paymentMethod == "Sin clasificar")
+        require(saleReturn.refundStatus == if (saleReturn.settlement == "refund") "pending" else "not_applicable")
+        require(saleReturn.refundCompletedAt == null)
         require(saleReturn.reason.isNotBlank())
         val sale = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
         require(sale.status != "cancelled") { "No se puede devolver una venta cancelada." }
@@ -3489,7 +3549,7 @@ abstract class GestionProDao {
             nextPaid = sale.paidCents - saleReturn.amountCents
             nextBalance = sale.balanceCents
         }
-        insertSaleReturn(saleReturn.copy(reason = saleReturn.reason.trim()))
+        insertSaleReturn(normalizedReturn)
         insertSaleReturnLines(lines)
         val nextStatus = when {
             nextBalance == 0L -> "paid"

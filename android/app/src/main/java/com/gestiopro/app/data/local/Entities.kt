@@ -267,7 +267,7 @@ data class StockMovementEntity(
         childColumns = ["saleId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("saleId"), Index("createdAt")]
+    indices = [Index("saleId"), Index("createdAt"), Index("refundCompletedAt")]
 )
 data class SaleReturnEntity(
     @PrimaryKey val id: String,
@@ -277,7 +277,9 @@ data class SaleReturnEntity(
     val settlement: String,
     val reason: String,
     val createdAt: String,
-    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar",
+    @ColumnInfo(defaultValue = "'not_applicable'") val refundStatus: String = if (settlement == "refund") "pending" else "not_applicable",
+    val refundCompletedAt: String? = null
 )
 
 @Entity(
@@ -315,7 +317,7 @@ data class SaleReturnLineEntity(
         childColumns = ["purchaseId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("purchaseId"), Index("createdAt")]
+    indices = [Index("purchaseId"), Index("createdAt"), Index("refundCompletedAt")]
 )
 data class PurchaseReturnEntity(
     @PrimaryKey val id: String,
@@ -325,7 +327,9 @@ data class PurchaseReturnEntity(
     val settlement: String,
     val reason: String,
     val createdAt: String,
-    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar",
+    @ColumnInfo(defaultValue = "'not_applicable'") val refundStatus: String = if (settlement == "refund") "pending" else "not_applicable",
+    val refundCompletedAt: String? = null
 )
 
 @Entity(
