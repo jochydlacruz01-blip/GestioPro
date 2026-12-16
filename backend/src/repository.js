@@ -73,6 +73,7 @@ export class PurchaseOwnershipRepository {
     );
     if (result.rowCount !== 1) return null;
     const row = result.rows[0];
+    if (!row.token_ciphertext || !row.token_iv || !row.token_auth_tag || !row.token_key_version) return null;
     return decryptPurchaseToken({
       ciphertext: row.token_ciphertext,
       iv: row.token_iv,
