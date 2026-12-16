@@ -62,7 +62,7 @@ fun calculateInventoryHealth(
 ): InventoryHealth {
     require(activeProductCount >= 0)
     require(lowStockProductCount >= 0 && outOfStockProductCount >= 0)
-    require(lowStockProductCount + outOfStockProductCount <= activeProductCount)
+    require(lowStockProductCount.toLong() + outOfStockProductCount.toLong() <= activeProductCount.toLong())
     val healthy = activeProductCount - lowStockProductCount - outOfStockProductCount
     val percent = if (activeProductCount == 0) 0 else
         (healthy.toLong() * 100L / activeProductCount.toLong()).toInt()

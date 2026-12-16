@@ -39,6 +39,20 @@ class ReplenishmentForecastTest {
     }
 
     @Test
+    fun inventoryHealthRejectsCategoryCountsThatOverflowIntAddition() {
+        try {
+            calculateInventoryHealth(
+                activeProductCount = Int.MAX_VALUE,
+                lowStockProductCount = Int.MAX_VALUE,
+                outOfStockProductCount = 1
+            )
+            throw AssertionError("Expected invalid inventory category counts to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // The sum is validated in Long so Int overflow cannot admit invalid counts.
+        }
+    }
+
+    @Test
     fun inventoryPercentagesDoNotOverflowForLargeCatalogs() {
         val maximum = Int.MAX_VALUE
         assertEquals(100, calculateInventoryAvailabilityPercent(maximum, maximum))
