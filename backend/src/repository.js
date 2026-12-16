@@ -55,6 +55,29 @@ export class PurchaseOwnershipRepository {
           return false;
         }
       }
+
+      // A replacement may arrive before its predecessor is claimed. If that
+      // predecessor is claimed later, walk forward through existing descendants
+      // so the chain cannot be split across Firebase accounts.
+      const descendantOwners = await client.query(
+        `WITH RECURSIVE purchase_descendants(token_hash, firebase_uid, linked_hash) AS (
+           SELECT purchase_token_sha256, firebase_uid, linked_purchase_token_sha256
+           FROM play_purchase_ownership WHERE linked_purchase_token_sha256 = $1
+           UNION
+           SELECT child.purchase_token_sha256, child.firebase_uid, child.linked_purchase_token_sha256
+           FROM play_purchase_ownership child
+           JOIN purchase_descendants parent ON child.linked_purchase_token_sha256 = parent.token_hash
+         )
+         SELECT EXISTS (
+           SELECT 1 FROM purchase_descendants WHERE firebase_uid <> $2
+         ) AS has_foreign_owner`,
+        [tokenHash, firebaseUid]
+      );
+      if (descendantOwners.rows[0]?.has_foreign_owner === true) {
+        await client.query("COMMIT");
+        return false;
+      }
+
       const result = await client.query(
         `INSERT INTO play_purchase_ownership
           (purchase_token_sha256, firebase_uid, product_id, entitlement, expiry_time, auto_renew_enabled,
