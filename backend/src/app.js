@@ -105,8 +105,11 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
   });
 
   app.use((error, _request, response, _next) => {
-    if (error?.type === "entity.too.large" || error instanceof SyntaxError) {
-      return response.status(400).json({ code: "INVALID_REQUEST", message: "Malformed or oversized JSON request." });
+    if (error?.type === "entity.too.large") {
+      return response.status(413).json({ code: "PAYLOAD_TOO_LARGE", message: "Request body exceeds the 64 KB limit." });
+    }
+    if (error instanceof SyntaxError) {
+      return response.status(400).json({ code: "INVALID_REQUEST", message: "Malformed JSON request." });
     }
     return response.status(500).json({ code: "INTERNAL_ERROR", message: "Unexpected server error." });
   });
