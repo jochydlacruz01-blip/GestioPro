@@ -111,13 +111,24 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
         }
         Text("Citas registradas: " + appointments.size, color = Color.White, fontWeight = FontWeight.Bold)
         appointments.forEach { a ->
+            var editedNotes by remember(a.id, a.notes) { mutableStateOf(a.notes) }
             val customerName = customers.firstOrNull { it.id == a.customerId }?.name ?: "Sin cliente"
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(customerName + " · " + a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min", color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + a.status, color = Color(0xFF16D9FF), fontSize = 12.sp)
-                    if (a.notes.isNotBlank()) Text("Notas: " + a.notes, color = Color(0xFFAFC7E8), fontSize = 12.sp)
+                    OutlinedTextField(editedNotes, { editedNotes = it.take(2000) }, label = { Text("Notas / recordatorio") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3)
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { dao.updateAppointmentNotes(a.id, editedNotes.trim(), LocalDateTime.now().toString()) }
+                                notice = "Notas de la cita actualizadas."
+                                error = null
+                                onChanged()
+                            } catch (e: Exception) { error = e.message ?: "No se pudieron guardar las notas." }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Guardar notas") }
                     if (a.status != "completed" && a.status != "cancelled") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
