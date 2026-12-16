@@ -37,9 +37,11 @@ import java.io.File
         ServiceEntity::class,
         AppointmentEntity::class,
         BusinessNoteEntity::class,
-        ModuleFeatureSettingsEntity::class
+        ModuleFeatureSettingsEntity::class,
+        ServiceChargeEntity::class,
+        ServicePaymentEntity::class
     ],
-    version = 30,
+    version = 31,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -563,6 +565,34 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+
+        internal val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS service_charges (
+                    id TEXT NOT NULL PRIMARY KEY, appointmentId TEXT, serviceId TEXT, customerId TEXT,
+                    description TEXT NOT NULL, performedAt TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL CHECK(amountCents >= 0), costCents INTEGER,
+                    status TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                    FOREIGN KEY(appointmentId) REFERENCES appointments(id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_service_charges_appointmentId ON service_charges(appointmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_charges_customerId ON service_charges(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_charges_performedAt ON service_charges(performedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_charges_status ON service_charges(status)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS service_payments (
+                    id TEXT NOT NULL PRIMARY KEY, chargeId TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL CHECK(amountCents > 0), paymentMethod TEXT NOT NULL,
+                    paidAt TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', externalReference TEXT,
+                    reversedAt TEXT, reversalReason TEXT,
+                    FOREIGN KEY(chargeId) REFERENCES service_charges(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_chargeId ON service_payments(chargeId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_paidAt ON service_payments(paidAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_reversedAt ON service_payments(reversedAt)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -571,7 +601,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30
+            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

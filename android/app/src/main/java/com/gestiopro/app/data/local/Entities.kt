@@ -484,6 +484,50 @@ data class ProductBarcodeEntity(
 )
 
 
+
+/** Financial charge created only after a service is actually performed. */
+@Entity(
+    tableName = "service_charges",
+    foreignKeys = [
+        ForeignKey(entity = AppointmentEntity::class, parentColumns = ["id"], childColumns = ["appointmentId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.RESTRICT)
+    ],
+    indices = [Index(value = ["appointmentId"], unique = true), Index("customerId"), Index("performedAt"), Index("status")]
+)
+data class ServiceChargeEntity(
+    @PrimaryKey val id: String,
+    val appointmentId: String?,
+    val serviceId: String?,
+    val customerId: String?,
+    val description: String,
+    val performedAt: String,
+    val amountCents: Long,
+    /** Null means the historical cost is unknown, not zero. */
+    val costCents: Long?,
+    /** open, partially_paid, paid, voided */
+    val status: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** Payment history is retained; reversals mark rather than delete the original row. */
+@Entity(
+    tableName = "service_payments",
+    foreignKeys = [ForeignKey(entity = ServiceChargeEntity::class, parentColumns = ["id"], childColumns = ["chargeId"], onDelete = ForeignKey.RESTRICT)],
+    indices = [Index("chargeId"), Index("paidAt"), Index("reversedAt")]
+)
+data class ServicePaymentEntity(
+    @PrimaryKey val id: String,
+    val chargeId: String,
+    val amountCents: Long,
+    val paymentMethod: String,
+    val paidAt: String,
+    val note: String = "",
+    val externalReference: String? = null,
+    val reversedAt: String? = null,
+    val reversalReason: String? = null
+)
+
 /** User-managed service categories; archived categories remain available to historical services. */
 @Entity(
     tableName = "service_categories",
