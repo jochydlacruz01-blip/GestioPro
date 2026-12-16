@@ -28,7 +28,13 @@ export function decodeRtdnMessage(envelope) {
       notification.subscriptionId !== PRODUCT_ID) {
     throw new Error("Unsupported or invalid subscription notification.");
   }
-  return { payload, notification };
+  const messageId = envelope?.message?.messageId;
+  if (typeof messageId !== "string" || messageId.length < 1 || messageId.length > 256) {
+    const error = new Error("Invalid Pub/Sub message ID.");
+    error.code = "INVALID_RTDN";
+    throw error;
+  }
+  return { payload, notification, messageId };
 }
 
 export async function verifyPubSubPush(request, { audience, serviceAccountEmail }, client = oauthClient) {
@@ -57,18 +63,49 @@ export async function verifyPubSubPush(request, { audience, serviceAccountEmail 
 
 export function createRtdnHandler({ publisher, repository, clock = () => new Date() }) {
   return async function handleRtdn(envelope) {
-    const { notification } = decodeRtdnMessage(envelope);
-    const subscription = await fetchVerifiedSubscription(publisher, notification.purchaseToken);
-    const verification = mapPlaySubscription(subscription, clock());
-    const storedToken = await repository.findPurchaseTokenForNotification(notification.purchaseToken);
-    if (!storedToken) return { processed: false, reason: "UNCLAIMED_PURCHASE" };
-    if (storedToken !== notification.purchaseToken) throw new Error("Purchase token integrity check failed.");
-    const updated = await repository.updateFromNotification({
-      purchaseToken: notification.purchaseToken,
-      verification
+    const { notification, messageId } = decodeRtdnMessage(envelope);
+    const eventState = await repository.beginRtdnEvent({
+      messageId,
+      purchaseToken: notification.purchaseToken
     });
-    if (!updated) return { processed: false, reason: "OWNERSHIP_NOT_FOUND" };
-    await acknowledgeIfRequired(publisher, subscription, notification.purchaseToken);
-    return { processed: true, entitlement: verification.entitlement };
+    if (eventState === "DUPLICATE") {
+      return { processed: true, duplicate: true };
+    }
+    if (eventState === "IN_PROGRESS") {
+      const error = new Error("The Pub/Sub event is already being processed.");
+      error.code = "RTDN_RETRY";
+      throw error;
+    }
+    if (eventState === "CONFLICT") {
+      const error = new Error("Pub/Sub message ID was reused with different content.");
+      error.code = "INVALID_RTDN";
+      throw error;
+    }
+    try {
+      const subscription = await fetchVerifiedSubscription(publisher, notification.purchaseToken);
+      const verification = mapPlaySubscription(subscription, clock());
+      const storedToken = await repository.findPurchaseTokenForNotification(notification.purchaseToken);
+      if (!storedToken) {
+        await repository.completeRtdnEvent(messageId);
+        return { processed: false, reason: "UNCLAIMED_PURCHASE" };
+      }
+      if (storedToken !== notification.purchaseToken) {
+        throw new Error("Purchase token integrity check failed.");
+      }
+      const updated = await repository.updateFromNotification({
+        purchaseToken: notification.purchaseToken,
+        verification
+      });
+      if (!updated) {
+        await repository.completeRtdnEvent(messageId);
+        return { processed: false, reason: "OWNERSHIP_NOT_FOUND" };
+      }
+      await acknowledgeIfRequired(publisher, subscription, notification.purchaseToken);
+      await repository.completeRtdnEvent(messageId);
+      return { processed: true, entitlement: verification.entitlement };
+    } catch (error) {
+      await repository.failRtdnEvent(messageId, error?.code ?? "PROCESSING_FAILED").catch(() => {});
+      throw error;
+    }
   };
 }
