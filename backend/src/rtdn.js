@@ -64,7 +64,9 @@ export async function verifyPubSubPush(request, { audience, serviceAccountEmail 
   const claims = ticket.getPayload();
   if (!claims || claims.email !== serviceAccountEmail ||
       claims.email_verified !== true || claims.aud !== audience) {
-    throw new Error("Pub/Sub push identity is not authorized.");
+    const error = new Error("Pub/Sub push identity is not authorized.");
+    error.code = "UNAUTHORIZED_PUSH";
+    throw error;
   }
   return claims;
 }
