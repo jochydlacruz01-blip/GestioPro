@@ -114,7 +114,11 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(stored.rowCount, 1);
     assert.notEqual(stored.rows[0].token_ciphertext, "integration-token-a");
 
-    assert.equal(await repository.markExpiredFromNotification("integration-token-b"), true);
+    const expiryLease = await repository.beginRtdnEvent({ messageId: "integration-expiry", purchaseToken: "integration-token-b" });
+    assert.equal(await repository.markExpiredFromNotification("integration-token-b", {
+      messageId: "integration-expiry", leaseGeneration: expiryLease.leaseGeneration
+    }), true);
+    assert.equal(await repository.completeRtdnEvent("integration-expiry", expiryLease.leaseGeneration), true);
     const expiredRow = await pool.query(
       "SELECT entitlement, auto_renew_enabled FROM play_purchase_ownership WHERE purchase_token_sha256 = $1",
       [hashPurchaseToken("integration-token-b")]
@@ -122,18 +126,17 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(expiredRow.rows[0].entitlement, "EXPIRED");
     assert.equal(expiredRow.rows[0].auto_renew_enabled, false);
 
-    assert.equal(await repository.beginRtdnEvent({
+    const initialLease = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
-    }).then((claim) => claim.status), "CLAIMED");
-    assert.equal(await repository.beginRtdnEvent({
+    });
+    assert.equal(initialLease.status, "CLAIMED");
+    assert.equal((await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
     })).status, "IN_PROGRESS");
-    const firstLease = await repository.beginRtdnEvent({ messageId: "integration-rtdn-complete", purchaseToken: "integration-token-a" });
-    assert.equal(firstLease.status, "CLAIMED");
-    assert.equal(await repository.completeRtdnEvent("integration-rtdn-complete", firstLease.leaseGeneration), true);
-    assert.equal(await repository.beginRtdnEvent({
+    assert.equal(await repository.completeRtdnEvent("integration-rtdn-1", initialLease.leaseGeneration), true);
+    assert.equal((await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
     })).status, "DUPLICATE");
@@ -142,16 +145,16 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       purchaseToken: "different-token"
     })).status, "CONFLICT");
 
-    assert.equal(await repository.beginRtdnEvent({
+    const retryLease = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-retry",
       purchaseToken: "integration-token-a"
-    }).then((claim) => claim.leaseGeneration));
-    const retryLease = await repository.beginRtdnEvent({ messageId: "integration-rtdn-retry-2", purchaseToken: "integration-token-a" });
-    await repository.failRtdnEvent("integration-rtdn-retry-2", retryLease.leaseGeneration, "TEMPORARY_PLAY_API_FAILURE");
-    assert.equal((await repository.beginRtdnEvent({
+    });
+    await repository.failRtdnEvent("integration-rtdn-retry", retryLease.leaseGeneration, "TEMPORARY_PLAY_API_FAILURE");
+    const retriedLease = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-retry",
       purchaseToken: "integration-token-a"
-    })).status, "CLAIMED", "a failed RTDN event can be retried");
+    });
+    assert.equal(retriedLease.status, "CLAIMED", "a failed RTDN event can be retried");
     const retryRow = await pool.query(
       "SELECT attempts, processing_status, last_error_code FROM play_rtdn_event_ledger WHERE message_id = $1",
       ["integration-rtdn-retry"]
@@ -160,25 +163,44 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(retryRow.rows[0].processing_status, "PROCESSING");
     assert.equal(retryRow.rows[0].last_error_code, null);
 
-    assert.equal(await repository.beginRtdnEvent({
+    // A reclaimed event increments its fencing generation. The previous worker
+    // can no longer update entitlement state, complete, or fail the new lease.
+    const staleLeaseA = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-stale",
       purchaseToken: "integration-token-a"
-    }).then((claim) => claim.leaseGeneration);
+    });
     await pool.query(
       "UPDATE play_rtdn_event_ledger SET updated_at = NOW() - INTERVAL '6 minutes' WHERE message_id = $1",
       ["integration-rtdn-stale"]
     );
-    assert.equal(await repository.beginRtdnEvent({
+    const staleLeaseB = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-stale",
       purchaseToken: "integration-token-a"
-    })).status, "CLAIMED", "stale PROCESSING events can be reclaimed after worker interruption");
-    const staleRow = await pool.query(
-      "SELECT attempts, processing_status, lease_generation FROM play_rtdn_event_ledger WHERE message_id = $1",
+    });
+    assert.equal(staleLeaseB.status, "CLAIMED");
+    assert.equal(Number(staleLeaseB.leaseGeneration), Number(staleLeaseA.leaseGeneration) + 1);
+    assert.equal(await repository.updateFromNotification({
+      purchaseToken: "integration-token-a",
+      verification: { ...verification, entitlement: "EXPIRED" },
+      messageId: "integration-rtdn-stale",
+      leaseGeneration: staleLeaseA.leaseGeneration
+    }), false, "stale worker cannot update entitlement");
+    assert.equal(await repository.completeRtdnEvent("integration-rtdn-stale", staleLeaseA.leaseGeneration), false);
+    await repository.failRtdnEvent("integration-rtdn-stale", staleLeaseA.leaseGeneration, "STALE_WORKER");
+    const stillProcessing = await pool.query(
+      "SELECT processing_status, lease_generation, last_error_code FROM play_rtdn_event_ledger WHERE message_id = $1",
       ["integration-rtdn-stale"]
     );
-    assert.equal(staleRow.rows[0].attempts, 2);
-    assert.equal(staleRow.rows[0].processing_status, "PROCESSING");
-    assert.equal(Number(staleRow.rows[0].lease_generation), 2);
+    assert.equal(stillProcessing.rows[0].processing_status, "PROCESSING");
+    assert.equal(Number(stillProcessing.rows[0].lease_generation), Number(staleLeaseB.leaseGeneration));
+    assert.equal(stillProcessing.rows[0].last_error_code, null);
+    assert.equal(await repository.updateFromNotification({
+      purchaseToken: "integration-token-a",
+      verification,
+      messageId: "integration-rtdn-stale",
+      leaseGeneration: staleLeaseB.leaseGeneration
+    }), true, "current worker may update entitlement");
+    assert.equal(await repository.completeRtdnEvent("integration-rtdn-stale", staleLeaseB.leaseGeneration), true);
 
     // Multiple Pub/Sub deliveries for the same message can arrive at once.
     // PostgreSQL row locking must allow exactly one worker to claim it.
