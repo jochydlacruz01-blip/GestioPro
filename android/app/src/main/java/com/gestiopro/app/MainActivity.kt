@@ -6438,7 +6438,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                         if (service.durationMinutes > 0) append("Duración: ${service.durationMinutes} min")
                         if (service.estimatedCostCents != null) {
                             if (isNotEmpty()) append(" · ")
-                            append("Costo estimado: ${money(service.estimatedCostCents)}")
+                            append("Costo de realización: ${money(service.estimatedCostCents)}")
                         }
                     }.ifBlank { "Precio configurable al facturar" }, color = Muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -6506,7 +6506,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                     }
                     OutlinedTextField(serviceDescription, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
                     OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio de venta") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo estimado (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo de realización del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
