@@ -1054,7 +1054,9 @@ abstract class GestionProDao {
                 INNER JOIN sales s ON s.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS collectionsCents,
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive)) AS collectionsCents,
           ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
                 AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
@@ -1123,11 +1125,17 @@ abstract class GestionProDao {
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
@@ -1167,6 +1175,14 @@ abstract class GestionProDao {
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
+                AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
+              WHERE reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
+                AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
               WHERE createdAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
@@ -1214,6 +1230,12 @@ abstract class GestionProDao {
           UNION ALL SELECT amountCents FROM customer_opening_balance_payments
             WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT amountCents FROM service_payments
+            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT -amountCents FROM service_payments
+            WHERE reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT -amountCents FROM supplier_payments
             WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
@@ -1260,6 +1282,28 @@ abstract class GestionProDao {
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
+
+          UNION ALL
+          SELECT pay.paidAt, 'Cobro de servicio', pay.id, COALESCE(c.name, 'Cliente ocasional'),
+                 COALESCE(pay.note, '') || ' · Servicio · Transferencia', pay.amountCents, pay.amountCents
+          FROM service_payments pay
+          INNER JOIN service_charges sc ON sc.id = pay.chargeId
+          LEFT JOIN customers c ON c.id = sc.customerId
+          WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND pay.paidAt < :endExclusive
+
+          UNION ALL
+          SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id, COALESCE(c.name, 'Cliente ocasional'),
+                 COALESCE(pay.reversalReason, 'Reversión') || ' · Servicio · Reversión de transferencia',
+                 pay.amountCents, -pay.amountCents
+          FROM service_payments pay
+          INNER JOIN service_charges sc ON sc.id = pay.chargeId
+          LEFT JOIN customers c ON c.id = sc.customerId
+          WHERE pay.reversedAt IS NOT NULL
+            AND LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND pay.reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND pay.reversedAt < :endExclusive
 
           UNION ALL
           SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
@@ -1794,6 +1838,21 @@ abstract class GestionProDao {
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             WHERE s.customerId = :customerId
+            UNION ALL
+            SELECT sc.performedAt, 'Servicio realizado', sc.id, sc.description, sc.amountCents, 0
+            FROM service_charges sc
+            WHERE sc.customerId = :customerId AND sc.status != 'voided'
+            UNION ALL
+            SELECT pay.paidAt, 'Cobro de servicio', pay.id, pay.note, 0, pay.amountCents
+            FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            WHERE sc.customerId = :customerId AND pay.reversedAt IS NULL
+            UNION ALL
+            SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id,
+                   COALESCE(pay.reversalReason, 'Reversión'), pay.amountCents, 0
+            FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            WHERE sc.customerId = :customerId AND pay.reversedAt IS NOT NULL
             UNION ALL
             SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
             FROM sales_returns ret
