@@ -2391,8 +2391,14 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM payments WHERE saleId = :saleId")
     abstract suspend fun salePaymentCount(saleId: String): Int
 
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE saleId = :saleId")
+    abstract suspend fun netSalePaymentsCents(saleId: String): Long
+
     @Query("SELECT COUNT(*) FROM supplier_payments WHERE purchaseId = :purchaseId")
     abstract suspend fun purchasePaymentCount(purchaseId: String): Int
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE purchaseId = :purchaseId")
+    abstract suspend fun netPurchasePaymentsCents(purchaseId: String): Long
 
     @Query("SELECT * FROM purchase_lines WHERE purchaseId = :purchaseId")
     abstract suspend fun purchaseLinesForPurchase(purchaseId: String): List<PurchaseLineEntity>
@@ -2737,7 +2743,9 @@ abstract class GestionProDao {
             return
         }
         requireOpenPeriod(cancelledAt)
-        require(sale.paidCents == 0L && salePaymentCount(saleId) == 0) { "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado." }
+        require(sale.paidCents == 0L && netSalePaymentsCents(saleId) == 0L) {
+            "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado."
+        }
         require(saleReturnCount(saleId) == 0) { "No se puede anular una venta que ya tiene devoluciones." }
         quantities.forEach { (productId, quantity) ->
             val product = findProduct(productId) ?: throw IllegalArgumentException("Producto inexistente.")
@@ -2785,7 +2793,9 @@ abstract class GestionProDao {
             return
         }
         requireOpenPeriod(cancelledAt)
-        require(purchase.paidCents == 0L && purchasePaymentCount(purchaseId) == 0) { "No se puede anular una compra con pagos registrados." }
+        require(purchase.paidCents == 0L && netPurchasePaymentsCents(purchaseId) == 0L) {
+            "No se puede anular una compra con pagos netos pendientes de reversión."
+        }
         require(purchaseReturnCount(purchaseId) == 0) { "No se puede anular una compra que ya tiene devoluciones registradas." }
         require(costMovements.keys == quantities.keys) {
             "No se puede anular esta compra porque no conserva el historial de costos necesario. Registra una devolución al proveedor para corregirla sin alterar el costo histórico."

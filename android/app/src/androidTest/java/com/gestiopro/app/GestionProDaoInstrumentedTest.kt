@@ -7540,6 +7540,57 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun fullyReversedSaleAndPurchasePaymentsAllowSafeCancellation() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        val sale = sale("cancel-after-refund-sale", 10_000L)
+        dao.createSaleWithLines(sale, listOf(saleLine(sale.id)))
+        assertTrue(dao.registerPayment(sale.id, 5_000L, timestamp, "Cobro parcial") is PaymentValidation.Accepted)
+        val salePayment = dao.paymentsForSale(sale.id).single()
+        assertTrue(dao.reverseSalePayment(salePayment.id, timestamp, "Reembolso completo"))
+        assertEquals(0L, dao.netSalePaymentsCents(sale.id))
+        dao.cancelUnpaidSale(sale.id, timestamp)
+        assertEquals("cancelled", dao.saleById(sale.id)?.status)
+        assertEquals(1_000L, dao.findProduct("product-1")?.stockMilliUnits)
+
+        val purchaseProduct = product(stock = 0L).copy(
+            id = "cancel-after-refund-purchase-product",
+            sku = "CANCEL-REFUND-PURCHASE"
+        )
+        dao.createProductWithOpeningStock(purchaseProduct)
+        val purchase = PurchaseEntity(
+            id = "cancel-after-refund-purchase",
+            supplierId = null,
+            subtotalCents = 5_000L,
+            discountCents = 0L,
+            totalCents = 5_000L,
+            paidCents = 0L,
+            balanceCents = 5_000L,
+            status = "open",
+            createdAt = timestamp
+        )
+        val purchaseLine = PurchaseLineEntity(
+            id = "cancel-after-refund-purchase-line",
+            purchaseId = purchase.id,
+            productId = purchaseProduct.id,
+            description = purchaseProduct.name,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = 5_000L,
+            lineTotalCents = 5_000L
+        )
+        dao.createPurchaseWithLines(purchase, listOf(purchaseLine))
+        assertTrue(dao.registerSupplierPayment(
+            purchase.id, 2_500L, timestamp, "Pago parcial"
+        ) is PaymentValidation.Accepted)
+        val supplierPayment = dao.supplierPaymentsForPurchase(purchase.id).single()
+        assertTrue(dao.reverseSupplierPayment(supplierPayment.id, timestamp, "Reembolso completo"))
+        assertEquals(0L, dao.netPurchasePaymentsCents(purchase.id))
+        dao.cancelUnpaidPurchase(purchase.id, timestamp)
+        assertEquals("cancelled", dao.purchaseById(purchase.id)?.status)
+        assertEquals(0L, dao.findProduct(purchaseProduct.id)?.stockMilliUnits)
+    }
+
+    @Test
     fun appointmentCannotBeInvoicedBeforeCompletionOrToAnotherCustomer() = runBlocking {
         val timestamp = now()
         dao.insertAppointment(AppointmentEntity(
