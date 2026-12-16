@@ -32,6 +32,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
     var dateTime by remember { mutableStateOf(LocalDateTime.now().plusHours(1).withSecond(0).format(formatter)) }
     var duration by remember { mutableStateOf("60") }
     var price by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
     var customer by remember { mutableStateOf<CustomerEntity?>(null) }
     var service by remember { mutableStateOf<ServiceEntity?>(null) }
     var customerMenu by remember { mutableStateOf(false) }
@@ -76,6 +77,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                     }
                 }
                 OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -91,11 +93,11 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                             BigDecimal(price.ifBlank { "0" }).setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
                         require(cents >= 0) { "El precio no puede ser negativo." }
                         val now = LocalDateTime.now().toString()
-                        val entry = AppointmentEntity(UUID.randomUUID().toString(), customer?.id, service?.id, name, scheduled.toString(), minutes, cents, "pending", "", now, now)
+                        val entry = AppointmentEntity(UUID.randomUUID().toString(), customer?.id, service?.id, name, scheduled.toString(), minutes, cents, "pending", notes.trim(), now, now)
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) { dao.insertAppointment(entry) }
-                                title = ""; price = ""; customer = null; service = null
+                                title = ""; price = ""; notes = ""; customer = null; service = null
                                 notice = "Cita guardada. No se ha registrado ingreso ni cobro."
                                 error = null
                                 onChanged()
@@ -115,6 +117,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                     Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(customerName + " · " + a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min", color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + a.status, color = Color(0xFF16D9FF), fontSize = 12.sp)
+                    if (a.notes.isNotBlank()) Text("Notas: " + a.notes, color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     if (a.status != "completed" && a.status != "cancelled") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
