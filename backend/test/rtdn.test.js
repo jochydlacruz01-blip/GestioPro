@@ -179,3 +179,48 @@ test("Pub/Sub OIDC verifier rejects mismatched service identity as unauthorized"
     (error) => error.code === "UNAUTHORIZED_PUSH"
   );
 });
+
+
+test("revocation RTDN reconciles against current Play state and disables expired access", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    subscriptionNotification: {
+      version: "1.0",
+      notificationType: 12,
+      purchaseToken: "revoked-purchase-token",
+      subscriptionId: "primordiasyn_subscription"
+    }
+  };
+  const calls = [];
+  const publisher = { purchases: { subscriptionsv2: { async get(input) {
+    calls.push(["get", input]);
+    return { data: {
+      subscriptionState: "SUBSCRIPTION_STATE_EXPIRED",
+      acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+      lineItems: [{
+        productId: "primordiasyn_subscription",
+        expiryTime: "2026-12-14T00:00:00.000Z",
+        autoRenewingPlan: { autoRenewEnabled: false }
+      }]
+    }};
+  }}}};
+  const repository = {
+    async beginRtdnEvent(input) { calls.push(["begin", input]); return "CLAIMED"; },
+    async findPurchaseTokenForNotification(token) { calls.push(["lookup", token]); return token; },
+    async updateFromNotification(input) { calls.push(["update", input]); return true; },
+    async completeRtdnEvent(id) { calls.push(["complete", id]); return true; },
+    async failRtdnEvent(id) { calls.push(["fail", id]); }
+  };
+  const handler = createRtdnHandler({
+    publisher,
+    repository,
+    clock: () => new Date("2026-12-15T00:00:00.000Z")
+  });
+  const result = await handler(envelope(payload));
+  assert.deepEqual(result, { processed: true, entitlement: "EXPIRED" });
+  const update = calls.find(([kind]) => kind === "update")[1];
+  assert.equal(update.verification.entitlement, "EXPIRED");
+  assert.equal(update.verification.readOnlyMode, true);
+  assert.equal(update.verification.autoRenewEnabled, false);
+  assert.deepEqual(calls.map(([kind]) => kind), ["begin", "get", "lookup", "update", "complete"]);
+});
