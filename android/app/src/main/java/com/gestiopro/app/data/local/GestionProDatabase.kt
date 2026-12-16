@@ -583,7 +583,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("""CREATE TABLE IF NOT EXISTS service_payments (
                     id TEXT NOT NULL PRIMARY KEY, chargeId TEXT NOT NULL,
                     amountCents INTEGER NOT NULL CHECK(amountCents > 0), paymentMethod TEXT NOT NULL,
-                    paidAt TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', externalReference TEXT,
+                    paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT,
                     reversedAt TEXT, reversalReason TEXT,
                     FOREIGN KEY(chargeId) REFERENCES service_charges(id) ON UPDATE NO ACTION ON DELETE RESTRICT
                 )""")
