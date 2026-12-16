@@ -12,6 +12,11 @@ This is an isolated Node.js service for the Demo branch. It is not deployed and 
 - Unknown and pending states fail closed. Read-only mode preserves business data access.
 - A pending acknowledgement is sent to Google only after the product and subscription state have been checked.
 
+## Health and readiness
+
+- `GET /healthz` is a process liveness check and does not depend on external services.
+- `GET /readyz` checks PostgreSQL connectivity and returns HTTP 503 when the ownership database is unavailable. It does not claim that Google Play or Firebase credentials have been validated.
+
 ## Required environment
 
 - `DATABASE_URL`: PostgreSQL connection string with TLS enabled.
