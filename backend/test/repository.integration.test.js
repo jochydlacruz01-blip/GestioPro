@@ -19,7 +19,7 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
   const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
   try {
-    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql", "003_rtdn_event_ledger.sql"]) {
+    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql", "003_rtdn_event_ledger.sql", "004_rtdn_lease_fencing.sql"]) {
       const sql = await readFile(new URL(`../db/${migration}`, import.meta.url), "utf8");
       await pool.query(sql);
     }
@@ -125,30 +125,33 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
-    }), "CLAIMED");
+    }).then((claim) => claim.status), "CLAIMED");
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
-    }), "IN_PROGRESS");
-    assert.equal(await repository.completeRtdnEvent("integration-rtdn-1"), true);
+    })).status, "IN_PROGRESS");
+    const firstLease = await repository.beginRtdnEvent({ messageId: "integration-rtdn-complete", purchaseToken: "integration-token-a" });
+    assert.equal(firstLease.status, "CLAIMED");
+    assert.equal(await repository.completeRtdnEvent("integration-rtdn-complete", firstLease.leaseGeneration), true);
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
-    }), "DUPLICATE");
-    assert.equal(await repository.beginRtdnEvent({
+    })).status, "DUPLICATE");
+    assert.equal((await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "different-token"
-    }), "CONFLICT");
+    })).status, "CONFLICT");
 
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-retry",
       purchaseToken: "integration-token-a"
-    }), "CLAIMED");
-    await repository.failRtdnEvent("integration-rtdn-retry", "TEMPORARY_PLAY_API_FAILURE");
-    assert.equal(await repository.beginRtdnEvent({
+    }).then((claim) => claim.leaseGeneration));
+    const retryLease = await repository.beginRtdnEvent({ messageId: "integration-rtdn-retry-2", purchaseToken: "integration-token-a" });
+    await repository.failRtdnEvent("integration-rtdn-retry-2", retryLease.leaseGeneration, "TEMPORARY_PLAY_API_FAILURE");
+    assert.equal((await repository.beginRtdnEvent({
       messageId: "integration-rtdn-retry",
       purchaseToken: "integration-token-a"
-    }), "CLAIMED", "a failed RTDN event can be retried");
+    })).status, "CLAIMED", "a failed RTDN event can be retried");
     const retryRow = await pool.query(
       "SELECT attempts, processing_status, last_error_code FROM play_rtdn_event_ledger WHERE message_id = $1",
       ["integration-rtdn-retry"]
@@ -160,7 +163,7 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-stale",
       purchaseToken: "integration-token-a"
-    }), "CLAIMED");
+    }).then((claim) => claim.leaseGeneration);
     await pool.query(
       "UPDATE play_rtdn_event_ledger SET updated_at = NOW() - INTERVAL '6 minutes' WHERE message_id = $1",
       ["integration-rtdn-stale"]
@@ -168,13 +171,14 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-stale",
       purchaseToken: "integration-token-a"
-    }), "CLAIMED", "stale PROCESSING events can be reclaimed after worker interruption");
+    })).status, "CLAIMED", "stale PROCESSING events can be reclaimed after worker interruption");
     const staleRow = await pool.query(
-      "SELECT attempts, processing_status FROM play_rtdn_event_ledger WHERE message_id = $1",
+      "SELECT attempts, processing_status, lease_generation FROM play_rtdn_event_ledger WHERE message_id = $1",
       ["integration-rtdn-stale"]
     );
     assert.equal(staleRow.rows[0].attempts, 2);
     assert.equal(staleRow.rows[0].processing_status, "PROCESSING");
+    assert.equal(Number(staleRow.rows[0].lease_generation), 2);
 
     // Multiple Pub/Sub deliveries for the same message can arrive at once.
     // PostgreSQL row locking must allow exactly one worker to claim it.
@@ -184,8 +188,8 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
         purchaseToken: "integration-token-a"
       }))
     );
-    assert.equal(concurrentClaims.filter((state) => state === "CLAIMED").length, 1);
-    assert.equal(concurrentClaims.filter((state) => state === "IN_PROGRESS").length, 7);
+    assert.equal(concurrentClaims.filter((claim) => claim.status === "CLAIMED").length, 1);
+    assert.equal(concurrentClaims.filter((claim) => claim.status === "IN_PROGRESS").length, 7);
   } finally {
     await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership").catch(() => {});
     await pool.end();
