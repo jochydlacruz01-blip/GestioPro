@@ -918,6 +918,11 @@ abstract class GestionProDao {
             SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
             FROM sales_returns
             UNION ALL
+            SELECT substr(sc.performedAt, 1, 7) AS month, sc.amountCents
+            FROM service_charges sc
+            WHERE sc.status != 'voided'
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
+            UNION ALL
             SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents + s.deliveryCents)
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
@@ -1071,7 +1076,12 @@ abstract class GestionProDao {
                 FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                   WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
                 INNER JOIN sales s ON s.id = sm.sourceId
-                WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
+                WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)
+            + (SELECT COALESCE(SUM(sc.amountCents), 0)
+                FROM service_charges sc
+                WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
+                  AND sc.status != 'voided'
+                  AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id))) AS salesCents,
           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
@@ -1497,6 +1507,65 @@ abstract class GestionProDao {
             FROM sales s
             LEFT JOIN customers c ON c.id = s.customerId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+
+            UNION ALL
+
+            SELECT sc.performedAt, 'Servicio realizado', sc.id,
+                   COALESCE(c.name, 'Cliente ocasional'), sc.description,
+                   sc.amountCents, 0,
+                   CASE WHEN sc.status = 'voided' THEN 0 ELSE
+                     sc.amountCents
+                     - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                         WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
+                           AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
+                     + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                         WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive
+                           AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
+                   END,
+                   CASE WHEN sc.status = 'voided' THEN 'voided'
+                     WHEN (sc.amountCents
+                       - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                           WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
+                             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
+                       + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                           WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive
+                             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)) <= 0 THEN 'paid'
+                     WHEN COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                         WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
+                           AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0) > 0 THEN 'partial'
+                     ELSE 'open' END
+            FROM service_charges sc
+            LEFT JOIN customers c ON c.id = sc.customerId
+            WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
+
+            UNION ALL
+
+            SELECT pay.paidAt, 'Cobro de servicio', pay.id,
+                   COALESCE(c.name, 'Cliente ocasional'),
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod,
+                   pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
+                   0, 'registrado'
+            FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            LEFT JOIN customers c ON c.id = sc.customerId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)
+
+            UNION ALL
+
+            SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id,
+                   COALESCE(c.name, 'Cliente ocasional'),
+                   COALESCE(pay.reversalReason, 'Reversión') || ' · ' || pay.paymentMethod,
+                   -pay.amountCents,
+                   CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
+                   0, 'revertido'
+            FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            LEFT JOIN customers c ON c.id = sc.customerId
+            WHERE pay.reversedAt >= :startInclusive AND pay.reversedAt < :endExclusive
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)
 
             UNION ALL
 

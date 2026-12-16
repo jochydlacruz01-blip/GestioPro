@@ -7245,6 +7245,17 @@ class GestionProDaoInstrumentedTest {
             "Ventas de hoy debe incluir servicios realizados del registro histórico, aunque sigan pendientes de cobro.",
             10_000L, dao.dashboardSummary(timestamp.take(10)).salesTodayCents
         )
+        assertEquals("El reporte del período debe reconocer el servicio realizado como venta.",
+            10_000L, report.salesCents)
+        assertEquals("El acumulado mensual debe incluir el servicio histórico una sola vez.",
+            10_000L, dao.monthlySalesTotals().single { it.month == timestamp.take(7) }.totalCents)
+        val transactionRows = dao.periodTransactionsPage(dayStart, dayEnd, 100, 0)
+        assertEquals(1, transactionRows.count { it.operationType == "Servicio realizado" && it.amountCents == 10_000L })
+        assertEquals(2, transactionRows.count { it.operationType == "Cobro de servicio" })
+        assertEquals(1, transactionRows.count { it.operationType == "Reversión de cobro de servicio" && it.amountCents == -3_000L })
+        assertEquals("La reversión debe descontar el efectivo en la auditoría de transacciones.",
+            0L, transactionRows.filter { it.operationType == "Cobro de servicio" || it.operationType == "Reversión de cobro de servicio" }
+                .sumOf { it.cashImpactCents })
 
         val bank = dao.bankBalanceAt(dayEnd)
         assertEquals("El banco debe incluir la transferencia de servicio sin contar el abono en efectivo.",
