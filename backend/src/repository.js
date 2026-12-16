@@ -12,13 +12,22 @@ export class PurchaseOwnershipRepository {
   }
 
   async claimOrUpdate({ purchaseToken, linkedPurchaseToken = null, firebaseUid, verification }) {
+    if (typeof purchaseToken !== "string" || purchaseToken.length === 0 ||
+        typeof firebaseUid !== "string" || firebaseUid.length === 0) {
+      throw new TypeError("A purchase token and authenticated Firebase UID are required.");
+    }
+    if (linkedPurchaseToken !== null &&
+        (typeof linkedPurchaseToken !== "string" || linkedPurchaseToken.length === 0)) {
+      throw new TypeError("The linked purchase token must be a non-empty string.");
+    }
     const tokenHash = hashPurchaseToken(purchaseToken);
+    const linkedHash = linkedPurchaseToken ? hashPurchaseToken(linkedPurchaseToken) : null;
+    if (linkedHash === tokenHash) return false;
     const encrypted = encryptPurchaseToken(purchaseToken, this.encryptionKey);
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
-      if (linkedPurchaseToken) {
-        const linkedHash = hashPurchaseToken(linkedPurchaseToken);
+      if (linkedHash) {
         const linkedOwner = await client.query(
           "SELECT firebase_uid FROM play_purchase_ownership WHERE purchase_token_sha256 = $1 FOR UPDATE",
           [linkedHash]
@@ -28,7 +37,6 @@ export class PurchaseOwnershipRepository {
           return false;
         }
       }
-      const linkedHash = linkedPurchaseToken ? hashPurchaseToken(linkedPurchaseToken) : null;
       const result = await client.query(
         `INSERT INTO play_purchase_ownership
           (purchase_token_sha256, firebase_uid, product_id, entitlement, expiry_time, auto_renew_enabled,
