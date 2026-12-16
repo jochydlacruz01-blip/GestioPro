@@ -6,6 +6,7 @@ import { createPlayPublisher } from "./play-api.js";
 import { PurchaseOwnershipRepository } from "./repository.js";
 import { createRtdnHandler } from "./rtdn.js";
 import { loadPurchaseTokenKeyring } from "./token-crypto.js";
+import { closeServerAndRepository, parsePort } from "./lifecycle.js";
 
 function required(name) {
   const value = process.env[name];
@@ -28,7 +29,11 @@ function loadPlayCredentials() {
   return JSON.parse(Buffer.from(required("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_B64"), "base64").toString("utf8"));
 }
 
+const port = parsePort();
 const pool = new Pool({ connectionString: required("DATABASE_URL"), ssl: { rejectUnauthorized: true } });
+pool.on("error", (error) => {
+  process.stderr.write(`PostgreSQL pool error: ${error?.code ?? "UNKNOWN"}\\n`);
+});
 const encryptionKeyring = loadPurchaseTokenKeyring(process.env);
 const repository = new PurchaseOwnershipRepository(pool, { encryptionKey: encryptionKeyring });
 const firebaseAuth = loadFirebaseAdmin();
