@@ -101,22 +101,28 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
       messageId,
       purchaseToken: notification.purchaseToken
     });
-    if (eventState === "DUPLICATE") {
+    if (eventState.status === "DUPLICATE") {
       return { processed: true, duplicate: true };
     }
-    if (eventState === "IN_PROGRESS") {
+    if (eventState.status === "IN_PROGRESS") {
       const error = new Error("The Pub/Sub event is already being processed.");
       error.code = "RTDN_RETRY";
       throw error;
     }
-    if (eventState === "CONFLICT") {
+    if (eventState.status === "CONFLICT") {
       const error = new Error("Pub/Sub message ID was reused with different content.");
       error.code = "INVALID_RTDN";
       throw error;
     }
+    if (eventState.status !== "CLAIMED" || !Number.isSafeInteger(Number(eventState.leaseGeneration))) {
+      const error = new Error("RTDN event claim did not include a valid fencing generation.");
+      error.code = "RTDN_LEDGER_UPDATE_FAILED";
+      throw error;
+    }
+    const leaseGeneration = Number(eventState.leaseGeneration);
     try {
       const completeEvent = async () => {
-        const completed = await repository.completeRtdnEvent(messageId);
+        const completed = await repository.completeRtdnEvent(messageId, leaseGeneration);
         if (completed !== true) {
           const error = new Error("RTDN event could not be durably marked as processed.");
           error.code = "RTDN_LEDGER_UPDATE_FAILED";
@@ -140,7 +146,7 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
         // expired beyond the API retention window. Both must fail closed, not retry forever.
         const status = Number(error?.code ?? error?.response?.status ?? error?.status);
         if (status !== 410) throw error;
-        const expired = await repository.markExpiredFromNotification(notification.purchaseToken);
+        const expired = await repository.markExpiredFromNotification(notification.purchaseToken, { messageId, leaseGeneration });
         if (!expired) {
           const updateError = new Error("Expired purchase could not be reconciled in the ownership ledger.");
           updateError.code = "RTDN_LEDGER_UPDATE_FAILED";
@@ -153,7 +159,9 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
       const verification = mapPlaySubscription(subscription, clock());
       const updated = await repository.updateFromNotification({
         purchaseToken: notification.purchaseToken,
-        verification
+        verification,
+        messageId,
+        leaseGeneration
       });
       if (!updated) {
         await completeEvent();
@@ -169,7 +177,7 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
         ...(isVoidedPurchase ? { voidedPurchaseReconciled: true } : {})
       };
     } catch (error) {
-      await repository.failRtdnEvent(messageId, error?.code ?? "PROCESSING_FAILED").catch(() => {});
+      await repository.failRtdnEvent(messageId, leaseGeneration, error?.code ?? "PROCESSING_FAILED").catch(() => {});
       throw error;
     }
   };
