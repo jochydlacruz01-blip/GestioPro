@@ -1639,6 +1639,45 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun manualSalePriceOverrideKeepsCatalogCostProfitInventoryAndCashConsistent() = runBlocking {
+        val timestamp = now()
+        val original = product(stock = 2_000L)
+        dao.createProductWithOpeningStock(original)
+
+        // The catalog remains at RD$10 while this transaction is manually priced at RD$15.
+        val saleId = "manual-sale-price-override"
+        val salePriceCents = 1_500L
+        val line = saleLine(saleId).copy(
+            unitPriceCents = salePriceCents,
+            lineTotalCents = salePriceCents,
+            unitCostCents = original.costCents
+        )
+        dao.createSaleWithInitialPayment(
+            sale = sale(saleId, salePriceCents).copy(createdAt = timestamp),
+            lines = listOf(line),
+            initialPaymentCents = salePriceCents,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo"
+        )
+
+        val savedProduct = dao.findProduct(original.id)!!
+        val savedLine = dao.saleLinesForSale(saleId).single()
+        val date = timestamp.substring(0, 10)
+        val end = LocalDate.parse(date).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(date + "T00:00:00", end)
+        val profit = dao.periodProfit(date + "T00:00:00", end)
+
+        assertEquals("El precio habitual no debe cambiar por editar el precio en el carrito.", 1_000L, savedProduct.priceCents)
+        assertEquals("El costo del producto debe permanecer intacto.", 5_000L, savedProduct.costCents)
+        assertEquals("La línea debe guardar el precio manual.", salePriceCents, savedLine.unitPriceCents)
+        assertEquals("La línea debe conservar el costo histórico.", 5_000L, savedLine.unitCostCents)
+        assertEquals("La venta debe cobrar el precio manual.", salePriceCents, dao.findSale(saleId)?.totalCents)
+        assertEquals("El inventario debe descontar una unidad.", 1_000L, savedProduct.stockMilliUnits)
+        assertEquals("La caja debe reflejar el cobro real.", salePriceCents, report.cashCollectionsCents)
+        assertEquals("La ganancia bruta debe ser RD$10.", 1_000L, profit.grossProfitCents)
+    }
+
+    @Test
     fun cashSaleInitialTransferIsVisibleInBankWithoutOpeningBalance() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
