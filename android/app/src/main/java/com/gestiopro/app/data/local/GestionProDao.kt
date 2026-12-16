@@ -1272,10 +1272,12 @@ abstract class GestionProDao {
             WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT amountCents FROM service_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
+              AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT -amountCents FROM service_payments
-            WHERE reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
+              AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
           UNION ALL SELECT -amountCents FROM supplier_payments
             WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
@@ -1331,6 +1333,7 @@ abstract class GestionProDao {
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1375,7 +1378,6 @@ abstract class GestionProDao {
           FROM supplier_opening_balance_payments pay
           INNER JOIN suppliers sp ON sp.id = pay.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
-            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
