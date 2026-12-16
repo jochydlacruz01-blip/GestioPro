@@ -3520,6 +3520,150 @@ abstract class GestionProDao {
     abstract suspend fun updateAppointmentNotes(appointmentId: String, notes: String, updatedAt: String): Int
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertServiceCharge(charge: ServiceChargeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertServicePayment(payment: ServicePaymentEntity)
+
+    @Query("SELECT * FROM service_charges WHERE id = :chargeId LIMIT 1")
+    abstract suspend fun serviceChargeById(chargeId: String): ServiceChargeEntity?
+
+    @Query("SELECT * FROM service_charges WHERE appointmentId = :appointmentId LIMIT 1")
+    abstract suspend fun serviceChargeForAppointment(appointmentId: String): ServiceChargeEntity?
+
+    @Query("SELECT * FROM service_payments WHERE id = :paymentId LIMIT 1")
+    abstract suspend fun servicePaymentById(paymentId: String): ServicePaymentEntity?
+
+    @Query("SELECT * FROM service_payments WHERE externalReference = :reference LIMIT 1")
+    abstract suspend fun servicePaymentByExternalReference(reference: String): ServicePaymentEntity?
+
+    @Query("SELECT COUNT(*) FROM service_payments WHERE externalReference = :reference")
+    abstract suspend fun servicePaymentReferenceCount(reference: String): Int
+
+    @Query("SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE chargeId = :chargeId AND reversedAt IS NULL")
+    abstract suspend fun netServicePaymentsCents(chargeId: String): Long
+
+    @Query("UPDATE service_charges SET status = :status, updatedAt = :updatedAt WHERE id = :chargeId")
+    abstract suspend fun updateServiceChargeStatus(chargeId: String, status: String, updatedAt: String): Int
+
+    @Query("UPDATE service_payments SET reversedAt = :reversedAt, reversalReason = :reason WHERE id = :paymentId AND reversedAt IS NULL")
+    abstract suspend fun markServicePaymentReversed(paymentId: String, reversedAt: String, reason: String): Int
+
+    /**
+     * Recognizes revenue only after the appointment is marked completed. A charge is
+     * independent of inventory and never creates a sale or stock movement.
+     */
+    @Transaction
+    open suspend fun recordPerformedServiceCharge(charge: ServiceChargeEntity) {
+        requireOpenPeriod(charge.performedAt)
+        require(charge.id.isNotBlank() && charge.description.isNotBlank()) {
+            "La descripción del servicio es obligatoria."
+        }
+        require(charge.amountCents > 0L) { "El importe del servicio debe ser mayor que cero." }
+        require(charge.costCents == null || charge.costCents >= 0L) {
+            "El costo estimado no puede ser negativo."
+        }
+        require(charge.status == "open") { "El cargo nuevo debe iniciar pendiente de cobro." }
+        if (charge.appointmentId != null) {
+            val appointment = appointmentById(charge.appointmentId)
+                ?: throw IllegalArgumentException("La cita asociada no existe.")
+            require(appointment.status == "completed") {
+                "Solo se puede generar un cargo cuando la cita está marcada como realizada."
+            }
+            require(serviceChargeForAppointment(charge.appointmentId) == null) {
+                "Esta cita ya tiene un cargo de servicio registrado."
+            }
+            require(appointment.customerId == charge.customerId &&
+                appointment.serviceId == charge.serviceId) {
+                "El cliente o servicio del cargo no coincide con la cita."
+            }
+        }
+        if (charge.serviceId != null) {
+            require(serviceById(charge.serviceId) != null) { "El servicio asociado no existe." }
+        }
+        insertServiceCharge(charge)
+    }
+
+    /** Partial collections are applied only to the outstanding service balance. */
+    @Transaction
+    open suspend fun registerServicePayment(
+        chargeId: String, amountCents: Long, paidAt: String, note: String,
+        externalReference: String? = null, paymentMethod: String = "Sin clasificar"
+    ): PaymentValidation {
+        require(paymentMethod.trim().lowercase() in setOf(
+            "efectivo", "cash", "transferencia", "transfer", "sin clasificar"
+        )) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
+        if (amountCents <= 0L) return PaymentValidation.InvalidAmount
+        val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
+        if (charge.status == "voided") return PaymentValidation.InvalidAmount
+        if (!externalReference.isNullOrBlank()) {
+            val existing = servicePaymentByExternalReference(externalReference)
+            if (existing != null) {
+                require(existing.chargeId == chargeId && existing.amountCents == amountCents &&
+                    existing.paidAt == paidAt && existing.note == note.trim() &&
+                    existing.paymentMethod == paymentMethod && existing.reversedAt == null
+                ) { "La referencia del cobro ya existe con datos diferentes." }
+                return PaymentValidation.Accepted(
+                    com.gestiopro.app.domain.PaymentResult(
+                        Cents(netServicePaymentsCents(chargeId)),
+                        Cents((charge.amountCents - netServicePaymentsCents(chargeId)).coerceAtLeast(0L))
+                    )
+                )
+            }
+        }
+        requireOpenPeriod(paidAt)
+        val alreadyPaid = netServicePaymentsCents(chargeId)
+        val validation = applyPayment(
+            total = Cents(charge.amountCents),
+            alreadyPaid = Cents(alreadyPaid),
+            amount = Cents(amountCents)
+        )
+        if (validation !is PaymentValidation.Accepted) return validation
+        insertServicePayment(ServicePaymentEntity(
+            id = UUID.randomUUID().toString(), chargeId = chargeId,
+            amountCents = amountCents, paidAt = paidAt, note = note.trim(),
+            externalReference = externalReference, paymentMethod = paymentMethod
+        ))
+        val status = if (validation.result.remaining.value == 0L) "paid" else "partially_paid"
+        check(updateServiceChargeStatus(chargeId, status, paidAt) == 1) {
+            "El cargo de servicio cambió durante el registro del cobro."
+        }
+        return validation
+    }
+
+    /** Reverses a service collection without deleting its audit history. */
+    @Transaction
+    open suspend fun reverseServicePayment(
+        paymentId: String, reversedAt: String, reason: String
+    ): Boolean {
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val original = servicePaymentById(paymentId)
+            ?: throw IllegalArgumentException("No se encontró el cobro de servicio.")
+        if (original.reversedAt != null) {
+            require(original.reversedAt == reversedAt &&
+                original.reversalReason == reason.trim()) {
+                "El cobro ya fue revertido con datos diferentes."
+            }
+            return true
+        }
+        require(original.amountCents > 0L) { "Solo se puede revertir un cobro original." }
+        require(reversedAt >= original.paidAt) {
+            "La reversión no puede tener fecha anterior al cobro original."
+        }
+        requireOpenPeriod(reversedAt)
+        val charge = serviceChargeById(original.chargeId)
+            ?: throw IllegalArgumentException("El cargo de servicio asociado no existe.")
+        require(charge.status != "voided") { "No se puede revertir un cobro de un cargo anulado." }
+        check(markServicePaymentReversed(paymentId, reversedAt, reason.trim()) == 1) {
+            "El cobro cambió durante la reversión."
+        }
+        val remaining = (charge.amountCents - netServicePaymentsCents(charge.id)).coerceAtLeast(0L)
+        val status = if (remaining == charge.amountCents) "open" else if (remaining == 0L) "paid" else "partially_paid"
+        check(updateServiceChargeStatus(charge.id, status, reversedAt) == 1)
+        return true
+    }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBusinessNote(note: BusinessNoteEntity)
 
     @Query("SELECT * FROM business_notes ORDER BY COALESCE(reminderAt, createdAt) ASC, id ASC")
