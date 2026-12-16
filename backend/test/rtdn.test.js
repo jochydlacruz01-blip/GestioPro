@@ -224,3 +224,65 @@ test("revocation RTDN reconciles against current Play state and disables expired
   assert.equal(update.verification.autoRenewEnabled, false);
   assert.deepEqual(calls.map(([kind]) => kind), ["begin", "get", "lookup", "update", "complete"]);
 });
+
+
+test("RTDN marks an owned token expired when Play returns permanent HTTP 410", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    subscriptionNotification: {
+      version: "1.0",
+      notificationType: 13,
+      purchaseToken: "old-owned-token",
+      subscriptionId: "primordiasyn_subscription"
+    }
+  };
+  const calls = [];
+  const publisher = { purchases: { subscriptionsv2: { async get() {
+    const error = new Error("purchase token no longer queryable");
+    error.code = 410;
+    throw error;
+  }}}};
+  const repository = {
+    async beginRtdnEvent() { calls.push("begin"); return "CLAIMED"; },
+    async findPurchaseTokenForNotification(token) { calls.push("lookup"); return token; },
+    async markExpiredFromNotification(token) { calls.push(["expire", token]); return true; },
+    async completeRtdnEvent() { calls.push("complete"); return true; },
+    async failRtdnEvent() { calls.push("fail"); }
+  };
+  const handler = createRtdnHandler({ publisher, repository });
+  const result = await handler(envelope(payload));
+  assert.deepEqual(result, {
+    processed: true,
+    entitlement: "EXPIRED",
+    reason: "PLAY_TOKEN_NO_LONGER_QUERYABLE"
+  });
+  assert.deepEqual(calls, ["begin", "lookup", ["expire", "old-owned-token"], "complete"]);
+});
+
+test("RTDN does not acknowledge HTTP 410 if the durable expiry update fails", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    subscriptionNotification: {
+      version: "1.0",
+      notificationType: 13,
+      purchaseToken: "old-owned-token",
+      subscriptionId: "primordiasyn_subscription"
+    }
+  };
+  let failed = false;
+  const publisher = { purchases: { subscriptionsv2: { async get() {
+    const error = new Error("subscription no longer available");
+    error.response = { status: 410 };
+    throw error;
+  }}}};
+  const repository = {
+    async beginRtdnEvent() { return "CLAIMED"; },
+    async findPurchaseTokenForNotification(token) { return token; },
+    async markExpiredFromNotification() { return false; },
+    async completeRtdnEvent() { throw new Error("must not complete"); },
+    async failRtdnEvent() { failed = true; }
+  };
+  const handler = createRtdnHandler({ publisher, repository });
+  await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_LEDGER_UPDATE_FAILED");
+  assert.equal(failed, true);
+});
