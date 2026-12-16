@@ -28,7 +28,7 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
       if (error?.code === "UNAUTHORIZED_PUSH") {
         return response.status(401).json({ code: "UNAUTHORIZED_PUSH" });
       }
-      if (/Invalid Pub\/Sub|Unexpected Android package|Unsupported or invalid subscription/i.test(error?.message ?? "")) {
+      if (error?.code === "INVALID_RTDN") {
         return response.status(400).json({ code: "INVALID_NOTIFICATION" });
       }
       // 5xx asks Pub/Sub to retry transient Play API/database failures.
