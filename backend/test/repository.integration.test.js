@@ -19,11 +19,19 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
   const pool = new Pool({ connectionString: databaseUrl, max: 4 });
   const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
   try {
-    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql", "003_rtdn_event_ledger.sql", "004_rtdn_lease_fencing.sql"]) {
+    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql", "003_rtdn_event_ledger.sql", "004_rtdn_lease_fencing.sql", "005_billing_rate_limits.sql"]) {
       const sql = await readFile(new URL(`../db/${migration}`, import.meta.url), "utf8");
       await pool.query(sql);
     }
-    await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership");
+    await pool.query("TRUNCATE TABLE billing_rate_limit_buckets, play_rtdn_event_ledger, play_purchase_ownership");
+
+    const ipBucketOne = await repository.consumeRateLimit("integration-test-ip", 2, 60);
+    const ipBucketTwo = await repository.consumeRateLimit("integration-test-ip", 2, 60);
+    const ipBucketThree = await repository.consumeRateLimit("integration-test-ip", 2, 60);
+    assert.equal(ipBucketOne.allowed, true);
+    assert.equal(ipBucketTwo.allowed, true);
+    assert.equal(ipBucketThree.allowed, false);
+    assert.equal(ipBucketThree.remaining, 0);
 
     assert.equal(await repository.claimOrUpdate({
       purchaseToken: "integration-token-a",
@@ -216,7 +224,7 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(concurrentClaims.filter((claim) => claim.status === "CLAIMED").length, 1);
     assert.equal(concurrentClaims.filter((claim) => claim.status === "IN_PROGRESS").length, 7);
   } finally {
-    await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership").catch(() => {});
+    await pool.query("TRUNCATE TABLE billing_rate_limit_buckets, play_rtdn_event_ledger, play_purchase_ownership").catch(() => {});
     await pool.end();
   }
 });
