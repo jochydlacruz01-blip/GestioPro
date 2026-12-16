@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { Pool } from "pg";
+import { PurchaseOwnershipRepository, hashPurchaseToken } from "../src/repository.js";
+
+const databaseUrl = process.env.DATABASE_URL;
+const encryptionKey = Buffer.alloc(32, 7).toString("base64");
+const verification = {
+  productId: "primordiasyn_subscription",
+  entitlement: "ACTIVE",
+  expiryTime: "2027-01-01T00:00:00.000Z",
+  autoRenewEnabled: true
+};
+
+test("PostgreSQL purchase ownership persists claims, encryption and UID isolation", {
+  skip: !databaseUrl ? "DATABASE_URL is not configured; PostgreSQL integration test skipped." : false
+}, async () => {
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
+  try {
+    for (const migration of ["001_play_purchase_ownership.sql", "002_purchase_token_security.sql"]) {
+      const sql = await readFile(new URL(`../db/${migration}`, import.meta.url), "utf8");
+      await pool.query(sql);
+    }
+    await pool.query("TRUNCATE TABLE play_purchase_ownership");
+
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-token-a",
+      firebaseUid: "firebase-user-a",
+      verification
+    }), true);
+
+    assert.equal(
+      await repository.findPurchaseTokenForNotification("integration-token-a"),
+      "integration-token-a"
+    );
+
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-token-a",
+      firebaseUid: "firebase-user-b",
+      verification
+    }), false);
+
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-token-b",
+      linkedPurchaseToken: "integration-token-a",
+      firebaseUid: "firebase-user-a",
+      verification
+    }), true);
+
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-token-c",
+      linkedPurchaseToken: "integration-token-a",
+      firebaseUid: "firebase-user-a",
+      verification
+    }), false, "a predecessor token cannot be linked to two replacements");
+
+    const stored = await pool.query(
+      "SELECT purchase_token_sha256, token_ciphertext FROM play_purchase_ownership WHERE purchase_token_sha256 = $1",
+      [hashPurchaseToken("integration-token-a")]
+    );
+    assert.equal(stored.rowCount, 1);
+    assert.notEqual(stored.rows[0].token_ciphertext, "integration-token-a");
+  } finally {
+    await pool.query("TRUNCATE TABLE play_purchase_ownership").catch(() => {});
+    await pool.end();
+  }
+});
