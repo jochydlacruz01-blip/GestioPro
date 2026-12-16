@@ -62,3 +62,15 @@ RTDN processing first confirms that the purchase token is already encrypted in t
 ### Voided subscription purchases and refunds
 
 The RTDN handler also accepts `VoidedPurchaseNotification` events for subscription products only (`productType = 1`). It verifies ownership of the encrypted token and re-fetches the current subscription state from Google Play before changing entitlement. This is important because renewal orders can share a purchase token: a voided earlier order must not disable a later renewal that Google still reports as active. One-time product voids are rejected by this subscription-only service. The voided event is durably completed only after the current Play state is persisted; transient API or database failures are retried. The Google Play Voided Purchases API can be used as a separate reconciliation feed in a future operational worker, but is not currently polled by this service.
+
+
+## Container image (build only; no deployment)
+
+Build the production runtime image locally with Docker:
+
+```sh
+cd backend
+docker build --pull -t primordiasyn-billing:local .
+```
+
+The image uses the official Node 24 Alpine runtime, installs production dependencies only, runs as the unprivileged `node` user, excludes local secrets and development files from the build context, and includes a liveness health check against `/healthz`. The SQL migrations are included for controlled, separately executed database administration; the container does not apply migrations automatically. Supply required credentials and database settings at runtime through a secret manager or protected environment injection. Do not bake secrets into image layers or commit an environment file. Building this image does not publish it, provision infrastructure, or incur a hosting charge.
