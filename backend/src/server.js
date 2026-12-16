@@ -39,7 +39,9 @@ const repository = new PurchaseOwnershipRepository(pool, { encryptionKey: encryp
 const firebaseAuth = loadFirebaseAdmin();
 const publisher = createPlayPublisher({ credentials: loadPlayCredentials() });
 const rtdnHandler = createRtdnHandler({ publisher, repository });
+const trustedProxyCidrs = (process.env.TRUST_PROXY_CIDRS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
 const app = createApp({
+  trustedProxyCidrs,
   firebaseAuth,
   publisher,
   repository,
