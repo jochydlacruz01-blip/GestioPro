@@ -103,6 +103,81 @@ export class PurchaseOwnershipRepository {
     return result.rowCount === 1;
   }
 
+  async beginRtdnEvent({ messageId, purchaseToken }) {
+    if (typeof messageId !== "string" || messageId.length < 1 || messageId.length > 256) {
+      throw new TypeError("A valid Pub/Sub message ID is required.");
+    }
+    const tokenHash = hashPurchaseToken(purchaseToken);
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const inserted = await client.query(
+        `INSERT INTO play_rtdn_event_ledger
+          (message_id, purchase_token_sha256, processing_status)
+         VALUES ($1, $2, 'PROCESSING')
+         ON CONFLICT (message_id) DO NOTHING
+         RETURNING message_id`,
+        [messageId, tokenHash]
+      );
+      if (inserted.rowCount === 1) {
+        await client.query("COMMIT");
+        return "CLAIMED";
+      }
+      const existing = await client.query(
+        "SELECT purchase_token_sha256, processing_status, updated_at FROM play_rtdn_event_ledger WHERE message_id = $1 FOR UPDATE",
+        [messageId]
+      );
+      if (existing.rowCount !== 1 || existing.rows[0].purchase_token_sha256 !== tokenHash) {
+        await client.query("COMMIT");
+        return "CONFLICT";
+      }
+      const row = existing.rows[0];
+      if (row.processing_status === "PROCESSED") {
+        await client.query("COMMIT");
+        return "DUPLICATE";
+      }
+      if (row.processing_status === "PROCESSING" &&
+          Date.now() - new Date(row.updated_at).getTime() < 5 * 60 * 1000) {
+        await client.query("COMMIT");
+        return "IN_PROGRESS";
+      }
+      await client.query(
+        `UPDATE play_rtdn_event_ledger
+         SET processing_status = 'PROCESSING', attempts = attempts + 1,
+             updated_at = NOW(), last_error_code = NULL
+         WHERE message_id = $1`,
+        [messageId]
+      );
+      await client.query("COMMIT");
+      return "CLAIMED";
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async completeRtdnEvent(messageId) {
+    const result = await this.pool.query(
+      `UPDATE play_rtdn_event_ledger
+       SET processing_status = 'PROCESSED', processed_at = NOW(),
+           updated_at = NOW(), last_error_code = NULL
+       WHERE message_id = $1 AND processing_status = 'PROCESSING'`,
+      [messageId]
+    );
+    return result.rowCount === 1;
+  }
+
+  async failRtdnEvent(messageId, errorCode = "PROCESSING_FAILED") {
+    await this.pool.query(
+      `UPDATE play_rtdn_event_ledger
+       SET processing_status = 'FAILED', updated_at = NOW(), last_error_code = $2
+       WHERE message_id = $1 AND processing_status = 'PROCESSING'`,
+      [messageId, String(errorCode).slice(0, 80)]
+    );
+  }
+
   async close() {
     await this.pool.end();
   }
