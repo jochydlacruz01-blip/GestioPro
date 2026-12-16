@@ -23,7 +23,8 @@ This is an isolated Node.js service for the Demo branch. It is not deployed and 
 - `FIREBASE_PROJECT_ID`: Firebase project ID.
 - `FIREBASE_SERVICE_ACCOUNT_JSON_B64`: optional base64-encoded Firebase Admin service-account JSON; otherwise use workload/application default credentials.
 - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_B64`: base64-encoded service-account JSON with the minimum Google Play Developer API permissions.
-- Legacy single-key mode: `PURCHASE_TOKEN_ENCRYPTION_KEY_B64` is the base64 encoding of a randomly generated 32-byte AES-256 key (version 1).\n- Recommended versioned mode: `PURCHASE_TOKEN_ENCRYPTION_KEYS_JSON` is a secret JSON object mapping positive integer versions to base64-encoded 32-byte keys, and `PURCHASE_TOKEN_ENCRYPTION_ACTIVE_VERSION` selects the key used for new ciphertexts. Retain older keys until every row encrypted with that version has been re-encrypted and verified. Keep the key ring in a secret manager; never commit it.
+- Legacy single-key mode: `PURCHASE_TOKEN_ENCRYPTION_KEY_B64` is the base64 encoding of a randomly generated 32-byte AES-256 key (version 1).
+- Recommended versioned mode: `PURCHASE_TOKEN_ENCRYPTION_KEYS_JSON` is a secret JSON object mapping positive integer versions to base64-encoded 32-byte keys, and `PURCHASE_TOKEN_ENCRYPTION_ACTIVE_VERSION` selects the key used for new ciphertexts. Retain older keys until every row encrypted with that version has been re-encrypted and verified. Keep the key ring in a secret manager; never commit it.
 - `PUBSUB_PUSH_AUDIENCE`: exact HTTPS audience configured on the Pub/Sub push subscription.
 - `PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL`: dedicated service account email used by Pub/Sub for OIDC push authentication.
 - `PORT`: optional HTTP port (default 8080).
