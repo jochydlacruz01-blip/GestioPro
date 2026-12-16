@@ -9,8 +9,19 @@ export function decodeRtdnMessage(envelope) {
   if (typeof encoded !== "string" || encoded.length < 1 || encoded.length > 65536) {
     throw new Error("Invalid Pub/Sub message data.");
   }
-  const payload = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
-  if (payload.packageName !== PACKAGE_NAME) throw new Error("Unexpected Android package in RTDN.");
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
+  } catch {
+    const error = new Error("Invalid Pub/Sub JSON payload.");
+    error.code = "INVALID_RTDN";
+    throw error;
+  }
+  if (payload.packageName !== PACKAGE_NAME) {
+    const error = new Error("Unexpected Android package in RTDN.");
+    error.code = "INVALID_RTDN";
+    throw error;
+  }
   const notification = payload.subscriptionNotification;
   if (!notification || typeof notification.purchaseToken !== "string" ||
       notification.purchaseToken.length < 1 || notification.purchaseToken.length > 4096 ||
@@ -22,9 +33,20 @@ export function decodeRtdnMessage(envelope) {
 
 export async function verifyPubSubPush(request, { audience, serviceAccountEmail }) {
   const header = request.get("authorization") ?? "";
-  const match = /^Bearer ([^\\s]+)$/i.exec(header);
-  if (!match) throw new Error("Missing Pub/Sub OIDC bearer token.");
-  const ticket = await oauthClient.verifyIdToken({ idToken: match[1], audience });
+  const match = /^Bearer (\\S+)$/i.exec(header);
+  if (!match) {
+    const error = new Error("Missing Pub/Sub OIDC bearer token.");
+    error.code = "UNAUTHORIZED_PUSH";
+    throw error;
+  }
+  let ticket;
+  try {
+    ticket = await oauthClient.verifyIdToken({ idToken: match[1], audience });
+  } catch {
+    const error = new Error("Pub/Sub OIDC token verification failed.");
+    error.code = "UNAUTHORIZED_PUSH";
+    throw error;
+  }
   const claims = ticket.getPayload();
   if (!claims || claims.email !== serviceAccountEmail ||
       claims.email_verified !== true || claims.aud !== audience) {
