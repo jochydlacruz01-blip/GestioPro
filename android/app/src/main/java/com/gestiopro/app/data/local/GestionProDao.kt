@@ -287,6 +287,9 @@ abstract class GestionProDao {
     abstract suspend fun insertSaleLines(lines: List<SaleLineEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSaleServiceLines(lines: List<SaleServiceLineEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPayment(payment: PaymentEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -2386,7 +2389,11 @@ abstract class GestionProDao {
      * Duplicate product lines are aggregated before stock is checked.
      */
     @Transaction
-    open suspend fun createSaleWithLines(sale: SaleEntity, lines: List<SaleLineEntity>) {
+    open suspend fun createSaleWithLines(
+        sale: SaleEntity,
+        lines: List<SaleLineEntity>,
+        serviceLines: List<SaleServiceLineEntity> = emptyList()
+    ) {
         var stage = "VALIDATE_PERIOD"
         try {
             requireOpenPeriod(sale.createdAt)
@@ -2402,6 +2409,19 @@ abstract class GestionProDao {
                 val customer = findCustomer(customerId) ?: throw IllegalArgumentException("El cliente no existe.")
                 require(customer.active) { "No se pueden registrar ventas a un cliente archivado." }
             }
+            stage = "VALIDATE_SERVICE_LINES"
+            require(serviceLines.all { line ->
+                line.saleId == sale.id &&
+                    line.description.isNotBlank() &&
+                    line.quantityMilliUnits > 0L &&
+                    line.unitPriceCents >= 0L &&
+                    line.lineTotalCents >= 0L &&
+                    line.lineTotalCents == calculateLineTotalCents(line.quantityMilliUnits, line.unitPriceCents) &&
+                    (line.unitCostCents == null || line.unitCostCents >= 0L)
+            }) { "El detalle de servicios contiene cantidades o importes inconsistentes." }
+            require(lines.isNotEmpty() || serviceLines.isNotEmpty()) {
+                "Agrega al menos un producto o servicio a la venta."
+            }
             stage = "RESOLVE_PRODUCT_LINES"
             val saleLinesWithCostSnapshot = lines.map { line ->
                 val product = findProduct(line.productId)
@@ -2412,7 +2432,13 @@ abstract class GestionProDao {
                 )
             }
             stage = "VALIDATE_SALE_LINES"
-            validateSaleLines(sale, saleLinesWithCostSnapshot)
+            if (saleLinesWithCostSnapshot.isNotEmpty()) validateSaleLines(sale, saleLinesWithCostSnapshot)
+            val combinedSubtotal = saleLinesWithCostSnapshot.fold(0L) { total, line ->
+                Math.addExact(total, line.lineTotalCents)
+            } + serviceLines.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) }
+            require(combinedSubtotal == sale.subtotalCents) {
+                "El subtotal no coincide con los productos y servicios de la venta."
+            }
             stage = "AGGREGATE_PRODUCT_QUANTITIES"
             val quantities = aggregateQuantities(saleLinesWithCostSnapshot.map { it.productId to it.quantityMilliUnits })
             val movements = mutableListOf<StockMovementEntity>()
@@ -2437,7 +2463,8 @@ abstract class GestionProDao {
             stage = "INSERT_SALE_HEADER"
             insertSale(sale)
             stage = "INSERT_SALE_LINES"
-            insertSaleLines(saleLinesWithCostSnapshot)
+            if (saleLinesWithCostSnapshot.isNotEmpty()) insertSaleLines(saleLinesWithCostSnapshot)
+            if (serviceLines.isNotEmpty()) insertSaleServiceLines(serviceLines)
             if (movements.isNotEmpty()) {
                 stage = "INSERT_INVENTORY_MOVEMENTS"
                 insertStockMovements(movements)
@@ -2486,8 +2513,6 @@ abstract class GestionProDao {
                 it.unitPriceCents >= 0 && it.unitCostCents >= 0 && it.lineTotalCents >= 0 &&
                 it.lineTotalCents == calculateLineTotalCents(it.quantityMilliUnits, it.unitPriceCents)
         }) { "El detalle contiene cantidades o importes inconsistentes." }
-        val lineSubtotal = lines.fold(0L) { acc, line -> Math.addExact(acc, line.lineTotalCents) }
-        require(lineSubtotal == sale.subtotalCents) { "El subtotal no coincide con el detalle de la venta." }
     }
 
     /** Cancels only unpaid, non-returned sales and recognizes an exact retry without restoring stock twice. */
@@ -2832,7 +2857,8 @@ abstract class GestionProDao {
         lines: List<SaleLineEntity>,
         initialPaymentCents: Long,
         paidAt: String,
-        paymentMethod: String = "Efectivo"
+        paymentMethod: String = "Efectivo",
+        serviceLines: List<SaleServiceLineEntity> = emptyList()
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -2844,7 +2870,7 @@ abstract class GestionProDao {
                 "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
             }
             stage = "CREATE_SALE_AND_UPDATE_INVENTORY"
-            createSaleWithLines(sale, lines)
+            createSaleWithLines(sale, lines, serviceLines)
             if (initialPaymentCents > 0L) {
                 stage = "RECORD_INITIAL_COLLECTION_AND_UPDATE_RECEIVABLE"
                 val result = registerPayment(
