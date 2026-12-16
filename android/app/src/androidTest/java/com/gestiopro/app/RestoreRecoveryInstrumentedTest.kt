@@ -503,6 +503,12 @@ class RestoreRecoveryInstrumentedTest {
                 legacySchema.execSQL(
                     "ALTER TABLE supplier_opening_balance_payments DROP COLUMN reversalOfPaymentId"
                 )
+                legacySchema.execSQL("DROP INDEX IF EXISTS index_sales_returns_refundCompletedAt")
+                legacySchema.execSQL("DROP INDEX IF EXISTS index_purchase_returns_refundCompletedAt")
+                legacySchema.execSQL("ALTER TABLE sales_returns DROP COLUMN refundCompletedAt")
+                legacySchema.execSQL("ALTER TABLE sales_returns DROP COLUMN refundStatus")
+                legacySchema.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundCompletedAt")
+                legacySchema.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundStatus")
                 legacySchema.execSQL("PRAGMA user_version = 24")
             } finally {
                 legacySchema.close()
@@ -570,6 +576,12 @@ class RestoreRecoveryInstrumentedTest {
             )
             try {
                 legacy.execSQL("DROP INDEX IF EXISTS index_products_supplierId")
+                legacy.execSQL("DROP INDEX IF EXISTS index_sales_returns_refundCompletedAt")
+                legacy.execSQL("DROP INDEX IF EXISTS index_purchase_returns_refundCompletedAt")
+                legacy.execSQL("ALTER TABLE sales_returns DROP COLUMN refundCompletedAt")
+                legacy.execSQL("ALTER TABLE sales_returns DROP COLUMN refundStatus")
+                legacy.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundCompletedAt")
+                legacy.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundStatus")
                 legacy.execSQL("PRAGMA user_version = 25")
                 // Reproduce the exact legacy Room identity hash observed in the user's
                 // failing backup, not the current v26 hash inherited from the snapshot.
@@ -598,7 +610,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(33, cursor.getInt(0))
+                    assertEquals(34, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()

@@ -49,8 +49,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(32, migrations.size)
-        for (version in 1 until 33) {
+        assertEquals(33, migrations.size)
+        for (version in 1 until 34) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -4436,7 +4436,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(33, cursor.getInt(0))
+                assertEquals(34, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -7763,6 +7763,14 @@ class GestionProDaoInstrumentedTest {
         }
         assertTrue(foreignKeys.contains("appointments" to "appointmentId"))
         db.execSQL("INSERT INTO sales_returns (id, saleId, amountCents, settlement, reason, createdAt, paymentMethod) VALUES ('legacy-sale-refund', 'migration-sale-32', 500, 'refund', 'Histórico', '$timestamp', 'Efectivo')")
+        // This in-memory database starts at the current schema (v34). Rewind only
+        // the return tables to their genuine v33 shape before exercising 33 -> 34.
+        db.execSQL("DROP INDEX IF EXISTS index_sales_returns_refundCompletedAt")
+        db.execSQL("DROP INDEX IF EXISTS index_purchase_returns_refundCompletedAt")
+        db.execSQL("ALTER TABLE sales_returns DROP COLUMN refundCompletedAt")
+        db.execSQL("ALTER TABLE sales_returns DROP COLUMN refundStatus")
+        db.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundCompletedAt")
+        db.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundStatus")
         GestionProDatabase.MIGRATION_33_34.migrate(db)
         val legacyRefunds = db.query("""
             SELECT refundStatus, refundCompletedAt FROM sales_returns WHERE id = 'legacy-sale-refund'
