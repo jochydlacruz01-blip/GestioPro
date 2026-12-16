@@ -6955,6 +6955,46 @@ class GestionProDaoInstrumentedTest {
 
 
     @Test
+    fun serviceSaleUsesCatalogEstimatedCostAndCalculatesPositiveGrossProfit() = runBlocking {
+        val timestamp = now()
+        dao.insertService(ServiceEntity(
+            id = "profit-service-catalog",
+            name = "Lavado de cabello",
+            category = "Belleza",
+            description = "",
+            priceCents = 60_000L,
+            estimatedCostCents = 50_000L,
+            durationMinutes = 45,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        val saleId = "service-profit-snapshot"
+        dao.createSaleWithLines(
+            sale = sale(saleId, 60_000L).copy(createdAt = timestamp),
+            lines = emptyList(),
+            serviceLines = listOf(SaleServiceLineEntity(
+                id = "service-profit-line",
+                saleId = saleId,
+                serviceId = "profit-service-catalog",
+                description = "Lavado de cabello",
+                quantityMilliUnits = 1_000L,
+                unitPriceCents = 60_000L,
+                lineTotalCents = 60_000L,
+                // Simulate a stale cart carrying the sale price as its cost.
+                unitCostCents = 60_000L
+            ))
+        )
+
+        val savedLine = dao.saleServiceLinesForSale(saleId).single()
+        assertEquals("El costo debe venir del catálogo, no del carrito desactualizado.",
+            50_000L, savedLine.unitCostCents)
+        val profit = dao.periodProfit(timestamp.take(10), LocalDate.parse(timestamp.take(10)).plusDays(1).toString())
+        assertEquals("RD$600 de venta menos RD$500 de costo deben producir RD$100.",
+            10_000L, profit.grossProfitCents)
+        assertTrue(profit.profitReliable)
+    }
+
+    @Test
     fun servicesAndAgendaPersistIndependentlyWithoutCreatingSales() = runBlocking {
         val now = "2026-12-15T12:00:00"
         dao.insertCustomer(CustomerEntity(

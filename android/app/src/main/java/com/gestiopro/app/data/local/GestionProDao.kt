@@ -2555,14 +2555,17 @@ abstract class GestionProDao {
                     line.lineTotalCents == calculateLineTotalCents(line.quantityMilliUnits, line.unitPriceCents) &&
                     (line.unitCostCents == null || line.unitCostCents >= 0L)
             }) { "El detalle de servicios contiene cantidades o importes inconsistentes." }
-            serviceLines.forEach { line ->
+            val serviceLinesWithCostSnapshot = serviceLines.map { line ->
                 line.serviceId?.let { serviceId ->
                     val service = serviceById(serviceId)
                         ?: throw IllegalArgumentException("El servicio ya no existe: $serviceId")
                     require(service.active) { "El servicio está archivado: ${service.name}" }
-                }
+                    // The catalog is the source of truth for service cost, just as products
+                    // use their current cost snapshot. Never trust a stale cart snapshot.
+                    line.copy(unitCostCents = service.estimatedCostCents)
+                } ?: line
             }
-            require(lines.isNotEmpty() || serviceLines.isNotEmpty()) {
+            require(lines.isNotEmpty() || serviceLinesWithCostSnapshot.isNotEmpty()) {
                 "Agrega al menos un producto o servicio a la venta."
             }
             stage = "RESOLVE_PRODUCT_LINES"
@@ -2578,7 +2581,7 @@ abstract class GestionProDao {
             if (saleLinesWithCostSnapshot.isNotEmpty()) validateSaleLines(sale, saleLinesWithCostSnapshot)
             val combinedSubtotal = Math.addExact(
                 saleLinesWithCostSnapshot.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) },
-                serviceLines.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) }
+                serviceLinesWithCostSnapshot.fold(0L) { total, line -> Math.addExact(total, line.lineTotalCents) }
             )
             require(combinedSubtotal == sale.subtotalCents) {
                 "El subtotal no coincide con los productos y servicios de la venta."
@@ -2608,7 +2611,7 @@ abstract class GestionProDao {
             insertSale(sale)
             stage = "INSERT_SALE_LINES"
             if (saleLinesWithCostSnapshot.isNotEmpty()) insertSaleLines(saleLinesWithCostSnapshot)
-            if (serviceLines.isNotEmpty()) insertSaleServiceLines(serviceLines)
+            if (serviceLinesWithCostSnapshot.isNotEmpty()) insertSaleServiceLines(serviceLinesWithCostSnapshot)
             if (movements.isNotEmpty()) {
                 stage = "INSERT_INVENTORY_MOVEMENTS"
                 insertStockMovements(movements)
