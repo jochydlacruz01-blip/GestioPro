@@ -107,7 +107,7 @@ internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: S
     !welcomeAlreadySeen && businessName.isBlank()
 
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SERVICES, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SERVICES, AGENDA, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
 
 internal data class MainActivityRetainedState(
     val unlocked: Boolean,
@@ -1130,6 +1130,7 @@ catch (error: Exception) {
                             val moreEntries = listOf(
                                 "Clientes" to Section.CUSTOMERS,
                                 "Servicios" to Section.SERVICES,
+                                "Agenda" to Section.AGENDA,
                                 "Proveedores" to Section.SUPPLIERS,
                                 "Compras" to Section.PURCHASES,
                                 "Devoluciones de ventas" to Section.RETURNS,
@@ -1145,6 +1146,7 @@ catch (error: Exception) {
                                 val menuIcon = when (destination) {
                                     Section.CUSTOMERS -> Icons.Filled.People
                                     Section.SERVICES -> Icons.Filled.Build
+                                    Section.AGENDA -> Icons.Filled.Event
                                     Section.SUPPLIERS -> Icons.Filled.Store
                                     Section.PURCHASES -> Icons.Filled.ShoppingBag
                                     Section.RETURNS -> Icons.Filled.Undo
@@ -1758,6 +1760,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     }
                     Section.SERVICES -> {
                         item { ServicesCatalogScreen(database.gestionProDao(), refresh) { refresh++ } }
+                    }
+                    Section.AGENDA -> {
+                        item { AgendaScreen(database.gestionProDao(), refresh) { refresh++ } }
                     }
                     Section.PRODUCTS -> {
                         item { ReportSectionHeader("Inventario y existencias") }
