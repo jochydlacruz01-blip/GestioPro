@@ -7,6 +7,7 @@ import { PurchaseOwnershipRepository } from "./repository.js";
 import { createRtdnHandler } from "./rtdn.js";
 import { loadPurchaseTokenKeyring } from "./token-crypto.js";
 import { closeServerAndRepository, parsePort } from "./lifecycle.js";
+import { postgresPoolOptions } from "./resource-limits.js";
 
 function required(name) {
   const value = process.env[name];
@@ -30,7 +31,11 @@ function loadPlayCredentials() {
 }
 
 const port = parsePort();
-const pool = new Pool({ connectionString: required("DATABASE_URL"), ssl: { rejectUnauthorized: true } });
+const pool = new Pool({
+  connectionString: required("DATABASE_URL"),
+  ssl: { rejectUnauthorized: true },
+  ...postgresPoolOptions(process.env)
+});
 pool.on("error", (error) => {
   process.stderr.write(`PostgreSQL pool error: ${error?.code ?? "UNKNOWN"}\n`);
 });
