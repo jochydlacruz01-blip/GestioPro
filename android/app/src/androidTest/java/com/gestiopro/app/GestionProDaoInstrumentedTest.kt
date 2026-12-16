@@ -6924,7 +6924,7 @@ class GestionProDaoInstrumentedTest {
             FROM payments WHERE saleId = 'legacy-service-sale:legacy-partial-31'
         """.trimIndent()).use { cursor ->
             assertTrue(cursor.moveToFirst())
-            listOf(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2))
+            listOf(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2))
         }
         assertEquals(listOf(8000L, -3000L, 3), paymentTotals)
 
