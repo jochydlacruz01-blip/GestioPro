@@ -27,6 +27,19 @@ export class PurchaseOwnershipRepository {
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
+
+      // Serialize ownership-graph changes for both ends of this edge. Without
+      // these transaction-scoped locks, a child claim and a late predecessor
+      // claim could each observe an incomplete graph and split one Play chain
+      // across two Firebase accounts.
+      const lockHashes = [...new Set([tokenHash, linkedHash].filter(Boolean))].sort();
+      for (const lockHash of lockHashes) {
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [lockHash]
+        );
+      }
+
       if (linkedHash) {
         const linkedOwner = await client.query(
           "SELECT firebase_uid FROM play_purchase_ownership WHERE purchase_token_sha256 = $1 FOR UPDATE",
