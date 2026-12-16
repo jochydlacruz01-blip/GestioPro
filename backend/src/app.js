@@ -25,7 +25,7 @@ export function createApp({ firebaseAuth, publisher, repository, rtdnHandler = n
       const result = await rtdnHandler(request.body);
       return response.status(200).json({ status: "processed", result });
     } catch (error) {
-      if (/OIDC|bearer token|identity is not authorized/i.test(error?.message ?? "")) {
+      if (error?.code === "UNAUTHORIZED_PUSH") {
         return response.status(401).json({ code: "UNAUTHORIZED_PUSH" });
       }
       if (/Invalid Pub\/Sub|Unexpected Android package|Unsupported or invalid subscription/i.test(error?.message ?? "")) {
