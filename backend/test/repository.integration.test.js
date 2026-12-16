@@ -83,6 +83,30 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       verification
     }), true, "the descendant owner may claim the late predecessor");
 
+    // Race a child-first claim against a late predecessor claim from another
+    // account. Transaction-scoped advisory locks must serialize both graph
+    // observations so exactly one account can own the connected chain.
+    const competingClaims = await Promise.all([
+      repository.claimOrUpdate({
+        purchaseToken: "integration-race-child",
+        linkedPurchaseToken: "integration-race-parent",
+        firebaseUid: "firebase-race-a",
+        verification
+      }),
+      repository.claimOrUpdate({
+        purchaseToken: "integration-race-parent",
+        firebaseUid: "firebase-race-b",
+        verification
+      })
+    ]);
+    assert.equal(competingClaims.filter(Boolean).length, 1);
+    const racedRows = await pool.query(
+      "SELECT firebase_uid FROM play_purchase_ownership WHERE purchase_token_sha256 IN ($1, $2)",
+      [hashPurchaseToken("integration-race-child"), hashPurchaseToken("integration-race-parent")]
+    );
+    assert.equal(new Set(racedRows.rows.map((row) => row.firebase_uid)).size, 1,
+      "concurrent predecessor/child claims cannot split ownership across accounts");
+
     const stored = await pool.query(
       "SELECT purchase_token_sha256, token_ciphertext FROM play_purchase_ownership WHERE purchase_token_sha256 = $1",
       [hashPurchaseToken("integration-token-a")]
