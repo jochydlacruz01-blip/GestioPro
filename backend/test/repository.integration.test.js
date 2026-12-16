@@ -63,6 +63,26 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       verification
     }), false, "a purchase token chain cannot contain a cycle");
 
+    // Google may first report a replacement whose predecessor is not yet
+    // present in our ledger. A later claim of that predecessor must inherit
+    // the descendant's account ownership.
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-child-first",
+      linkedPurchaseToken: "integration-parent-late",
+      firebaseUid: "firebase-user-a",
+      verification
+    }), true);
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-parent-late",
+      firebaseUid: "firebase-user-b",
+      verification
+    }), false, "a late predecessor claim cannot split a chain across accounts");
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-parent-late",
+      firebaseUid: "firebase-user-a",
+      verification
+    }), true, "the descendant owner may claim the late predecessor");
+
     const stored = await pool.query(
       "SELECT purchase_token_sha256, token_ciphertext FROM play_purchase_ownership WHERE purchase_token_sha256 = $1",
       [hashPurchaseToken("integration-token-a")]
