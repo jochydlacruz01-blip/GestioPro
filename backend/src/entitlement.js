@@ -46,13 +46,23 @@ export function mapPlaySubscription(subscription, now = new Date()) {
   // Falling back to another line item could incorrectly report renewal for this product.
   const autoRenewEnabled = allowedItem.autoRenewingPlan?.autoRenewEnabled ?? null;
 
+  let isFreeTrial = null;
+  const offerPhase = allowedItem.offerPhase;
+  if (offerPhase?.freeTrial && typeof offerPhase.freeTrial === "object") {
+    isFreeTrial = true;
+  } else if (offerPhase?.basePrice || offerPhase?.introductoryPrice) {
+    isFreeTrial = false;
+  } else if (offerPhase?.prorationPeriod?.originalOfferPhaseType) {
+    isFreeTrial = offerPhase.prorationPeriod.originalOfferPhaseType === "FREE_TRIAL";
+  }
+
   return {
     entitlement,
     productId: PRODUCT_ID,
     expiryTime,
     autoRenewEnabled,
-    // subscriptionsv2 does not expose the complete pricing phase. Do not guess trial status.
-    isFreeTrial: null,
+    // The current offer phase is authoritative; missing phase data remains unknown.
+    isFreeTrial,
     serverTime: now.toISOString(),
     readOnlyMode: !["ACTIVE", "CANCELLED_UNTIL_EXPIRY", "GRACE_PERIOD"].includes(entitlement)
   };
