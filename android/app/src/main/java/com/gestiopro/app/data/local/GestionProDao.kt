@@ -3513,6 +3513,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM appointments WHERE id = :appointmentId LIMIT 1")
     abstract suspend fun appointmentById(appointmentId: String): AppointmentEntity?
 
+    @Query("UPDATE appointments SET status = :status, updatedAt = :updatedAt WHERE id = :appointmentId")
+    abstract suspend fun updateAppointmentStatus(appointmentId: String, status: String, updatedAt: String): Int
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBusinessNote(note: BusinessNoteEntity)
 
