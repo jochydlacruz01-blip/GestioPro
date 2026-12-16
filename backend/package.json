@@ -15,7 +15,7 @@
     "express": "^5.1.0",
     "firebase-admin": "^14.7.0",
     "google-auth-library": "^9.15.1",
-    "googleapis": "^150.0.1",
+    "googleapis": "^191.0.0",
     "pg": "^8.16.3"
   }
 }
