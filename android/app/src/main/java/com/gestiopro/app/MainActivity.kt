@@ -4721,7 +4721,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             .toList()
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
-    EditorCard(title) {
+    EditorCard(if (isSale) "Venta inteligente" else title) {
+        if (isSale) {
+            Text(
+                "Productos y servicios en una sola venta · búsqueda rápida, lector de códigos y acceso a artículos recientes.",
+                color = Muted, fontSize = 12.sp, lineHeight = 16.sp
+            )
+        }
         Box {
             OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
