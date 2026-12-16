@@ -22,19 +22,27 @@ export function decodeRtdnMessage(envelope) {
     error.code = "INVALID_RTDN";
     throw error;
   }
-  const notification = payload.subscriptionNotification;
-  if (!notification || typeof notification.purchaseToken !== "string" ||
-      notification.purchaseToken.length < 1 || notification.purchaseToken.length > 4096 ||
-      notification.subscriptionId !== PRODUCT_ID) {
-    throw new Error("Unsupported or invalid subscription notification.");
-  }
   const messageId = envelope?.message?.messageId;
   if (typeof messageId !== "string" || messageId.length < 1 || messageId.length > 256) {
     const error = new Error("Invalid Pub/Sub message ID.");
     error.code = "INVALID_RTDN";
     throw error;
   }
-  return { payload, notification, messageId };
+
+  // Play Console sends this harmless event when an RTDN topic is configured.
+  if (payload.testNotification && typeof payload.testNotification === "object") {
+    return { payload, notification: null, messageId, isTestNotification: true };
+  }
+
+  const notification = payload.subscriptionNotification;
+  if (!notification || typeof notification.purchaseToken !== "string" ||
+      notification.purchaseToken.length < 1 || notification.purchaseToken.length > 4096 ||
+      notification.subscriptionId !== PRODUCT_ID) {
+    const error = new Error("Unsupported or invalid subscription notification.");
+    error.code = "INVALID_RTDN";
+    throw error;
+  }
+  return { payload, notification, messageId, isTestNotification: false };
 }
 
 export async function verifyPubSubPush(request, { audience, serviceAccountEmail }, client = oauthClient) {
@@ -63,7 +71,10 @@ export async function verifyPubSubPush(request, { audience, serviceAccountEmail 
 
 export function createRtdnHandler({ publisher, repository, clock = () => new Date() }) {
   return async function handleRtdn(envelope) {
-    const { notification, messageId } = decodeRtdnMessage(envelope);
+    const { notification, messageId, isTestNotification } = decodeRtdnMessage(envelope);
+    if (isTestNotification) {
+      return { processed: true, testNotification: true };
+    }
     const eventState = await repository.beginRtdnEvent({
       messageId,
       purchaseToken: notification.purchaseToken
