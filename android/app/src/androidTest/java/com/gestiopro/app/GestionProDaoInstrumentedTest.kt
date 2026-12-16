@@ -7515,6 +7515,8 @@ class GestionProDaoInstrumentedTest {
             updatedAt = timestamp
         ))
 
+        assertEquals(appointmentId, dao.completedUnbilledAppointments().single().id)
+
         val firstSale = sale("appointment-linked-sale-1", 1_500L)
         val firstLine = SaleServiceLineEntity(
             id = "appointment-linked-line-1",
@@ -7529,6 +7531,7 @@ class GestionProDaoInstrumentedTest {
         )
         dao.createSaleWithLines(firstSale, emptyList(), listOf(firstLine))
         assertEquals(firstSale.id, dao.saleServiceLineForAppointment(appointmentId)?.saleId)
+        assertTrue(dao.completedUnbilledAppointments().none { it.id == appointmentId })
 
         val secondSale = sale("appointment-linked-sale-2", 1_500L)
         val secondLine = firstLine.copy(id = "appointment-linked-line-2", saleId = secondSale.id)
@@ -7588,6 +7591,68 @@ class GestionProDaoInstrumentedTest {
         dao.cancelUnpaidPurchase(purchase.id, timestamp)
         assertEquals("cancelled", dao.purchaseById(purchase.id)?.status)
         assertEquals(0L, dao.findProduct(purchaseProduct.id)?.stockMilliUnits)
+    }
+
+    @Test
+    fun migrationThirtyTwoToThirtyThreePreservesLegacyAppointmentLinks() = runBlocking {
+        val timestamp = now()
+        val appointmentId = "migration-appointment-32"
+        dao.insertAppointment(AppointmentEntity(
+            id = appointmentId, customerId = null, serviceId = null,
+            title = "Cita histórica", scheduledAt = timestamp, durationMinutes = 30,
+            agreedPriceCents = 1_500L, status = "completed", notes = "",
+            createdAt = timestamp, updatedAt = timestamp
+        ))
+        dao.insertSale(sale("migration-sale-32", 1_500L))
+        dao.insertServiceCharge(ServiceChargeEntity(
+            id = "migration-charge-32", appointmentId = appointmentId,
+            serviceId = null, customerId = null, description = "Servicio histórico",
+            performedAt = timestamp, amountCents = 1_500L, costCents = 500L,
+            status = "open", createdAt = timestamp, updatedAt = timestamp
+        ))
+
+        val db = database.openHelper.writableDatabase
+        db.execSQL("PRAGMA foreign_keys=OFF")
+        db.execSQL("DROP TABLE sale_service_lines")
+        db.execSQL("""CREATE TABLE sale_service_lines (
+            id TEXT NOT NULL PRIMARY KEY,
+            saleId TEXT NOT NULL,
+            serviceId TEXT,
+            description TEXT NOT NULL,
+            quantityMilliUnits INTEGER NOT NULL CHECK(quantityMilliUnits > 0),
+            unitPriceCents INTEGER NOT NULL CHECK(unitPriceCents >= 0),
+            lineTotalCents INTEGER NOT NULL CHECK(lineTotalCents >= 0),
+            unitCostCents INTEGER,
+            legacyChargeId TEXT,
+            FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE CASCADE
+        )""")
+        db.execSQL("""
+            INSERT INTO sale_service_lines (
+                id, saleId, serviceId, description, quantityMilliUnits,
+                unitPriceCents, lineTotalCents, unitCostCents, legacyChargeId
+            ) VALUES (
+                'migration-line-32', 'migration-sale-32', NULL, 'Servicio histórico',
+                1000, 1500, 1500, 500, 'migration-charge-32'
+            )
+        """)
+        GestionProDatabase.MIGRATION_32_33.migrate(db)
+        db.execSQL("PRAGMA foreign_keys=ON")
+
+        val migrated = db.query("""
+            SELECT appointmentId, description, lineTotalCents, legacyChargeId
+            FROM sale_service_lines WHERE id = 'migration-line-32'
+        """).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getString(0), cursor.getString(1), cursor.getLong(2), cursor.getString(3))
+        }
+        assertEquals(listOf(appointmentId, "Servicio histórico", 1_500L, "migration-charge-32"), migrated)
+
+        val foreignKeys = db.query("PRAGMA foreign_key_list('sale_service_lines')").use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) add(cursor.getString(2) to cursor.getString(3))
+            }
+        }
+        assertTrue(foreignKeys.contains("appointments" to "appointmentId"))
     }
 
     @Test

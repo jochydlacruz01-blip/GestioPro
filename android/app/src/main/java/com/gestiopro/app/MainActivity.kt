@@ -5003,25 +5003,30 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     items(filteredServices, key = { it.id }) { service ->
                                         TextButton(
                                             onClick = {
-                                                val matchingAppointments = completedAppointments.filter { appointment ->
-                                                    (appointment.customerId == null ||
-                                                        (partyId.isNotBlank() && appointment.customerId == partyId)) &&
-                                                        (appointment.serviceId == null || appointment.serviceId == service.id)
+                                                val appointmentsForService = completedAppointments.filter {
+                                                    it.serviceId == null || it.serviceId == service.id
                                                 }
-                                                val eligibleAppointments = matchingAppointments.filter { appointment ->
-                                                    cart.none { it.appointmentId == appointment.id }
-                                                }
-                                                if (matchingAppointments.isNotEmpty()) {
-                                                    if (eligibleAppointments.isNotEmpty()) {
-                                                        appointmentServiceSelection = service
-                                                    } else {
-                                                        error = "La cita correspondiente ya está vinculada a una venta."
-                                                    }
+                                                if (partyId.isBlank() && appointmentsForService.any { it.customerId != null }) {
+                                                    error = "Selecciona el cliente antes de vincular una cita realizada."
                                                 } else {
-                                                    runCatching { cart = appendDraftServiceLine(cart, service); error = null }
-                                                        .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
-                                                    serviceExpanded = false
-                                                    serviceSearchQuery = ""
+                                                    val matchingAppointments = appointmentsForService.filter {
+                                                        it.customerId == null || it.customerId == partyId
+                                                    }
+                                                    val eligibleAppointments = matchingAppointments.filter { appointment ->
+                                                        cart.none { it.appointmentId == appointment.id }
+                                                    }
+                                                    if (matchingAppointments.isNotEmpty()) {
+                                                        if (eligibleAppointments.isNotEmpty()) {
+                                                            appointmentServiceSelection = service
+                                                        } else {
+                                                            error = "La cita correspondiente ya está vinculada a una venta."
+                                                        }
+                                                    } else {
+                                                        runCatching { cart = appendDraftServiceLine(cart, service); error = null }
+                                                            .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                                        serviceExpanded = false
+                                                        serviceSearchQuery = ""
+                                                    }
                                                 }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
