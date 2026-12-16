@@ -45,9 +45,9 @@ test("RTDN re-fetches Play state and updates only an already claimed token", asy
     }};
   }}}};
   const repository = {
-    async beginRtdnEvent(input) { calls.push(["begin", input]); return "CLAIMED"; },
-    async completeRtdnEvent(id) { calls.push(["complete", id]); return true; },
-    async failRtdnEvent(id) { calls.push(["fail", id]); },
+    async beginRtdnEvent(input) { calls.push(["begin", input]); return { status: "CLAIMED", leaseGeneration: 1 }; },
+    async completeRtdnEvent(id, generation) { calls.push(["complete", id, generation]); return true; },
+    async failRtdnEvent(id, generation) { calls.push(["fail", id, generation]); },
     async findPurchaseTokenForNotification(token) { calls.push(["lookup", token]); return token; },
     async updateFromNotification(input) { calls.push(["update", input]); return true; }
   };
@@ -67,7 +67,7 @@ test("RTDN for an unclaimed token never grants access", async () => {
     return { data: { subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", lineItems: [{ productId: "primordiasyn_subscription", expiryTime: "2027-01-01T00:00:00.000Z" }] }};
   }}}};
   const repository = {
-    async beginRtdnEvent() { return "CLAIMED"; },
+    async beginRtdnEvent() { return { status: "CLAIMED", leaseGeneration: 1 }; },
     async completeRtdnEvent() { return true; },
     async failRtdnEvent() {},
     async findPurchaseTokenForNotification() { return null; }
@@ -120,7 +120,7 @@ test("RTDN duplicate delivery is acknowledged without reprocessing", async () =>
   let playCalls = 0;
   const publisher = { purchases: { subscriptionsv2: { async get() { playCalls++; throw new Error("must not be called"); } } } };
   const repository = {
-    async beginRtdnEvent() { return "DUPLICATE"; }
+    async beginRtdnEvent() { return { status: "DUPLICATE" }; }
   };
   const handler = createRtdnHandler({ publisher, repository });
   assert.deepEqual(await handler(envelope(payload)), { processed: true, duplicate: true });
@@ -132,7 +132,7 @@ test("RTDN concurrent delivery requests retry instead of acknowledging in-flight
     packageName: "com.gestiopro.app",
     subscriptionNotification: { version: "1.0", notificationType: 2, purchaseToken: "purchase-token", subscriptionId: "primordiasyn_subscription" }
   };
-  const repository = { async beginRtdnEvent() { return "IN_PROGRESS"; } };
+  const repository = { async beginRtdnEvent() { return { status: "IN_PROGRESS" }; } };
   const handler = createRtdnHandler({ publisher: {}, repository });
   await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_RETRY");
 });
@@ -152,11 +152,11 @@ test("RTDN does not acknowledge an event when its durable completion write fails
     }};
   }}}};
   const repository = {
-    async beginRtdnEvent() { return "CLAIMED"; },
+    async beginRtdnEvent() { return { status: "CLAIMED", leaseGeneration: 1 }; },
     async findPurchaseTokenForNotification(token) { return token; },
     async updateFromNotification() { return true; },
     async completeRtdnEvent() { return false; },
-    async failRtdnEvent() { failed = true; }
+    async failRtdnEvent(id, generation) { failed = true; }
   };
   const handler = createRtdnHandler({ publisher, repository });
   await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_LEDGER_UPDATE_FAILED");
@@ -205,11 +205,11 @@ test("revocation RTDN reconciles against current Play state and disables expired
     }};
   }}}};
   const repository = {
-    async beginRtdnEvent(input) { calls.push(["begin", input]); return "CLAIMED"; },
+    async beginRtdnEvent(input) { calls.push(["begin", input]); return { status: "CLAIMED", leaseGeneration: 1 }; },
     async findPurchaseTokenForNotification(token) { calls.push(["lookup", token]); return token; },
     async updateFromNotification(input) { calls.push(["update", input]); return true; },
-    async completeRtdnEvent(id) { calls.push(["complete", id]); return true; },
-    async failRtdnEvent(id) { calls.push(["fail", id]); }
+    async completeRtdnEvent(id, generation) { calls.push(["complete", id, generation]); return true; },
+    async failRtdnEvent(id, generation) { calls.push(["fail", id, generation]); }
   };
   const handler = createRtdnHandler({
     publisher,
@@ -243,9 +243,9 @@ test("RTDN marks an owned token expired when Play returns permanent HTTP 410", a
     throw error;
   }}}};
   const repository = {
-    async beginRtdnEvent() { calls.push("begin"); return "CLAIMED"; },
+    async beginRtdnEvent() { calls.push("begin"); return { status: "CLAIMED", leaseGeneration: 1 }; },
     async findPurchaseTokenForNotification(token) { calls.push("lookup"); return token; },
-    async markExpiredFromNotification(token) { calls.push(["expire", token]); return true; },
+    async markExpiredFromNotification(token, lease) { calls.push(["expire", token, lease]); return true; },
     async completeRtdnEvent() { calls.push("complete"); return true; },
     async failRtdnEvent() { calls.push("fail"); }
   };
@@ -276,11 +276,11 @@ test("RTDN does not acknowledge HTTP 410 if the durable expiry update fails", as
     throw error;
   }}}};
   const repository = {
-    async beginRtdnEvent() { return "CLAIMED"; },
+    async beginRtdnEvent() { return { status: "CLAIMED", leaseGeneration: 1 }; },
     async findPurchaseTokenForNotification(token) { return token; },
     async markExpiredFromNotification() { return false; },
     async completeRtdnEvent() { throw new Error("must not complete"); },
-    async failRtdnEvent() { failed = true; }
+    async failRtdnEvent(id, generation) { failed = true; }
   };
   const handler = createRtdnHandler({ publisher, repository });
   await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_LEDGER_UPDATE_FAILED");
@@ -331,11 +331,11 @@ test("voided subscription notification re-fetches Play and persists revoked stat
     }};
   }}}};
   const repository = {
-    async beginRtdnEvent(input) { calls.push(["begin", input]); return "CLAIMED"; },
+    async beginRtdnEvent(input) { calls.push(["begin", input]); return { status: "CLAIMED", leaseGeneration: 1 }; },
     async findPurchaseTokenForNotification(token) { calls.push(["lookup", token]); return token; },
     async updateFromNotification(input) { calls.push(["update", input]); return true; },
-    async completeRtdnEvent(id) { calls.push(["complete", id]); return true; },
-    async failRtdnEvent(id) { calls.push(["fail", id]); }
+    async completeRtdnEvent(id, generation) { calls.push(["complete", id, generation]); return true; },
+    async failRtdnEvent(id, generation) { calls.push(["fail", id, generation]); }
   };
   const handler = createRtdnHandler({
     publisher,
@@ -376,7 +376,7 @@ test("voided prior renewal does not revoke a subscription that Play still report
     }};
   }}}};
   const repository = {
-    async beginRtdnEvent() { calls.push("begin"); return "CLAIMED"; },
+    async beginRtdnEvent() { calls.push("begin"); return { status: "CLAIMED", leaseGeneration: 1 }; },
     async findPurchaseTokenForNotification(token) { calls.push("lookup"); return token; },
     async updateFromNotification(input) { calls.push(["update", input]); return true; },
     async completeRtdnEvent() { calls.push("complete"); return true; },
