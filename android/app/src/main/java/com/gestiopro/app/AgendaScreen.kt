@@ -132,7 +132,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                     if (a.status != "completed" && a.status != "cancelled") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
-                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Servicio realizado. Registra el cobro por separado."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Realizado") }
+                            OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Cita marcada como realizada. Para cobrar, agrega el servicio desde Ventas."; onChanged() } }, modifier = Modifier.weight(1f)) { Text("Realizado") }
                             OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "cancelled", LocalDateTime.now().toString()) }; notice = "Cita cancelada."; onChanged() } }) { Text("Cancelar") }
                         }
                     }

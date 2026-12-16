@@ -2435,6 +2435,13 @@ abstract class GestionProDao {
                     line.lineTotalCents == calculateLineTotalCents(line.quantityMilliUnits, line.unitPriceCents) &&
                     (line.unitCostCents == null || line.unitCostCents >= 0L)
             }) { "El detalle de servicios contiene cantidades o importes inconsistentes." }
+            serviceLines.forEach { line ->
+                line.serviceId?.let { serviceId ->
+                    val service = serviceById(serviceId)
+                        ?: throw IllegalArgumentException("El servicio ya no existe: $serviceId")
+                    require(service.active) { "El servicio está archivado: ${service.name}" }
+                }
+            }
             require(lines.isNotEmpty() || serviceLines.isNotEmpty()) {
                 "Agrega al menos un producto o servicio a la venta."
             }
@@ -2539,9 +2546,7 @@ abstract class GestionProDao {
         val lines = saleLinesForSale(saleId)
         val quantities = aggregateQuantities(lines.map { it.productId to it.quantityMilliUnits })
         if (sale.status == "cancelled") {
-            require(quantities.isNotEmpty()) {
-                "La venta anulada no conserva sus líneas originales; no se puede validar el reintento."
-            }
+            if (quantities.isEmpty()) return
             val movements = cancellationMovements(saleId, "SALE_CANCEL")
             require(movements.size == quantities.size && movements.map { it.productId }.toSet() == quantities.keys) {
                 "La anulación existente no conserva un historial de inventario completo."
