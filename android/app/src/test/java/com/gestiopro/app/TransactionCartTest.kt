@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import com.gestiopro.app.data.local.ProductEntity
+import com.gestiopro.app.data.local.ServiceEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -15,6 +16,30 @@ class TransactionCartTest {
         stockMilliUnits = stockMilliUnits,
         updatedAt = "2026-12-06"
     )
+
+    @Test
+    fun serviceLinesKeepDistinctAppointmentLinksInTheUnifiedCart() {
+        val service = ServiceEntity(
+            id = "service-appointment-cart",
+            name = "Lavado",
+            category = "Belleza",
+            description = "",
+            priceCents = 2_500L,
+            estimatedCostCents = 800L,
+            durationMinutes = 30,
+            createdAt = "2026-12-16T10:00:00",
+            updatedAt = "2026-12-16T10:00:00"
+        )
+        val first = appendDraftServiceLine(emptyList(), service, appointmentId = "appointment-a")
+        val second = appendDraftServiceLine(first, service, appointmentId = "appointment-b")
+        val retry = appendDraftServiceLine(second, service, appointmentId = "appointment-a")
+
+        assertEquals(2, retry.size)
+        assertEquals("appointment-a", retry[0].appointmentId)
+        assertEquals("appointment-b", retry[1].appointmentId)
+        assertEquals(2_500L, retry[0].lineTotalCents)
+        assertEquals(2_500L, retry[1].lineTotalCents)
+    }
 
     @Test
     fun sameProductAtDifferentPricesKeepsSeparateAmounts() {

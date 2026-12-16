@@ -3815,6 +3815,17 @@ abstract class GestionProDao {
     @Query("SELECT * FROM appointments ORDER BY scheduledAt ASC, id ASC")
     abstract suspend fun allAppointments(): List<AppointmentEntity>
 
+    @Query("""
+        SELECT a.* FROM appointments a
+        WHERE a.status = 'completed'
+          AND NOT EXISTS (
+              SELECT 1 FROM sale_service_lines line
+              WHERE line.appointmentId = a.id
+          )
+        ORDER BY a.scheduledAt DESC, a.id DESC
+    """)
+    abstract suspend fun completedUnbilledAppointments(): List<AppointmentEntity>
+
     @Query("SELECT * FROM appointments WHERE id = :appointmentId LIMIT 1")
     abstract suspend fun appointmentById(appointmentId: String): AppointmentEntity?
 

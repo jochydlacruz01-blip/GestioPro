@@ -2147,7 +2147,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         quantityMilliUnits = item.quantityMilliUnits,
                                         unitPriceCents = item.unitPriceCents,
                                         lineTotalCents = item.lineTotalCents,
-                                        unitCostCents = item.unitCostCents
+                                        unitCostCents = item.unitCostCents,
+                                        appointmentId = item.appointmentId
                                     )
                                 }
                                 withContext(Dispatchers.IO) {
@@ -4437,7 +4438,8 @@ internal data class DraftTransactionLine(
     val unitPriceCents: Long,
     val serviceId: String? = null,
     val description: String = product?.name.orEmpty(),
-    val unitCostCents: Long? = product?.costCents
+    val unitCostCents: Long? = product?.costCents,
+    val appointmentId: String? = null
 ) {
     val lineTotalCents: Long get() = com.gestiopro.app.domain.calculateLineTotalCents(quantityMilliUnits, unitPriceCents)
 }
@@ -4481,18 +4483,22 @@ internal fun appendDraftServiceLine(
     cart: List<DraftTransactionLine>,
     service: ServiceEntity,
     quantityMilliUnits: Long = 1000L,
-    unitPriceCents: Long = service.priceCents
+    unitPriceCents: Long = service.priceCents,
+    appointmentId: String? = null
 ): List<DraftTransactionLine> {
     require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
     require(unitPriceCents > 0L) { "El precio del servicio debe ser mayor que cero." }
     val samePriceIndex = cart.indexOfFirst {
-        it.serviceId == service.id && it.unitPriceCents == unitPriceCents
+        it.serviceId == service.id &&
+            it.unitPriceCents == unitPriceCents &&
+            it.appointmentId == appointmentId
     }
     if (samePriceIndex < 0) {
         return cart + DraftTransactionLine(
             product = null, quantityMilliUnits = quantityMilliUnits,
             unitPriceCents = unitPriceCents, serviceId = service.id,
-            description = service.name, unitCostCents = service.estimatedCostCents
+            description = service.name, unitCostCents = service.estimatedCostCents,
+            appointmentId = appointmentId
         )
     }
     return cart.toMutableList().also { lines ->
@@ -4631,6 +4637,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var serviceExpanded by remember { mutableStateOf(false) }
     var serviceSearchQuery by rememberSaveable { mutableStateOf("") }
     var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
+    var completedAppointments by remember { mutableStateOf(emptyList<AppointmentEntity>()) }
+    var appointmentServiceSelection by remember { mutableStateOf<ServiceEntity?>(null) }
     var qtyText by rememberSaveable { mutableStateOf("1") }
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
@@ -4645,23 +4653,27 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var cart by rememberSaveable(
         stateSaver = listSaver<List<DraftTransactionLine>, String>(
             save = { lines: List<DraftTransactionLine> ->
-                lines.flatMap { line ->
+                listOf("V2") + lines.flatMap { line ->
                     listOf(
                         if (line.product != null) "PRODUCT" else "SERVICE",
                         line.product?.id ?: line.serviceId.orEmpty(),
                         line.description,
                         line.unitCostCents?.toString().orEmpty(),
                         line.quantityMilliUnits.toString(),
-                        line.unitPriceCents.toString()
+                        line.unitPriceCents.toString(),
+                        line.appointmentId.orEmpty()
                     )
                 }
             },
             restore = { saved: List<String> ->
-                saved.chunked(6).mapNotNull { fields ->
-                    if (fields.size != 6) return@mapNotNull null
+                val versionTwo = saved.firstOrNull() == "V2"
+                val chunks = if (versionTwo) saved.drop(1).chunked(7) else saved.chunked(6)
+                chunks.mapNotNull { fields ->
+                    if (fields.size != (if (versionTwo) 7 else 6)) return@mapNotNull null
                     val quantity = fields[4].toLongOrNull() ?: return@mapNotNull null
                     val price = fields[5].toLongOrNull() ?: return@mapNotNull null
                     val cost = fields[3].toLongOrNull()
+                    val appointmentId = if (versionTwo) fields[6].ifBlank { null } else null
                     when (fields[0]) {
                         "PRODUCT" -> {
                             val product = products.firstOrNull { it.id == fields[1] } ?: return@mapNotNull null
@@ -4669,7 +4681,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                         }
                         "SERVICE" -> DraftTransactionLine(
                             product = null, quantityMilliUnits = quantity, unitPriceCents = price,
-                            serviceId = fields[1], description = fields[2], unitCostCents = cost
+                            serviceId = fields[1], description = fields[2], unitCostCents = cost,
+                            appointmentId = appointmentId
                         )
                         else -> null
                     }
@@ -4687,6 +4700,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         } else emptyList()
         services = if (isSale) withContext(Dispatchers.IO) {
             runCatching { dao.allServices().filter { it.active } }.getOrDefault(emptyList())
+        } else emptyList()
+        completedAppointments = if (isSale) withContext(Dispatchers.IO) {
+            runCatching { dao.completedUnbilledAppointments() }.getOrDefault(emptyList())
         } else emptyList()
     }
     val context = LocalContext.current
@@ -4884,6 +4900,65 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
             }
         }
+        appointmentServiceSelection?.let { pendingService ->
+            val eligibleAppointments = completedAppointments.filter { appointment ->
+                (appointment.customerId == null ||
+                    (partyId.isNotBlank() && appointment.customerId == partyId)) &&
+                    (appointment.serviceId == null || appointment.serviceId == pendingService.id) &&
+                    cart.none { it.appointmentId == appointment.id }
+            }
+            AlertDialog(
+                onDismissRequest = { appointmentServiceSelection = null },
+                containerColor = Color(0xFF0B1934),
+                title = { Text("Vincular una cita realizada", color = Color.White) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
+                            color = Muted, fontSize = 13.sp
+                        )
+                        if (eligibleAppointments.isEmpty()) {
+                            Text("No hay citas completadas y disponibles para este cliente y servicio.", color = Muted, fontSize = 12.sp)
+                        } else {
+                            eligibleAppointments.take(8).forEach { appointment ->
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            cart = appendDraftServiceLine(cart, pendingService, appointmentId = appointment.id)
+                                            error = null
+                                        }.onFailure { error = it.message ?: "No se pudo vincular la cita." }
+                                        appointmentServiceSelection = null
+                                        serviceExpanded = false
+                                        serviceSearchQuery = ""
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(appointment.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "${appointment.scheduledAt.replace('T', ' ')} · ${appointment.durationMinutes} min",
+                                            color = Muted, fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        runCatching { cart = appendDraftServiceLine(cart, pendingService); error = null }
+                            .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                        appointmentServiceSelection = null
+                        serviceExpanded = false
+                        serviceSearchQuery = ""
+                    }) { Text("Agregar sin vincular", color = Color(0xFF08DFFF)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { appointmentServiceSelection = null }) { Text("Cancelar", color = Muted) }
+                }
+            )
+        }
         if (isSale) {
             OutlinedButton(
                 onClick = { serviceSearchQuery = ""; serviceExpanded = true },
@@ -4928,10 +5003,20 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     items(filteredServices, key = { it.id }) { service ->
                                         TextButton(
                                             onClick = {
-                                                runCatching { cart = appendDraftServiceLine(cart, service); error = null }
-                                                    .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
-                                                serviceExpanded = false
-                                                serviceSearchQuery = ""
+                                                val eligibleAppointments = completedAppointments.filter { appointment ->
+                                                    (appointment.customerId == null ||
+                                                        (partyId.isNotBlank() && appointment.customerId == partyId)) &&
+                                                        (appointment.serviceId == null || appointment.serviceId == service.id) &&
+                                                        cart.none { it.appointmentId == appointment.id }
+                                                }
+                                                if (eligibleAppointments.isNotEmpty()) {
+                                                    appointmentServiceSelection = service
+                                                } else {
+                                                    runCatching { cart = appendDraftServiceLine(cart, service); error = null }
+                                                        .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                                    serviceExpanded = false
+                                                    serviceSearchQuery = ""
+                                                }
                                             },
                                             modifier = Modifier.fillMaxWidth(),
                                             colors = ButtonDefaults.textButtonColors(contentColor = Color.White, containerColor = Color(0xFF102444)),
@@ -4987,7 +5072,12 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(item.description, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
-                        Text(if (item.product != null) "Producto · inventario" else "Servicio · sin descuento de existencias", color = Muted, fontSize = 10.sp)
+                        Text(
+                            if (item.product != null) "Producto · inventario"
+                            else if (item.appointmentId != null) "Servicio · cita vinculada"
+                            else "Servicio · sin descuento de existencias",
+                            color = Muted, fontSize = 10.sp
+                        )
                         Text(
                             quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
                             color = Muted,
