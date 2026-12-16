@@ -5,6 +5,7 @@ import { createApp } from "./app.js";
 import { createPlayPublisher } from "./play-api.js";
 import { PurchaseOwnershipRepository } from "./repository.js";
 import { createRtdnHandler } from "./rtdn.js";
+import { loadPurchaseTokenKeyring } from "./token-crypto.js";
 
 function required(name) {
   const value = process.env[name];
@@ -28,8 +29,8 @@ function loadPlayCredentials() {
 }
 
 const pool = new Pool({ connectionString: required("DATABASE_URL"), ssl: { rejectUnauthorized: true } });
-const encryptionKey = required("PURCHASE_TOKEN_ENCRYPTION_KEY_B64");
-const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
+const encryptionKeyring = loadPurchaseTokenKeyring(process.env);
+const repository = new PurchaseOwnershipRepository(pool, { encryptionKey: encryptionKeyring });
 const firebaseAuth = loadFirebaseAdmin();
 const publisher = createPlayPublisher({ credentials: loadPlayCredentials() });
 const rtdnHandler = createRtdnHandler({ publisher, repository });
