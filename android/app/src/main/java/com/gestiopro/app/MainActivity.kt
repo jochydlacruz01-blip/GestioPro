@@ -381,8 +381,8 @@ private fun GestionProApp(
         if (section == Section.PRODUCTION) {
             try {
                 val page = withContext(Dispatchers.IO) {
-                    val dao = database.gestionProDao()
-                    dao.productionBatchesPage(HISTORY_PAGE_SIZE, productionPageIndex * HISTORY_PAGE_SIZE) to dao.productionBatchCount()
+                    val reads = RoomEnterpriseOperationalReadDataSource(database.gestionProDao())
+                    reads.productionBatchesPage(HISTORY_PAGE_SIZE, productionPageIndex * HISTORY_PAGE_SIZE) to reads.productionBatchCount()
                 }
                 productionBatches = page.first
                 productionTotal = page.second
@@ -824,8 +824,8 @@ catch (error: Exception) {
     LaunchedEffect(refresh, stockMovementPage) {
         try {
             val pageResult = withContext(Dispatchers.IO) {
-                val dao = database.gestionProDao()
-                dao.stockMovementsPage(30, stockMovementPage * 30) to dao.stockMovementCount()
+                val reads = RoomEnterpriseOperationalReadDataSource(database.gestionProDao())
+                reads.stockMovementsPage(30, stockMovementPage * 30) to reads.stockMovementCount()
             }
             stockMovementHistory = pageResult.first
             stockMovementTotal = pageResult.second
@@ -855,6 +855,8 @@ catch (error: Exception) {
             val reportStart = selectedReportStart.toString()
             val reportEnd = selectedReportEnd.plusDays(1).toString()
             val dao = database.gestionProDao()
+            val reads = RoomEnterpriseOperationalReadDataSource(dao)
+            val history = RoomTransactionHistoryDataSource(dao)
             val reporting = RoomEnterpriseReportingDataSource(dao)
             val today = LocalDate.now()
             val monthStart = today.withDayOfMonth(1).toString()
@@ -866,19 +868,19 @@ catch (error: Exception) {
                 val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
                     summary = reporting.dashboardSummary(today.toString()),
-                    customers = dao.allCustomers(),
-                    products = dao.allProducts(),
-                    suppliers = dao.allSuppliers(),
-                    sales = dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE),
-                    purchases = dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE),
-                    expenses = dao.expensesBetween(monthStart, nextMonth),
-                    receivables = dao.openReceivables(),
-                    payables = dao.openPayables(),
-                    productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
+                    customers = reads.allCustomers(),
+                    products = reads.allProducts(),
+                    suppliers = reads.allSuppliers(),
+                    sales = reads.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE),
+                    purchases = reads.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE),
+                    expenses = reads.expensesBetween(monthStart, nextMonth),
+                    receivables = reads.openReceivables(),
+                    payables = reads.openPayables(),
+                    productDemand = reads.productDemandBetween(demandStart, today.plusDays(1).toString()),
                     report = reporting.periodReport(reportStart, reportEnd),
                     profit = reporting.periodProfit(reportStart, reportEnd),
-                    previousClosing = dao.periodClosingForMonth(previousMonth),
-                    closingHistory = dao.allPeriodClosings(),
+                    previousClosing = reads.periodClosingForMonth(previousMonth),
+                    closingHistory = reads.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
                     recentActivities = reporting.recentBusinessActivities(10),
                     monthlySalesHistory = salesHistory,
@@ -892,7 +894,7 @@ catch (error: Exception) {
             sales = loaded.sales
             purchases = loaded.purchases
             expenses = loaded.expenses
-            voidedExpenses = withContext(Dispatchers.IO) { dao.voidedExpensesBetween(monthStart, nextMonth) }
+            voidedExpenses = withContext(Dispatchers.IO) { reads.voidedExpensesBetween(monthStart, nextMonth) }
             receivables = loaded.receivables
             payables = loaded.payables
             productDemand = loaded.productDemand
@@ -1016,10 +1018,12 @@ catch (error: Exception) {
     LaunchedEffect(refresh, salesPageIndex, section) {
         try {
             val dao = database.gestionProDao()
+            val reads = RoomEnterpriseOperationalReadDataSource(dao)
+            val history = RoomTransactionHistoryDataSource(dao)
             val result = withContext(Dispatchers.IO) {
-                val rows = if (section == Section.RETURNS) dao.salesForReturnSelection()
-                    else dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
-                rows to dao.salesCount()
+                val rows = if (section == Section.RETURNS) history.salesForReturnSelection()
+                    else reads.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
+                rows to reads.salesCount()
             }
             sales = result.first
             salesTotal = result.second
@@ -1032,10 +1036,12 @@ catch (error: Exception) {
     LaunchedEffect(refresh, purchasesPageIndex, section) {
         try {
             val dao = database.gestionProDao()
+            val reads = RoomEnterpriseOperationalReadDataSource(dao)
+            val history = RoomTransactionHistoryDataSource(dao)
             val result = withContext(Dispatchers.IO) {
-                val rows = if (section == Section.PURCHASE_RETURNS) dao.purchasesForReturnSelection()
-                    else dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
-                rows to dao.purchasesCount()
+                val rows = if (section == Section.PURCHASE_RETURNS) history.purchasesForReturnSelection()
+                    else reads.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
+                rows to reads.purchasesCount()
             }
             purchases = result.first
             purchasesTotal = result.second
