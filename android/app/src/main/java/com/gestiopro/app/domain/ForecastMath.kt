@@ -128,30 +128,37 @@ fun forecastReplenishment(
     require(leadTimeDays in 1..365 && safetyStockDays in 0..365)
     require(planningHorizonDays in 1..365 && bufferPercent in 0..100)
 
-    val dailyDemand = java.math.BigDecimal.valueOf(soldLast90DaysMilliUnits)
-        .divide(java.math.BigDecimal.valueOf(90L), 12, java.math.RoundingMode.HALF_UP)
-    fun roundedUp(value: java.math.BigDecimal): Long =
-        value.setScale(0, java.math.RoundingMode.CEILING)
-            .min(java.math.BigDecimal.valueOf(Long.MAX_VALUE))
-            .longValueExact()
+    // Keep the 90-day rate as an exact rational value. Rounding the daily
+    // demand to a fixed decimal scale before applying ceil/floor can move an
+    // exact integer threshold by one unit for some valid sales histories.
+    val numerator = java.math.BigInteger.valueOf(soldLast90DaysMilliUnits)
+    val longMax = java.math.BigInteger.valueOf(Long.MAX_VALUE)
+    fun boundedLong(value: java.math.BigInteger): Long =
+        value.min(longMax).longValueExact()
+    fun ceilDivide(value: java.math.BigInteger, divisor: java.math.BigInteger): java.math.BigInteger {
+        if (value.signum() == 0) return java.math.BigInteger.ZERO
+        return value.add(divisor).subtract(java.math.BigInteger.ONE).divide(divisor)
+    }
 
     val reorderDays = leadTimeDays + safetyStockDays
     val targetDays = leadTimeDays + safetyStockDays + planningHorizonDays
-    val reorderPoint = roundedUp(dailyDemand.multiply(java.math.BigDecimal.valueOf(reorderDays.toLong())))
-    val target = roundedUp(
-        dailyDemand.multiply(java.math.BigDecimal.valueOf(targetDays.toLong()))
-            .multiply(java.math.BigDecimal.valueOf(100L + bufferPercent))
-            .divide(java.math.BigDecimal.valueOf(100L), 12, java.math.RoundingMode.HALF_UP)
-    )
+    val reorderPoint = boundedLong(ceilDivide(
+        numerator.multiply(java.math.BigInteger.valueOf(reorderDays.toLong())),
+        java.math.BigInteger.valueOf(90L)
+    ))
+    val target = boundedLong(ceilDivide(
+        numerator.multiply(java.math.BigInteger.valueOf(targetDays.toLong()))
+            .multiply(java.math.BigInteger.valueOf(100L + bufferPercent)),
+        java.math.BigInteger.valueOf(9_000L)
+    ))
     val suggested = if (currentStockMilliUnits <= reorderPoint) {
         (target - currentStockMilliUnits).coerceAtLeast(0L)
     } else 0L
-    val cover = if (dailyDemand.signum() == 0) null else {
-        java.math.BigDecimal.valueOf(currentStockMilliUnits)
-            .divide(dailyDemand, 0, java.math.RoundingMode.FLOOR)
-            .min(java.math.BigDecimal.valueOf(Long.MAX_VALUE))
-            .longValueExact()
-    }
+    val cover = if (soldLast90DaysMilliUnits == 0L) null else boundedLong(
+        java.math.BigInteger.valueOf(currentStockMilliUnits)
+            .multiply(java.math.BigInteger.valueOf(90L))
+            .divide(numerator)
+    )
     return ReplenishmentForecast(reorderPoint, target, suggested, cover)
 }
 

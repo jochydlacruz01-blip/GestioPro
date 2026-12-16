@@ -91,6 +91,22 @@ class ReplenishmentForecastTest {
     }
 
     @Test
+    fun exactIntegerDemandThresholdsDoNotGainAnExtraUnitFromDecimalRounding() {
+        val forecast = forecastReplenishment(
+            soldLast90DaysMilliUnits = 89L,
+            currentStockMilliUnits = 89L,
+            leadTimeDays = 83,
+            safetyStockDays = 7,
+            planningHorizonDays = 30,
+            bufferPercent = 20
+        )
+        assertEquals(89L, forecast.reorderPointMilliUnits)
+        assertEquals(143L, forecast.targetStockMilliUnits)
+        assertEquals(54L, forecast.suggestedOrderMilliUnits)
+        assertEquals(90L, forecast.daysOfCover)
+    }
+
+    @Test
     fun zeroDemandDoesNotCreateAnArtificialOrder() {
         val forecast = forecastReplenishment(0L, 5_000L, 7, 7)
         assertEquals(0L, forecast.suggestedOrderMilliUnits)
