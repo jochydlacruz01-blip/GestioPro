@@ -121,6 +121,18 @@ export class PurchaseOwnershipRepository {
     return result.rowCount === 1;
   }
 
+  async markExpiredFromNotification(purchaseToken) {
+    const tokenHash = hashPurchaseToken(purchaseToken);
+    const result = await this.pool.query(
+      `UPDATE play_purchase_ownership
+       SET entitlement = 'EXPIRED', auto_renew_enabled = FALSE, last_verified_at = NOW()
+       WHERE purchase_token_sha256 = $1
+       RETURNING firebase_uid`,
+      [tokenHash]
+    );
+    return result.rowCount === 1;
+  }
+
   async beginRtdnEvent({ messageId, purchaseToken }) {
     if (typeof messageId !== "string" || messageId.length < 1 || messageId.length > 256) {
       throw new TypeError("A valid Pub/Sub message ID is required.");
