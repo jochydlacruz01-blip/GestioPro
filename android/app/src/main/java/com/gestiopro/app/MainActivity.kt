@@ -2131,9 +2131,32 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 val total = Math.addExact(subtotal - discountCents, deliveryCents)
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
-                                val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
-                                message = "Venta registrada; inventario descontado."
+                                val lines = cart.mapNotNull { item ->
+                                    item.product?.let { product ->
+                                        SaleLineEntity(
+                                            UUID.randomUUID().toString(), id, product.id, item.description,
+                                            item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents,
+                                            product.costCents, product.costCents > 0L
+                                        )
+                                    }
+                                }
+                                val serviceLines = cart.filter { it.serviceId != null }.map { item ->
+                                    SaleServiceLineEntity(
+                                        id = UUID.randomUUID().toString(), saleId = id,
+                                        serviceId = item.serviceId, description = item.description,
+                                        quantityMilliUnits = item.quantityMilliUnits,
+                                        unitPriceCents = item.unitPriceCents,
+                                        lineTotalCents = item.lineTotalCents,
+                                        unitCostCents = item.unitCostCents
+                                    )
+                                }
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().createSaleWithInitialPayment(
+                                        sale, lines, cents(initialPayment), now, paymentMethod,
+                                        serviceLines = serviceLines
+                                    )
+                                }
+                                message = "Venta registrada; productos descontados y servicios incluidos."
                                 salesPageIndex = 0
                                 refresh++
                             }
@@ -2205,7 +2228,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
                                 val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
-                                val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
+                                val lines = cart.map { item ->
+                                    val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
+                                    PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
+                                }
                                 withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
@@ -4395,7 +4421,14 @@ catch (e: Exception) {
     }
 }
 
-internal data class DraftTransactionLine(val product: ProductEntity, val quantityMilliUnits: Long, val unitPriceCents: Long) {
+internal data class DraftTransactionLine(
+    val product: ProductEntity?,
+    val quantityMilliUnits: Long,
+    val unitPriceCents: Long,
+    val serviceId: String? = null,
+    val description: String = product?.name.orEmpty(),
+    val unitCostCents: Long? = product?.costCents
+) {
     val lineTotalCents: Long get() = com.gestiopro.app.domain.calculateLineTotalCents(quantityMilliUnits, unitPriceCents)
 }
 
@@ -4410,7 +4443,7 @@ internal fun appendDraftTransactionLine(
     require(unitPriceCents > 0L) { "El precio debe ser mayor que cero." }
 
     val existingQuantity = cart.asSequence()
-        .filter { it.product.id == product.id }
+        .filter { it.product?.id == product.id }
         .fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
     val combinedQuantity = Math.addExact(existingQuantity, quantityMilliUnits)
     if (isSale) {
@@ -4420,12 +4453,38 @@ internal fun appendDraftTransactionLine(
     }
 
     val samePriceIndex = cart.indexOfFirst {
-        it.product.id == product.id && it.unitPriceCents == unitPriceCents
+        it.product?.id == product.id && it.unitPriceCents == unitPriceCents
     }
     if (samePriceIndex < 0) {
         return cart + DraftTransactionLine(product, quantityMilliUnits, unitPriceCents)
     }
 
+    return cart.toMutableList().also { lines ->
+        val previous = lines[samePriceIndex]
+        lines[samePriceIndex] = previous.copy(
+            quantityMilliUnits = Math.addExact(previous.quantityMilliUnits, quantityMilliUnits)
+        )
+    }
+}
+
+internal fun appendDraftServiceLine(
+    cart: List<DraftTransactionLine>,
+    service: ServiceEntity,
+    quantityMilliUnits: Long = 1000L,
+    unitPriceCents: Long = service.priceCents
+): List<DraftTransactionLine> {
+    require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
+    require(unitPriceCents > 0L) { "El precio del servicio debe ser mayor que cero." }
+    val samePriceIndex = cart.indexOfFirst {
+        it.serviceId == service.id && it.unitPriceCents == unitPriceCents
+    }
+    if (samePriceIndex < 0) {
+        return cart + DraftTransactionLine(
+            product = null, quantityMilliUnits = quantityMilliUnits,
+            unitPriceCents = unitPriceCents, serviceId = service.id,
+            description = service.name, unitCostCents = service.estimatedCostCents
+        )
+    }
     return cart.toMutableList().also { lines ->
         val previous = lines[samePriceIndex]
         lines[samePriceIndex] = previous.copy(
@@ -4448,9 +4507,9 @@ internal fun adjustDraftTransactionLineQuantity(
     val updatedQuantity = Math.addExact(line.quantityMilliUnits, deltaMilliUnits)
     if (updatedQuantity <= 0L) return cart.toMutableList().also { it.removeAt(index) }
 
-    if (isSale) {
+    if (isSale && line.product != null) {
         val otherQuantity = cart.asSequence()
-            .filterIndexed { itemIndex, item -> itemIndex != index && item.product.id == line.product.id }
+            .filterIndexed { itemIndex, item -> itemIndex != index && item.product?.id == line.product.id }
             .fold(0L) { total, item -> Math.addExact(total, item.quantityMilliUnits) }
         require(Math.addExact(otherQuantity, updatedQuantity) <= line.product.stockMilliUnits) {
             "La cantidad supera la existencia disponible."
@@ -4559,6 +4618,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var productId by rememberSaveable { mutableStateOf("") }
     var productExpanded by remember { mutableStateOf(false) }
     var productSearchQuery by rememberSaveable { mutableStateOf("") }
+    var serviceExpanded by remember { mutableStateOf(false) }
+    var serviceSearchQuery by rememberSaveable { mutableStateOf("") }
+    var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
     var qtyText by rememberSaveable { mutableStateOf("1") }
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
@@ -4569,26 +4631,38 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
-    // Persist the transaction draft as primitive identifiers/amounts. Product entities
-    // are resolved against the current catalog after Activity recreation.
+    // Persist both product and service snapshots so a draft survives Activity recreation.
     var cart by rememberSaveable(
         stateSaver = listSaver<List<DraftTransactionLine>, String>(
             save = { lines: List<DraftTransactionLine> ->
                 lines.flatMap { line ->
                     listOf(
-                        line.product.id,
+                        if (line.product != null) "PRODUCT" else "SERVICE",
+                        line.product?.id ?: line.serviceId.orEmpty(),
+                        line.description,
+                        line.unitCostCents?.toString().orEmpty(),
                         line.quantityMilliUnits.toString(),
                         line.unitPriceCents.toString()
                     )
                 }
             },
             restore = { saved: List<String> ->
-                saved.chunked(3).mapNotNull { fields ->
-                    if (fields.size != 3) return@mapNotNull null
-                    val product = products.firstOrNull { it.id == fields[0] } ?: return@mapNotNull null
-                    val quantity = fields[1].toLongOrNull() ?: return@mapNotNull null
-                    val price = fields[2].toLongOrNull() ?: return@mapNotNull null
-                    DraftTransactionLine(product, quantity, price)
+                saved.chunked(6).mapNotNull { fields ->
+                    if (fields.size != 6) return@mapNotNull null
+                    val quantity = fields[4].toLongOrNull() ?: return@mapNotNull null
+                    val price = fields[5].toLongOrNull() ?: return@mapNotNull null
+                    val cost = fields[3].toLongOrNull()
+                    when (fields[0]) {
+                        "PRODUCT" -> {
+                            val product = products.firstOrNull { it.id == fields[1] } ?: return@mapNotNull null
+                            DraftTransactionLine(product, quantity, price)
+                        }
+                        "SERVICE" -> DraftTransactionLine(
+                            product = null, quantityMilliUnits = quantity, unitPriceCents = price,
+                            serviceId = fields[1], description = fields[2], unitCostCents = cost
+                        )
+                        else -> null
+                    }
                 }
             }
         )
@@ -4600,6 +4674,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     LaunchedEffect(isSale, products) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
             runCatching { dao.recentlySoldProducts(8) }.getOrDefault(emptyList())
+        } else emptyList()
+        services = if (isSale) withContext(Dispatchers.IO) {
+            runCatching { dao.allServices().filter { it.active } }.getOrDefault(emptyList())
         } else emptyList()
     }
     val context = LocalContext.current
@@ -4618,6 +4695,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
     }
     val selected = products.firstOrNull { it.id == productId }
+    val filteredServices = remember(services, serviceSearchQuery) {
+        val query = serviceSearchQuery.trim()
+        services.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.category.contains(query, ignoreCase = true) }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
     val filteredProducts = remember(products, productSearchQuery) {
         val query = productSearchQuery.trim()
         products.asSequence()
@@ -4783,6 +4865,57 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
             }
         }
+        if (isSale) {
+            Box {
+                OutlinedButton(
+                    onClick = { serviceSearchQuery = ""; serviceExpanded = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = services.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
+                ) { Text("Agregar servicio del catálogo", maxLines = 2, softWrap = true) }
+                DropdownMenu(
+                    expanded = serviceExpanded,
+                    onDismissRequest = { serviceExpanded = false },
+                    modifier = Modifier.heightIn(max = 420.dp)
+                ) {
+                    OutlinedTextField(
+                        value = serviceSearchQuery,
+                        onValueChange = { serviceSearchQuery = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        singleLine = true,
+                        placeholder = { Text("Buscar servicio") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
+                    )
+                    if (filteredServices.isEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("No hay servicios que coincidan.") },
+                            onClick = { serviceExpanded = false },
+                            enabled = false
+                        )
+                    } else {
+                        filteredServices.forEach { service ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(service.name, fontWeight = FontWeight.SemiBold)
+                                        Text(money(service.priceCents) + " · " + service.durationMinutes + " min", color = Muted, fontSize = 11.sp)
+                                    }
+                                },
+                                onClick = {
+                                    runCatching {
+                                        cart = appendDraftServiceLine(cart, service)
+                                        error = null
+                                    }.onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                    serviceExpanded = false
+                                    serviceSearchQuery = ""
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
         Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
         Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
         Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
@@ -4799,7 +4932,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold
         )
-        if (cart.isEmpty()) Text("Agrega productos para comenzar la operación.", color = Muted, fontSize = 12.sp)
+        if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
         cart.forEach { item ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -4813,7 +4946,8 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                        Text(item.description, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                        Text(if (item.product != null) "Producto · inventario" else "Servicio · sin descuento de existencias", color = Muted, fontSize = 10.sp)
                         Text(
                             quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
                             color = Muted,
