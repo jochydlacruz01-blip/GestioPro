@@ -1321,7 +1321,6 @@ abstract class GestionProDao {
           INNER JOIN sales s ON s.id = pay.saleId
           LEFT JOIN customers c ON c.id = s.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
-            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
