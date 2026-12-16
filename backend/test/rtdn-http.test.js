@@ -25,7 +25,7 @@ test("RTDN endpoint rejects invalid push identity", async () => {
     repository: {},
     rtdnHandler: async () => ({ processed: true }),
     rtdnAuth: { audience: "https://service.example/rtdn", serviceAccountEmail: "pubsub@example.iam.gserviceaccount.com" },
-    verifyRtdnPush: async () => { throw new Error("Pub/Sub push identity is not authorized."); }
+    verifyRtdnPush: async () => { const error = new Error("Pub/Sub push identity is not authorized."); error.code = "UNAUTHORIZED_PUSH"; throw error; }
   });
   const response = await request(app, { authorization: "Bearer invalid" });
   assert.equal(response.status, 401);
@@ -57,4 +57,18 @@ test("RTDN endpoint returns retryable status when processing fails", async () =>
   });
   const response = await request(app, { authorization: "Bearer valid" });
   assert.equal(response.status, 503);
+});
+
+test("RTDN endpoint rejects malformed decoded notification without retrying", async () => {
+  const app = createApp({
+    firebaseAuth: {},
+    publisher: {},
+    repository: {},
+    rtdnHandler: async () => { const error = new Error("Invalid Pub/Sub JSON payload."); error.code = "INVALID_RTDN"; throw error; },
+    rtdnAuth: { audience: "https://service.example/rtdn", serviceAccountEmail: "pubsub@example.iam.gserviceaccount.com" },
+    verifyRtdnPush: async () => ({ email: "pubsub@example.iam.gserviceaccount.com" })
+  });
+  const response = await request(app, { authorization: "Bearer valid" });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "INVALID_NOTIFICATION");
 });
