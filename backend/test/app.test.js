@@ -14,7 +14,7 @@ async function withServer(app, run) {
   }
 }
 
-function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false } = {}) {
+function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPending = false, databaseReady = true } = {}) {
   const calls = { uid: null, token: null, linkedToken: null, claims: 0, acknowledgements: 0 };
   const firebaseAuth = {
     async verifyIdToken(token, checkRevoked) {
@@ -49,6 +49,10 @@ function fixture({ owned = true, linkedPurchaseToken = null, acknowledgementPend
     }
   };
   const repository = {
+    async checkConnection() {
+      if (!databaseReady) throw new Error("database unavailable");
+      return true;
+    },
     async claimOrUpdate(input) {
       calls.uid = input.firebaseUid;
       calls.linkedToken = input.linkedPurchaseToken;
@@ -158,5 +162,25 @@ test("purchase ownership conflict is rejected before acknowledgement", async () 
     });
     assert.equal(response.status, 403);
     assert.equal(calls.acknowledgements, 0);
+  });
+});
+
+test("readiness probe reports database availability without changing liveness", async () => {
+  const ready = fixture();
+  await withServer(ready.app, async (base) => {
+    const health = await fetch(`${base}/healthz`);
+    const readiness = await fetch(`${base}/readyz`);
+    assert.equal(health.status, 200);
+    assert.equal(readiness.status, 200);
+    assert.equal((await readiness.json()).status, "ready");
+  });
+
+  const unavailable = fixture({ databaseReady: false });
+  await withServer(unavailable.app, async (base) => {
+    const health = await fetch(`${base}/healthz`);
+    const readiness = await fetch(`${base}/readyz`);
+    assert.equal(health.status, 200);
+    assert.equal(readiness.status, 503);
+    assert.deepEqual(await readiness.json(), { status: "not_ready", dependency: "database" });
   });
 });
