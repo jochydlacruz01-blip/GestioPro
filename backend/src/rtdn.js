@@ -34,6 +34,26 @@ export function decodeRtdnMessage(envelope) {
     return { payload, notification: null, messageId, isTestNotification: true };
   }
 
+  const voided = payload.voidedPurchaseNotification;
+  if (voided !== undefined) {
+    if (!voided || typeof voided.purchaseToken !== "string" ||
+        voided.purchaseToken.length < 1 || voided.purchaseToken.length > 4096 ||
+        voided.productType !== 1 ||
+        ![1, 2].includes(voided.refundType) ||
+        (voided.orderId !== undefined && typeof voided.orderId !== "string")) {
+      const error = new Error("Unsupported or invalid voided subscription notification.");
+      error.code = "INVALID_RTDN";
+      throw error;
+    }
+    return {
+      payload,
+      notification: { purchaseToken: voided.purchaseToken },
+      messageId,
+      isTestNotification: false,
+      isVoidedPurchase: true
+    };
+  }
+
   const notification = payload.subscriptionNotification;
   if (!notification || typeof notification.purchaseToken !== "string" ||
       notification.purchaseToken.length < 1 || notification.purchaseToken.length > 4096 ||
@@ -42,7 +62,7 @@ export function decodeRtdnMessage(envelope) {
     error.code = "INVALID_RTDN";
     throw error;
   }
-  return { payload, notification, messageId, isTestNotification: false };
+  return { payload, notification, messageId, isTestNotification: false, isVoidedPurchase: false };
 }
 
 export async function verifyPubSubPush(request, { audience, serviceAccountEmail }, client = oauthClient) {
@@ -73,7 +93,7 @@ export async function verifyPubSubPush(request, { audience, serviceAccountEmail 
 
 export function createRtdnHandler({ publisher, repository, clock = () => new Date() }) {
   return async function handleRtdn(envelope) {
-    const { notification, messageId, isTestNotification } = decodeRtdnMessage(envelope);
+    const { notification, messageId, isTestNotification, isVoidedPurchase } = decodeRtdnMessage(envelope);
     if (isTestNotification) {
       return { processed: true, testNotification: true };
     }
@@ -139,9 +159,15 @@ export function createRtdnHandler({ publisher, repository, clock = () => new Dat
         await completeEvent();
         return { processed: false, reason: "OWNERSHIP_NOT_FOUND" };
       }
-      await acknowledgeIfRequired(publisher, subscription, notification.purchaseToken);
+      if (!isVoidedPurchase) {
+        await acknowledgeIfRequired(publisher, subscription, notification.purchaseToken);
+      }
       await completeEvent();
-      return { processed: true, entitlement: verification.entitlement };
+      return {
+        processed: true,
+        entitlement: verification.entitlement,
+        ...(isVoidedPurchase ? { voidedPurchaseReconciled: true } : {})
+      };
     } catch (error) {
       await repository.failRtdnEvent(messageId, error?.code ?? "PROCESSING_FAILED").catch(() => {});
       throw error;
