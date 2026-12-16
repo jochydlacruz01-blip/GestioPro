@@ -1331,7 +1331,6 @@ abstract class GestionProDao {
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
-            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1354,7 +1353,6 @@ abstract class GestionProDao {
           FROM customer_opening_balance_payments pay
           INNER JOIN customers c ON c.id = pay.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
-            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1368,7 +1366,6 @@ abstract class GestionProDao {
           INNER JOIN purchases p ON p.id = pay.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
-            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
