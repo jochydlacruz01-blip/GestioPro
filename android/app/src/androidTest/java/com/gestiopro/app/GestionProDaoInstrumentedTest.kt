@@ -6868,6 +6868,90 @@ class GestionProDaoInstrumentedTest {
 
 
     @Test
+    fun migrationThirtyOneToThirtyTwoConvertsLegacyServiceChargesPaymentsAndReversalsOnce() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("PRAGMA foreign_keys=OFF")
+        db.execSQL("DROP TABLE IF EXISTS sale_service_lines")
+        db.execSQL("""
+            INSERT INTO service_charges (
+                id, appointmentId, serviceId, customerId, description, performedAt,
+                amountCents, costCents, status, createdAt, updatedAt
+            ) VALUES
+                ('legacy-open-31', NULL, NULL, NULL, 'Lavado histórico', '2026-11-01T10:00:00',
+                 10000, 3000, 'open', '2026-11-01T10:00:00', '2026-11-01T10:00:00'),
+                ('legacy-partial-31', NULL, NULL, NULL, 'Maquillaje histórico', '2026-11-02T10:00:00',
+                 20000, NULL, 'partially_paid', '2026-11-02T10:00:00', '2026-11-02T10:00:00'),
+                ('legacy-voided-31', NULL, NULL, NULL, 'Cargo anulado', '2026-11-03T10:00:00',
+                 7000, 2000, 'voided', '2026-11-03T10:00:00', '2026-11-03T10:00:00')
+        """.trimIndent())
+        db.execSQL("""
+            INSERT INTO service_payments (
+                id, chargeId, amountCents, paymentMethod, paidAt, note, externalReference,
+                reversedAt, reversalReason
+            ) VALUES
+                ('legacy-payment-active-31', 'legacy-partial-31', 5000, 'Efectivo',
+                 '2026-11-02T11:00:00', 'Abono conservado', NULL, NULL, NULL),
+                ('legacy-payment-reversed-31', 'legacy-partial-31', 3000, 'Transferencia',
+                 '2026-11-02T12:00:00', 'Abono revertido', NULL, '2026-11-02T13:00:00', 'Error de importe')
+        """.trimIndent())
+
+        GestionProDatabase.MIGRATION_31_32.migrate(db)
+
+        val converted = db.query("""
+            SELECT id, totalCents, paidCents, balanceCents, status
+            FROM sales WHERE id = 'legacy-service-sale:legacy-partial-31'
+        """.trimIndent()).use { cursor ->
+            assertTrue("El cargo histórico debe convertirse en una venta.", cursor.moveToFirst())
+            listOf(cursor.getString(0), cursor.getLong(1), cursor.getLong(2),
+                cursor.getLong(3), cursor.getString(4))
+        }
+        assertEquals(listOf("legacy-service-sale:legacy-partial-31", 20000L, 5000L, 15000L, "partial"), converted)
+
+        val line = db.query("""
+            SELECT description, quantityMilliUnits, lineTotalCents, unitCostCents, legacyChargeId
+            FROM sale_service_lines WHERE legacyChargeId = 'legacy-partial-31'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getString(0), cursor.getLong(1), cursor.getLong(2),
+                if (cursor.isNull(3)) null else cursor.getLong(3), cursor.getString(4))
+        }
+        assertEquals(listOf("Maquillaje histórico", 1000L, 20000L, null, "legacy-partial-31"), line)
+
+        val paymentTotals = db.query("""
+            SELECT SUM(CASE WHEN amountCents > 0 THEN amountCents ELSE 0 END),
+                   SUM(CASE WHEN amountCents < 0 THEN amountCents ELSE 0 END),
+                   COUNT(*)
+            FROM payments WHERE saleId = 'legacy-service-sale:legacy-partial-31'
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getLong(0), cursor.getLong(1), cursor.getInt(2))
+        }
+        assertEquals(listOf(8000L, -3000L, 3), paymentTotals)
+
+        val openSaleCount = db.query("""
+            SELECT COUNT(*) FROM sales WHERE id = 'legacy-service-sale:legacy-open-31'
+        """.trimIndent()).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        val voidedSaleCount = db.query("""
+            SELECT COUNT(*) FROM sales WHERE id = 'legacy-service-sale:legacy-voided-31'
+        """.trimIndent()).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        assertEquals(1, openSaleCount)
+        assertEquals(0, voidedSaleCount)
+
+        // Re-running the migration must not duplicate invoices, lines, payments or reversals.
+        GestionProDatabase.MIGRATION_31_32.migrate(db)
+        val rowCounts = db.query("""
+            SELECT
+                (SELECT COUNT(*) FROM sales WHERE id LIKE 'legacy-service-sale:%'),
+                (SELECT COUNT(*) FROM sale_service_lines WHERE legacyChargeId IS NOT NULL),
+                (SELECT COUNT(*) FROM payments WHERE externalReference LIKE 'LEGACY_SERVICE_%')
+        """.trimIndent()).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            listOf(cursor.getInt(0), cursor.getInt(1), cursor.getInt(2))
+        }
+        assertEquals(listOf(2, 2, 3), rowCounts)
+    }
+
+    @Test
     fun migrationTwentyEightToTwentyNineCreatesServicesAgendaNotesAndIndependentFlags() {
         val helper = MigrationTestHelper(
             InstrumentationRegistry.getInstrumentation(),
