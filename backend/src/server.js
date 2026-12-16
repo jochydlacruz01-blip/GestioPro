@@ -32,7 +32,7 @@ function loadPlayCredentials() {
 const port = parsePort();
 const pool = new Pool({ connectionString: required("DATABASE_URL"), ssl: { rejectUnauthorized: true } });
 pool.on("error", (error) => {
-  process.stderr.write(`PostgreSQL pool error: ${error?.code ?? "UNKNOWN"}\\n`);
+  process.stderr.write(`PostgreSQL pool error: ${error?.code ?? "UNKNOWN"}\n`);
 });
 const encryptionKeyring = loadPurchaseTokenKeyring(process.env);
 const repository = new PurchaseOwnershipRepository(pool, { encryptionKey: encryptionKeyring });
@@ -49,17 +49,23 @@ const app = createApp({
     serviceAccountEmail: required("PUBSUB_PUSH_SERVICE_ACCOUNT_EMAIL")
   }
 });
-const port = Number(process.env.PORT ?? 8080);
 
 const server = app.listen(port, "0.0.0.0", () => {
   process.stdout.write(`PrimordiaSyn billing verification service listening on port ${port}\n`);
 });
 
-async function shutdown() {
-  server.close(async () => {
-    await repository.close();
-    process.exit(0);
-  });
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  process.stdout.write(`Received ${signal}; shutting down gracefully\n`);
+  try {
+    await closeServerAndRepository({ server, repository });
+    process.exitCode = 0;
+  } catch (error) {
+    process.stderr.write(`Graceful shutdown failed: ${error?.message ?? "unknown error"}\n`);
+    process.exitCode = 1;
+  }
 }
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+process.on("SIGTERM", () => { void shutdown("SIGTERM"); });
+process.on("SIGINT", () => { void shutdown("SIGINT"); });
