@@ -6946,6 +6946,72 @@ class GestionProDaoInstrumentedTest {
         }
     }
 
+
+
+    @Test
+    fun serviceChargeRequiresCompletedAppointmentAndPaymentsAreReversibleWithoutDeletingHistory() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "service-ledger-customer", name = "Cliente servicio",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertService(ServiceEntity(
+            id = "service-ledger-catalog", name = "Mantenimiento",
+            category = "General", description = "Servicio de mantenimiento",
+            priceCents = 10_000L, estimatedCostCents = null, durationMinutes = 45,
+            createdAt = timestamp, updatedAt = timestamp
+        ))
+        dao.insertAppointment(AppointmentEntity(
+            id = "service-ledger-appointment", customerId = "service-ledger-customer",
+            serviceId = "service-ledger-catalog", title = "Mantenimiento",
+            scheduledAt = timestamp, durationMinutes = 45, agreedPriceCents = 10_000L,
+            status = "confirmed", notes = "", createdAt = timestamp, updatedAt = timestamp
+        ))
+        val charge = ServiceChargeEntity(
+            id = "service-ledger-charge", appointmentId = "service-ledger-appointment",
+            serviceId = "service-ledger-catalog", customerId = "service-ledger-customer",
+            description = "Mantenimiento realizado", performedAt = timestamp,
+            amountCents = 10_000L, costCents = null, status = "open",
+            createdAt = timestamp, updatedAt = timestamp
+        )
+
+        assertTrue("Una cita confirmada no puede generar ingreso.", runCatching {
+            dao.recordPerformedServiceCharge(charge)
+        }.isFailure)
+        dao.updateAppointmentStatus("service-ledger-appointment", "completed", timestamp)
+        dao.recordPerformedServiceCharge(charge)
+        assertTrue("No debe duplicarse el cargo de una misma cita.", runCatching {
+            dao.recordPerformedServiceCharge(charge.copy(id = "service-ledger-charge-duplicate"))
+        }.isFailure)
+
+        val first = dao.registerServicePayment(
+            charge.id, 3_000L, timestamp, "Primer abono",
+            externalReference = "service-ledger-payment-1", paymentMethod = "Efectivo"
+        )
+        assertTrue(first is PaymentValidation.Accepted)
+        val second = dao.registerServicePayment(
+            charge.id, 7_000L, timestamp, "Pago final",
+            externalReference = "service-ledger-payment-2", paymentMethod = "Transferencia"
+        )
+        assertTrue(second is PaymentValidation.Accepted)
+        assertEquals("paid", dao.serviceChargeById(charge.id)?.status)
+
+        val excess = dao.registerServicePayment(
+            charge.id, 1L, timestamp, "Intento de exceso"
+        )
+        assertTrue("No se debe permitir cobrar por encima del cargo.", excess is PaymentValidation.Overpayment)
+
+        val originalPayment = dao.servicePaymentByExternalReference("service-ledger-payment-1")
+            ?: throw AssertionError("El abono original debe conservarse.")
+        assertTrue(dao.reverseServicePayment(originalPayment.id, timestamp, "Devolución al cliente"))
+        assertEquals("partially_paid", dao.serviceChargeById(charge.id)?.status)
+        assertEquals(7_000L, dao.netServicePaymentsCents(charge.id))
+        assertEquals(timestamp, dao.servicePaymentById(originalPayment.id)?.reversedAt)
+        assertEquals("Devolución al cliente", dao.servicePaymentById(originalPayment.id)?.reversalReason)
+        assertTrue("Reintentar el mismo reverso debe ser idempotente.", dao.reverseServicePayment(
+            originalPayment.id, timestamp, "Devolución al cliente"
+        ))
+    }
 }
 
 /**
