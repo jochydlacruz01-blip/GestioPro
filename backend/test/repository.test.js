@@ -87,3 +87,30 @@ test("legacy purchase row without encrypted token is safely treated as unclaimed
   const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
   assert.equal(await repository.findPurchaseTokenForNotification("legacy-token"), null);
 });
+
+test("purchase token cannot link to itself", async () => {
+  const pool = fakePool();
+  const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
+  const result = await repository.claimOrUpdate({
+    purchaseToken: "same-token",
+    linkedPurchaseToken: "same-token",
+    firebaseUid: "user-a",
+    verification
+  });
+  assert.equal(result, false);
+  assert.equal(pool.statements.length, 0);
+});
+
+test("purchase claim requires a non-empty token and authenticated UID", async () => {
+  const pool = fakePool();
+  const repository = new PurchaseOwnershipRepository(pool, { encryptionKey });
+  await assert.rejects(
+    repository.claimOrUpdate({ purchaseToken: "", firebaseUid: "user-a", verification }),
+    TypeError
+  );
+  await assert.rejects(
+    repository.claimOrUpdate({ purchaseToken: "token", firebaseUid: "", verification }),
+    TypeError
+  );
+  assert.equal(pool.statements.length, 0);
+});
