@@ -7680,6 +7680,42 @@ class GestionProDaoInstrumentedTest {
             dao.createSaleWithLines(pendingSale, emptyList(), listOf(pendingLine))
         }.isFailure)
         assertEquals(null, dao.findSale(pendingSale.id))
+
+        // A completed appointment owned by customer A must never be billed to customer B.
+        dao.insertCustomer(CustomerEntity(
+            id = "appointment-owner-a", name = "Cliente A", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "appointment-owner-b", name = "Cliente B", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertAppointment(AppointmentEntity(
+            id = "appointment-customer-mismatch",
+            customerId = "appointment-owner-a",
+            serviceId = null,
+            title = "Servicio de Cliente A",
+            scheduledAt = timestamp,
+            durationMinutes = 30,
+            agreedPriceCents = 1_000L,
+            status = "completed",
+            notes = "",
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        val wrongCustomerSale = sale("appointment-wrong-customer-sale", 1_000L)
+            .copy(customerId = "appointment-owner-b")
+        val wrongCustomerLine = SaleServiceLineEntity(
+            "appointment-wrong-customer-line", wrongCustomerSale.id, null,
+            "Servicio de Cliente A", 1_000L, 1_000L, 1_000L, 0L,
+            appointmentId = "appointment-customer-mismatch"
+        )
+        val mismatch = runCatching {
+            dao.createSaleWithLines(wrongCustomerSale, emptyList(), listOf(wrongCustomerLine))
+        }
+        assertTrue("Una cita no puede facturarse a un cliente distinto.", mismatch.isFailure)
+        assertEquals(null, dao.findSale(wrongCustomerSale.id))
+        assertEquals(null, dao.saleServiceLineForAppointment("appointment-customer-mismatch"))
     }
 
     @Test
