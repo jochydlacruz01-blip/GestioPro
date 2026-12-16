@@ -7594,6 +7594,65 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun partialPaymentReversalsStillBlockSaleAndPurchaseCancellation() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        val sale = sale("cancel-with-net-sale-payment", 10_000L)
+        dao.createSaleWithLines(sale, listOf(saleLine(sale.id)))
+        assertTrue(dao.registerPayment(sale.id, 4_000L, timestamp, "Primer abono") is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment(sale.id, 2_000L, timestamp, "Segundo abono") is PaymentValidation.Accepted)
+        val firstSalePayment = dao.paymentsForSale(sale.id).first()
+        assertTrue(dao.reverseSalePayment(firstSalePayment.id, timestamp, "Reversión del primer abono"))
+        assertEquals(2_000L, dao.netSalePaymentsCents(sale.id))
+        assertTrue("No se anula una venta que conserva pagos netos.", runCatching {
+            dao.cancelUnpaidSale(sale.id, timestamp)
+        }.isFailure)
+        assertEquals("open", dao.saleById(sale.id)?.status)
+        assertEquals(1_000L, dao.findProduct("product-1")?.stockMilliUnits)
+
+        val purchaseProduct = product(stock = 0L).copy(
+            id = "cancel-with-net-purchase-payment-product",
+            sku = "CANCEL-NET-PURCHASE"
+        )
+        dao.createProductWithOpeningStock(purchaseProduct)
+        val purchase = PurchaseEntity(
+            id = "cancel-with-net-purchase-payment",
+            supplierId = null,
+            subtotalCents = 5_000L,
+            discountCents = 0L,
+            totalCents = 5_000L,
+            paidCents = 0L,
+            balanceCents = 5_000L,
+            status = "open",
+            createdAt = timestamp
+        )
+        val purchaseLine = PurchaseLineEntity(
+            id = "cancel-with-net-purchase-payment-line",
+            purchaseId = purchase.id,
+            productId = purchaseProduct.id,
+            description = purchaseProduct.name,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = 5_000L,
+            lineTotalCents = 5_000L
+        )
+        dao.createPurchaseWithLines(purchase, listOf(purchaseLine))
+        assertTrue(dao.registerSupplierPayment(
+            purchase.id, 2_000L, timestamp, "Primer abono"
+        ) is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment(
+            purchase.id, 1_000L, timestamp, "Segundo abono"
+        ) is PaymentValidation.Accepted)
+        val firstSupplierPayment = dao.supplierPaymentsForPurchase(purchase.id).first()
+        assertTrue(dao.reverseSupplierPayment(firstSupplierPayment.id, timestamp, "Reversión del primer abono"))
+        assertEquals(1_000L, dao.netPurchasePaymentsCents(purchase.id))
+        assertTrue("No se anula una compra que conserva pagos netos.", runCatching {
+            dao.cancelUnpaidPurchase(purchase.id, timestamp)
+        }.isFailure)
+        assertEquals("open", dao.purchaseById(purchase.id)?.status)
+        assertEquals(1_000L, dao.findProduct(purchaseProduct.id)?.stockMilliUnits)
+    }
+
+    @Test
     fun migrationThirtyTwoToThirtyThreePreservesLegacyAppointmentLinks() = runBlocking {
         val timestamp = now()
         val appointmentId = "migration-appointment-32"
