@@ -184,3 +184,21 @@ test("readiness probe reports database availability without changing liveness", 
     assert.deepEqual(await readiness.json(), { status: "not_ready", dependency: "database" });
   });
 });
+
+
+test("oversized JSON bodies are rejected with HTTP 413 before route handling", async () => {
+  const { app, calls } = fixture();
+  await withServer(app, async (base) => {
+    const response = await fetch(`${base}/v1/google-play/subscriptions/verify`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer valid-firebase-id-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ purchaseToken: "x".repeat(70 * 1024) })
+    });
+    assert.equal(response.status, 413);
+    assert.equal((await response.json()).code, "PAYLOAD_TOO_LARGE");
+    assert.equal(calls.claims, 0);
+  });
+});
