@@ -115,6 +115,42 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       messageId: "integration-rtdn-1",
       purchaseToken: "different-token"
     }), "CONFLICT");
+
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-retry",
+      purchaseToken: "integration-token-a"
+    }), "CLAIMED");
+    await repository.failRtdnEvent("integration-rtdn-retry", "TEMPORARY_PLAY_API_FAILURE");
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-retry",
+      purchaseToken: "integration-token-a"
+    }), "CLAIMED", "a failed RTDN event can be retried");
+    const retryRow = await pool.query(
+      "SELECT attempts, processing_status, last_error_code FROM play_rtdn_event_ledger WHERE message_id = $1",
+      ["integration-rtdn-retry"]
+    );
+    assert.equal(retryRow.rows[0].attempts, 2);
+    assert.equal(retryRow.rows[0].processing_status, "PROCESSING");
+    assert.equal(retryRow.rows[0].last_error_code, null);
+
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-stale",
+      purchaseToken: "integration-token-a"
+    }), "CLAIMED");
+    await pool.query(
+      "UPDATE play_rtdn_event_ledger SET updated_at = NOW() - INTERVAL '6 minutes' WHERE message_id = $1",
+      ["integration-rtdn-stale"]
+    );
+    assert.equal(await repository.beginRtdnEvent({
+      messageId: "integration-rtdn-stale",
+      purchaseToken: "integration-token-a"
+    }), "CLAIMED", "stale PROCESSING events can be reclaimed after worker interruption");
+    const staleRow = await pool.query(
+      "SELECT attempts, processing_status FROM play_rtdn_event_ledger WHERE message_id = $1",
+      ["integration-rtdn-stale"]
+    );
+    assert.equal(staleRow.rows[0].attempts, 2);
+    assert.equal(staleRow.rows[0].processing_status, "PROCESSING");
   } finally {
     await pool.query("TRUNCATE TABLE play_rtdn_event_ledger, play_purchase_ownership").catch(() => {});
     await pool.end();
