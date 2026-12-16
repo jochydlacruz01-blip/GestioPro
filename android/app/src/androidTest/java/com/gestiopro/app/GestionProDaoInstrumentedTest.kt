@@ -7241,6 +7241,10 @@ class GestionProDaoInstrumentedTest {
             7_000L, report.nonCashCollectionsCents)
         assertEquals("El saldo pendiente del servicio debe sumarse a cuentas por cobrar después de aplicar los abonos y su reversión.",
             3_000L, report.receivablesCents)
+        assertEquals(
+            "Ventas de hoy debe incluir servicios realizados del registro histórico, aunque sigan pendientes de cobro.",
+            10_000L, dao.dashboardSummary(timestamp.take(10)).salesTodayCents
+        )
 
         val bank = dao.bankBalanceAt(dayEnd)
         assertEquals("El banco debe incluir la transferencia de servicio sin contar el abono en efectivo.",

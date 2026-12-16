@@ -2429,6 +2429,14 @@ abstract class GestionProDao {
                 INNER JOIN sales s ON s.id = cancelled.sourceId
                 WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate
                   AND substr(s.createdAt, 1, 10) = :localDate)
+              + (SELECT COALESCE(SUM(sc.amountCents), 0)
+                 FROM service_charges sc
+                 WHERE substr(sc.performedAt, 1, 10) = :localDate
+                   AND sc.status != 'voided'
+                   AND NOT EXISTS (
+                       SELECT 1 FROM sale_service_lines ssl
+                       WHERE ssl.legacyChargeId = sc.id
+                   ))
             ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
              WHERE status != 'cancelled')
