@@ -51,3 +51,8 @@ No infrastructure is provisioned by this repository change. No billing plan is a
 ### Expired or permanently unavailable purchase tokens
 
 RTDN processing first confirms that the purchase token is already encrypted in the ownership ledger. If Google Play returns HTTP 410 for that owned token, the service marks the entitlement EXPIRED and disables renewal in the ledger. Google documents 410 for permanently invalid tokens and subscriptions that are no longer queryable after the retention window; neither condition can retain paid access. The event is acknowledged only after the durable ledger update succeeds. Other Google API errors remain retryable and do not mutate entitlement state.
+
+
+### Voided subscription purchases and refunds
+
+The RTDN handler also accepts `VoidedPurchaseNotification` events for subscription products only (`productType = 1`). It verifies ownership of the encrypted token and re-fetches the current subscription state from Google Play before changing entitlement. This is important because renewal orders can share a purchase token: a voided earlier order must not disable a later renewal that Google still reports as active. One-time product voids are rejected by this subscription-only service. The voided event is durably completed only after the current Play state is persisted; transient API or database failures are retried. The Google Play Voided Purchases API can be used as a separate reconciliation feed in a future operational worker, but is not currently polled by this service.
