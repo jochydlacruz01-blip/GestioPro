@@ -1846,7 +1846,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, 'Cobro de servicio', pay.id, pay.note, 0, pay.amountCents
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
-            WHERE sc.customerId = :customerId AND pay.reversedAt IS NULL
+            WHERE sc.customerId = :customerId
             UNION ALL
             SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id,
                    COALESCE(pay.reversalReason, 'Reversión'), pay.amountCents, 0

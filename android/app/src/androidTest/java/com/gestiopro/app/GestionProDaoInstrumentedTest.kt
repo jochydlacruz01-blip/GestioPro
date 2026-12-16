@@ -7011,6 +7011,29 @@ class GestionProDaoInstrumentedTest {
         assertTrue("Reintentar el mismo reverso debe ser idempotente.", dao.reverseServicePayment(
             originalPayment.id, timestamp, "Devolución al cliente"
         ))
+
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = java.time.LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals("Los cobros de servicios y sus reversos deben entrar una sola vez en el total cobrado.",
+            7_000L, report.collectionsCents)
+        assertEquals("El efectivo neto debe reflejar el reverso del abono en efectivo.",
+            0L, report.cashCollectionsCents)
+        assertEquals("La transferencia del servicio debe aparecer en cobros no efectivo.",
+            7_000L, report.nonCashCollectionsCents)
+
+        val bank = dao.bankBalanceAt(dayEnd)
+        assertEquals("El banco debe incluir la transferencia de servicio sin contar el abono en efectivo.",
+            7_000L, bank.availableCents)
+        val bankRows = dao.bankMovementsBetween(dayStart, dayEnd, 50, 0)
+        assertEquals(1, bankRows.count { it.operationType == "Cobro de servicio" })
+        assertEquals(7_000L, bankRows.single { it.operationType == "Cobro de servicio" }.impactCents)
+
+        val statement = dao.customerAccountStatement("service-ledger-customer")
+        assertEquals(1, statement.count { it.operationType == "Servicio realizado" && it.debitCents == 10_000L })
+        assertEquals("El historial debe conservar el abono original y mostrar su reversión separadamente.",
+            2, statement.count { it.operationType == "Cobro de servicio" })
+        assertEquals(1, statement.count { it.operationType == "Reversión de cobro de servicio" && it.debitCents == 3_000L })
     }
 }
 
