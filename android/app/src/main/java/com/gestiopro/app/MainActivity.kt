@@ -377,16 +377,16 @@ private fun GestionProApp(
     val accountStatementReads = remember(database) { RoomAccountStatementDataSource(database.gestionProDao()) }
     val operationalReads = remember(database) { RoomEnterpriseOperationalReadDataSource(database.gestionProDao()) }
     val reportingReads = remember(database) { RoomEnterpriseReportingDataSource(database.gestionProDao()) }
-    val configurationReads = remember(database) { configurationReads }
-    val directoryActions = remember(database) { directoryActions }
-    val stockAdjustmentActions = remember(database) { stockAdjustmentActions }
-    val expenseActions = remember(database) { expenseActions }
+    val configurationReads = remember(database) { RoomEnterpriseConfigurationDataSource(database.gestionProDao()) }
+    val directoryActions = remember(database) { RoomEnterpriseDirectoryActions(database.gestionProDao()) }
+    val stockAdjustmentActions = remember(database) { RoomEnterpriseStockAdjustmentActions(database.gestionProDao()) }
+    val expenseActions = remember(database) { RoomEnterpriseExpenseActions(database.gestionProDao()) }
     val openingBalancePaymentActions = remember(database) { RoomEnterpriseOpeningBalancePaymentActions(database.gestionProDao()) }
-    val transactionPaymentActions = remember(database) { transactionPaymentActions }
-    val returnActions = remember(database) { returnActions }
-    val transactionActions = remember(database) { transactionActions }
-    val financialActions = remember(database) { financialActions }
-    val cancellationActions = remember(database) { cancellationActions }
+    val transactionPaymentActions = remember(database) { RoomEnterpriseTransactionPaymentActions(database.gestionProDao()) }
+    val returnActions = remember(database) { RoomEnterpriseReturnActions(database.gestionProDao()) }
+    val transactionActions = remember(database) { RoomEnterpriseTransactionActions(database.gestionProDao()) }
+    val financialActions = remember(database) { RoomEnterpriseFinancialActions(database.gestionProDao()) }
+    val cancellationActions = remember(database) { RoomEnterpriseCancellationActions(database.gestionProDao()) }
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
