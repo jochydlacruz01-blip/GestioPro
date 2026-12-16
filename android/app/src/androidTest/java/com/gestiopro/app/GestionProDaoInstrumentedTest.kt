@@ -6995,6 +6995,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun legacyServiceChargesAreIncludedInGrossProfitAndUnknownCostMarksProfitUnreliable() = runBlocking {
+        val date = LocalDate.now().toString()
+        val db = database.openHelper.writableDatabase
+        db.execSQL("""
+            INSERT INTO service_charges (
+                id, appointmentId, serviceId, customerId, description, performedAt,
+                amountCents, costCents, status, createdAt, updatedAt
+            ) VALUES (
+                'legacy-profit-known', NULL, NULL, NULL, 'Servicio histórico con costo',
+                ?, 10000, 3000, 'open', ?, ?
+            )
+        """.trimIndent(), arrayOf("${date}T10:00:00", "${date}T10:00:00", "${date}T10:00:00"))
+
+        val first = dao.periodProfit(date, LocalDate.parse(date).plusDays(1).toString())
+        assertEquals("El servicio histórico debe aportar venta menos costo.", 7000L, first.grossProfitCents)
+        assertTrue("Con costo histórico conocido, la ganancia es confiable.", first.profitReliable)
+
+        db.execSQL("""
+            INSERT INTO service_charges (
+                id, appointmentId, serviceId, customerId, description, performedAt,
+                amountCents, costCents, status, createdAt, updatedAt
+            ) VALUES (
+                'legacy-profit-unknown', NULL, NULL, NULL, 'Servicio histórico sin costo',
+                ?, 2000, NULL, 'partially_paid', ?, ?
+            )
+        """.trimIndent(), arrayOf("${date}T11:00:00", "${date}T11:00:00", "${date}T11:00:00"))
+
+        val second = dao.periodProfit(date, LocalDate.parse(date).plusDays(1).toString())
+        assertEquals("El importe sin costo suma a ventas, pero no inventa gastos.", 9000L, second.grossProfitCents)
+        assertFalse("Un servicio sin costo conocido debe marcar la ganancia como no confiable.", second.profitReliable)
+    }
+
+    @Test
     fun servicesAndAgendaPersistIndependentlyWithoutCreatingSales() = runBlocking {
         val now = "2026-12-15T12:00:00"
         dao.insertCustomer(CustomerEntity(

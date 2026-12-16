@@ -794,6 +794,11 @@ abstract class GestionProDao {
               AND ssl.unitCostCents IS NOT NULL
               AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
+          + COALESCE((SELECT SUM(sc.amountCents - COALESCE(sc.costCents, 0))
+            FROM service_charges sc
+            WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
+              AND sc.status != 'voided'
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)), 0)
           - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
@@ -830,6 +835,10 @@ abstract class GestionProDao {
               INNER JOIN sales s ON s.id = ssl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
                 AND ssl.unitCostCents IS NULL)
+            OR EXISTS(SELECT 1 FROM service_charges sc
+              WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
+                AND sc.status != 'voided' AND sc.costCents IS NULL
+                AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id))
             OR EXISTS(SELECT 1 FROM stock_movements sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.movementType = 'SALE_CANCEL'
