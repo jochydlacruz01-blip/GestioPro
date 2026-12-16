@@ -39,7 +39,8 @@ import java.io.File
         BusinessNoteEntity::class,
         ModuleFeatureSettingsEntity::class,
         ServiceChargeEntity::class,
-        ServicePaymentEntity::class
+        ServicePaymentEntity::class,
+        SaleServiceLineEntity::class
     ],
     version = 32,
     exportSchema = true
