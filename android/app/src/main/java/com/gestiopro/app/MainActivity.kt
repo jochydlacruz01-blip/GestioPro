@@ -4488,6 +4488,11 @@ internal fun appendDraftServiceLine(
 ): List<DraftTransactionLine> {
     require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
     require(unitPriceCents > 0L) { "El precio del servicio debe ser mayor que cero." }
+    // A completed appointment may be invoiced only once. Repeated UI actions,
+    // state restoration or retries must not increase its billed quantity.
+    if (appointmentId != null && cart.any { it.appointmentId == appointmentId }) {
+        return cart
+    }
     val samePriceIndex = cart.indexOfFirst {
         it.serviceId == service.id &&
             it.unitPriceCents == unitPriceCents &&
