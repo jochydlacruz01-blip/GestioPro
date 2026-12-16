@@ -49,7 +49,9 @@ jobs:
           set -euo pipefail
           schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/34.json"
           test -s "$schema"
-          echo "Room schema v34 exported: $schema"
+          grep -q '"refundStatus"' "$schema"
+          grep -q '"refundCompletedAt"' "$schema"
+          echo "Room schema v34 exported with refund lifecycle fields: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
