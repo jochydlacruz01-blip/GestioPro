@@ -131,19 +131,22 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       purchaseToken: "integration-token-a"
     });
     assert.equal(initialLease.status, "CLAIMED");
-    assert.equal((await repository.beginRtdnEvent({
+    const inProgressState = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
-    })).status, "IN_PROGRESS");
+    });
+    assert.equal(inProgressState.status, "IN_PROGRESS");
     assert.equal(await repository.completeRtdnEvent("integration-rtdn-1", initialLease.leaseGeneration), true);
-    assert.equal((await repository.beginRtdnEvent({
+    const duplicateState = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
-    })).status, "DUPLICATE");
-    assert.equal((await repository.beginRtdnEvent({
+    });
+    assert.equal(duplicateState.status, "DUPLICATE");
+    const conflictState = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "different-token"
-    })).status, "CONFLICT");
+    });
+    assert.equal(conflictState.status, "CONFLICT");
 
     const retryLease = await repository.beginRtdnEvent({
       messageId: "integration-rtdn-retry",
