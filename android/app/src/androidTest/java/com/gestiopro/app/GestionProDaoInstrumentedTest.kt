@@ -7021,6 +7021,8 @@ class GestionProDaoInstrumentedTest {
             0L, report.cashCollectionsCents)
         assertEquals("La transferencia del servicio debe aparecer en cobros no efectivo.",
             7_000L, report.nonCashCollectionsCents)
+        assertEquals("El saldo pendiente del servicio debe sumarse a cuentas por cobrar después de aplicar los abonos y su reversión.",
+            3_000L, report.receivablesCents)
 
         val bank = dao.bankBalanceAt(dayEnd)
         assertEquals("El banco debe incluir la transferencia de servicio sin contar el abono en efectivo.",

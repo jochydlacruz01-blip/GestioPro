@@ -1098,6 +1098,15 @@ abstract class GestionProDao {
                     AND COALESCE(c.openingBalanceAt || 'T00:00:00', c.createdAt) < :endExclusive), 0)
               - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
                   WHERE pay.paidAt < :endExclusive), 0)
+              + COALESCE((SELECT SUM(
+                  sc.amountCents
+                  - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                      WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive), 0)
+                  + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                      WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive), 0)
+                )
+                FROM service_charges sc
+                WHERE sc.performedAt < :endExclusive AND sc.status != 'voided'), 0)
               AS receivablesCents,
           (SELECT COALESCE(SUM(
               (p.subtotalCents - p.discountCents)
