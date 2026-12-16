@@ -2138,12 +2138,16 @@ abstract class GestionProDao {
                    COALESCE(s.name, 'Proveedor no asignado') AS supplierName,
                    p.createdAt AS purchaseDate, p.dueAt AS dueDate,
                    p.totalCents AS totalCents,
-                   COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                   (COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                        WHERE pay.purchaseId = p.id
-                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS paidCents,
-                   p.totalCents - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                       WHERE ret.purchaseId = p.id AND ret.settlement = 'refund'
+                         AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0)) AS paidCents,
+                   p.totalCents - (COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                        WHERE pay.purchaseId = p.id
-                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS balanceCents,
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                       WHERE ret.purchaseId = p.id AND ret.settlement = 'refund'
+                         AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0)) AS balanceCents,
                    CASE WHEN p.dueAt IS NOT NULL AND substr(p.dueAt, 1, 10) < :today
                         THEN CAST(julianday(:today) - julianday(substr(p.dueAt, 1, 10)) AS INTEGER)
                         ELSE 0 END AS overdueDays,

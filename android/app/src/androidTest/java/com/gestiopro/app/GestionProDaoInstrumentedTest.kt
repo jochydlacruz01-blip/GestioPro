@@ -6387,6 +6387,63 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun supplierRefundIsSubtractedFromHistoricalPaymentsInPayablesAging() = runBlocking {
+        val timestamp = now()
+        val item = product(0L).copy(
+            id = "supplier-refund-aging-product",
+            sku = "SUPPLIER-REFUND-AGING",
+            name = "Producto devolución y antigüedad",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(item)
+        val purchaseId = "supplier-refund-aging-purchase"
+        val lineId = "supplier-refund-aging-line"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                id = purchaseId, supplierId = null, subtotalCents = 5_000L,
+                discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+                balanceCents = 5_000L, status = "open", createdAt = timestamp,
+                dueAt = LocalDate.now().minusDays(2).toString()
+            ),
+            listOf(PurchaseLineEntity(
+                id = lineId, purchaseId = purchaseId, productId = item.id,
+                description = item.name, quantityMilliUnits = 1_000L,
+                unitCostCents = 5_000L, lineTotalCents = 5_000L
+            ))
+        )
+        assertTrue(
+            dao.registerSupplierPayment(
+                purchaseId, 4_000L, timestamp, "Abono parcial",
+                paymentMethod = "Efectivo"
+            ) is PaymentValidation.Accepted
+        )
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                id = "supplier-refund-aging-return", purchaseId = purchaseId,
+                amountCents = 2_000L, settlement = "refund",
+                reason = "Reembolso parcial del proveedor", createdAt = timestamp,
+                paymentMethod = "Transferencia"
+            ),
+            listOf(PurchaseReturnLineEntity(
+                id = "supplier-refund-aging-return-line",
+                returnId = "supplier-refund-aging-return",
+                purchaseLineId = lineId, productId = item.id,
+                quantityMilliUnits = 400L, amountCents = 2_000L
+            ))
+        )
+
+        val purchase = dao.purchaseById(purchaseId)!!
+        assertEquals(3_000L, purchase.totalCents)
+        assertEquals(2_000L, purchase.paidCents)
+        assertEquals(1_000L, purchase.balanceCents)
+        val aging = dao.payablesAging(LocalDate.now().toString())
+            .single { it.purchaseId == purchaseId }
+        assertEquals(2_000L, aging.paidCents)
+        assertEquals(1_000L, aging.balanceCents)
+        assertEquals(2, aging.overdueDays)
+    }
+
+    @Test
     fun saleAndPurchaseReturnsRollbackStockAndBalancesWhenMovementInsertFails() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
