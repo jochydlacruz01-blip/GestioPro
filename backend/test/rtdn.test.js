@@ -286,3 +286,110 @@ test("RTDN does not acknowledge HTTP 410 if the durable expiry update fails", as
   await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_LEDGER_UPDATE_FAILED");
   assert.equal(failed, true);
 });
+
+
+test("RTDN accepts only voided subscription notifications for this product family", () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    voidedPurchaseNotification: {
+      purchaseToken: "voided-subscription-token",
+      orderId: "GPA.1234-5678-9012-34567",
+      productType: 1,
+      refundType: 1
+    }
+  };
+  const decoded = decodeRtdnMessage(envelope(payload));
+  assert.equal(decoded.notification.purchaseToken, "voided-subscription-token");
+  assert.equal(decoded.isVoidedPurchase, true);
+  assert.throws(() => decodeRtdnMessage(envelope({
+    ...payload,
+    voidedPurchaseNotification: { ...payload.voidedPurchaseNotification, productType: 2 }
+  })), (error) => error.code === "INVALID_RTDN");
+});
+
+test("voided subscription notification re-fetches Play and persists revoked state before acknowledging event", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    voidedPurchaseNotification: {
+      purchaseToken: "voided-subscription-token",
+      orderId: "GPA.1234-5678-9012-34567",
+      productType: 1,
+      refundType: 1
+    }
+  };
+  const calls = [];
+  const publisher = { purchases: { subscriptionsv2: { async get(input) {
+    calls.push(["get", input]);
+    return { data: {
+      subscriptionState: "SUBSCRIPTION_STATE_EXPIRED",
+      acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+      lineItems: [{
+        productId: "primordiasyn_subscription",
+        expiryTime: "2026-12-14T00:00:00.000Z",
+        autoRenewingPlan: { autoRenewEnabled: false }
+      }]
+    }};
+  }}}};
+  const repository = {
+    async beginRtdnEvent(input) { calls.push(["begin", input]); return "CLAIMED"; },
+    async findPurchaseTokenForNotification(token) { calls.push(["lookup", token]); return token; },
+    async updateFromNotification(input) { calls.push(["update", input]); return true; },
+    async completeRtdnEvent(id) { calls.push(["complete", id]); return true; },
+    async failRtdnEvent(id) { calls.push(["fail", id]); }
+  };
+  const handler = createRtdnHandler({
+    publisher,
+    repository,
+    clock: () => new Date("2026-12-15T00:00:00.000Z")
+  });
+  const result = await handler(envelope(payload));
+  assert.deepEqual(result, {
+    processed: true,
+    entitlement: "EXPIRED",
+    voidedPurchaseReconciled: true
+  });
+  assert.equal(calls.find(([kind]) => kind === "update")[1].verification.readOnlyMode, true);
+  assert.deepEqual(calls.map(([kind]) => kind), ["begin", "lookup", "get", "update", "complete"]);
+});
+
+test("voided prior renewal does not revoke a subscription that Play still reports active", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    voidedPurchaseNotification: {
+      purchaseToken: "renewed-subscription-token",
+      orderId: "GPA.1234-5678-9012-34567",
+      productType: 1,
+      refundType: 1
+    }
+  };
+  const calls = [];
+  const publisher = { purchases: { subscriptionsv2: { async get() {
+    calls.push("get");
+    return { data: {
+      subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+      acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+      lineItems: [{
+        productId: "primordiasyn_subscription",
+        expiryTime: "2027-01-15T00:00:00.000Z",
+        autoRenewingPlan: { autoRenewEnabled: true }
+      }]
+    }};
+  }}}};
+  const repository = {
+    async beginRtdnEvent() { calls.push("begin"); return "CLAIMED"; },
+    async findPurchaseTokenForNotification(token) { calls.push("lookup"); return token; },
+    async updateFromNotification(input) { calls.push(["update", input]); return true; },
+    async completeRtdnEvent() { calls.push("complete"); return true; },
+    async failRtdnEvent() { calls.push("fail"); }
+  };
+  const handler = createRtdnHandler({
+    publisher,
+    repository,
+    clock: () => new Date("2026-12-15T00:00:00.000Z")
+  });
+  const result = await handler(envelope(payload));
+  assert.equal(result.entitlement, "ACTIVE");
+  assert.equal(result.voidedPurchaseReconciled, true);
+  assert.equal(calls.find((call) => Array.isArray(call) && call[0] === "update")[1].verification.readOnlyMode, false);
+  assert.deepEqual(calls.map((call) => Array.isArray(call) ? call[0] : call), ["begin", "lookup", "get", "update", "complete"]);
+});
