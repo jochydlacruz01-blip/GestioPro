@@ -7110,7 +7110,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(listOf(serviceLine), dao.saleServiceLinesForSale(saleId))
         assertEquals(8_000L, dao.findSale(saleId)?.totalCents)
         assertEquals("Transferencia", dao.paymentsForSale(saleId).single().paymentMethod)
-        assertTrue(dao.stockMovementsForSource(saleId).isEmpty())
+        assertTrue(dao.cancellationMovements(saleId, "SALE").isEmpty())
     }
 
 }
