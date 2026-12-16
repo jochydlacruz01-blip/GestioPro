@@ -7083,6 +7083,9 @@ class GestionProDaoInstrumentedTest {
         assertEquals(15_000L, report.salesTotalCents)
         assertEquals(15_000L, report.collectionsCents)
         assertEquals(15_000L, report.cashCollectionsCents)
+        val profit = dao.periodProfit(dayStart, dayEnd)
+        assertEquals("La utilidad descuenta el costo conocido del producto sin inventar costo cero para el servicio.", 13_000L, profit.grossProfitCents)
+        assertFalse("Un costo de servicio desconocido debe marcar la utilidad como no confiable.", profit.profitReliable)
     }
 
     @Test
@@ -7111,6 +7114,11 @@ class GestionProDaoInstrumentedTest {
         assertEquals(8_000L, dao.findSale(saleId)?.totalCents)
         assertEquals("Transferencia", dao.paymentsForSale(saleId).single().paymentMethod)
         assertTrue(dao.cancellationMovements(saleId, "SALE").isEmpty())
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val profit = dao.periodProfit(dayStart, dayEnd)
+        assertEquals(5_000L, profit.grossProfitCents)
+        assertTrue("El costo conocido del servicio permite una utilidad confiable.", profit.profitReliable)
     }
 
 }
