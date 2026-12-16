@@ -95,7 +95,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
                 id, appointmentId, serviceId, customerId, description, performedAt,
                 amountCents, costCents, status, createdAt, updatedAt
             ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            arrayOf("backup-service-charge", appointmentId, serviceId, customerId,
+            arrayOf<Any?>("backup-service-charge", appointmentId, serviceId, customerId,
                 "Maquillaje social realizado", timestamp, 275000L, 50000L, "open", timestamp, timestamp)
         )
         financialDb.execSQL(
@@ -103,7 +103,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
                 id, chargeId, amountCents, paymentMethod, paidAt, note,
                 externalReference, reversedAt, reversalReason
             ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            arrayOf("backup-service-payment", "backup-service-charge", 100000L,
+            arrayOf<Any?>("backup-service-payment", "backup-service-charge", 100000L,
                 "efectivo", timestamp, "Abono de prueba", null, null, null)
         )
 
