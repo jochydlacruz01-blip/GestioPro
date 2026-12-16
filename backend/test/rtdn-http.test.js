@@ -72,3 +72,17 @@ test("RTDN endpoint rejects malformed decoded notification without retrying", as
   assert.equal(response.status, 400);
   assert.equal((await response.json()).code, "INVALID_NOTIFICATION");
 });
+
+test("RTDN endpoint classifies INVALID_RTDN by code even when message text changes", async () => {
+  const app = createApp({
+    firebaseAuth: {},
+    publisher: {},
+    repository: {},
+    rtdnHandler: async () => { const error = new Error("opaque validation failure"); error.code = "INVALID_RTDN"; throw error; },
+    rtdnAuth: { audience: "https://service.example/rtdn", serviceAccountEmail: "pubsub@example.iam.gserviceaccount.com" },
+    verifyRtdnPush: async () => ({ email: "pubsub@example.iam.gserviceaccount.com" })
+  });
+  const response = await request(app, { authorization: "Bearer valid" });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "INVALID_NOTIFICATION");
+});
