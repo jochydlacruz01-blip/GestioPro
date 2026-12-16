@@ -1074,8 +1074,10 @@ abstract class GestionProDao {
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS salesCents,
           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive)) AS collectionsCents,
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))
+           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))) AS collectionsCents,
           ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
                 AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
@@ -1120,12 +1122,15 @@ abstract class GestionProDao {
               + COALESCE((SELECT SUM(
                   sc.amountCents
                   - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
-                      WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive), 0)
+                      WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
+                        AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
                   + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
-                      WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive), 0)
+                      WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive
+                        AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
                 )
                 FROM service_charges sc
-                WHERE sc.performedAt < :endExclusive AND sc.status != 'voided'), 0)
+                WHERE sc.performedAt < :endExclusive AND sc.status != 'voided'
+                  AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)), 0)
               AS receivablesCents,
           (SELECT COALESCE(SUM(
               (p.subtotalCents - p.discountCents)
@@ -1154,16 +1159,22 @@ abstract class GestionProDao {
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
@@ -1204,11 +1215,13 @@ abstract class GestionProDao {
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
+                AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
-              WHERE reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
+                AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
@@ -1308,6 +1321,7 @@ abstract class GestionProDao {
           INNER JOIN sales s ON s.id = pay.saleId
           LEFT JOIN customers c ON c.id = s.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1318,6 +1332,7 @@ abstract class GestionProDao {
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1329,6 +1344,7 @@ abstract class GestionProDao {
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
           WHERE pay.reversedAt IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
             AND pay.reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.reversedAt < :endExclusive
@@ -1339,6 +1355,7 @@ abstract class GestionProDao {
           FROM customer_opening_balance_payments pay
           INNER JOIN customers c ON c.id = pay.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1352,6 +1369,7 @@ abstract class GestionProDao {
           INNER JOIN purchases p ON p.id = pay.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1361,6 +1379,7 @@ abstract class GestionProDao {
           FROM supplier_opening_balance_payments pay
           INNER JOIN suppliers sp ON sp.id = pay.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
+            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             AND pay.paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND pay.paidAt < :endExclusive
 
@@ -1870,17 +1889,20 @@ abstract class GestionProDao {
             SELECT sc.performedAt, 'Servicio realizado', sc.id, sc.description, sc.amountCents, 0
             FROM service_charges sc
             WHERE sc.customerId = :customerId AND sc.status != 'voided'
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             UNION ALL
             SELECT pay.paidAt, 'Cobro de servicio', pay.id, pay.note, 0, pay.amountCents
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
             WHERE sc.customerId = :customerId
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             UNION ALL
             SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id,
                    COALESCE(pay.reversalReason, 'Reversión'), pay.amountCents, 0
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
-            WHERE sc.customerId = :customerId AND pay.reversedAt IS NOT NULL
+            WHERE sc.customerId = :customerId
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id) AND pay.reversedAt IS NOT NULL
             UNION ALL
             SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
             FROM sales_returns ret
