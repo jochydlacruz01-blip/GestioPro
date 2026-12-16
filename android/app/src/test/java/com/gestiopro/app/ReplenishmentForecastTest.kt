@@ -1,11 +1,34 @@
 package com.gestiopro.app
 
 import com.gestiopro.app.domain.forecastReplenishment
+import com.gestiopro.app.domain.isBelowReorderPoint
+import com.gestiopro.app.domain.calculateInventoryHealth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReplenishmentForecastTest {
+    @Test
+    fun lowStockAlertUsesLeadTimeAndSafetyStockThreshold() {
+        assertEquals(true, isBelowReorderPoint(9_000L, 1_400L, 7, 7))
+        assertEquals(false, isBelowReorderPoint(9_000L, 1_401L, 7, 7))
+        assertEquals(false, isBelowReorderPoint(9_000L, 0L, 7, 7))
+        assertEquals(false, isBelowReorderPoint(0L, 500L, 7, 7))
+    }
+
+    @Test
+    fun inventoryHealthCountsLowAndEmptyProductsSeparatelyFromAvailability() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 10,
+            lowStockProductCount = 2,
+            outOfStockProductCount = 1
+        )
+        assertEquals(7, health.healthyProducts)
+        assertEquals(2, health.lowStockProducts)
+        assertEquals(1, health.outOfStockProducts)
+        assertEquals(70, health.healthyPercent)
+    }
+
     @Test
     fun calculatesReorderPointAndTargetFromLeadTimeAndSafetyStock() {
         val forecast = forecastReplenishment(9_000L, 1_000L, 7, 7)
