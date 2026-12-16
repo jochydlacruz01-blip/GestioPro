@@ -56,6 +56,13 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
       verification
     }), false, "a predecessor token cannot be linked to two replacements");
 
+    assert.equal(await repository.claimOrUpdate({
+      purchaseToken: "integration-token-a",
+      linkedPurchaseToken: "integration-token-b",
+      firebaseUid: "firebase-user-a",
+      verification
+    }), false, "a purchase token chain cannot contain a cycle");
+
     const stored = await pool.query(
       "SELECT purchase_token_sha256, token_ciphertext FROM play_purchase_ownership WHERE purchase_token_sha256 = $1",
       [hashPurchaseToken("integration-token-a")]
