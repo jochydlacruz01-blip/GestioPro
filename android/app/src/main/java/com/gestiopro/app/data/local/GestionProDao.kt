@@ -2165,15 +2165,24 @@ abstract class GestionProDao {
             SELECT s.id AS saleId, s.customerId AS customerId,
                    COALESCE(c.name, 'Venta directa') AS customerName,
                    s.createdAt AS saleDate, s.dueAt AS dueDate,
-                   s.totalCents AS totalCents, s.paidCents AS paidCents,
-                   s.balanceCents AS balanceCents,
-                   CASE WHEN s.dueAt IS NOT NULL AND substr(s.dueAt, 1, 10) < :today
-                        THEN CAST(julianday(:today) - julianday(substr(s.dueAt, 1, 10)) AS INTEGER)
-                        ELSE 0 END AS overdueDays,
-                   'Factura' AS sourceType
-            FROM sales s
-            LEFT JOIN customers c ON c.id = s.customerId
-            WHERE s.balanceCents > 0 AND s.status != 'cancelled'
+                    s.totalCents AS totalCents,
+                    COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                        WHERE pay.saleId = s.id
+                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS paidCents,
+                    s.totalCents - COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                        WHERE pay.saleId = s.id
+                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS balanceCents,
+                    CASE WHEN s.dueAt IS NOT NULL AND substr(s.dueAt, 1, 10) < :today
+                         THEN CAST(julianday(:today) - julianday(substr(s.dueAt, 1, 10)) AS INTEGER)
+                         ELSE 0 END AS overdueDays,
+                    'Factura' AS sourceType
+             FROM sales s
+             LEFT JOIN customers c ON c.id = s.customerId
+             WHERE s.createdAt < date(:today, '+1 day') || 'T00:00:00'
+               AND s.totalCents > COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                   WHERE pay.saleId = s.id
+                     AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+               AND s.status != 'cancelled'
 
             UNION ALL
 

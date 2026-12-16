@@ -1877,6 +1877,36 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun receivablesAgingUsesPaymentLedgerAtRequestedHistoricalCutoff() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = today.toString() + "T10:00:00"
+        val customerId = "aging-cutoff-customer"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId, name = "Cliente corte histórico", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("aging-cutoff-sale", 10_000L).copy(
+            customerId = customerId, createdAt = timestamp, dueAt = today.toString()
+        ))
+
+        val futurePaymentAt = today.plusDays(1).toString() + "T10:00:00"
+        assertTrue(dao.registerPayment(
+            "aging-cutoff-sale", 4_000L, futurePaymentAt, "Abono posterior al corte",
+            externalReference = "aging-cutoff-future-payment"
+        ) is PaymentValidation.Accepted)
+
+        val asOfToday = dao.receivablesAging(today.toString())
+            .single { it.saleId == "aging-cutoff-sale" }
+        assertEquals("El corte no debe incluir cobros posteriores.", 0L, asOfToday.paidCents)
+        assertEquals(10_000L, asOfToday.balanceCents)
+
+        val asOfPaymentDate = dao.receivablesAging(today.plusDays(1).toString())
+            .single { it.saleId == "aging-cutoff-sale" }
+        assertEquals(4_000L, asOfPaymentDate.paidCents)
+        assertEquals(6_000L, asOfPaymentDate.balanceCents)
+    }
+
+    @Test
     fun receivablesAgingTreatsDueTodayAsCurrentAndYesterdayAsOneDayOverdue() = runBlocking {
         val today = LocalDate.now()
         val timestamp = today.toString() + "T10:00:00"
