@@ -70,6 +70,14 @@ test("PostgreSQL purchase ownership persists claims, encryption and UID isolatio
     assert.equal(stored.rowCount, 1);
     assert.notEqual(stored.rows[0].token_ciphertext, "integration-token-a");
 
+    assert.equal(await repository.markExpiredFromNotification("integration-token-b"), true);
+    const expiredRow = await pool.query(
+      "SELECT entitlement, auto_renew_enabled FROM play_purchase_ownership WHERE purchase_token_sha256 = $1",
+      [hashPurchaseToken("integration-token-b")]
+    );
+    assert.equal(expiredRow.rows[0].entitlement, "EXPIRED");
+    assert.equal(expiredRow.rows[0].auto_renew_enabled, false);
+
     assert.equal(await repository.beginRtdnEvent({
       messageId: "integration-rtdn-1",
       purchaseToken: "integration-token-a"
