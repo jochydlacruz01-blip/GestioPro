@@ -7080,7 +7080,7 @@ class GestionProDaoInstrumentedTest {
         val dayStart = timestamp.take(10) + "T00:00:00"
         val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
         val report = dao.periodReport(dayStart, dayEnd)
-        assertEquals(15_000L, report.salesTotalCents)
+        assertEquals(15_000L, report.salesCents)
         assertEquals(15_000L, report.collectionsCents)
         assertEquals(15_000L, report.cashCollectionsCents)
         val profit = dao.periodProfit(dayStart, dayEnd)
