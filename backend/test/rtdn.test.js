@@ -122,3 +122,29 @@ test("RTDN concurrent delivery requests retry instead of acknowledging in-flight
   const handler = createRtdnHandler({ publisher: {}, repository });
   await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_RETRY");
 });
+
+
+test("RTDN does not acknowledge an event when its durable completion write fails", async () => {
+  const payload = {
+    packageName: "com.gestiopro.app",
+    subscriptionNotification: { version: "1.0", notificationType: 2, purchaseToken: "purchase-token", subscriptionId: "primordiasyn_subscription" }
+  };
+  let failed = false;
+  const publisher = { purchases: { subscriptionsv2: { async get() {
+    return { data: {
+      subscriptionState: "SUBSCRIPTION_STATE_CANCELED",
+      acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+      lineItems: [{ productId: "primordiasyn_subscription", expiryTime: "2027-01-01T00:00:00.000Z" }]
+    }};
+  }}}};
+  const repository = {
+    async beginRtdnEvent() { return "CLAIMED"; },
+    async findPurchaseTokenForNotification(token) { return token; },
+    async updateFromNotification() { return true; },
+    async completeRtdnEvent() { return false; },
+    async failRtdnEvent() { failed = true; }
+  };
+  const handler = createRtdnHandler({ publisher, repository });
+  await assert.rejects(handler(envelope(payload)), (error) => error.code === "RTDN_LEDGER_UPDATE_FAILED");
+  assert.equal(failed, true);
+});
