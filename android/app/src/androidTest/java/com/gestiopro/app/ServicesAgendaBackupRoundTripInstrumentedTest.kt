@@ -41,6 +41,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         val appointmentId = "backup-service-appointment"
         val noteId = "backup-service-note"
 
+        val financialDb = GestionProDatabase.getInstance(context).openHelper.writableDatabase
         dao.insertCustomer(
             CustomerEntity(
                 id = customerId,
@@ -88,8 +89,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
                 updatedAt = timestamp
             )
         )
-        // Exercise the new schema-31 service accounting tables through the encrypted backup.
-        val financialDb = GestionProDatabase.getInstance(context).openHelper.writableDatabase
+        // Exercise both legacy service history and unified invoice service lines through backup.
         financialDb.execSQL(
             """INSERT INTO service_charges(
                 id, appointmentId, serviceId, customerId, description, performedAt,
@@ -105,6 +105,23 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
             ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             arrayOf<Any?>("backup-service-payment", "backup-service-charge", 100000L,
                 "efectivo", timestamp, "Abono de prueba", null, null, null)
+        )
+
+        financialDb.execSQL(
+            """INSERT INTO sales(
+                id, customerId, subtotalCents, discountCents, totalCents, paidCents,
+                balanceCents, status, createdAt, dueAt, deliveryCents
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            arrayOf<Any?>("backup-unified-sale", customerId, 275000L, 0L, 275000L, 0L,
+                275000L, "open", timestamp, null, 0L)
+        )
+        financialDb.execSQL(
+            """INSERT INTO sale_service_lines(
+                id, saleId, serviceId, description, quantityMilliUnits,
+                unitPriceCents, lineTotalCents, unitCostCents, legacyChargeId
+            ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            arrayOf<Any?>("backup-unified-service-line", "backup-unified-sale", serviceId,
+                "Maquillaje social", 1000L, 275000L, 275000L, null, null)
         )
 
         dao.insertBusinessNote(
@@ -194,6 +211,16 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
             assertEquals(100000L, cursor.getLong(0))
             assertEquals("efectivo", cursor.getString(1))
             assertEquals("Abono de prueba", cursor.getString(2))
+        }
+        restoredDb.query(
+            "SELECT saleId, serviceId, description, lineTotalCents, unitCostCents FROM sale_service_lines WHERE id = 'backup-unified-service-line'"
+        ).use { cursor ->
+            assertEquals(true, cursor.moveToFirst())
+            assertEquals("backup-unified-sale", cursor.getString(0))
+            assertEquals(serviceId, cursor.getString(1))
+            assertEquals("Maquillaje social", cursor.getString(2))
+            assertEquals(275000L, cursor.getLong(3))
+            assertEquals(true, cursor.isNull(4))
         }
 
         val restoredService = restoredServices.single()

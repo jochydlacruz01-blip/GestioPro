@@ -41,7 +41,7 @@ import java.io.File
         ServiceChargeEntity::class,
         ServicePaymentEntity::class
     ],
-    version = 31,
+    version = 32,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -593,6 +593,26 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS sale_service_lines (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    saleId TEXT NOT NULL,
+                    serviceId TEXT,
+                    description TEXT NOT NULL,
+                    quantityMilliUnits INTEGER NOT NULL CHECK(quantityMilliUnits > 0),
+                    unitPriceCents INTEGER NOT NULL CHECK(unitPriceCents >= 0),
+                    lineTotalCents INTEGER NOT NULL CHECK(lineTotalCents >= 0),
+                    unitCostCents INTEGER,
+                    legacyChargeId TEXT,
+                    FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_saleId ON sale_service_lines(saleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_serviceId ON sale_service_lines(serviceId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_legacyChargeId ON sale_service_lines(legacyChargeId)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -601,7 +621,8 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31
+            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
+            MIGRATION_31_32
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

@@ -88,3 +88,8 @@ D. Unificar facturas, reportes, cierres, caja/banco, exportaciones y agenda.
 E. Ejecutar CI y revisión de APK/commit; entregar al usuario una versión identificada para prueba Xiaomi.
 
 No declarar el módulo terminado hasta completar A–E. Mantener los cambios en demo-estable; no tocar main, playstore-production ni enterprise-development.
+
+
+## Esquema v32 — base de factura unificada
+
+Se incorpora `sale_service_lines`, detalle complementario vinculado a `sales`, para representar servicios en la misma factura sin `productId` ficticio ni movimiento de inventario. La migración 31→32 crea la tabla e índices; los registros legados `service_charges` y `service_payments` se conservan intactos en esta fase. La conversión de cargos históricos y la desactivación de su doble contabilización se implementarán solo junto con la actualización coordinada de todos los informes/ledgers y sus pruebas. `DatabaseTransfer` acepta respaldos v24–v32 y exige la nueva tabla/columnas únicamente en v32.
