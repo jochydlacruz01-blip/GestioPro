@@ -52,3 +52,5 @@ jobs:
         run: npm run check
       - name: Run unit and PostgreSQL integration tests
         run: npm test
+      - name: Build hardened container image (no push)
+        run: docker build --pull -t primordiasyn-billing:ci .
