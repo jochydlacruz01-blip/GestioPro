@@ -5305,8 +5305,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Navy.copy(alpha = 0.72f)),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.34f))
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f))
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -5439,14 +5439,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Panel),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.72f))
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(7.dp)
                                     ) {
-                                        Text("RESUMEN DE LA VENTA", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("RESUMEN DE LA VENTA", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Subtotal", color = Muted)
                                             Text(money(subtotal), color = Color.White)
@@ -5463,7 +5463,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         }
                                         HorizontalDivider(color = Blue.copy(alpha = 0.28f))
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("TOTAL A COBRAR", color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text("TOTAL A COBRAR", color = Gold, fontWeight = FontWeight.ExtraBold)
                                             Text(money(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                                         }
                                         if (estimatedCostKnown && estimatedMarginCents != null) {
@@ -5616,7 +5616,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
                                     }
                                 } finally { busy = false } }
-                            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta" else "Guardar compra", fontWeight = FontWeight.Bold) }
+                            }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta" else "Guardar compra", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
                 }
                 }
             }
