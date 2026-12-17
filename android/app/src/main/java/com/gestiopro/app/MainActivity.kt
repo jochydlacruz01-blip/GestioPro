@@ -4731,6 +4731,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             }
         )
     ) { mutableStateOf<List<DraftTransactionLine>>(emptyList()) }
+    var servicePriceDrafts by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -5148,8 +5149,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                                         require(adjustedPrice > 0L) { "El precio del servicio debe ser mayor que cero." }
                                         cart = cart.mapIndexed { index, line ->
                                             if (index == itemIndex) line.copy(
-                                                unitPriceCents = adjustedPrice,
-                                                lineTotalCents = calculateLineTotalCents(line.quantityMilliUnits, adjustedPrice)
+                                                unitPriceCents = adjustedPrice
                                             ) else line
                                         }
                                         error = null
