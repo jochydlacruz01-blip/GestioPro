@@ -7660,7 +7660,10 @@ class GestionProDaoInstrumentedTest {
         assertEquals(12_000L, dao.findSale(saleId)?.totalCents)
         assertEquals(12_000L, dao.paymentsForSale(saleId).sumOf { it.amountCents })
         assertTrue("Una línea de servicio no debe crear movimientos de inventario.",
-            dao.allStockMovementsForSource(saleId).isEmpty())
+            database.openHelper.readableDatabase.query(
+                "SELECT COUNT(*) FROM stock_movements WHERE sourceId = ?",
+                arrayOf(saleId)
+            ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) == 0 })
 
         val dayStart = timestamp.take(10) + "T00:00:00"
         val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
