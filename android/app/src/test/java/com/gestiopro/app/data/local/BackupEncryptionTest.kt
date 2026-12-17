@@ -52,6 +52,29 @@ class BackupEncryptionTest {
     }
 
     @Test
+    fun modifiedKdfParametersInBackupHeaderAreRejected() {
+        val encrypted = ByteArrayOutputStream()
+        BackupEncryption.encrypt(
+            ByteArrayInputStream("datos financieros".toByteArray()),
+            encrypted,
+            "123456".toCharArray()
+        )
+        // Header layout: 8-byte magic, 4-byte version, then 4-byte iteration count.
+        // Downgrading the KDF cost must invalidate the authenticated GCM header.
+        val tamperedHeader = encrypted.toByteArray().also {
+            java.nio.ByteBuffer.wrap(it).putInt(12, 100_000)
+        }
+
+        assertThrows(Exception::class.java) {
+            BackupEncryption.decrypt(
+                ByteArrayInputStream(tamperedHeader),
+                ByteArrayOutputStream(),
+                "123456".toCharArray()
+            )
+        }
+    }
+
+    @Test
     fun truncatedCiphertextIsRejected() {
         val encrypted = ByteArrayOutputStream()
         BackupEncryption.encrypt(ByteArrayInputStream(ByteArray(150_000) { (it % 239).toByte() }), encrypted, "123456".toCharArray())
