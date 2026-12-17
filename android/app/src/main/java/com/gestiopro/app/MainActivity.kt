@@ -2122,7 +2122,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -4711,7 +4711,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
@@ -4837,10 +4837,27 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var mobileCartExpanded by rememberSaveable { mutableStateOf(false) }
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
-            Text(
-                "Productos y servicios en una sola venta · búsqueda rápida, lector de códigos y acceso a artículos recientes.",
-                color = Muted, fontSize = 12.sp, lineHeight = 16.sp
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF102B49))
+                    .border(1.dp, Blue.copy(alpha = 0.48f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    businessName.ifBlank { "Punto de venta" },
+                    color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "VENTA INTELIGENTE  ·  Catálogo, carrito y cobro",
+                    color = Color(0xFF8EDBFF), fontSize = 10.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Productos y servicios en una sola venta · búsqueda rápida, lector de códigos y acceso a artículos recientes.",
+                    color = Muted, fontSize = 12.sp, lineHeight = 16.sp
+                )
+            }
         }
         Box {
             OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
