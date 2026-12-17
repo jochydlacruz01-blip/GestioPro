@@ -42,6 +42,28 @@ class BusinessProfileCurrencyInstrumentedTest {
     }
 
     @Test
+    fun backupAndRestorePreserveEveryBusinessProfileField() {
+        val original = BusinessProfile(
+            businessName = "Comercial Central",
+            ownerName = "Ana Pérez",
+            phone = "8095550101",
+            whatsapp = "18095550101",
+            address = "Santo Domingo Este",
+            email = "contacto@example.com",
+            taxId = "132456789",
+            currencyCode = "USD",
+            productionModuleEnabled = true
+        )
+        original.save(context)
+        val backup = BusinessProfile.exportForBackup(context)
+
+        BusinessProfile().save(context)
+        BusinessProfile.restoreFromBackup(context, backup)
+
+        assertEquals(original, BusinessProfile.load(context))
+    }
+
+    @Test
     fun legacyBackupWithoutCurrencyRestoresAsDominicanPeso() {
         val legacyBackup = """{"businessName":"Negocio anterior","ownerName":"Propietario"}"""
 
