@@ -2400,7 +2400,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(
-                                                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = maxWidth),
                                                 colors = CardDefaults.cardColors(containerColor = Panel),
                                                 shape = RoundedCornerShape(14.dp)
                                             ) {
@@ -4787,7 +4787,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             .toList()
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
-    EditorCard(if (isSale) "Venta inteligente" else title) {
+    EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
             Text(
                 "Productos y servicios en una sola venta · búsqueda rápida, lector de códigos y acceso a artículos recientes.",
@@ -6290,7 +6290,7 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
 }
 
 @Composable
-private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composable ColumnScope.() -> Unit) {
     val normalizedTitle = title.lowercase(Locale.ROOT)
     val accent = when {
         "venta" in normalizedTitle -> Color(0xFF29C7F2)
