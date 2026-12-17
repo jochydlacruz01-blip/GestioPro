@@ -164,6 +164,33 @@ class TransactionCartTest {
     }
 
     @Test
+    fun quantityControlsTargetTheSelectedDuplicateLineByIndex() {
+        val product = product(stockMilliUnits = 10_000L)
+        val first = DraftTransactionLine(product, 1_000L, 20_000L)
+        val duplicate = DraftTransactionLine(product, 2_000L, 20_000L)
+        val cart = listOf(first, duplicate)
+
+        val updated = adjustDraftTransactionLineQuantity(cart, 1, 1_000L, true)
+
+        assertEquals(1_000L, updated[0].quantityMilliUnits)
+        assertEquals(3_000L, updated[1].quantityMilliUnits)
+    }
+
+    @Test
+    fun removingDuplicateCartLineByIndexPreservesTheOtherLine() {
+        val product = product()
+        val cart = listOf(
+            DraftTransactionLine(product, 1_000L, 20_000L),
+            DraftTransactionLine(product, 2_000L, 20_000L)
+        )
+
+        val updated = cart.toMutableList().also { it.removeAt(1) }
+
+        assertEquals(1, updated.size)
+        assertEquals(1_000L, updated.single().quantityMilliUnits)
+    }
+
+    @Test
     fun reducingCartLineToZeroRemovesIt() {
         val product = product()
         val cart = appendDraftTransactionLine(emptyList(), product, 1_000L, 20_000L, true)

@@ -4537,32 +4537,43 @@ internal fun appendDraftServiceLine(
 
 internal fun adjustDraftTransactionLineQuantity(
     cart: List<DraftTransactionLine>,
-    line: DraftTransactionLine,
+    lineIndex: Int,
     deltaMilliUnits: Long,
     isSale: Boolean
 ): List<DraftTransactionLine> {
     require(deltaMilliUnits == 1000L || deltaMilliUnits == -1000L) {
         "El ajuste debe ser de una unidad."
     }
-    val index = cart.indexOf(line)
-    require(index >= 0) { "El artículo ya no está en el carrito." }
+    require(lineIndex in cart.indices) { "El artículo ya no está en el carrito." }
+    val line = cart[lineIndex]
     val updatedQuantity = Math.addExact(line.quantityMilliUnits, deltaMilliUnits)
-    if (updatedQuantity <= 0L) return cart.toMutableList().also { it.removeAt(index) }
+    if (updatedQuantity <= 0L) return cart.toMutableList().also { it.removeAt(lineIndex) }
 
     if (isSale && line.product != null) {
         require(line.product.active || deltaMilliUnits < 0L) {
             "No se puede aumentar la cantidad de un producto inactivo."
         }
         val otherQuantity = cart.asSequence()
-            .filterIndexed { itemIndex, item -> itemIndex != index && item.product?.id == line.product.id }
+            .filterIndexed { itemIndex, item -> itemIndex != lineIndex && item.product?.id == line.product.id }
             .fold(0L) { total, item -> Math.addExact(total, item.quantityMilliUnits) }
         require(Math.addExact(otherQuantity, updatedQuantity) <= line.product.stockMilliUnits) {
             "La cantidad supera la existencia disponible."
         }
     }
     return cart.toMutableList().also {
-        it[index] = line.copy(quantityMilliUnits = updatedQuantity)
+        it[lineIndex] = line.copy(quantityMilliUnits = updatedQuantity)
     }
+}
+
+internal fun adjustDraftTransactionLineQuantity(
+    cart: List<DraftTransactionLine>,
+    line: DraftTransactionLine,
+    deltaMilliUnits: Long,
+    isSale: Boolean
+): List<DraftTransactionLine> {
+    val index = cart.indexOf(line)
+    require(index >= 0) { "El artículo ya no está en el carrito." }
+    return adjustDraftTransactionLineQuantity(cart, index, deltaMilliUnits, isSale)
 }
 
 @Composable
@@ -5104,7 +5115,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
             fontWeight = FontWeight.Bold
         )
         if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
-        cart.forEach { item ->
+        cart.forEachIndexed { itemIndex, item ->
             val serviceCostKey = "${item.serviceId.orEmpty()}:${item.appointmentId.orEmpty()}"
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -5175,7 +5186,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             TextButton(
                                 onClick = {
                                     runCatching {
-                                        cart = adjustDraftTransactionLineQuantity(cart, item, -1000L, isSale)
+                                        cart = adjustDraftTransactionLineQuantity(cart, itemIndex, -1000L, isSale)
                                         error = null
                                     }.onFailure { error = it.message ?: "No se pudo reducir la cantidad." }
                                 },
@@ -5184,14 +5195,14 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             TextButton(
                                 onClick = {
                                     runCatching {
-                                        cart = adjustDraftTransactionLineQuantity(cart, item, 1000L, isSale)
+                                        cart = adjustDraftTransactionLineQuantity(cart, itemIndex, 1000L, isSale)
                                         error = null
                                     }.onFailure { error = it.message ?: "No se pudo aumentar la cantidad." }
                                 },
                                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
                             ) { Text("+", color = Blue, fontSize = 18.sp) }
                             TextButton(
-                                onClick = { cart = cart - item },
+                                onClick = { cart = cart.toMutableList().also { it.removeAt(itemIndex) } },
                                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
                             ) { Text("Quitar", color = Red, fontSize = 11.sp) }
                         }
