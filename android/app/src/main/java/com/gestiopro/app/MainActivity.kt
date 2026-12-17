@@ -5530,6 +5530,27 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    val paymentPreview = runCatching { cents(initialPayment) }
+                                        .getOrDefault(0L)
+                                        .coerceIn(0L, totalPreview)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Abonar ahora", color = Muted, fontSize = 12.sp)
+                                        Text(money(paymentPreview), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Saldo pendiente", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            money(totalPreview - paymentPreview),
+                                            color = Gold,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
                                     if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                                         Box {
                                             OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
