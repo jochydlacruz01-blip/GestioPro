@@ -329,8 +329,8 @@ private fun GestionProApp(
     var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var salesPageIndex by remember { mutableIntStateOf(0) }
     var purchasesPageIndex by remember { mutableIntStateOf(0) }
-    var salesHistoryExpanded by rememberSaveable { mutableStateOf(true) }
-    var purchasesHistoryExpanded by rememberSaveable { mutableStateOf(true) }
+    var salesHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var purchasesHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var inventoryHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var productionHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
