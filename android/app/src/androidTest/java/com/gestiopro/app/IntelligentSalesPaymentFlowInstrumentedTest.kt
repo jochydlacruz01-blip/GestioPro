@@ -149,5 +149,48 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
         assertEquals(4_000L, dao.findSale(sale.id)!!.paidCents)
     }
 
+    @Test
+    fun reusingSaleIdempotencyKeyWithDifferentHeaderIsRejected() = runBlocking {
+        val createdAt = now()
+        dao.createCustomerWithOpeningBalance(
+            CustomerEntity(id = "customer-conflict", name = "Cliente conflicto", createdAt = createdAt)
+        )
+        dao.createProductWithOpeningStock(
+            ProductEntity(
+                id = "product-conflict", sku = "POS-CONFLICT", name = "Producto conflicto",
+                costCents = 1_000L, priceCents = 3_000L,
+                stockMilliUnits = 4_000L, updatedAt = createdAt
+            )
+        )
+        val sale = SaleEntity(
+            id = "sale-conflict-key", customerId = "customer-conflict",
+            subtotalCents = 3_000L, discountCents = 0L,
+            totalCents = 3_000L, paidCents = 0L, balanceCents = 3_000L,
+            status = "open", createdAt = createdAt
+        )
+        val line = SaleLineEntity(
+            id = "line-conflict-1", saleId = sale.id, productId = "product-conflict",
+            description = "Producto conflicto", quantityMilliUnits = 1_000L,
+            unitPriceCents = 3_000L, lineTotalCents = 3_000L
+        )
+        dao.createSaleWithInitialPaymentIdempotent(
+            idempotencyKey = sale.id, sale = sale, lines = listOf(line),
+            initialPaymentCents = 0L, paidAt = createdAt
+        )
+
+        val conflictingSale = sale.copy(subtotalCents = 6_000L, totalCents = 6_000L, balanceCents = 6_000L)
+        val failed = runCatching {
+            dao.createSaleWithInitialPaymentIdempotent(
+                idempotencyKey = sale.id, sale = conflictingSale,
+                lines = listOf(line.copy(lineTotalCents = 6_000L, unitPriceCents = 6_000L)),
+                initialPaymentCents = 0L, paidAt = createdAt
+            )
+        }.isFailure
+
+        assertTrue(failed)
+        assertEquals(3_000L, dao.findProduct("product-conflict")!!.stockMilliUnits)
+        assertEquals(3_000L, dao.findSale(sale.id)!!.totalCents)
+    }
+
     private fun now(): String = LocalDateTime.now().withNano(0).toString()
 }
