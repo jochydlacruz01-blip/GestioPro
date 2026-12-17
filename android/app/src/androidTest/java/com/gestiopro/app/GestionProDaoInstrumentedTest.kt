@@ -7675,6 +7675,72 @@ class GestionProDaoInstrumentedTest {
     }
 
 
+
+    @Test
+    fun discountedServiceSaleSupportsStagedPaymentsAndKeepsProfitAndReceivablesConsistent() = runBlocking {
+        val timestamp = now()
+        val serviceId = "discounted-service-ledger"
+        dao.insertService(ServiceEntity(
+            id = serviceId, name = "Reparación", category = "Servicios",
+            description = "", priceCents = 12_000L, estimatedCostCents = 4_500L,
+            durationMinutes = 60, active = true, createdAt = timestamp, updatedAt = timestamp
+        ))
+        val saleId = "discounted-service-ledger-sale"
+        val sale = sale(saleId, 11_000L).copy(
+            subtotalCents = 12_000L,
+            discountCents = 1_000L,
+            totalCents = 11_000L,
+            paidCents = 2_000L,
+            balanceCents = 9_000L,
+            status = "partial",
+            createdAt = timestamp
+        )
+        val serviceLine = SaleServiceLineEntity(
+            id = "discounted-service-ledger-line", saleId = saleId,
+            serviceId = serviceId, description = "Reparación",
+            quantityMilliUnits = 1_000L, unitPriceCents = 12_000L,
+            lineTotalCents = 12_000L, unitCostCents = 4_500L
+        )
+
+        dao.createSaleWithInitialPayment(
+            sale, emptyList(), 2_000L, timestamp, "Efectivo",
+            serviceLines = listOf(serviceLine)
+        )
+        val savedPayment = dao.paymentsForSale(saleId).single()
+        assertEquals(2_000L, savedPayment.amountCents)
+        assertEquals("Efectivo", savedPayment.paymentMethod)
+
+        val secondPayment = dao.registerPayment(
+            saleId, 3_000L, timestamp, "Segundo abono",
+            externalReference = "discounted-service-ledger-payment-2",
+            paymentMethod = "Transferencia"
+        )
+        assertTrue(secondPayment is PaymentValidation.Accepted)
+        assertEquals(5_000L, dao.netSalePaymentsCents(saleId))
+        assertEquals(6_000L, dao.findSale(saleId)?.balanceCents)
+        assertEquals(11_000L, dao.findSale(saleId)?.totalCents)
+        assertEquals(4_500L, dao.saleServiceLinesForSale(saleId).single().unitCostCents)
+
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals(11_000L, report.salesCents)
+        assertEquals(5_000L, report.collectionsCents)
+        assertEquals(2_000L, report.cashCollectionsCents)
+        assertEquals(3_000L, report.nonCashCollectionsCents)
+        assertEquals(6_000L, report.receivablesCents)
+        val profit = dao.periodProfit(dayStart, dayEnd)
+        assertEquals("La utilidad debe usar el total neto después del descuento y restar el costo estimado.",
+            6_500L, profit.grossProfitCents)
+        assertTrue(profit.profitReliable)
+        val stockCount = database.openHelper.readableDatabase.query(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceId = ?",
+            arrayOf(saleId)
+        ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        assertEquals("Una venta solo de servicio no debe tocar el inventario.", 0, stockCount)
+    }
+
+
     @Test
     fun completedAppointmentCanBeLinkedToExactlyOneUnifiedSale() = runBlocking {
         val timestamp = now()
