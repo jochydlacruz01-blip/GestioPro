@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.ProductEntity
 
 /**
- * Tarjeta del catálogo POS.
+ * Tarjeta del catálogo POS con presentación compacta dedicada a teléfonos.
  * Muestra el margen real (incluidos márgenes negativos) y conserva el callback
  * del carrito transaccional existente.
  */
