@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 @RunWith(AndroidJUnit4::class)
@@ -96,6 +97,13 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
         assertEquals(15_000L, payments.filter { it.paymentMethod == "Transferencia" }.sumOf { it.amountCents })
         assertEquals(5_000L, payments.filter { it.paymentMethod == "Efectivo" }.sumOf { it.amountCents })
         assertEquals(20_000L, payments.sumOf { it.amountCents })
+
+        // The existing financial report must separate physical cash from bank transfers.
+        val businessDate = LocalDate.parse(createdAt.substring(0, 10))
+        val report = dao.periodReport(businessDate.toString(), businessDate.plusDays(1).toString())
+        assertEquals(5_000L, report.cashCollectionsCents)
+        assertEquals(15_000L, report.nonCashCollectionsCents)
+        assertEquals(20_000L, report.collectionsCents)
     }
 
     private fun now(): String = LocalDateTime.now().withNano(0).toString()
