@@ -192,5 +192,47 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
         assertEquals(3_000L, dao.findSale(sale.id)!!.totalCents)
     }
 
+    @Test
+    fun reusingSaleIdempotencyKeyWithDifferentInitialPaymentIsRejected() = runBlocking {
+        val createdAt = now()
+        dao.createCustomerWithOpeningBalance(
+            CustomerEntity(id = "customer-payment-conflict", name = "Cliente pago", createdAt = createdAt)
+        )
+        dao.createProductWithOpeningStock(
+            ProductEntity(
+                id = "product-payment-conflict", sku = "POS-PAYMENT", name = "Producto pago",
+                costCents = 1_000L, priceCents = 5_000L,
+                stockMilliUnits = 3_000L, updatedAt = createdAt
+            )
+        )
+        val sale = SaleEntity(
+            id = "sale-payment-conflict", customerId = "customer-payment-conflict",
+            subtotalCents = 5_000L, discountCents = 0L,
+            totalCents = 5_000L, paidCents = 0L, balanceCents = 5_000L,
+            status = "open", createdAt = createdAt
+        )
+        val line = SaleLineEntity(
+            id = "line-payment-conflict", saleId = sale.id, productId = "product-payment-conflict",
+            description = "Producto pago", quantityMilliUnits = 1_000L,
+            unitPriceCents = 5_000L, lineTotalCents = 5_000L
+        )
+        dao.createSaleWithInitialPaymentIdempotent(
+            idempotencyKey = sale.id, sale = sale, lines = listOf(line),
+            initialPaymentCents = 1_000L, paidAt = createdAt, paymentMethod = "Efectivo"
+        )
+
+        val failed = runCatching {
+            dao.createSaleWithInitialPaymentIdempotent(
+                idempotencyKey = sale.id, sale = sale, lines = listOf(line),
+                initialPaymentCents = 2_000L, paidAt = createdAt, paymentMethod = "Efectivo"
+            )
+        }.isFailure
+
+        assertTrue(failed)
+        assertEquals(2_000L, dao.findProduct("product-payment-conflict")!!.stockMilliUnits)
+        assertEquals(1_000L, dao.findSale(sale.id)!!.paidCents)
+        assertEquals(1, dao.paymentsForSale(sale.id).size)
+    }
+
     private fun now(): String = LocalDateTime.now().withNano(0).toString()
 }

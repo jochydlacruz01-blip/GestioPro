@@ -3276,6 +3276,22 @@ abstract class GestionProDao {
             require(savedServices == requestedServices) {
                 "La clave de esta venta ya fue utilizada con otros servicios."
             }
+            val savedInitialPayments = paymentsForSale(idempotencyKey)
+                .filter { it.note == "Pago inicial" }
+            if (initialPaymentCents == 0L) {
+                require(savedInitialPayments.isEmpty()) {
+                    "La clave de esta venta ya fue utilizada con un abono inicial diferente."
+                }
+            } else {
+                require(
+                    savedInitialPayments.size == 1 &&
+                        savedInitialPayments.single().amountCents == initialPaymentCents &&
+                        savedInitialPayments.single().paidAt == paidAt &&
+                        savedInitialPayments.single().paymentMethod == paymentMethod
+                ) {
+                    "La clave de esta venta ya fue utilizada con otros datos de cobro inicial."
+                }
+            }
             return false
         }
         createSaleWithInitialPayment(
