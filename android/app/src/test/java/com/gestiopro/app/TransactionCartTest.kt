@@ -18,6 +18,45 @@ class TransactionCartTest {
     )
 
     @Test
+    fun saleProductPickerExcludesInactiveAndOutOfStockProducts() {
+        val available = product(2_000L).copy(id = "available", name = "Disponible")
+        val outOfStock = product(0L).copy(id = "empty", name = "Agotado")
+        val inactive = product(3_000L).copy(id = "inactive", name = "Inactivo", active = false)
+
+        val result = filterTransactionProducts(
+            listOf(inactive, outOfStock, available),
+            query = "",
+            isSale = true
+        )
+
+        assertEquals(listOf(available.id), result.map { it.id })
+    }
+
+    @Test
+    fun purchaseProductPickerKeepsOutOfStockItemsForReplenishment() {
+        val outOfStock = product(0L).copy(id = "empty", name = "Agotado")
+        val inactive = product(0L).copy(id = "inactive", name = "Inactivo", active = false)
+
+        val result = filterTransactionProducts(
+            listOf(outOfStock, inactive),
+            query = "ago",
+            isSale = false
+        )
+
+        assertEquals(listOf(outOfStock.id), result.map { it.id })
+    }
+
+    @Test
+    fun productPickerSearchMatchesSkuAndSortsDeterministically() {
+        val z = product().copy(id = "z", name = "Zeta", sku = "CODE-Z")
+        val a = product().copy(id = "a", name = "Alfa", sku = "CODE-A")
+
+        val result = filterTransactionProducts(listOf(z, a), "code-", isSale = false)
+
+        assertEquals(listOf("a", "z"), result.map { it.id })
+    }
+
+    @Test
     fun saleSuggestionsExcludeUnavailableAndAlreadySelectedProducts() {
         val available = product(stockMilliUnits = 2_000L)
         val outOfStock = product(stockMilliUnits = 0L).copy(id = "out", name = "Agotado")

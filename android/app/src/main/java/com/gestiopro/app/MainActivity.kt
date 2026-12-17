@@ -4487,6 +4487,26 @@ internal fun appendDraftTransactionLine(
     }
 }
 
+internal fun filterTransactionProducts(
+    products: List<ProductEntity>,
+    query: String,
+    isSale: Boolean
+): List<ProductEntity> {
+    val normalizedQuery = query.trim()
+    return products.asSequence()
+        .filter { !isSale || (it.active && it.stockMilliUnits > 0L) }
+        .filter {
+            normalizedQuery.isBlank() ||
+                it.name.contains(normalizedQuery, ignoreCase = true) ||
+                it.sku.contains(normalizedQuery, ignoreCase = true)
+        }
+        .sortedWith(
+            compareBy<ProductEntity> { it.name.trim().lowercase(Locale.ROOT) }
+                .thenBy { it.sku.lowercase(Locale.ROOT) }
+        )
+        .toList()
+}
+
 internal fun suggestedSaleProducts(
     recentlySold: List<ProductEntity>,
     cart: List<DraftTransactionLine>,
@@ -4778,13 +4798,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
             .sortedBy { it.name.lowercase(Locale.ROOT) }
     }
-    val filteredProducts = remember(products, productSearchQuery) {
-        val query = productSearchQuery.trim()
-        products.asSequence()
-            .filter { !isSale || it.active }
-            .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.sku.contains(query, ignoreCase = true) }
-            .sortedWith(compareBy<ProductEntity> { it.name.trim().lowercase(Locale.ROOT) }.thenBy { it.sku.lowercase(Locale.ROOT) })
-            .toList()
+    val filteredProducts = remember(products, productSearchQuery, isSale) {
+        filterTransactionProducts(products, productSearchQuery, isSale)
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
