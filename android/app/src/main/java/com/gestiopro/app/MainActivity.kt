@@ -550,7 +550,6 @@ catch (error: Exception) {
                     try {
                         withContext(Dispatchers.IO) {
                             val (startDate, endDate) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
-                            val dao = database.gestionProDao()
                             val reporting = reportingReads
                             // Re-read both totals for the exact date range being exported.
                             // UI state may still contain the previous range while its reload is running.
@@ -701,7 +700,6 @@ catch (error: Exception) {
                     try {
                         withContext(Dispatchers.IO) {
                             val (start, end) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
-                            val dao = database.gestionProDao()
                             val reporting = reportingReads
                             // Re-read summary and detail for one identical date range.
                             val freshReport = reporting.periodReport(start, end)
@@ -870,7 +868,6 @@ catch (error: Exception) {
             }
             val reportStart = selectedReportStart.toString()
             val reportEnd = selectedReportEnd.plusDays(1).toString()
-            val dao = database.gestionProDao()
             val reads = operationalReads
             val history = transactionHistoryReads
             val reporting = reportingReads
@@ -933,7 +930,6 @@ catch (e: Exception) {
         // Do not display a bank balance calculated for the previous end date.
         bankBalanceSnapshot = null
         try {
-            val dao = database.gestionProDao()
             val reporting = reportingReads
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
                 reporting.cashOpeningBalancesPage(10, 0) to reporting.bankOpeningBalancesPage(10, 0)
@@ -996,7 +992,6 @@ catch (error: Exception) {
         }
         try {
             val loadedLedgers = withContext(Dispatchers.IO) {
-                val dao = database.gestionProDao()
                 val reporting = reportingReads
                 val rows = mutableListOf<ReportTransactionRow>()
                 val start = startDate.toString()
@@ -1033,7 +1028,6 @@ catch (error: Exception) {
 
     LaunchedEffect(refresh, salesPageIndex, section) {
         try {
-            val dao = database.gestionProDao()
             val reads = operationalReads
             val history = transactionHistoryReads
             val result = withContext(Dispatchers.IO) {
@@ -1051,7 +1045,6 @@ catch (error: Exception) {
 
     LaunchedEffect(refresh, purchasesPageIndex, section) {
         try {
-            val dao = database.gestionProDao()
             val reads = operationalReads
             val history = transactionHistoryReads
             val result = withContext(Dispatchers.IO) {
@@ -2515,7 +2508,6 @@ catch (error: Exception) {
                                 customerAccount = true,
                                 refreshKey = refresh
                             ) { accountId, amount, note, method, operationKey ->
-                                val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
                                         openingBalancePaymentActions.registerCustomerPayment(
@@ -2652,7 +2644,6 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                 customerAccount = false,
                                 refreshKey = refresh
                             ) { accountId, amount, note, method, operationKey ->
-                                val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
                                         openingBalancePaymentActions.registerSupplierPayment(
