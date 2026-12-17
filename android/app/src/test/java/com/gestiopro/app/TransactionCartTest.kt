@@ -367,4 +367,18 @@ class TransactionCartTest {
         assertEquals(null, findProductByBarcode(listOf(product), ""))
     }
 
+    @Test
+    fun initialPaymentPreviewShowsCorrectRemainingBalance() {
+        assertEquals(0L, previewInitialPaymentCents(25_000L, "0"))
+        assertEquals(10_000L, previewInitialPaymentCents(25_000L, "100"))
+        assertEquals(15_000L, 25_000L - previewInitialPaymentCents(25_000L, "100" )!!)
+        assertEquals(25_000L, previewInitialPaymentCents(25_000L, "300"))
+    }
+
+    @Test
+    fun initialPaymentPreviewRejectsInvalidOrNegativeInput() {
+        assertEquals(null, previewInitialPaymentCents(25_000L, "abc"))
+        assertEquals(null, previewInitialPaymentCents(25_000L, "-10"))
+        assertEquals(null, previewInitialPaymentCents(-1L, "10"))
+    }
 }
