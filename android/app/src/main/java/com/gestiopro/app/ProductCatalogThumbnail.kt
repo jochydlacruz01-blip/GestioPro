@@ -75,6 +75,7 @@ internal fun ProductCatalogThumbnail(
                 bitmap = image.asImageBitmap(),
                 contentDescription = "Fotografía de $productName",
                 modifier = Modifier.fillMaxSize(),
+                // Fit shows the complete saved product photo without cropping.
                 contentScale = ContentScale.Fit
             )
         } else {
