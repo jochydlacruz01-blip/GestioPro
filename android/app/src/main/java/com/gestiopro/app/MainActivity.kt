@@ -2400,7 +2400,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(
-                                                modifier = Modifier.fillMaxWidth().widthIn(max = maxWidth),
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
                                                 colors = CardDefaults.cardColors(containerColor = Panel),
                                                 shape = RoundedCornerShape(14.dp)
                                             ) {
