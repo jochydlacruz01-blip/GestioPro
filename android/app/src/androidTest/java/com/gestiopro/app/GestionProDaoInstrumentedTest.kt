@@ -7685,8 +7685,14 @@ class GestionProDaoInstrumentedTest {
             description = "", priceCents = 12_000L, estimatedCostCents = 4_500L,
             durationMinutes = 60, active = true, createdAt = timestamp, updatedAt = timestamp
         ))
+        val customerId = "discounted-service-ledger-customer"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId, name = "Cliente venta de servicio",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
         val saleId = "discounted-service-ledger-sale"
         val sale = sale(saleId, 11_000L).copy(
+            customerId = customerId,
             subtotalCents = 12_000L,
             discountCents = 1_000L,
             totalCents = 11_000L,
