@@ -4975,7 +4975,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 } else {
                                     LazyVerticalGrid(
-                                        columns = GridCells.Adaptive(minSize = if (phoneLayout) 104.dp else 148.dp),
+                                        columns = GridCells.Adaptive(minSize = if (phoneLayout) 148.dp else 148.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(max = if (phoneLayout) 400.dp else 480.dp),
                                         horizontalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
                                         verticalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
@@ -5027,7 +5027,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
                             ) {
-                                Text(selected?.name ?: "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(selected?.name ?: if (isSale) "Ajuste manual · producto, cantidad y precio" else "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             if (productExpanded) {
                                 androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
@@ -5196,13 +5196,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 )
                             }
                             if (isSale) {
-                                OutlinedButton(
-                                    onClick = { serviceSearchQuery = ""; serviceExpanded = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = services.isNotEmpty(),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
-                                ) { Text("Agregar servicio del catálogo", maxLines = 2, softWrap = true) }
                                 if (serviceExpanded) {
                                     androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
                                         Surface(

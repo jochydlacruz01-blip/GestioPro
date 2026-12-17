@@ -44,25 +44,25 @@ internal fun IntelligentSalesProductCard(
     val positiveMargin = product.priceCents >= product.costCents
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
-        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
+        shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
         border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(if (compact) 7.dp else 8.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
+            modifier = Modifier.fillMaxWidth().padding(if (compact) 9.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 4.dp)
         ) {
             ProductCatalogThumbnail(
                 productId = product.id,
                 productName = product.name,
-                modifier = Modifier.fillMaxWidth().height(if (compact) 56.dp else 76.dp)
+                modifier = Modifier.fillMaxWidth().height(if (compact) 78.dp else 76.dp)
                     .clip(RoundedCornerShape(12.dp))
             )
             Text(
                 product.name,
                 color = Color(0xFFF4F7FF),
-                fontSize = 12.sp,
+                fontSize = if (compact) 13.sp else 12.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -79,7 +79,7 @@ internal fun IntelligentSalesProductCard(
             Text(
                 formattedPrice,
                 color = Color(0xFFFFA62B),
-                fontSize = if (compact) 14.sp else 15.sp,
+                fontSize = if (compact) 16.sp else 15.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             if (compact) {
@@ -87,11 +87,11 @@ internal fun IntelligentSalesProductCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Stock $formattedStock", color = Color(0xFF25E69A), fontSize = 9.sp, maxLines = 1)
+                    Text("Stock $formattedStock", color = Color(0xFF25E69A), fontSize = 10.sp, maxLines = 1)
                     Text(
                         "Margen $formattedMargin",
                         color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185),
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -116,7 +116,7 @@ internal fun IntelligentSalesProductCard(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF12345B))
-                    .padding(horizontal = 7.dp, vertical = if (compact) 4.dp else 6.dp),
+                    .padding(horizontal = 7.dp, vertical = if (compact) 6.dp else 6.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
@@ -128,7 +128,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "AGREGAR",
                     color = Color(0xFFE8F7FF),
-                    fontSize = if (compact) 8.sp else 9.sp,
+                    fontSize = if (compact) 9.sp else 9.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
