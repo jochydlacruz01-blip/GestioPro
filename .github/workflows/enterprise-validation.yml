@@ -50,6 +50,9 @@ jobs:
       - name: Run Android lint
         working-directory: android
         run: gradle :app:lintDebug
+      - name: Assemble unsigned release variant
+        working-directory: android
+        run: gradle :app:assembleRelease
       - name: Verify current Room schema snapshot
         working-directory: android
         run: |
