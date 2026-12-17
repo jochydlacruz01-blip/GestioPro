@@ -18,6 +18,13 @@ class TransactionCartTest {
     )
 
     @Test
+    fun transactionEditorSwitchesToTwoColumnsAtTabletBreakpoint() {
+        assertEquals(false, transactionEditorUsesSideBySideLayout(839))
+        assertEquals(true, transactionEditorUsesSideBySideLayout(840))
+        assertEquals(true, transactionEditorUsesSideBySideLayout(1200))
+    }
+
+    @Test
     fun saleProductPickerExcludesInactiveAndOutOfStockProducts() {
         val available = product(2_000L).copy(id = "available", name = "Disponible")
         val outOfStock = product(0L).copy(id = "empty", name = "Agotado")

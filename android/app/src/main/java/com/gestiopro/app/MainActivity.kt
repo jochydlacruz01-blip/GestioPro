@@ -4487,6 +4487,9 @@ internal fun appendDraftTransactionLine(
     }
 }
 
+internal fun transactionEditorUsesSideBySideLayout(widthDp: Int): Boolean =
+    widthDp >= 840
+
 internal fun filterTransactionProducts(
     products: List<ProductEntity>,
     query: String,
@@ -4832,586 +4835,605 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
             }
         }
-        if (isSale) {
-            BarcodeScanButton(
-                products = products,
-                dao = dao,
-                onProductFound = { addScannedProduct(it) },
-                onUnknownCode = { code ->
-                    productSearchQuery = code
-                    productExpanded = true
-                    error = "No existe un producto activo con el código $code."
-                }
-            )
-            if (suggestedProducts.isNotEmpty()) {
-                Text("Acceso rápido · recientes", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val sideBySide = isSale && transactionEditorUsesSideBySideLayout(maxWidth.value.toInt())
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(if (sideBySide) 0.49f else 1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    suggestedProducts.forEach { recent ->
-                        AssistChip(
-                            onClick = { addScannedProduct(recent) },
-                            label = {
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(recent.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(money(recent.priceCents), maxLines = 1, fontSize = 10.sp, color = Muted)
-                                }
-                            },
-                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
-                        )
-                    }
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = { productSearchQuery = ""; productExpanded = true },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = products.isNotEmpty(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
-        ) {
-            Text(selected?.name ?: "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        if (productExpanded) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF0B1934),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
-                    shadowElevation = 20.dp
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Seleccionar producto", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Busca por nombre o código SKU.", color = Muted, fontSize = 13.sp)
-                        OutlinedTextField(
-                            value = productSearchQuery,
-                            onValueChange = { productSearchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = { Text("Nombre del producto o código SKU") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
-                            trailingIcon = {
-                                if (productSearchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { productSearchQuery = "" }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                            if (isSale) {
+                                BarcodeScanButton(
+                                    products = products,
+                                    dao = dao,
+                                    onProductFound = { addScannedProduct(it) },
+                                    onUnknownCode = { code ->
+                                        productSearchQuery = code
+                                        productExpanded = true
+                                        error = "No existe un producto activo con el código $code."
                                     }
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        Text(
-                            "${filteredProducts.size} producto(s)",
-                            color = Blue,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (filteredProducts.isEmpty()) {
-                            Box(
-                                Modifier.fillMaxWidth().heightIn(min = 110.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("No se encontraron productos con ese nombre o SKU.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                items(filteredProducts, key = { it.id }) { product ->
-                                    TextButton(
-                                        onClick = {
-                                            productId = product.id
-                                            priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
-                                            productExpanded = false
-                                            productSearchQuery = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = Color.White,
-                                            containerColor = if (product.id == productId) Blue.copy(alpha = 0.20f) else Color(0xFF102444)
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                )
+                                if (suggestedProducts.isNotEmpty()) {
+                                    Text("Acceso rápido · recientes", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(
-                                                    product.name,
-                                                    color = Color.White,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    "SKU: ${product.sku.ifBlank { "Sin código" }}",
-                                                    color = if (product.id == productId) Blue else Muted,
-                                                    fontSize = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(
-                                                "Stock: ${quantity(product.stockMilliUnits)}",
-                                                color = Green,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium
+                                        suggestedProducts.forEach { recent ->
+                                            AssistChip(
+                                                onClick = { addScannedProduct(recent) },
+                                                label = {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                        Text(recent.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        Text(money(recent.priceCents), maxLines = 1, fontSize = 10.sp, color = Muted)
+                                                    }
+                                                },
+                                                leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
                                             )
                                         }
                                     }
-                                    HorizontalDivider(color = Blue.copy(alpha = 0.12f))
                                 }
                             }
-                        }
-                        TextButton(
-                            onClick = { productExpanded = false; productSearchQuery = "" },
-                            modifier = Modifier.align(Alignment.End)
-                        ) { Text("Cerrar", color = Blue) }
-                    }
-                }
-            }
-        }
-        appointmentServiceSelection?.let { pendingService ->
-            val eligibleAppointments = completedAppointments.filter { appointment ->
-                (appointment.customerId == null ||
-                    (partyId.isNotBlank() && appointment.customerId == partyId)) &&
-                    (appointment.serviceId == null || appointment.serviceId == pendingService.id) &&
-                    cart.none { it.appointmentId == appointment.id }
-            }
-            AlertDialog(
-                onDismissRequest = { appointmentServiceSelection = null },
-                containerColor = Color(0xFF0B1934),
-                title = { Text("Vincular una cita realizada", color = Color.White) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
-                            color = Muted, fontSize = 13.sp
-                        )
-                        if (eligibleAppointments.isEmpty()) {
-                            Text("No hay citas completadas y disponibles para este cliente y servicio.", color = Muted, fontSize = 12.sp)
-                        } else {
-                            eligibleAppointments.take(8).forEach { appointment ->
-                                TextButton(
-                                    onClick = {
-                                        runCatching {
-                                            cart = appendDraftServiceLine(cart, pendingService, appointmentId = appointment.id)
-                                            error = null
-                                        }.onFailure { error = it.message ?: "No se pudo vincular la cita." }
-                                        appointmentServiceSelection = null
-                                        serviceExpanded = false
-                                        serviceSearchQuery = ""
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(appointment.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text(
-                                            "${appointment.scheduledAt.replace('T', ' ')} · ${appointment.durationMinutes} min",
-                                            color = Muted, fontSize = 11.sp
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        runCatching { cart = appendDraftServiceLine(cart, pendingService); error = null }
-                            .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
-                        appointmentServiceSelection = null
-                        serviceExpanded = false
-                        serviceSearchQuery = ""
-                    }) { Text("Agregar sin vincular", color = Color(0xFF08DFFF)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { appointmentServiceSelection = null }) { Text("Cancelar", color = Muted) }
-                }
-            )
-        }
-        if (isSale) {
-            OutlinedButton(
-                onClick = { serviceSearchQuery = ""; serviceExpanded = true },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = services.isNotEmpty(),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
-            ) { Text("Agregar servicio del catálogo", maxLines = 2, softWrap = true) }
-            if (serviceExpanded) {
-                androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color(0xFF0B1934),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
-                        shadowElevation = 20.dp
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Seleccionar servicio", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Busca por nombre, categoría o descripción. Se agrega a la misma venta que los productos.", color = Muted, fontSize = 13.sp)
-                            OutlinedTextField(
-                                value = serviceSearchQuery,
-                                onValueChange = { serviceSearchQuery = it },
+                            OutlinedButton(
+                                onClick = { productSearchQuery = ""; productExpanded = true },
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                placeholder = { Text("Nombre, categoría o descripción del servicio") },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF08DFFF)) },
-                                trailingIcon = {
-                                    if (serviceSearchQuery.isNotEmpty()) IconButton(onClick = { serviceSearchQuery = "" }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            Text("${filteredServices.size} servicio(s)", color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            if (filteredServices.isEmpty()) {
-                                Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), contentAlignment = Alignment.Center) {
-                                    Text("No se encontraron servicios con ese criterio.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
-                            } else {
-                                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(filteredServices, key = { it.id }) { service ->
-                                        TextButton(
-                                            onClick = {
-                                                val appointmentsForService = completedAppointments.filter {
-                                                    it.serviceId == null || it.serviceId == service.id
-                                                }
-                                                if (partyId.isBlank() && appointmentsForService.any { it.customerId != null }) {
-                                                    error = "Selecciona el cliente antes de vincular una cita realizada."
-                                                } else {
-                                                    val matchingAppointments = appointmentsForService.filter {
-                                                        it.customerId == null || it.customerId == partyId
-                                                    }
-                                                    val eligibleAppointments = matchingAppointments.filter { appointment ->
-                                                        cart.none { it.appointmentId == appointment.id }
-                                                    }
-                                                    if (matchingAppointments.isNotEmpty()) {
-                                                        if (eligibleAppointments.isNotEmpty()) {
-                                                            appointmentServiceSelection = service
-                                                        } else {
-                                                            error = "La cita correspondiente ya está vinculada a una venta."
-                                                        }
-                                                    } else {
-                                                        runCatching { cart = appendDraftServiceLine(cart, service); error = null }
-                                                            .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
-                                                        serviceExpanded = false
-                                                        serviceSearchQuery = ""
-                                                    }
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White, containerColor = Color(0xFF102444)),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                enabled = products.isNotEmpty(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                            ) {
+                                Text(selected?.name ?: "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                            if (productExpanded) {
+                                androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = Color(0xFF0B1934),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
+                                        shadowElevation = 20.dp
+                                    ) {
+                                        Column(
+                                            Modifier.fillMaxWidth().padding(18.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                    Text(service.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text("${service.category} · ${service.durationMinutes} min", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("Seleccionar producto", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                            Text("Busca por nombre o código SKU.", color = Muted, fontSize = 13.sp)
+                                            OutlinedTextField(
+                                                value = productSearchQuery,
+                                                onValueChange = { productSearchQuery = it },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                singleLine = true,
+                                                placeholder = { Text("Nombre del producto o código SKU") },
+                                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
+                                                trailingIcon = {
+                                                    if (productSearchQuery.isNotEmpty()) {
+                                                        IconButton(onClick = { productSearchQuery = "" }) {
+                                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                                                        }
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            Text(
+                                                "${filteredProducts.size} producto(s)",
+                                                color = Blue,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (filteredProducts.isEmpty()) {
+                                                Box(
+                                                    Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text("No se encontraron productos con ese nombre o SKU.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                                 }
-                                                Spacer(Modifier.width(12.dp))
-                                                Text(money(service.priceCents), color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            } else {
+                                                LazyColumn(
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    items(filteredProducts, key = { it.id }) { product ->
+                                                        TextButton(
+                                                            onClick = {
+                                                                productId = product.id
+                                                                priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
+                                                                productExpanded = false
+                                                                productSearchQuery = ""
+                                                            },
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            colors = ButtonDefaults.textButtonColors(
+                                                                contentColor = Color.White,
+                                                                containerColor = if (product.id == productId) Blue.copy(alpha = 0.20f) else Color(0xFF102444)
+                                                            ),
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                                        ) {
+                                                            Row(
+                                                                Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                    Text(
+                                                                        product.name,
+                                                                        color = Color.White,
+                                                                        fontSize = 14.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        maxLines = 2,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    Text(
+                                                                        "SKU: ${product.sku.ifBlank { "Sin código" }}",
+                                                                        color = if (product.id == productId) Blue else Muted,
+                                                                        fontSize = 11.sp,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                                Spacer(Modifier.width(12.dp))
+                                                                Text(
+                                                                    "Stock: ${quantity(product.stockMilliUnits)}",
+                                                                    color = Green,
+                                                                    fontSize = 12.sp,
+                                                                    fontWeight = FontWeight.Medium
+                                                                )
+                                                            }
+                                                        }
+                                                        HorizontalDivider(color = Blue.copy(alpha = 0.12f))
+                                                    }
+                                                }
+                                            }
+                                            TextButton(
+                                                onClick = { productExpanded = false; productSearchQuery = "" },
+                                                modifier = Modifier.align(Alignment.End)
+                                            ) { Text("Cerrar", color = Blue) }
+                                        }
+                                    }
+                                }
+                            }
+                            appointmentServiceSelection?.let { pendingService ->
+                                val eligibleAppointments = completedAppointments.filter { appointment ->
+                                    (appointment.customerId == null ||
+                                        (partyId.isNotBlank() && appointment.customerId == partyId)) &&
+                                        (appointment.serviceId == null || appointment.serviceId == pendingService.id) &&
+                                        cart.none { it.appointmentId == appointment.id }
+                                }
+                                AlertDialog(
+                                    onDismissRequest = { appointmentServiceSelection = null },
+                                    containerColor = Color(0xFF0B1934),
+                                    title = { Text("Vincular una cita realizada", color = Color.White) },
+                                    text = {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
+                                                color = Muted, fontSize = 13.sp
+                                            )
+                                            if (eligibleAppointments.isEmpty()) {
+                                                Text("No hay citas completadas y disponibles para este cliente y servicio.", color = Muted, fontSize = 12.sp)
+                                            } else {
+                                                eligibleAppointments.take(8).forEach { appointment ->
+                                                    TextButton(
+                                                        onClick = {
+                                                            runCatching {
+                                                                cart = appendDraftServiceLine(cart, pendingService, appointmentId = appointment.id)
+                                                                error = null
+                                                            }.onFailure { error = it.message ?: "No se pudo vincular la cita." }
+                                                            appointmentServiceSelection = null
+                                                            serviceExpanded = false
+                                                            serviceSearchQuery = ""
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(appointment.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                                            Text(
+                                                                "${appointment.scheduledAt.replace('T', ' ')} · ${appointment.durationMinutes} min",
+                                                                color = Muted, fontSize = 11.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
-                                        HorizontalDivider(color = Color(0xFF08DFFF).copy(alpha = 0.12f))
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            runCatching { cart = appendDraftServiceLine(cart, pendingService); error = null }
+                                                .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                            appointmentServiceSelection = null
+                                            serviceExpanded = false
+                                            serviceSearchQuery = ""
+                                        }) { Text("Agregar sin vincular", color = Color(0xFF08DFFF)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { appointmentServiceSelection = null }) { Text("Cancelar", color = Muted) }
+                                    }
+                                )
+                            }
+                            if (isSale) {
+                                OutlinedButton(
+                                    onClick = { serviceSearchQuery = ""; serviceExpanded = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = services.isNotEmpty(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
+                                ) { Text("Agregar servicio del catálogo", maxLines = 2, softWrap = true) }
+                                if (serviceExpanded) {
+                                    androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                                            shape = RoundedCornerShape(24.dp),
+                                            color = Color(0xFF0B1934),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
+                                            shadowElevation = 20.dp
+                                        ) {
+                                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Text("Seleccionar servicio", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                                Text("Busca por nombre, categoría o descripción. Se agrega a la misma venta que los productos.", color = Muted, fontSize = 13.sp)
+                                                OutlinedTextField(
+                                                    value = serviceSearchQuery,
+                                                    onValueChange = { serviceSearchQuery = it },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    singleLine = true,
+                                                    placeholder = { Text("Nombre, categoría o descripción del servicio") },
+                                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF08DFFF)) },
+                                                    trailingIcon = {
+                                                        if (serviceSearchQuery.isNotEmpty()) IconButton(onClick = { serviceSearchQuery = "" }) {
+                                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(14.dp)
+                                                )
+                                                Text("${filteredServices.size} servicio(s)", color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                if (filteredServices.isEmpty()) {
+                                                    Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), contentAlignment = Alignment.Center) {
+                                                        Text("No se encontraron servicios con ese criterio.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                    }
+                                                } else {
+                                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        items(filteredServices, key = { it.id }) { service ->
+                                                            TextButton(
+                                                                onClick = {
+                                                                    val appointmentsForService = completedAppointments.filter {
+                                                                        it.serviceId == null || it.serviceId == service.id
+                                                                    }
+                                                                    if (partyId.isBlank() && appointmentsForService.any { it.customerId != null }) {
+                                                                        error = "Selecciona el cliente antes de vincular una cita realizada."
+                                                                    } else {
+                                                                        val matchingAppointments = appointmentsForService.filter {
+                                                                            it.customerId == null || it.customerId == partyId
+                                                                        }
+                                                                        val eligibleAppointments = matchingAppointments.filter { appointment ->
+                                                                            cart.none { it.appointmentId == appointment.id }
+                                                                        }
+                                                                        if (matchingAppointments.isNotEmpty()) {
+                                                                            if (eligibleAppointments.isNotEmpty()) {
+                                                                                appointmentServiceSelection = service
+                                                                            } else {
+                                                                                error = "La cita correspondiente ya está vinculada a una venta."
+                                                                            }
+                                                                        } else {
+                                                                            runCatching { cart = appendDraftServiceLine(cart, service); error = null }
+                                                                                .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                                                            serviceExpanded = false
+                                                                            serviceSearchQuery = ""
+                                                                        }
+                                                                    }
+                                                                },
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                colors = ButtonDefaults.textButtonColors(contentColor = Color.White, containerColor = Color(0xFF102444)),
+                                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                                            ) {
+                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                        Text(service.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                                        Text("${service.category} · ${service.durationMinutes} min", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                    }
+                                                                    Spacer(Modifier.width(12.dp))
+                                                                    Text(money(service.priceCents), color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                }
+                                                            }
+                                                            HorizontalDivider(color = Color(0xFF08DFFF).copy(alpha = 0.12f))
+                                                        }
+                                                    }
+                                                }
+                                                TextButton(onClick = { serviceExpanded = false; serviceSearchQuery = "" }, modifier = Modifier.align(Alignment.End)) { Text("Cerrar", color = Color(0xFF08DFFF)) }
+                                            }
+                                        }
                                     }
                                 }
                             }
-                            TextButton(onClick = { serviceExpanded = false; serviceSearchQuery = "" }, modifier = Modifier.align(Alignment.End)) { Text("Cerrar", color = Color(0xFF08DFFF)) }
-                        }
-                    }
+                                    Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                            Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
+                                try {
+                                    val qty = milli(qtyText); val price = cents(priceText)
+                                    cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
+                                    productId = ""; qtyText = "1"; priceText = ""; error = null
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
+                            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 }
-            }
-        }
-                Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
-        Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
-        Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
-            try {
-                val qty = milli(qtyText); val price = cents(priceText)
-                cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
-                productId = ""; qtyText = "1"; priceText = ""; error = null
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        Text(
-            if (cart.isEmpty()) "Carrito · vacío" else "Carrito · ${cart.size} línea(s) · ${cart.sumOf { it.quantityMilliUnits }.let(::quantity)} unidades",
-            color = if (cart.isEmpty()) Muted else Blue,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
-        )
-        if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
-        cart.forEachIndexed { itemIndex, item ->
-            val servicePriceKey = servicePriceDraftKey(item.serviceId, item.appointmentId)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Navy.copy(alpha = 0.72f)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.34f))
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.fillMaxWidth(if (sideBySide) 0.49f else 1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.description, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (item.product != null) "Producto · inventario"
-                            else if (item.appointmentId != null) "Servicio · cita vinculada"
-                            else "Servicio · sin descuento de existencias",
-                            color = Muted, fontSize = 10.sp
-                        )
-                        if (isSale && item.serviceId != null) {
-                            val servicePriceText = servicePriceDrafts[servicePriceKey]
-                                ?: BigDecimal.valueOf(item.unitPriceCents, 2).toPlainString()
-                            OutlinedTextField(
-                                value = servicePriceText,
-                                onValueChange = { raw ->
-                                    servicePriceDrafts = servicePriceDrafts + (servicePriceKey to raw)
-                                    runCatching {
-                                        val adjustedPrice = cents(raw)
-                                        require(adjustedPrice > 0L) { "El precio del servicio debe ser mayor que cero." }
-                                        cart = cart.mapIndexed { index, line ->
-                                            if (index == itemIndex) line.copy(
-                                                unitPriceCents = adjustedPrice
-                                            ) else line
-                                        }
-                                        error = null
-                                    }.onFailure { error = it.message ?: "Precio de servicio inválido." }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Precio de este servicio (${BusinessCurrency.symbol()})") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                        } else {
                             Text(
-                                quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
-                                color = Muted,
+                                if (cart.isEmpty()) "Carrito · vacío" else "Carrito · ${cart.size} línea(s) · ${cart.sumOf { it.quantityMilliUnits }.let(::quantity)} unidades",
+                                color = if (cart.isEmpty()) Muted else Blue,
                                 fontSize = 13.sp,
-                                maxLines = 2,
-                                softWrap = true,
-                                overflow = TextOverflow.Ellipsis
+                                fontWeight = FontWeight.Bold
                             )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            money(item.lineTotalCents),
-                            color = Color(0xFF08DFFF),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    runCatching {
-                                        cart = adjustDraftTransactionLineQuantity(cart, itemIndex, -1000L, isSale)
-                                        error = null
-                                    }.onFailure { error = it.message ?: "No se pudo reducir la cantidad." }
-                                },
-                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
-                            ) { Text("−", color = Color.White, fontSize = 18.sp) }
-                            TextButton(
-                                onClick = {
-                                    runCatching {
-                                        cart = adjustDraftTransactionLineQuantity(cart, itemIndex, 1000L, isSale)
-                                        error = null
-                                    }.onFailure { error = it.message ?: "No se pudo aumentar la cantidad." }
-                                },
-                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
-                            ) { Text("+", color = Blue, fontSize = 18.sp) }
-                            TextButton(
-                                onClick = {
-                                    cart = cart.toMutableList().also { it.removeAt(itemIndex) }
-                                    if (item.serviceId != null) {
-                                        servicePriceDrafts = servicePriceDrafts - servicePriceKey
+                            if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
+                            cart.forEachIndexed { itemIndex, item ->
+                                val servicePriceKey = servicePriceDraftKey(item.serviceId, item.appointmentId)
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Navy.copy(alpha = 0.72f)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.34f))
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(item.description, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                if (item.product != null) "Producto · inventario"
+                                                else if (item.appointmentId != null) "Servicio · cita vinculada"
+                                                else "Servicio · sin descuento de existencias",
+                                                color = Muted, fontSize = 10.sp
+                                            )
+                                            if (isSale && item.serviceId != null) {
+                                                val servicePriceText = servicePriceDrafts[servicePriceKey]
+                                                    ?: BigDecimal.valueOf(item.unitPriceCents, 2).toPlainString()
+                                                OutlinedTextField(
+                                                    value = servicePriceText,
+                                                    onValueChange = { raw ->
+                                                        servicePriceDrafts = servicePriceDrafts + (servicePriceKey to raw)
+                                                        runCatching {
+                                                            val adjustedPrice = cents(raw)
+                                                            require(adjustedPrice > 0L) { "El precio del servicio debe ser mayor que cero." }
+                                                            cart = cart.mapIndexed { index, line ->
+                                                                if (index == itemIndex) line.copy(
+                                                                    unitPriceCents = adjustedPrice
+                                                                ) else line
+                                                            }
+                                                            error = null
+                                                        }.onFailure { error = it.message ?: "Precio de servicio inválido." }
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    singleLine = true,
+                                                    label = { Text("Precio de este servicio (${BusinessCurrency.symbol()})") },
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
+                                                    color = Muted,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 2,
+                                                    softWrap = true,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                money(item.lineTotalCents),
+                                                color = Color(0xFF08DFFF),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                TextButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            cart = adjustDraftTransactionLineQuantity(cart, itemIndex, -1000L, isSale)
+                                                            error = null
+                                                        }.onFailure { error = it.message ?: "No se pudo reducir la cantidad." }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                                                ) { Text("−", color = Color.White, fontSize = 18.sp) }
+                                                TextButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            cart = adjustDraftTransactionLineQuantity(cart, itemIndex, 1000L, isSale)
+                                                            error = null
+                                                        }.onFailure { error = it.message ?: "No se pudo aumentar la cantidad." }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                                                ) { Text("+", color = Blue, fontSize = 18.sp) }
+                                                TextButton(
+                                                    onClick = {
+                                                        cart = cart.toMutableList().also { it.removeAt(itemIndex) }
+                                                        if (item.serviceId != null) {
+                                                            servicePriceDrafts = servicePriceDrafts - servicePriceKey
+                                                        }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                                                ) { Text("Quitar", color = Red, fontSize = 11.sp) }
+                                            }
+                                        }
                                     }
-                                },
-                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
-                            ) { Text("Quitar", color = Red, fontSize = 11.sp) }
-                        }
-                    }
-                }
-            }
-        }
-        Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
-        if (isSale) {
-            FilterChip(
-                selected = deliveryEnabled,
-                onClick = {
-                    deliveryEnabled = !deliveryEnabled
-                    if (!deliveryEnabled) delivery = "0"
-                },
-                label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
-            )
-            if (deliveryEnabled) {
-                Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
-                Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
-            }
-        }
-        val occasionalSale = isSale && partyId.isBlank()
-        val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
-        val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
-        val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
-        if (isSale && deliveryPreview > 0L) {
-            Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
-        }
-        if (occasionalSale) {
-            Text(
-                "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
-                color = Gold,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
-            Box {
-                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
-                    }
-                }
-            }
-        } else {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = !creditMode,
-                    onClick = {
-                        creditMode = false
-                        initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
-                    },
-                    label = { Text("Contado") },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
-                )
-                FilterChip(
-                    selected = creditMode,
-                    onClick = {
-                        creditMode = true
-                        initialPayment = "0"
-                    },
-                    label = { Text("A crédito") },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
-                )
-            }
-            if (creditMode) {
-                Text(
-                    if (isSale) "El saldo quedará pendiente en CxC del cliente." else "El saldo quedará pendiente en CxP del proveedor.",
-                    color = Gold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
-                if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
-                    Box {
-                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                        DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                            listOf("Efectivo", "Transferencia").forEach { method ->
-                                DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                                }
                             }
-                        }
-                    }
-                }
-                Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
-            } else {
-                Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
-                Box {
-                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                    DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                        listOf("Efectivo", "Transferencia").forEach { method ->
-                            DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
-                        }
-                    }
+                            Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
+                            Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                            if (isSale) {
+                                FilterChip(
+                                    selected = deliveryEnabled,
+                                    onClick = {
+                                        deliveryEnabled = !deliveryEnabled
+                                        if (!deliveryEnabled) delivery = "0"
+                                    },
+                                    label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                )
+                                if (deliveryEnabled) {
+                                    Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
+                                    Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
+                                }
+                            }
+                            val occasionalSale = isSale && partyId.isBlank()
+                            val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
+                            val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
+                            val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
+                            if (isSale && deliveryPreview > 0L) {
+                                Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
+                            }
+                            if (occasionalSale) {
+                                Text(
+                                    "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
+                                    color = Gold,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                Box {
+                                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                    DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                                        listOf("Efectivo", "Transferencia").forEach { method ->
+                                            DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                                        }
+                                    }
+                                }
+                            } else {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = !creditMode,
+                                        onClick = {
+                                            creditMode = false
+                                            initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
+                                        },
+                                        label = { Text("Contado") },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    )
+                                    FilterChip(
+                                        selected = creditMode,
+                                        onClick = {
+                                            creditMode = true
+                                            initialPayment = "0"
+                                        },
+                                        label = { Text("A crédito") },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    )
+                                }
+                                if (creditMode) {
+                                    Text(
+                                        if (isSale) "El saldo quedará pendiente en CxC del cliente." else "El saldo quedará pendiente en CxP del proveedor.",
+                                        color = Gold,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
+                                        Box {
+                                            OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                            DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                                                listOf("Efectivo", "Transferencia").forEach { method ->
+                                                    DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
+                                } else {
+                                    Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                    Box {
+                                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                        DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                                            listOf("Efectivo", "Transferencia").forEach { method ->
+                                                DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft, onClick = {
+                                busy = true; error = null
+                                scope.launch {
+                                    var uiStage = "PARSE_DISCOUNT"
+                                    try {
+                                    require(!hasInvalidServicePriceDraft(cart, servicePriceDrafts)) { "Corrige los precios inválidos de los servicios antes de guardar." }
+                                    val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
+                                    uiStage = "PARSE_DELIVERY"
+                                    val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
+                                    require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
+                                    uiStage = "CALCULATE_TOTAL"
+                                    val total = Math.addExact(subtotal - off, deliveryAmount)
+                                    uiStage = "PARSE_INITIAL_PAYMENT"
+                                    val initial = when {
+                                        occasionalSale || !creditMode -> total
+                                        else -> cents(initialPayment)
+                                    }
+                                    require(initial <= total) { "El abono inicial supera el total." }
+                                    uiStage = "VALIDATE_CREDIT_CUSTOMER"
+                                    require(!creditMode || partyId.isNotBlank()) {
+                                        if (isSale) "Selecciona un cliente registrado para vender a crédito."
+                                        else "Selecciona un proveedor registrado para comprar a crédito."
+                                    }
+                                    uiStage = "VALIDATE_DUE_DATE"
+                                    require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                                    uiStage = "PREPARE_PAYMENT"
+                                    val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
+                                    uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
+                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                                    if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
+                                    uiStage = "RESET_FORM"
+                                    cart = emptyList(); servicePriceDrafts = emptyMap(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                                    discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                                    operationId = UUID.randomUUID().toString()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (e: Exception) {
+                                    val causes = generateSequence(e as Throwable?) { it.cause }.toList()
+                                    // Room/coroutine boundaries may wrap DAO exceptions. Search the full
+                                    // cause chain so the actionable transaction stage is not lost.
+                                    val purchaseFailure = causes.filterIsInstance<PurchaseSaveException>().firstOrNull()
+                                    val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
+                                    val transactionFailure = purchaseFailure ?: saleFailure
+                                    val root = transactionFailure?.cause ?: causes.last()
+                                    val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
+                                    // Keep the full exception and stack trace in Logcat; never log customer,
+                                    // product, amount, or other business data.
+                                    Log.e(
+                                        "PrimordiaSynTransaction",
+                                        "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
+                                        e
+                                    )
+                                    error = when {
+                                        saleFailure != null ->
+                                            "No se pudo guardar la venta en la etapa ${saleFailure.stage}. ${root.message ?: root::class.java.simpleName}"
+                                        purchaseFailure != null ->
+                                            "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
+                                        else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
+                                    }
+                                } finally { busy = false } }
+                            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
                 }
             }
         }
-        if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft, onClick = {
-            busy = true; error = null
-            scope.launch {
-                var uiStage = "PARSE_DISCOUNT"
-                try {
-                require(!hasInvalidServicePriceDraft(cart, servicePriceDrafts)) { "Corrige los precios inválidos de los servicios antes de guardar." }
-                val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
-                uiStage = "PARSE_DELIVERY"
-                val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
-                require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
-                uiStage = "CALCULATE_TOTAL"
-                val total = Math.addExact(subtotal - off, deliveryAmount)
-                uiStage = "PARSE_INITIAL_PAYMENT"
-                val initial = when {
-                    occasionalSale || !creditMode -> total
-                    else -> cents(initialPayment)
-                }
-                require(initial <= total) { "El abono inicial supera el total." }
-                uiStage = "VALIDATE_CREDIT_CUSTOMER"
-                require(!creditMode || partyId.isNotBlank()) {
-                    if (isSale) "Selecciona un cliente registrado para vender a crédito."
-                    else "Selecciona un proveedor registrado para comprar a crédito."
-                }
-                uiStage = "VALIDATE_DUE_DATE"
-                require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
-                uiStage = "PREPARE_PAYMENT"
-                val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
-                uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
-                save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
-                if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
-                uiStage = "RESET_FORM"
-                cart = emptyList(); servicePriceDrafts = emptyMap(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
-                operationId = UUID.randomUUID().toString()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) {
-                val causes = generateSequence(e as Throwable?) { it.cause }.toList()
-                // Room/coroutine boundaries may wrap DAO exceptions. Search the full
-                // cause chain so the actionable transaction stage is not lost.
-                val purchaseFailure = causes.filterIsInstance<PurchaseSaveException>().firstOrNull()
-                val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
-                val transactionFailure = purchaseFailure ?: saleFailure
-                val root = transactionFailure?.cause ?: causes.last()
-                val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
-                // Keep the full exception and stack trace in Logcat; never log customer,
-                // product, amount, or other business data.
-                Log.e(
-                    "PrimordiaSynTransaction",
-                    "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
-                    e
-                )
-                error = when {
-                    saleFailure != null ->
-                        "No se pudo guardar la venta en la etapa ${saleFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                    purchaseFailure != null ->
-                        "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                    else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
-                }
-            } finally { busy = false } }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
