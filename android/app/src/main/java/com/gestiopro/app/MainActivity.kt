@@ -4565,7 +4565,7 @@ internal fun appendDraftServiceLine(
         return cart + DraftTransactionLine(
             product = null, quantityMilliUnits = quantityMilliUnits,
             unitPriceCents = unitPriceCents, serviceId = service.id,
-            description = service.name, unitCostCents = 0L,
+            description = service.name, unitCostCents = service.estimatedCostCents,
             appointmentId = appointmentId
         )
     }
@@ -6628,6 +6628,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
     var serviceName by rememberSaveable { mutableStateOf("") }
     var serviceDescription by rememberSaveable { mutableStateOf("") }
     var servicePrice by rememberSaveable { mutableStateOf("") }
+    var serviceCost by rememberSaveable { mutableStateOf("") }
     var serviceDuration by rememberSaveable { mutableStateOf("") }
     var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryName by rememberSaveable { mutableStateOf("") }
@@ -6650,6 +6651,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
         serviceName = ""
         serviceDescription = ""
         servicePrice = ""
+        serviceCost = ""
         serviceDuration = ""
         selectedCategoryId = categories.firstOrNull { it.active }?.id
         showServiceEditor = true
@@ -6700,12 +6702,14 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                     }
                     if (service.description.isNotBlank()) Text(service.description, color = Muted, fontSize = 13.sp)
                     Text(if (service.durationMinutes > 0) "Duración: ${service.durationMinutes} min" else "Precio configurable al facturar", color = Muted, fontSize = 12.sp)
+                    Text("Costo estimado: ${service.estimatedCostCents?.let(::money) ?: "No definido"}", color = Muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = {
                             editingService = service
                             serviceName = service.name
                             serviceDescription = service.description
                             servicePrice = BigDecimal.valueOf(service.priceCents, 2).toPlainString()
+                            serviceCost = service.estimatedCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
                             serviceDuration = if (service.durationMinutes > 0) service.durationMinutes.toString() else ""
                             selectedCategoryId = service.categoryId ?: categories.firstOrNull { it.name.equals(service.category, true) }?.id
                             showServiceEditor = true
@@ -6764,6 +6768,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                     }
                     OutlinedTextField(serviceDescription, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
                     OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
@@ -6781,11 +6786,12 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                                 return value
                             }
                             val price = parseAmount(servicePrice, true)!!
+                            val estimatedCost = parseAmount(serviceCost, false)
                             val now = LocalDateTime.now().toString()
                             withContext(Dispatchers.IO) {
                                 val current = editingService
-                                if (current == null) dao.insertService(ServiceEntity(UUID.randomUUID().toString(), cleanName, category.name, serviceDescription.trim(), price, null, serviceDuration.toIntOrNull() ?: 0, true, now, now, category.id))
-                                else dao.updateService(current.id, cleanName, category.name, category.id, serviceDescription.trim(), price, null, serviceDuration.toIntOrNull() ?: 0, now)
+                                if (current == null) dao.insertService(ServiceEntity(UUID.randomUUID().toString(), cleanName, category.name, serviceDescription.trim(), price, estimatedCost, serviceDuration.toIntOrNull() ?: 0, true, now, now, category.id))
+                                else dao.updateService(current.id, cleanName, category.name, category.id, serviceDescription.trim(), price, estimatedCost, serviceDuration.toIntOrNull() ?: 0, now)
                             }
                             showServiceEditor = false
                             notice = if (editingService == null) "Servicio agregado al catálogo." else "Servicio actualizado. Las facturas anteriores mantienen sus datos."

@@ -145,6 +145,47 @@ class TransactionCartTest {
         assertEquals(2_500L, retry[1].lineTotalCents)
     }
 
+
+    @Test
+    fun serviceSaleLinesCarryCatalogEstimatedCostIntoTheInvoiceSnapshot() {
+        val service = ServiceEntity(
+            id = "service-cost",
+            name = "Instalación",
+            category = "Servicios",
+            description = "",
+            priceCents = 12_000L,
+            estimatedCostCents = 4_500L,
+            durationMinutes = 45,
+            createdAt = "2026-12-17T10:00:00",
+            updatedAt = "2026-12-17T10:00:00"
+        )
+
+        val line = appendDraftServiceLine(emptyList(), service).single()
+
+        assertEquals(4_500L, line.unitCostCents)
+        assertEquals(12_000L, line.unitPriceCents)
+        assertEquals(12_000L, line.lineTotalCents)
+    }
+
+    @Test
+    fun serviceWithUnknownEstimatedCostKeepsCostUnknownInCart() {
+        val service = ServiceEntity(
+            id = "service-cost-unknown",
+            name = "Consulta",
+            category = "Servicios",
+            description = "",
+            priceCents = 8_000L,
+            estimatedCostCents = null,
+            durationMinutes = 30,
+            createdAt = "2026-12-17T10:00:00",
+            updatedAt = "2026-12-17T10:00:00"
+        )
+
+        val line = appendDraftServiceLine(emptyList(), service).single()
+
+        assertEquals(null, line.unitCostCents)
+    }
+
     @Test
     fun sameProductAtDifferentPricesKeepsSeparateAmounts() {
         val product = product()
