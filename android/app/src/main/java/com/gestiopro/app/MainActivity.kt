@@ -2124,6 +2124,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
+    val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
                                 val discountCents = cents(discount)
                                 val deliveryCents = cents(delivery)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
@@ -4524,6 +4525,21 @@ internal fun suggestedSaleProducts(
 internal fun servicePriceDraftKey(serviceId: String?, appointmentId: String?): String =
     "${serviceId.orEmpty()}:${appointmentId.orEmpty()}"
 
+internal fun hasInvalidServicePriceDraft(
+    cart: List<DraftTransactionLine>,
+    drafts: Map<String, String>
+): Boolean = cart.any { line ->
+    if (line.serviceId == null) return@any false
+    val raw = drafts[servicePriceDraftKey(line.serviceId, line.appointmentId)] ?: return@any false
+    val parsedCents = runCatching {
+        BigDecimal(raw.trim().replace(",", "."))
+            .setScale(2, RoundingMode.HALF_UP)
+            .movePointRight(2)
+            .longValueExact()
+    }.getOrNull()
+    parsedCents == null || parsedCents <= 0L || parsedCents != line.unitPriceCents
+}
+
 internal fun appendDraftServiceLine(
     cart: List<DraftTransactionLine>,
     service: ServiceEntity,
@@ -5332,12 +5348,15 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 }
             }
         }
+        if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = cart.isNotEmpty() && !busy, onClick = {
+        Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft, onClick = {
             busy = true; error = null
             scope.launch {
                 var uiStage = "PARSE_DISCOUNT"
                 try {
+                require(!hasInvalidServicePriceDraft(cart, servicePriceDrafts)) { "Corrige los precios inválidos de los servicios antes de guardar." }
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
                 uiStage = "PARSE_DELIVERY"
                 val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L

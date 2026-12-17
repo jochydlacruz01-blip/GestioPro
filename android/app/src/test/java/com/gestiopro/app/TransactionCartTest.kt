@@ -84,6 +84,26 @@ class TransactionCartTest {
     }
 
     @Test
+    fun invalidServicePriceDraftBlocksSaleUntilItMatchesCartPrice() {
+        val serviceLine = DraftTransactionLine(
+            product = null,
+            quantityMilliUnits = 1_000L,
+            unitPriceCents = 25_000L,
+            serviceId = "service-1",
+            description = "Servicio de prueba",
+            unitCostCents = 0L
+        )
+        val cart = listOf(serviceLine)
+        val key = servicePriceDraftKey("service-1", null)
+
+        assertEquals(true, hasInvalidServicePriceDraft(cart, mapOf(key to "abc")))
+        assertEquals(true, hasInvalidServicePriceDraft(cart, mapOf(key to "0")))
+        assertEquals(true, hasInvalidServicePriceDraft(cart, mapOf(key to "300")))
+        assertEquals(false, hasInvalidServicePriceDraft(cart, mapOf(key to "250")))
+        assertEquals(false, hasInvalidServicePriceDraft(cart, emptyMap()))
+    }
+
+    @Test
     fun servicePriceDraftKeyRemainsStableWhenPriceChanges() {
         val initialKey = servicePriceDraftKey("service-1", "appointment-1")
         val editedKey = servicePriceDraftKey("service-1", "appointment-1")
