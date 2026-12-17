@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -4841,7 +4842,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         if (isSale) {
             Column(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF102B49))
+                    .background(Panel)
                     .border(1.dp, Blue.copy(alpha = 0.48f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -4916,7 +4917,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(14.dp),
-                                        color = Color(0xFF09232D),
+                                        color = Panel,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.22f))
                                     ) {
                                         Text(
@@ -4986,7 +4987,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     Surface(
                                         modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
                                         shape = RoundedCornerShape(24.dp),
-                                        color = Color(0xFF0B1934),
+                                        color = Navy,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
                                         shadowElevation = 20.dp
                                     ) {
@@ -5097,7 +5098,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                                 AlertDialog(
                                     onDismissRequest = { appointmentServiceSelection = null },
-                                    containerColor = Color(0xFF0B1934),
+                                    containerColor = Navy,
                                     title = { Text("Vincular una cita realizada", color = Color.White) },
                                     text = {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5160,7 +5161,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         Surface(
                                             modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
                                             shape = RoundedCornerShape(24.dp),
-                                            color = Color(0xFF0B1934),
+                                            color = Navy,
                                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
                                             shadowElevation = 20.dp
                                         ) {
@@ -5255,7 +5256,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFF102344),
+                        color = Panel,
                         border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
                     ) {
                         Row(
@@ -5281,7 +5282,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(if (sideBySide) 0.49f else 1f)
-                        .background(Color(0xFF0B1934), RoundedCornerShape(18.dp))
+                        .background(Navy, RoundedCornerShape(18.dp))
                         .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -5438,7 +5439,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF102B49)),
+                                    colors = CardDefaults.cardColors(containerColor = Panel),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
                                 ) {
                                     Column(
