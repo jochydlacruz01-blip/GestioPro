@@ -2628,8 +2628,8 @@ abstract class GestionProDao {
                     line.unitPriceCents >= 0L &&
                     line.lineTotalCents >= 0L &&
                     line.lineTotalCents == calculateLineTotalCents(line.quantityMilliUnits, line.unitPriceCents) &&
-                    line.unitCostCents != null && line.unitCostCents >= 0L
-            }) { "Cada servicio nuevo debe tener un costo real de realización válido. Si no tiene costo directo, registra 0." }
+                    (line.unitCostCents == null || line.unitCostCents >= 0L)
+            }) { "El detalle de servicios contiene datos inválidos." }
             val linkedAppointments = serviceLines.mapNotNull { it.appointmentId }
             require(linkedAppointments.distinct().size == linkedAppointments.size) {
                 "Una cita no puede facturarse dos veces en la misma venta."
@@ -2657,12 +2657,10 @@ abstract class GestionProDao {
                     val service = serviceById(serviceId)
                         ?: throw IllegalArgumentException("El servicio ya no existe: $serviceId")
                     require(service.active) { "El servicio está archivado: ${service.name}" }
-                    // The draft captures the actual execution cost for this sale.
-                    // Keep that immutable transaction snapshot; never rewrite the catalog.
-                    require(line.unitCostCents != null && line.unitCostCents >= 0L) {
-                        "El costo real del servicio es obligatorio; registra 0 si no tiene costo directo."
-                    }
-                    line
+                    // Services do not consume inventory. Their labor and supplies are
+                    // tracked as business expenses; absent an explicitly captured direct
+                    // cost, persist zero rather than treating the service like a product.
+                    line.copy(unitCostCents = line.unitCostCents ?: 0L)
                 } ?: line
             }
             require(lines.isNotEmpty() || serviceLinesWithCostSnapshot.isNotEmpty()) {

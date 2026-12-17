@@ -4523,7 +4523,7 @@ internal fun appendDraftServiceLine(
         return cart + DraftTransactionLine(
             product = null, quantityMilliUnits = quantityMilliUnits,
             unitPriceCents = unitPriceCents, serviceId = service.id,
-            description = service.name, unitCostCents = service.estimatedCostCents,
+            description = service.name, unitCostCents = 0L,
             appointmentId = appointmentId
         )
     }
@@ -4733,7 +4733,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var serviceCostDrafts by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     LaunchedEffect(isSale, products) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
@@ -5144,30 +5143,8 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             softWrap = true,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (isSale && item.product == null) {
-                            val displayedCost = serviceCostDrafts[serviceCostKey]
-                                ?: item.unitCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
-                            OutlinedTextField(
-                                value = displayedCost,
-                                onValueChange = { raw ->
-                                    serviceCostDrafts = serviceCostDrafts + (serviceCostKey to raw)
-                                    runCatching { cents(raw) }.onSuccess { actualCost ->
-                                        cart = cart.map { line ->
-                                            if (line.product == null &&
-                                                line.serviceId == item.serviceId &&
-                                                line.appointmentId == item.appointmentId
-                                            ) line.copy(unitCostCents = actualCost) else line
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Costo real de realización (${BusinessCurrency.symbol()})") },
-                                supportingText = { Text("Obligatorio para calcular la ganancia bruta. Escribe 0 si el servicio no tiene costo directo; no modifica el catálogo.") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                        }
+                        // Los servicios no consumen inventario ni exigen costos por línea.
+                        // Los gastos de mano de obra e insumos se registran en Gastos.
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
@@ -5313,16 +5290,6 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 var uiStage = "PARSE_DISCOUNT"
                 try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
-                if (isSale) {
-                    cart.filter { it.product == null }.forEach { serviceLine ->
-                        val key = "${serviceLine.serviceId.orEmpty()}:${serviceLine.appointmentId.orEmpty()}"
-                        val rawCost = serviceCostDrafts[key]
-                            ?: serviceLine.unitCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }
-                            ?: throw IllegalArgumentException("Indica el costo real de realización de cada servicio.")
-                        val actualCost = cents(rawCost)
-                        require(actualCost >= 0L) { "El costo real del servicio no puede ser negativo." }
-                    }
-                }
                 uiStage = "PARSE_DELIVERY"
                 val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
                 require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
@@ -5347,7 +5314,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                 if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                 uiStage = "RESET_FORM"
-                cart = emptyList(); serviceCostDrafts = emptyMap(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
             } catch (e: CancellationException) {
