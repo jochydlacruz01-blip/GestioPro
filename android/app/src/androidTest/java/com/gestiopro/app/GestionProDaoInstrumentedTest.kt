@@ -7062,7 +7062,7 @@ class GestionProDaoInstrumentedTest {
 
 
     @Test
-    fun serviceSaleUsesCatalogEstimatedCostAndCalculatesPositiveGrossProfit() = runBlocking {
+    fun serviceSalePreservesActualCostAndCalculatesGrossProfitFromSaleSnapshot() = runBlocking {
         val timestamp = now()
         dao.insertService(ServiceEntity(
             id = "profit-service-catalog",
@@ -7087,17 +7087,19 @@ class GestionProDaoInstrumentedTest {
                 quantityMilliUnits = 1_000L,
                 unitPriceCents = 60_000L,
                 lineTotalCents = 60_000L,
-                // Simulate a stale cart carrying the sale price as its cost.
+                // Actual execution cost entered for this sale; catalog estimate stays unchanged.
                 unitCostCents = 60_000L
             ))
         )
 
         val savedLine = dao.saleServiceLinesForSale(saleId).single()
-        assertEquals("El costo debe venir del catálogo, no del carrito desactualizado.",
-            50_000L, savedLine.unitCostCents)
+        assertEquals("La venta debe conservar el costo real capturado.",
+            60_000L, savedLine.unitCostCents)
+        assertEquals("El costo estimado del catálogo no debe modificarse.",
+            50_000L, dao.serviceById("profit-service-catalog")?.estimatedCostCents)
         val profit = dao.periodProfit(timestamp.take(10), LocalDate.parse(timestamp.take(10)).plusDays(1).toString())
-        assertEquals("RD$600 de venta menos RD$500 de costo deben producir RD$100.",
-            10_000L, profit.grossProfitCents)
+        assertEquals("RD$600 de venta menos RD$600 de costo real deben producir RD$0.",
+            0L, profit.grossProfitCents)
         assertTrue(profit.profitReliable)
     }
 
