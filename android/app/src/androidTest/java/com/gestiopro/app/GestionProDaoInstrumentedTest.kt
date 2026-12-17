@@ -7095,6 +7095,8 @@ class GestionProDaoInstrumentedTest {
         val savedLine = dao.saleServiceLinesForSale(saleId).single()
         assertEquals("El servicio sin costo interno explícito debe guardarse con costo cero.",
             0L, savedLine.unitCostCents)
+        assertEquals("El precio adicional debe guardarse como precio histórico de esta venta.",
+            60_000L, savedLine.unitPriceCents)
         assertEquals("El precio personalizado de la venta no debe alterar el precio base del catálogo.",
             50_000L, dao.serviceById("profit-service-catalog")?.priceCents)
         assertEquals(null, dao.serviceById("profit-service-catalog")?.estimatedCostCents)
