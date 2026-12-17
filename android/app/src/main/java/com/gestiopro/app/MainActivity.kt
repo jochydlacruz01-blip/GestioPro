@@ -5247,9 +5247,19 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
                 if (sideBySide || mobileCartExpanded) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(if (sideBySide) 0.49f else 1f),
+                    modifier = Modifier
+                        .fillMaxWidth(if (sideBySide) 0.49f else 1f)
+                        .background(Color(0xFF0B1934), RoundedCornerShape(18.dp))
+                        .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                            Text(
+                                "Carrito y cobro",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                             Text(
                                 if (cart.isEmpty()) "Carrito · vacío" else "Carrito · ${cart.size} línea(s) · ${cart.sumOf { it.quantityMilliUnits }.let(::quantity)} unidades",
                                 color = if (cart.isEmpty()) Muted else Blue,
