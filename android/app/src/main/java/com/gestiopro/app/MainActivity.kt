@@ -3297,6 +3297,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
 
+                        }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Gastos anulados del mes · ${voidedExpenses.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
