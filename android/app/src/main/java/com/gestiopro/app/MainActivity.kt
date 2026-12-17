@@ -4095,8 +4095,7 @@ catch (e: Exception) {
                         operationCreatedAt = LocalDateTime.now().toString()
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) {
+                    } catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución."
                     } finally {
                         busy = false
@@ -4372,8 +4371,7 @@ catch (e: Exception) {
                         operationCreatedAt = LocalDateTime.now().toString()
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) {
+                    } catch (e: Exception) {
                         error = e.message ?: "No se pudo registrar la devolución al proveedor."
                     } finally {
                         busy = false
@@ -4942,8 +4940,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) {
+            } catch (e: Exception) {
                 val causes = generateSequence(e as Throwable?) { it.cause }.toList()
                 // Room/coroutine boundaries may wrap DAO exceptions. Search the full
                 // cause chain so the actionable transaction stage is not lost.
