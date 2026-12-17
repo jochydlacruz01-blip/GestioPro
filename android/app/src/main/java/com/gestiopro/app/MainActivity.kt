@@ -4514,11 +4514,12 @@ internal fun filterTransactionProducts(
 internal fun suggestedSaleProducts(
     recentlySold: List<ProductEntity>,
     cart: List<DraftTransactionLine>,
-    limit: Int = 8
+    limit: Int = 8,
+    coPurchased: List<ProductEntity> = emptyList()
 ): List<ProductEntity> {
     require(limit >= 0) { "El límite de sugerencias no puede ser negativo." }
     val productIdsInCart = cart.mapNotNullTo(HashSet()) { it.product?.id }
-    return recentlySold.asSequence()
+    return (coPurchased.asSequence() + recentlySold.asSequence())
         .filter { it.active && it.stockMilliUnits > 0L && it.id !in productIdsInCart }
         .distinctBy { it.id }
         .take(limit)
@@ -4778,6 +4779,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
+    var coPurchasedProducts by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     LaunchedEffect(isSale, products) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
             runCatching { dao.recentlySoldProducts(8) }.getOrDefault(emptyList())
@@ -4787,6 +4789,15 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         } else emptyList()
         completedAppointments = if (isSale) withContext(Dispatchers.IO) {
             runCatching { dao.completedUnbilledAppointments() }.getOrDefault(emptyList())
+        } else emptyList()
+    }
+    val cartProductIds = cart.mapNotNull { it.product?.id }.distinct().sorted()
+    LaunchedEffect(isSale, cartProductIds) {
+        coPurchasedProducts = if (isSale && cartProductIds.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                runCatching { dao.productsOftenBoughtWith(cartProductIds, 8) }
+                    .getOrDefault(emptyList())
+            }
         } else emptyList()
     }
     val context = LocalContext.current
@@ -4806,8 +4817,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     }
     val selected = products.firstOrNull { it.id == productId }
     // Smart suggestions are advisory only: never suggest exhausted items or products already in this sale.
-    val suggestedProducts = remember(recentlySold, cart) {
-        suggestedSaleProducts(recentlySold, cart)
+    val suggestedProducts = remember(recentlySold, coPurchasedProducts, cart) {
+        suggestedSaleProducts(recentlySold, cart, coPurchased = coPurchasedProducts)
     }
     val filteredServices = remember(services, serviceSearchQuery) {
         val query = serviceSearchQuery.trim()
@@ -4919,7 +4930,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                                 if (suggestedProducts.isNotEmpty()) {
-                                    Text("Acceso rápido · recientes", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        if (coPurchasedProducts.isNotEmpty()) "Suelen comprarse junto a tu selección" else "Acceso rápido · recientes",
+                                        color = Muted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),

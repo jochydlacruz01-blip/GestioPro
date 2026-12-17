@@ -2194,6 +2194,31 @@ abstract class GestionProDao {
     """)
     abstract suspend fun recentlySoldProducts(limit: Int): List<ProductEntity>
 
+    /**
+     * Suggests in-stock products frequently purchased in the same historical sales
+     * as any product already in the cart. This is read-only and needs no schema change.
+     */
+    @Query("""
+        SELECT candidate.* FROM products candidate
+        INNER JOIN sale_lines candidateLine ON candidateLine.productId = candidate.id
+        INNER JOIN sales coSale ON coSale.id = candidateLine.saleId
+        INNER JOIN sale_lines anchorLine ON anchorLine.saleId = coSale.id
+        WHERE anchorLine.productId IN (:cartProductIds)
+          AND candidate.id NOT IN (:cartProductIds)
+          AND candidate.active = 1
+          AND candidate.stockMilliUnits > 0
+          AND coSale.status != 'cancelled'
+        GROUP BY candidate.id
+        ORDER BY COUNT(DISTINCT coSale.id) DESC,
+                 MAX(coSale.createdAt) DESC,
+                 candidate.name COLLATE NOCASE
+        LIMIT :limit
+    """)
+    abstract suspend fun productsOftenBoughtWith(
+        cartProductIds: List<String>,
+        limit: Int
+    ): List<ProductEntity>
+
     @Query("SELECT * FROM products WHERE active = 1 ORDER BY name COLLATE NOCASE")
     abstract suspend fun activeProducts(): List<ProductEntity>
 

@@ -91,6 +91,37 @@ class TransactionCartTest {
     }
 
     @Test
+    fun saleSuggestionsPrioritizeProductsOftenBoughtTogether() {
+        val recent = product().copy(id = "recent", name = "Reciente")
+        val paired = product().copy(id = "paired", name = "Complementario")
+        val alreadySelected = product().copy(id = "selected")
+        val cart = appendDraftTransactionLine(emptyList(), alreadySelected, 1_000L, 20_000L, true)
+
+        val suggestions = suggestedSaleProducts(
+            recentlySold = listOf(recent, paired),
+            cart = cart,
+            coPurchased = listOf(paired, alreadySelected)
+        )
+
+        assertEquals(listOf("paired", "recent"), suggestions.map { it.id })
+    }
+
+    @Test
+    fun saleSuggestionsNeverRecommendInactiveOrOutOfStockCoPurchases() {
+        val inactive = product().copy(id = "inactive", active = false)
+        val exhausted = product(stockMilliUnits = 0L).copy(id = "exhausted")
+        val fallback = product().copy(id = "fallback")
+
+        val suggestions = suggestedSaleProducts(
+            recentlySold = listOf(fallback),
+            cart = emptyList(),
+            coPurchased = listOf(inactive, exhausted)
+        )
+
+        assertEquals(listOf("fallback"), suggestions.map { it.id })
+    }
+
+    @Test
     fun invalidServicePriceDraftBlocksSaleUntilItMatchesCartPrice() {
         val serviceLine = DraftTransactionLine(
             product = null,
