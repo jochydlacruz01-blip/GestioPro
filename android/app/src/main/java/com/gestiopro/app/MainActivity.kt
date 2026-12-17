@@ -5311,7 +5311,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                 if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                 uiStage = "RESET_FORM"
-                cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                cart = emptyList(); serviceCostDrafts = emptyMap(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
             } catch (e: CancellationException) {
