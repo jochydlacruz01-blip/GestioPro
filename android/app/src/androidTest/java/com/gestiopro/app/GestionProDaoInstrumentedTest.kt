@@ -7697,9 +7697,11 @@ class GestionProDaoInstrumentedTest {
             subtotalCents = 12_000L,
             discountCents = 1_000L,
             totalCents = 11_000L,
-            paidCents = 2_000L,
-            balanceCents = 9_000L,
-            status = "partial",
+            // createSaleWithInitialPayment receives an unpaid/open header;
+            // it records the initial collection and updates the receivable atomically.
+            paidCents = 0L,
+            balanceCents = 11_000L,
+            status = "open",
             createdAt = timestamp
         )
         val serviceLine = SaleServiceLineEntity(
