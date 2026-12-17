@@ -4483,6 +4483,20 @@ internal fun appendDraftTransactionLine(
     }
 }
 
+internal fun suggestedSaleProducts(
+    recentlySold: List<ProductEntity>,
+    cart: List<DraftTransactionLine>,
+    limit: Int = 8
+): List<ProductEntity> {
+    require(limit >= 0) { "El límite de sugerencias no puede ser negativo." }
+    val productIdsInCart = cart.mapNotNullTo(HashSet()) { it.product?.id }
+    return recentlySold.asSequence()
+        .filter { it.active && it.stockMilliUnits > 0L && it.id !in productIdsInCart }
+        .distinctBy { it.id }
+        .take(limit)
+        .toList()
+}
+
 internal fun appendDraftServiceLine(
     cart: List<DraftTransactionLine>,
     service: ServiceEntity,
@@ -4733,10 +4747,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val selected = products.firstOrNull { it.id == productId }
     // Smart suggestions are advisory only: never suggest exhausted items or products already in this sale.
     val suggestedProducts = remember(recentlySold, cart) {
-        recentlySold.filter { candidate ->
-            candidate.active && candidate.stockMilliUnits > 0L &&
-                cart.none { line -> line.product?.id == candidate.id }
-        }.take(8)
+        suggestedSaleProducts(recentlySold, cart)
     }
     val filteredServices = remember(services, serviceSearchQuery) {
         val query = serviceSearchQuery.trim()

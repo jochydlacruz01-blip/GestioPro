@@ -18,6 +18,33 @@ class TransactionCartTest {
     )
 
     @Test
+    fun saleSuggestionsExcludeUnavailableAndAlreadySelectedProducts() {
+        val available = product(stockMilliUnits = 2_000L)
+        val outOfStock = product(stockMilliUnits = 0L).copy(id = "out", name = "Agotado")
+        val inactive = product(stockMilliUnits = 3_000L).copy(id = "inactive", active = false)
+        val selected = product(stockMilliUnits = 4_000L).copy(id = "selected")
+        val cart = appendDraftTransactionLine(emptyList(), selected, 1_000L, selected.priceCents, true)
+
+        val suggestions = suggestedSaleProducts(
+            listOf(available, outOfStock, inactive, selected, available),
+            cart
+        )
+
+        assertEquals(listOf(available.id), suggestions.map { it.id })
+    }
+
+    @Test
+    fun saleSuggestionsRespectLimitAndPreserveRecentOrder() {
+        val products = (1..10).map { index ->
+            product(stockMilliUnits = 1_000L).copy(id = "p$index", name = "Producto $index")
+        }
+
+        val suggestions = suggestedSaleProducts(products, emptyList(), limit = 3)
+
+        assertEquals(listOf("p1", "p2", "p3"), suggestions.map { it.id })
+    }
+
+    @Test
     fun serviceLinesKeepDistinctAppointmentLinksInTheUnifiedCart() {
         val service = ServiceEntity(
             id = "service-appointment-cart",
