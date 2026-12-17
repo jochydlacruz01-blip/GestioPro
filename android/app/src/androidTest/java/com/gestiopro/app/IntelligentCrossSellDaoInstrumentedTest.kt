@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import java.time.LocalDateTime
 
 @RunWith(AndroidJUnit4::class)
+// Exercises the real Room query against persisted sales and inventory rows.
 class IntelligentCrossSellDaoInstrumentedTest {
     private lateinit var database: GestionProDatabase
     private val dao get() = database.gestionProDao()
