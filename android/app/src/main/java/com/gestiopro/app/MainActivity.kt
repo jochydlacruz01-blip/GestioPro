@@ -4909,6 +4909,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 modifier = Modifier.fillMaxWidth().padding(11.dp),
                                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
+                                                ProductCatalogThumbnail(
+                                                    productId = product.id,
+                                                    productName = product.name,
+                                                    modifier = Modifier.fillMaxWidth().height(88.dp)
+                                                )
                                                 Text(
                                                     product.name,
                                                     color = Color.White,
