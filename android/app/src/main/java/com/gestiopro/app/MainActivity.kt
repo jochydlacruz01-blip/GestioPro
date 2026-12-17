@@ -30,6 +30,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -4910,19 +4912,37 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     color = Muted,
                                     fontSize = 11.sp
                                 )
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    filteredProducts.take(8).forEach { product ->
-                                        IntelligentSalesProductCard(
-                                            product = product,
-                                            formattedPrice = money(product.priceCents),
-                                            formattedStock = quantity(product.stockMilliUnits),
-                                            formattedMargin = money(product.priceCents - product.costCents),
-                                            onAdd = { addScannedProduct(product) }
+                                if (filteredProducts.isEmpty()) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFF09232D),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.22f))
+                                    ) {
+                                        Text(
+                                            "No hay productos activos con existencia que coincidan con la búsqueda.",
+                                            modifier = Modifier.padding(16.dp),
+                                            color = Muted,
+                                            fontSize = 12.sp
                                         )
+                                    }
+                                } else {
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Adaptive(minSize = 166.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                                        contentPadding = PaddingValues(vertical = 2.dp)
+                                    ) {
+                                        items(filteredProducts, key = { it.id }) { product ->
+                                            IntelligentSalesProductCard(
+                                                product = product,
+                                                formattedPrice = money(product.priceCents),
+                                                formattedStock = quantity(product.stockMilliUnits),
+                                                formattedMargin = money(product.priceCents - product.costCents),
+                                                onAdd = { addScannedProduct(product) }
+                                            )
+                                        }
                                     }
                                 }
                                 if (suggestedProducts.isNotEmpty()) {
