@@ -7453,7 +7453,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1, statement.count { it.operationType == "Reversión de cobro de servicio" && it.debitCents == 3_000L })
     }
     @Test
-    fun unifiedSaleStoresProductsAndServicesOnceAndOnlyProductsReduceStock() = runBlocking {
+    fun unifiedSaleRequiresServiceCostAndIncludesServiceInDailySalesAndGrossProfit() = runBlocking {
         val timestamp = now()
         val product = ProductEntity(
             id = "unified-sale-product", sku = "UNIFIED-001", name = "Champú",
@@ -7480,9 +7480,20 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 15_000L, status = "open", createdAt = timestamp
         )
 
+        val missingCost = runCatching {
+            dao.createSaleWithInitialPayment(
+                sale, listOf(productLine), 15_000L, timestamp, "Efectivo",
+                serviceLines = listOf(serviceLine)
+            )
+        }
+        assertTrue("No debe aceptarse una venta nueva con costo de servicio desconocido.", missingCost.isFailure)
+        assertEquals("La operación rechazada no debe crear la venta.", null, dao.findSale(saleId))
+        assertEquals("La operación rechazada no debe descontar inventario.", 3_000L, dao.findProduct(product.id)?.stockMilliUnits)
+
+        val pricedServiceLine = serviceLine.copy(unitCostCents = 1_000L)
         dao.createSaleWithInitialPayment(
             sale, listOf(productLine), 15_000L, timestamp, "Efectivo",
-            serviceLines = listOf(serviceLine)
+            serviceLines = listOf(pricedServiceLine)
         )
 
         assertEquals(2_000L, dao.findProduct(product.id)?.stockMilliUnits)
@@ -7495,12 +7506,13 @@ class GestionProDaoInstrumentedTest {
         val dayStart = timestamp.take(10) + "T00:00:00"
         val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
         val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals("La venta del día debe incluir producto y servicio.", 15_000L, dao.dashboardSummary(timestamp.take(10)).salesTodayCents)
         assertEquals(15_000L, report.salesCents)
         assertEquals(15_000L, report.collectionsCents)
         assertEquals(15_000L, report.cashCollectionsCents)
         val profit = dao.periodProfit(dayStart, dayEnd)
-        assertEquals("La utilidad descuenta el costo conocido del producto sin inventar costo cero para el servicio.", 13_000L, profit.grossProfitCents)
-        assertFalse("Un costo de servicio desconocido debe marcar la utilidad como no confiable.", profit.profitReliable)
+        assertEquals("La ganancia bruta debe restar ambos costos reales.", 12_000L, profit.grossProfitCents)
+        assertTrue("Con costo real de servicio registrado, la ganancia debe ser confiable.", profit.profitReliable)
     }
 
     @Test
@@ -7548,6 +7560,12 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.cancellationMovements(saleId, "SALE").isEmpty())
         val dayStart = timestamp.take(10) + "T00:00:00"
         val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals("La venta del día debe incluir la venta exclusiva de servicio.", 8_000L, dao.dashboardSummary(timestamp.take(10)).salesTodayCents)
+        assertEquals("El reporte debe incluir la venta exclusiva de servicio.", 8_000L, report.salesCents)
+        assertEquals(8_000L, report.collectionsCents)
+        assertEquals(0L, report.cashCollectionsCents)
+        assertEquals(8_000L, report.nonCashCollectionsCents)
         val profit = dao.periodProfit(dayStart, dayEnd)
         assertEquals(2_000L, profit.grossProfitCents)
         assertTrue("La utilidad debe usar el costo real guardado en la venta.", profit.profitReliable)

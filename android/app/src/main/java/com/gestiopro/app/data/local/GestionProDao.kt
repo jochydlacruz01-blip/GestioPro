@@ -2628,8 +2628,8 @@ abstract class GestionProDao {
                     line.unitPriceCents >= 0L &&
                     line.lineTotalCents >= 0L &&
                     line.lineTotalCents == calculateLineTotalCents(line.quantityMilliUnits, line.unitPriceCents) &&
-                    (line.unitCostCents == null || line.unitCostCents >= 0L)
-            }) { "El detalle de servicios contiene cantidades o importes inconsistentes." }
+                    line.unitCostCents != null && line.unitCostCents >= 0L
+            }) { "Cada servicio nuevo debe tener un costo real de realización válido. Si no tiene costo directo, registra 0." }
             val linkedAppointments = serviceLines.mapNotNull { it.appointmentId }
             require(linkedAppointments.distinct().size == linkedAppointments.size) {
                 "Una cita no puede facturarse dos veces en la misma venta."
@@ -2659,8 +2659,8 @@ abstract class GestionProDao {
                     require(service.active) { "El servicio está archivado: ${service.name}" }
                     // The draft captures the actual execution cost for this sale.
                     // Keep that immutable transaction snapshot; never rewrite the catalog.
-                    require(line.unitCostCents == null || line.unitCostCents >= 0L) {
-                        "El costo real del servicio no puede ser negativo."
+                    require(line.unitCostCents != null && line.unitCostCents >= 0L) {
+                        "El costo real del servicio es obligatorio; registra 0 si no tiene costo directo."
                     }
                     line
                 } ?: line

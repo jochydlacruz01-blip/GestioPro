@@ -5163,7 +5163,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 label = { Text("Costo real de realización (${BusinessCurrency.symbol()})") },
-                                supportingText = { Text("Solo afecta esta venta; no modifica el catálogo.") },
+                                supportingText = { Text("Obligatorio para calcular la ganancia bruta. Escribe 0 si el servicio no tiene costo directo; no modifica el catálogo.") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 shape = RoundedCornerShape(10.dp)
                             )
