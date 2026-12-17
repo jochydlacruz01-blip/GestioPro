@@ -4948,11 +4948,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         )
                                     }
                                 } else {
+                                    val phoneLayout = maxWidth < 600.dp
                                     LazyVerticalGrid(
-                                        columns = GridCells.Adaptive(minSize = 148.dp),
-                                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                                        columns = GridCells.Adaptive(minSize = if (phoneLayout) 136.dp else 148.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = if (phoneLayout) 400.dp else 480.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
                                         contentPadding = PaddingValues(vertical = 2.dp)
                                     ) {
                                         items(filteredProducts, key = { it.id }) { product ->
@@ -4961,6 +4962,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 formattedPrice = money(product.priceCents),
                                                 formattedStock = quantity(product.stockMilliUnits),
                                                 formattedMargin = money(product.priceCents - product.costCents),
+                                                compact = phoneLayout,
                                                 onAdd = { addScannedProduct(product) }
                                             )
                                         }

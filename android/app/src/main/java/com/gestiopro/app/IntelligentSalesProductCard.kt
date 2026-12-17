@@ -38,24 +38,25 @@ internal fun IntelligentSalesProductCard(
     formattedPrice: String,
     formattedStock: String,
     formattedMargin: String,
+    compact: Boolean = false,
     onAdd: () -> Unit
 ) {
     val positiveMargin = product.priceCents >= product.costCents
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(if (compact) 14.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
         border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth().padding(if (compact) 7.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
         ) {
             ProductCatalogThumbnail(
                 productId = product.id,
                 productName = product.name,
-                modifier = Modifier.fillMaxWidth().height(76.dp)
+                modifier = Modifier.fillMaxWidth().height(if (compact) 56.dp else 76.dp)
                     .clip(RoundedCornerShape(12.dp))
             )
             Text(
@@ -66,48 +67,56 @@ internal fun IntelligentSalesProductCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                "SKU · ${product.sku.ifBlank { "Sin código" }}",
-                color = Color(0xFFAFC7E8),
-                fontSize = 8.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (!compact) {
+                Text(
+                    "SKU · ${product.sku.ifBlank { "Sin código" }}",
+                    color = Color(0xFFAFC7E8),
+                    fontSize = 8.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 formattedPrice,
                 color = Color(0xFFFFA62B),
-                fontSize = 15.sp,
+                fontSize = if (compact) 14.sp else 15.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Existencia", color = Color(0xFFAFC7E8), fontSize = 10.sp)
-                Text(
-                    formattedStock,
-                    color = Color(0xFF25E69A),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Margen", color = Color(0xFF91B9C0), fontSize = 10.sp)
-                Text(
-                    formattedMargin,
-                    color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            if (compact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Stock $formattedStock", color = Color(0xFF25E69A), fontSize = 9.sp, maxLines = 1)
+                    Text(
+                        "Margen $formattedMargin",
+                        color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Existencia", color = Color(0xFFAFC7E8), fontSize = 10.sp)
+                    Text(formattedStock, color = Color(0xFF25E69A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Margen", color = Color(0xFF91B9C0), fontSize = 10.sp)
+                    Text(formattedMargin, color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF12345B))
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                    .padding(horizontal = 7.dp, vertical = if (compact) 4.dp else 6.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
@@ -119,7 +128,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "AGREGAR",
                     color = Color(0xFFE8F7FF),
-                    fontSize = 9.sp,
+                    fontSize = if (compact) 8.sp else 9.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
