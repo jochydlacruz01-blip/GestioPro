@@ -329,6 +329,8 @@ private fun GestionProApp(
     var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var salesPageIndex by remember { mutableIntStateOf(0) }
     var purchasesPageIndex by remember { mutableIntStateOf(0) }
+    var salesHistoryExpanded by rememberSaveable { mutableStateOf(true) }
+    var purchasesHistoryExpanded by rememberSaveable { mutableStateOf(true) }
     var salesTotal by remember { mutableIntStateOf(0) }
     var purchasesTotal by remember { mutableIntStateOf(0) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
@@ -2174,12 +2176,15 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Historial de ventas · $salesTotal registros", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { salesHistoryExpanded = !salesHistoryExpanded }) {
+                                    Text(if (salesHistoryExpanded) "Ocultar" else "Mostrar", color = Blue)
+                                }
                             }
                         }
                         item {
-                            HistoryPaginationBar(pageIndex = salesPageIndex, total = salesTotal, onPrevious = { salesPageIndex-- }, onNext = { salesPageIndex++ })
+                            if (salesHistoryExpanded) HistoryPaginationBar(pageIndex = salesPageIndex, total = salesTotal, onPrevious = { salesPageIndex-- }, onNext = { salesPageIndex++ })
                         }
-                        items(sales, key = { it.id }) { sale ->
+                        items(if (salesHistoryExpanded) sales else emptyList(), key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
@@ -2261,12 +2266,15 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Historial de compras · $purchasesTotal registros", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { purchasesHistoryExpanded = !purchasesHistoryExpanded }) {
+                                    Text(if (purchasesHistoryExpanded) "Ocultar" else "Mostrar", color = Blue)
+                                }
                             }
                         }
                         item {
-                            HistoryPaginationBar(pageIndex = purchasesPageIndex, total = purchasesTotal, onPrevious = { purchasesPageIndex-- }, onNext = { purchasesPageIndex++ })
+                            if (purchasesHistoryExpanded) HistoryPaginationBar(pageIndex = purchasesPageIndex, total = purchasesTotal, onPrevious = { purchasesPageIndex-- }, onNext = { purchasesPageIndex++ })
                         }
-                        items(purchases, key = { it.id }) { purchase ->
+                        items(if (purchasesHistoryExpanded) purchases else emptyList(), key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
                                 PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
@@ -4857,7 +4865,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
-    var mobileCartExpanded by rememberSaveable { mutableStateOf(false) }
+    var mobileCartExpanded by rememberSaveable { mutableStateOf(true) }
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
             Column(
@@ -4898,7 +4906,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(if (sideBySide) 0.49f else 1f),
+                    modifier = Modifier.fillMaxWidth(if (sideBySide && mobileCartExpanded) 0.49f else 1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                             if (isSale) {
@@ -4912,7 +4920,24 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         error = "No existe un producto activo con el código $code."
                                     }
                                 )
-                                Text("Catálogo de productos", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Catálogo", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    OutlinedButton(
+                                        onClick = { serviceSearchQuery = ""; serviceExpanded = true },
+                                        enabled = services.isNotEmpty(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
+                                    ) {
+                                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Servicios · ${services.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                                 OutlinedTextField(
                                     value = productSearchQuery,
                                     onValueChange = { productSearchQuery = it },
@@ -4950,7 +4975,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 } else {
                                     LazyVerticalGrid(
-                                        columns = GridCells.Adaptive(minSize = if (phoneLayout) 136.dp else 148.dp),
+                                        columns = GridCells.Adaptive(minSize = if (phoneLayout) 104.dp else 148.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(max = if (phoneLayout) 400.dp else 480.dp),
                                         horizontalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
                                         verticalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
@@ -5274,8 +5299,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 }
-                if (!sideBySide) {
-                    Surface(
+                Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         color = Panel,
@@ -5299,8 +5323,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             }
                         }
                     }
-                }
-                if (sideBySide || mobileCartExpanded) {
+                if (mobileCartExpanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(if (sideBySide) 0.49f else 1f)
