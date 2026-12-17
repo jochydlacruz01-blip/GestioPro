@@ -4529,6 +4529,12 @@ internal fun suggestedSaleProducts(
         .toList()
 }
 
+internal fun previewInitialPaymentCents(totalCents: Long, rawInput: String): Long? {
+    if (totalCents < 0L) return null
+    return runCatching { cents(rawInput) }
+        .getOrNull()
+        ?.coerceAtMost(totalCents)
+}
 internal fun servicePriceDraftKey(serviceId: String?, appointmentId: String?): String =
     "${serviceId.orEmpty()}:${appointmentId.orEmpty()}"
 
@@ -5530,9 +5536,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
-                                    val paymentPreview = runCatching { cents(initialPayment) }
-                                        .getOrDefault(0L)
-                                        .coerceIn(0L, totalPreview)
+                                    val paymentPreview = previewInitialPaymentCents(totalPreview, initialPayment) ?: 0L
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
