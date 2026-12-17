@@ -2403,12 +2403,15 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 }
                             }
                             item {
-                                ReportSectionHeader("Historial de producción · $productionTotal lotes")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Historial de producción · $productionTotal lotes", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { productionHistoryExpanded = !productionHistoryExpanded }) { Text(if (productionHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                                }
                             }
-                            item {
+                            if (productionHistoryExpanded) item {
                                 HistoryPaginationBar(pageIndex = productionPageIndex, total = productionTotal, onPrevious = { productionPageIndex-- }, onNext = { productionPageIndex++ })
                             }
-                            item {
+                            if (productionHistoryExpanded) item {
                                 if (productionBatches.isEmpty()) {
                                     PanelCard("Todavía no hay lotes", "Cuando registres una fabricación, aparecerá aquí con su costo y fecha.")
                                 } else {
@@ -2865,25 +2868,39 @@ catch (failure: Exception) {
                                 refresh++
                             }
                         }
-                        item { ReportSectionHeader("Movimientos bancarios · Transferencias") }
-                        if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                        else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                        items(bankTransactions.take(50), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Movimientos bancarios · Transferencias", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (bankHistoryExpanded) {
+                            if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
+                            else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
+                            items(bankTransactions.take(50), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
                             )
                         }
-                        item { ReportSectionHeader("Movimientos reales de efectivo") }
-                        if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                        else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
-                        items(cashTransactions.takeLast(50).asReversed(), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Movimientos reales de efectivo", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { cashHistoryExpanded = !cashHistoryExpanded }) { Text(if (cashHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (cashHistoryExpanded) {
+                            if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
+                            else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
+                            items(cashTransactions.takeLast(50).asReversed(), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents)}"
                             )
                         }
-                        item {
+                        }
+                        if (cashHistoryExpanded) item {
                             Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
