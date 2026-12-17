@@ -2124,7 +2124,6 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
-    val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
                                 val discountCents = cents(discount)
                                 val deliveryCents = cents(delivery)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
@@ -4818,6 +4817,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         filterTransactionProducts(products, productSearchQuery, isSale)
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
+    val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
             Text(
@@ -5350,7 +5350,6 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         }
         if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = cart.isNotEmpty() && !busy, onClick = {
         Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft, onClick = {
             busy = true; error = null
             scope.launch {
