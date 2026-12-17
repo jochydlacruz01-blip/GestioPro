@@ -7751,6 +7751,123 @@ class GestionProDaoInstrumentedTest {
 
 
     @Test
+    fun mixedProductAndServiceSaleKeepsDiscountPaymentsCashInventoryAndProfitConsistent() = runBlocking {
+        val timestamp = now()
+        val stockProduct = product(stock = 2_000L).copy(
+            id = "mixed-smart-sale-product",
+            sku = "MIXED-SMART-001",
+            name = "Producto mixto",
+            costCents = 3_000L,
+            priceCents = 8_000L,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(stockProduct)
+        val serviceId = "mixed-smart-sale-service"
+        dao.insertService(ServiceEntity(
+            id = serviceId,
+            name = "Instalación",
+            category = "Servicios",
+            description = "",
+            priceCents = 12_000L,
+            estimatedCostCents = 4_500L,
+            durationMinutes = 60,
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        val customerId = "mixed-smart-sale-customer"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId,
+            name = "Cliente mixto",
+            document = null,
+            phone = "",
+            address = "",
+            createdAt = timestamp
+        ))
+
+        val saleId = "mixed-smart-sale-ledger"
+        val productLine = SaleLineEntity(
+            id = "mixed-smart-sale-product-line",
+            saleId = saleId,
+            productId = stockProduct.id,
+            description = stockProduct.name,
+            quantityMilliUnits = 1_000L,
+            unitPriceCents = 8_000L,
+            lineTotalCents = 8_000L,
+            unitCostCents = 3_000L,
+            costSnapshotKnown = true
+        )
+        val serviceLine = SaleServiceLineEntity(
+            id = "mixed-smart-sale-service-line",
+            saleId = saleId,
+            serviceId = serviceId,
+            description = "Instalación",
+            quantityMilliUnits = 1_000L,
+            unitPriceCents = 12_000L,
+            lineTotalCents = 12_000L,
+            unitCostCents = 4_500L
+        )
+        val sale = sale(saleId, 18_000L).copy(
+            customerId = customerId,
+            subtotalCents = 20_000L,
+            discountCents = 2_000L,
+            totalCents = 18_000L,
+            paidCents = 0L,
+            balanceCents = 18_000L,
+            status = "open",
+            createdAt = timestamp
+        )
+
+        dao.createSaleWithInitialPayment(
+            sale = sale,
+            lines = listOf(productLine),
+            initialPaymentCents = 5_000L,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo",
+            serviceLines = listOf(serviceLine)
+        )
+        val secondPayment = dao.registerPayment(
+            saleId,
+            4_000L,
+            timestamp,
+            "Segundo abono",
+            externalReference = "mixed-smart-sale-transfer",
+            paymentMethod = "Transferencia"
+        )
+        assertTrue("El segundo abono debe aceptarse.", secondPayment is PaymentValidation.Accepted)
+
+        val savedSale = dao.findSale(saleId)!!
+        assertEquals(20_000L, savedSale.subtotalCents)
+        assertEquals(2_000L, savedSale.discountCents)
+        assertEquals(18_000L, savedSale.totalCents)
+        assertEquals(9_000L, savedSale.paidCents)
+        assertEquals(9_000L, savedSale.balanceCents)
+        assertEquals("partial", savedSale.status)
+        assertEquals(3_000L, dao.saleLinesForSale(saleId).single().unitCostCents)
+        assertEquals(4_500L, dao.saleServiceLinesForSale(saleId).single().unitCostCents)
+        assertEquals(1_000L, dao.findProduct(stockProduct.id)!!.stockMilliUnits)
+
+        val stockMovements = database.openHelper.readableDatabase.query(
+            "SELECT COUNT(*) FROM stock_movements WHERE sourceId = ?",
+            arrayOf(saleId)
+        ).use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
+        assertEquals("Solo el producto debe generar movimiento de inventario.", 1, stockMovements)
+
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(dayStart, dayEnd)
+        assertEquals(18_000L, report.salesCents)
+        assertEquals(9_000L, report.collectionsCents)
+        assertEquals(5_000L, report.cashCollectionsCents)
+        assertEquals(4_000L, report.nonCashCollectionsCents)
+        assertEquals(9_000L, report.receivablesCents)
+        val profit = dao.periodProfit(dayStart, dayEnd)
+        assertEquals("La utilidad descuenta ambos costos del total neto con descuento.", 10_500L, profit.grossProfitCents)
+        assertTrue(profit.profitReliable)
+    }
+
+
+    @Test
     fun completedAppointmentCanBeLinkedToExactlyOneUnifiedSale() = runBlocking {
         val timestamp = now()
         val appointmentId = "appointment-linked-once"
