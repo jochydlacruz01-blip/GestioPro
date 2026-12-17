@@ -1,5 +1,6 @@
 package com.gestiopro.app.data.local
 
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.InputStream
@@ -22,7 +23,8 @@ import javax.crypto.spec.SecretKeySpec
  */
 internal object BackupEncryption {
     private val MAGIC = byteArrayOf(0x47, 0x50, 0x42, 0x4B, 0x41, 0x50, 0x31, 0x00) // GPBKAP1\0
-    private const val FORMAT_VERSION = 1
+    private const val FORMAT_VERSION = 2
+    private const val LEGACY_FORMAT_VERSION = 1
     private const val ITERATIONS = 600_000
     private const val SALT_BYTES = 16
     private const val NONCE_BYTES = 12
@@ -44,14 +46,12 @@ internal object BackupEncryption {
             }
             val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
             val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
-            val cipher = cipher(Cipher.ENCRYPT_MODE, passphrase, salt, nonce)
-            val header = DataOutputStream(output)
-            header.write(MAGIC)
-            header.writeInt(FORMAT_VERSION)
-            header.writeInt(ITERATIONS)
-            header.write(salt)
-            header.write(nonce)
-            header.flush()
+            val headerBytes = buildHeader(salt, nonce)
+            val cipher = cipher(
+                Cipher.ENCRYPT_MODE, passphrase, salt, nonce,
+                authenticatedHeader = headerBytes
+            )
+            output.write(headerBytes)
 
             while (true) {
                 val count = input.read(buffer)
@@ -109,12 +109,23 @@ internal object BackupEncryption {
             header.readFully(magic)
             require(magic.contentEquals(MAGIC)) { "El archivo no es un respaldo cifrado de GestiónPro ni una base SQLite antigua válida." }
             val version = header.readInt()
-            require(version == FORMAT_VERSION) { "La versión del respaldo no es compatible." }
+            require(version == FORMAT_VERSION || version == LEGACY_FORMAT_VERSION) {
+                "La versión del respaldo no es compatible."
+            }
             val iterations = header.readInt()
             require(iterations in 100_000..1_000_000) { "El respaldo contiene parámetros de cifrado no permitidos." }
             val salt = ByteArray(SALT_BYTES).also(header::readFully)
             val nonce = ByteArray(NONCE_BYTES).also(header::readFully)
-            val cipher = cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce, iterations)
+            // Version 2 authenticates the complete header as GCM AAD. Version 1
+            // remains readable for existing customer backups, but is never emitted.
+            val authenticatedHeader = if (version == FORMAT_VERSION) {
+                buildHeader(salt, nonce, version, iterations)
+            } else {
+                null
+            }
+            val cipher = cipher(
+                Cipher.DECRYPT_MODE, passphrase, salt, nonce, iterations, authenticatedHeader
+            )
 
             while (true) {
                 val count = header.read(buffer)
@@ -137,12 +148,28 @@ internal object BackupEncryption {
         }
     }
 
+    private fun buildHeader(
+        salt: ByteArray,
+        nonce: ByteArray,
+        version: Int = FORMAT_VERSION,
+        iterations: Int = ITERATIONS
+    ): ByteArray = ByteArrayOutputStream().also { bytes ->
+        DataOutputStream(bytes).use { header ->
+            header.write(MAGIC)
+            header.writeInt(version)
+            header.writeInt(iterations)
+            header.write(salt)
+            header.write(nonce)
+        }
+    }.toByteArray()
+
     private fun cipher(
         mode: Int,
         passphrase: CharArray,
         salt: ByteArray,
         nonce: ByteArray,
-        iterations: Int = ITERATIONS
+        iterations: Int = ITERATIONS,
+        authenticatedHeader: ByteArray? = null
     ): Cipher {
         val spec = PBEKeySpec(passphrase, salt, iterations, KEY_BITS)
         val keyBytes = try {
@@ -153,6 +180,7 @@ internal object BackupEncryption {
         return try {
             Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(mode, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+                authenticatedHeader?.let(::updateAAD)
             }
         } finally {
             keyBytes.fill(0)
