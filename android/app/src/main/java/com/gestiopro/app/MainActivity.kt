@@ -3953,7 +3953,7 @@ private fun SaleReturnEditor(
     var saleExpanded by remember { mutableStateOf(false) }
     var lineExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var servicePriceDrafts by remember { mutableStateOf(emptyMap<Int, String>()) }
+    var servicePriceDrafts by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val sale = sales.firstOrNull { it.id == saleId }
@@ -5116,6 +5116,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         )
         if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
         cart.forEachIndexed { itemIndex, item ->
+            val servicePriceKey = "${item.serviceId.orEmpty()}:${item.appointmentId.orEmpty()}:${item.unitPriceCents}"
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -5136,12 +5137,12 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             color = Muted, fontSize = 10.sp
                         )
                         if (isSale && item.serviceId != null) {
-                            val servicePriceText = servicePriceDrafts[itemIndex]
+                            val servicePriceText = servicePriceDrafts[servicePriceKey]
                                 ?: BigDecimal.valueOf(item.unitPriceCents, 2).toPlainString()
                             OutlinedTextField(
                                 value = servicePriceText,
                                 onValueChange = { raw ->
-                                    servicePriceDrafts = servicePriceDrafts + (itemIndex to raw)
+                                    servicePriceDrafts = servicePriceDrafts + (servicePriceKey to raw)
                                     runCatching {
                                         val adjustedPrice = cents(raw)
                                         require(adjustedPrice > 0L) { "El precio del servicio debe ser mayor que cero." }
