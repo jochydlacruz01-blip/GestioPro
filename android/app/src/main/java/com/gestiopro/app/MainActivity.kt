@@ -331,6 +331,13 @@ private fun GestionProApp(
     var purchasesPageIndex by remember { mutableIntStateOf(0) }
     var salesHistoryExpanded by rememberSaveable { mutableStateOf(true) }
     var purchasesHistoryExpanded by rememberSaveable { mutableStateOf(true) }
+    var inventoryHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var productionHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var expenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var voidedExpenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var salesTotal by remember { mutableIntStateOf(0) }
     var purchasesTotal by remember { mutableIntStateOf(0) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
@@ -1797,16 +1804,12 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             }
                         }
                         item {
-                            Text(
-                                "Historial de movimientos · ${stockMovementTotal} registros",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                softWrap = true,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Historial de movimientos · ${stockMovementTotal} registros", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { inventoryHistoryExpanded = !inventoryHistoryExpanded }) { Text(if (inventoryHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
                         }
-                        items(stockMovementHistory, key = { it.id }) { movement ->
+                        if (inventoryHistoryExpanded) items(stockMovementHistory, key = { it.id }) { movement ->
                             val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
                             val movementDetail = if (movement.movementType == "COST_ADJUSTMENT") {
                                 "Costo promedio: " + money(movement.costBeforeCents ?: 0L) + " → " + money(movement.costAfterCents ?: 0L)
@@ -1823,7 +1826,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     quantity(movement.balanceAfterMilliUnits)
                             )
                         }
-                        item {
+                        if (inventoryHistoryExpanded) item {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3188,14 +3191,21 @@ catch (error: Exception) {
                             }
                         }
 
-                        item { ReportSectionHeader("Historial de cierres") }
-                        if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
-                        items(closingHistory, key = { it.id }) { closing ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Historial de cierres · ${closingHistory.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { closingHistoryExpanded = !closingHistoryExpanded }) { Text(if (closingHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (closingHistoryExpanded) {
+                            if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
+                            items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
                                 closing.month,
                                 "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras netas: ${money(closing.purchasesTotalCents)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
                                     if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
                             )
+                        }
                         }
                         item {
                             ReportSectionHeader("Exportaciones del reporte")
@@ -3269,9 +3279,15 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                 refresh++
                             }
                         }
-                        item { ReportSectionHeader("Historial de gastos del mes · ${expenses.size}") }
-                        if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
-                        items(expenses, key = { it.id }) { expense ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Historial de gastos del mes · ${expenses.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { expenseHistoryExpanded = !expenseHistoryExpanded }) { Text(if (expenseHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (expenseHistoryExpanded) {
+                            if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
+                            items(expenses, key = { it.id }) { expense ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
                                 TextButton(
@@ -3281,10 +3297,17 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
 
-                        item { ReportSectionHeader("Gastos anulados del mes") }
-                        if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
-                        items(voidedExpenses, key = { it.id }) { expense ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Gastos anulados del mes · ${voidedExpenses.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { voidedExpenseHistoryExpanded = !voidedExpenseHistoryExpanded }) { Text(if (voidedExpenseHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (voidedExpenseHistoryExpanded) {
+                            if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
+                            items(voidedExpenses, key = { it.id }) { expense ->
                             PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
+                        }
                         }
                     }
                 }
