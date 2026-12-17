@@ -46,24 +46,18 @@ data class BusinessProfile(
 ) {
     fun save(context: Context) {
         require(currencyCode in setOf("DOP", "USD")) { "Selecciona una moneda válida." }
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-            .putString("businessName", businessName.trim())
-            .putString("ownerName", ownerName.trim())
-            .putString("phone", phone.trim())
-            .putString("whatsapp", whatsapp.trim())
-            .putString("address", address.trim())
-            .putString("email", email.trim())
-            .putString("taxId", taxId.trim())
-            .putString("currencyCode", currencyCode)
-            .putBoolean("productionModuleEnabled", productionModuleEnabled)
-
-            .commit()
-            .also { check(it) { "No se pudieron guardar los datos del negocio." } }
+        BusinessProfileSecureStorage.save(context, copy(
+            businessName = businessName.trim(),
+            ownerName = ownerName.trim(),
+            phone = phone.trim(),
+            whatsapp = whatsapp.trim(),
+            address = address.trim(),
+            email = email.trim(),
+            taxId = taxId.trim()
+        ))
     }
 
     companion object {
-        private const val PREFERENCES = "nexora_business_profile"
-
         internal fun exportForBackup(context: Context): String {
             val profile = load(context)
             listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
@@ -110,20 +104,8 @@ data class BusinessProfile(
             parseBackup(serialized).save(context)
         }
 
-        fun load(context: Context): BusinessProfile {
-            val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            return BusinessProfile(
-                businessName = preferences.getString("businessName", "").orEmpty(),
-                ownerName = preferences.getString("ownerName", "").orEmpty(),
-                phone = preferences.getString("phone", "").orEmpty(),
-                whatsapp = preferences.getString("whatsapp", "").orEmpty(),
-                address = preferences.getString("address", "").orEmpty(),
-                email = preferences.getString("email", "").orEmpty(),
-                taxId = preferences.getString("taxId", "").orEmpty(),
-                currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { it in setOf("DOP", "USD") } ?: "DOP",
-                productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false)
-            )
-        }
+        fun load(context: Context): BusinessProfile =
+            BusinessProfileSecureStorage.load(context)
     }
 }
 
