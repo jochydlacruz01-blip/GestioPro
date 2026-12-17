@@ -4702,6 +4702,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var serviceCostDrafts by rememberSaveable { mutableStateOf(emptyMap<String, String>()) }
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     LaunchedEffect(isSale, products) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
@@ -5079,6 +5080,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         )
         if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
         cart.forEach { item ->
+            val serviceCostKey = "${item.serviceId.orEmpty()}:${item.appointmentId.orEmpty()}"
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -5106,6 +5108,30 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             softWrap = true,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isSale && item.product == null) {
+                            val displayedCost = serviceCostDrafts[serviceCostKey]
+                                ?: item.unitCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }.orEmpty()
+                            OutlinedTextField(
+                                value = displayedCost,
+                                onValueChange = { raw ->
+                                    serviceCostDrafts = serviceCostDrafts + (serviceCostKey to raw)
+                                    runCatching { cents(raw) }.onSuccess { actualCost ->
+                                        cart = cart.map { line ->
+                                            if (line.product == null &&
+                                                line.serviceId == item.serviceId &&
+                                                line.appointmentId == item.appointmentId
+                                            ) line.copy(unitCostCents = actualCost) else line
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Costo real de realización (${BusinessCurrency.symbol()})") },
+                                supportingText = { Text("Solo afecta esta venta; no modifica el catálogo.") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
@@ -5251,6 +5277,16 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 var uiStage = "PARSE_DISCOUNT"
                 try {
                 val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
+                if (isSale) {
+                    cart.filter { it.product == null }.forEach { serviceLine ->
+                        val key = "${serviceLine.serviceId.orEmpty()}:${serviceLine.appointmentId.orEmpty()}"
+                        val rawCost = serviceCostDrafts[key]
+                            ?: serviceLine.unitCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() }
+                            ?: throw IllegalArgumentException("Indica el costo real de realización de cada servicio.")
+                        val actualCost = cents(rawCost)
+                        require(actualCost >= 0L) { "El costo real del servicio no puede ser negativo." }
+                    }
+                }
                 uiStage = "PARSE_DELIVERY"
                 val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
                 require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }

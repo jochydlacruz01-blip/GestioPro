@@ -2657,9 +2657,12 @@ abstract class GestionProDao {
                     val service = serviceById(serviceId)
                         ?: throw IllegalArgumentException("El servicio ya no existe: $serviceId")
                     require(service.active) { "El servicio está archivado: ${service.name}" }
-                    // The catalog is the source of truth for service cost, just as products
-                    // use their current cost snapshot. Never trust a stale cart snapshot.
-                    line.copy(unitCostCents = service.estimatedCostCents)
+                    // The draft captures the actual execution cost for this sale.
+                    // Keep that immutable transaction snapshot; never rewrite the catalog.
+                    require(line.unitCostCents == null || line.unitCostCents >= 0L) {
+                        "El costo real del servicio no puede ser negativo."
+                    }
+                    line
                 } ?: line
             }
             require(lines.isNotEmpty() || serviceLinesWithCostSnapshot.isNotEmpty()) {

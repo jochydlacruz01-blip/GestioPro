@@ -7521,7 +7521,7 @@ class GestionProDaoInstrumentedTest {
             id = "unified-service-only-line", saleId = saleId, serviceId = "service-makeup",
             description = "Maquillaje", quantityMilliUnits = 1_000L,
             unitPriceCents = 8_000L, lineTotalCents = 8_000L,
-            unitCostCents = 3_000L
+            unitCostCents = 6_000L
         )
         val sale = SaleEntity(
             id = saleId, customerId = null, subtotalCents = 8_000L,
@@ -7536,14 +7536,19 @@ class GestionProDaoInstrumentedTest {
 
         assertTrue(dao.saleLinesForSale(saleId).isEmpty())
         assertEquals(listOf(serviceLine), dao.saleServiceLinesForSale(saleId))
+        assertEquals(
+            "La venta debe conservar el costo real capturado, sin modificar el costo estimado del catálogo.",
+            6_000L, dao.saleServiceLinesForSale(saleId).single().unitCostCents
+        )
+        assertEquals(3_000L, dao.serviceById("service-makeup")?.estimatedCostCents)
         assertEquals(8_000L, dao.findSale(saleId)?.totalCents)
         assertEquals("Transferencia", dao.paymentsForSale(saleId).single().paymentMethod)
         assertTrue(dao.cancellationMovements(saleId, "SALE").isEmpty())
         val dayStart = timestamp.take(10) + "T00:00:00"
         val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
         val profit = dao.periodProfit(dayStart, dayEnd)
-        assertEquals(5_000L, profit.grossProfitCents)
-        assertTrue("El costo conocido del servicio permite una utilidad confiable.", profit.profitReliable)
+        assertEquals(2_000L, profit.grossProfitCents)
+        assertTrue("La utilidad debe usar el costo real guardado en la venta.", profit.profitReliable)
     }
 
 
