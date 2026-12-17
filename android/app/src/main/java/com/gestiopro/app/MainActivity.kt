@@ -3953,6 +3953,7 @@ private fun SaleReturnEditor(
     var saleExpanded by remember { mutableStateOf(false) }
     var lineExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var servicePriceDrafts by remember { mutableStateOf(emptyMap<Int, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val sale = sales.firstOrNull { it.id == saleId }
@@ -5115,7 +5116,6 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         )
         if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
         cart.forEachIndexed { itemIndex, item ->
-            val serviceCostKey = "${item.serviceId.orEmpty()}:${item.appointmentId.orEmpty()}"
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -5135,16 +5135,41 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             else "Servicio · sin descuento de existencias",
                             color = Muted, fontSize = 10.sp
                         )
-                        Text(
-                            quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
-                            color = Muted,
-                            fontSize = 13.sp,
-                            maxLines = 2,
-                            softWrap = true,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        // Los servicios no consumen inventario ni exigen costos por línea.
-                        // Los gastos de mano de obra e insumos se registran en Gastos.
+                        if (isSale && item.serviceId != null) {
+                            val servicePriceText = servicePriceDrafts[itemIndex]
+                                ?: BigDecimal.valueOf(item.unitPriceCents, 2).toPlainString()
+                            OutlinedTextField(
+                                value = servicePriceText,
+                                onValueChange = { raw ->
+                                    servicePriceDrafts = servicePriceDrafts + (itemIndex to raw)
+                                    runCatching {
+                                        val adjustedPrice = cents(raw)
+                                        require(adjustedPrice > 0L) { "El precio del servicio debe ser mayor que cero." }
+                                        cart = cart.mapIndexed { index, line ->
+                                            if (index == itemIndex) line.copy(
+                                                unitPriceCents = adjustedPrice,
+                                                lineTotalCents = calculateLineTotalCents(line.quantityMilliUnits, adjustedPrice)
+                                            ) else line
+                                        }
+                                        error = null
+                                    }.onFailure { error = it.message ?: "Precio de servicio inválido." }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("Precio de este servicio (${BusinessCurrency.symbol()})") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                        } else {
+                            Text(
+                                quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
+                                color = Muted,
+                                fontSize = 13.sp,
+                                maxLines = 2,
+                                softWrap = true,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
@@ -5314,7 +5339,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                 if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                 uiStage = "RESET_FORM"
-                cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                cart = emptyList(); servicePriceDrafts = emptyMap(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
             } catch (e: CancellationException) {
@@ -6510,7 +6535,6 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
     var serviceName by rememberSaveable { mutableStateOf("") }
     var serviceDescription by rememberSaveable { mutableStateOf("") }
     var servicePrice by rememberSaveable { mutableStateOf("") }
-    var serviceCost by rememberSaveable { mutableStateOf("") }
     var serviceDuration by rememberSaveable { mutableStateOf("") }
     var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var categoryName by rememberSaveable { mutableStateOf("") }
@@ -6533,7 +6557,6 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
         serviceName = ""
         serviceDescription = ""
         servicePrice = ""
-        serviceCost = ""
         serviceDuration = ""
         selectedCategoryId = categories.firstOrNull { it.active }?.id
         showServiceEditor = true
@@ -6583,20 +6606,13 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                         Text(money(service.priceCents), color = Green, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                     }
                     if (service.description.isNotBlank()) Text(service.description, color = Muted, fontSize = 13.sp)
-                    Text(buildString {
-                        if (service.durationMinutes > 0) append("Duración: ${service.durationMinutes} min")
-                        if (service.estimatedCostCents != null) {
-                            if (isNotEmpty()) append(" · ")
-                            append("Costo de realización: ${money(service.estimatedCostCents)}")
-                        }
-                    }.ifBlank { "Precio configurable al facturar" }, color = Muted, fontSize = 12.sp)
+                    Text(if (service.durationMinutes > 0) "Duración: ${service.durationMinutes} min" else "Precio configurable al facturar", color = Muted, fontSize = 12.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = {
                             editingService = service
                             serviceName = service.name
                             serviceDescription = service.description
                             servicePrice = BigDecimal.valueOf(service.priceCents, 2).toPlainString()
-                            serviceCost = service.estimatedCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
                             serviceDuration = if (service.durationMinutes > 0) service.durationMinutes.toString() else ""
                             selectedCategoryId = service.categoryId ?: categories.firstOrNull { it.name.equals(service.category, true) }?.id
                             showServiceEditor = true
@@ -6654,8 +6670,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                         }
                     }
                     OutlinedTextField(serviceDescription, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
-                    OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio de venta") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo de realización del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
@@ -6673,12 +6688,11 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                                 return value
                             }
                             val price = parseAmount(servicePrice, true)!!
-                            val cost = parseAmount(serviceCost, false)
                             val now = LocalDateTime.now().toString()
                             withContext(Dispatchers.IO) {
                                 val current = editingService
-                                if (current == null) dao.insertService(ServiceEntity(UUID.randomUUID().toString(), cleanName, category.name, serviceDescription.trim(), price, cost, serviceDuration.toIntOrNull() ?: 0, true, now, now, category.id))
-                                else dao.updateService(current.id, cleanName, category.name, category.id, serviceDescription.trim(), price, cost, serviceDuration.toIntOrNull() ?: 0, now)
+                                if (current == null) dao.insertService(ServiceEntity(UUID.randomUUID().toString(), cleanName, category.name, serviceDescription.trim(), price, null, serviceDuration.toIntOrNull() ?: 0, true, now, now, category.id))
+                                else dao.updateService(current.id, cleanName, category.name, category.id, serviceDescription.trim(), price, null, serviceDuration.toIntOrNull() ?: 0, now)
                             }
                             showServiceEditor = false
                             notice = if (editingService == null) "Servicio agregado al catálogo." else "Servicio actualizado. Las facturas anteriores mantienen sus datos."

@@ -7069,8 +7069,8 @@ class GestionProDaoInstrumentedTest {
             name = "Lavado de cabello",
             category = "Belleza",
             description = "",
-            priceCents = 60_000L,
-            estimatedCostCents = 50_000L,
+            priceCents = 50_000L,
+            estimatedCostCents = null,
             durationMinutes = 45,
             createdAt = timestamp,
             updatedAt = timestamp
@@ -7095,8 +7095,9 @@ class GestionProDaoInstrumentedTest {
         val savedLine = dao.saleServiceLinesForSale(saleId).single()
         assertEquals("El servicio sin costo interno explícito debe guardarse con costo cero.",
             0L, savedLine.unitCostCents)
-        assertEquals("El costo estimado del catálogo no debe modificarse.",
-            50_000L, dao.serviceById("profit-service-catalog")?.estimatedCostCents)
+        assertEquals("El precio personalizado de la venta no debe alterar el precio base del catálogo.",
+            50_000L, dao.serviceById("profit-service-catalog")?.priceCents)
+        assertEquals(null, dao.serviceById("profit-service-catalog")?.estimatedCostCents)
         val profit = dao.periodProfit(timestamp.take(10), LocalDate.parse(timestamp.take(10)).plusDays(1).toString())
         assertEquals("El servicio registra los RD$600 como ingreso; sus gastos se contabilizan aparte.",
             60_000L, profit.grossProfitCents)
