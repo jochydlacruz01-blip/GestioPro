@@ -4949,10 +4949,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 } else {
                                     LazyVerticalGrid(
-                                        columns = GridCells.Adaptive(minSize = 166.dp),
+                                        columns = GridCells.Adaptive(minSize = 148.dp),
                                         modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp),
                                         contentPadding = PaddingValues(vertical = 2.dp)
                                     ) {
                                         items(filteredProducts, key = { it.id }) { product ->

@@ -49,35 +49,34 @@ internal fun IntelligentSalesProductCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ProductCatalogThumbnail(
                 productId = product.id,
                 productName = product.name,
-                modifier = Modifier.fillMaxWidth().height(104.dp)
+                modifier = Modifier.fillMaxWidth().height(76.dp)
                     .clip(RoundedCornerShape(12.dp))
             )
             Text(
                 product.name,
                 color = Color(0xFFF4F7FF),
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 "SKU · ${product.sku.ifBlank { "Sin código" }}",
                 color = Color(0xFFAFC7E8),
-                fontSize = 9.sp,
+                fontSize = 8.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 formattedPrice,
                 color = Color(0xFFFFA62B),
-                fontSize = 17.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Row(
@@ -108,7 +107,7 @@ internal fun IntelligentSalesProductCard(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF12345B))
-                    .padding(horizontal = 9.dp, vertical = 9.dp),
+                    .padding(horizontal = 7.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
@@ -120,7 +119,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "AGREGAR",
                     color = Color(0xFFE8F7FF),
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }

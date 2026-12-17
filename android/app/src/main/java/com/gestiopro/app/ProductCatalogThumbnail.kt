@@ -75,7 +75,7 @@ internal fun ProductCatalogThumbnail(
                 bitmap = image.asImageBitmap(),
                 contentDescription = "Fotografía de $productName",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                contentScale = ContentScale.Fit
             )
         } else {
             Text(
