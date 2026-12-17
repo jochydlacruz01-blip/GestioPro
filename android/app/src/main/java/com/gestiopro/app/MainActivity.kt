@@ -4865,6 +4865,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
+    // Keep the key amount visible even when the mobile cart is collapsed; this is preview-only UI state.
+    val compactDiscountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
+    val compactDeliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
+    val compactTotalPreview = runCatching { Math.addExact(subtotal - compactDiscountPreview, compactDeliveryPreview) }.getOrDefault(Long.MAX_VALUE)
     var mobileCartExpanded by rememberSaveable { mutableStateOf(true) }
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
@@ -5305,7 +5309,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("Carrito · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(money(subtotal), color = Color(0xFF8FCBFF), fontWeight = FontWeight.Bold)
+                                if (isSale) {
+                                    Text("Subtotal · ${money(subtotal)}", color = Color(0xFF8FCBFF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text("Total estimado · ${money(compactTotalPreview)}", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                } else {
+                                    Text(money(subtotal), color = Color(0xFF8FCBFF), fontWeight = FontWeight.Bold)
+                                }
                             }
                             Button(
                                 onClick = { mobileCartExpanded = !mobileCartExpanded },
