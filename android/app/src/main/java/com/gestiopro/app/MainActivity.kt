@@ -4859,8 +4859,28 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         error = "No existe un producto activo con el código $code."
                                     }
                                 )
-                                Text("Catálogo rápido", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text("Selecciona un artículo sin salir de la pantalla de venta.", color = Muted, fontSize = 11.sp)
+                                Text("Catálogo de productos", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    value = productSearchQuery,
+                                    onValueChange = { productSearchQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    placeholder = { Text("Buscar por nombre o código SKU") },
+                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
+                                    trailingIcon = {
+                                        if (productSearchQuery.isNotBlank()) {
+                                            IconButton(onClick = { productSearchQuery = "" }) {
+                                                Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                Text(
+                                    "${filteredProducts.size} producto(s) disponibles · toca una tarjeta para agregar",
+                                    color = Muted,
+                                    fontSize = 11.sp
+                                )
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
