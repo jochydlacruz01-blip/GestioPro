@@ -5288,7 +5288,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                             Text(
-                                "Carrito y cobro",
+                                if (isSale) "Carrito de venta" else "Detalle de compra",
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -5616,7 +5616,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
                                     }
                                 } finally { busy = false } }
-                            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
+                            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta" else "Guardar compra", fontWeight = FontWeight.Bold) }
                 }
                 }
             }
