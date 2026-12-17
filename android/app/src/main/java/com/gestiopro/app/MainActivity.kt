@@ -2156,8 +2156,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     )
                                 }
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().createSaleWithInitialPayment(
-                                        sale, lines, cents(initialPayment), now, paymentMethod,
+                                    database.gestionProDao().createSaleWithInitialPaymentIdempotent(
+                                        idempotencyKey = operationId,
+                                        sale = sale,
+                                        lines = lines,
+                                        initialPaymentCents = cents(initialPayment),
+                                        paidAt = now,
+                                        paymentMethod = paymentMethod,
                                         serviceLines = serviceLines
                                     )
                                 }

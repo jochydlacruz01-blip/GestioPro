@@ -3222,6 +3222,73 @@ abstract class GestionProDao {
         }
     }
 
+    /**
+     * Saves a sale exactly once using the sale ID as its durable idempotency key.
+     * The sale header, inventory movements, sale lines and initial payment remain
+     * inside the existing Room transaction. A retry with the same key and payload
+     * is a no-op; reusing the key for different content is rejected.
+     *
+     * @return true when a new sale was committed, false when the identical sale
+     *         had already been committed.
+     */
+    @Transaction
+    open suspend fun createSaleWithInitialPaymentIdempotent(
+        idempotencyKey: String,
+        sale: SaleEntity,
+        lines: List<SaleLineEntity>,
+        initialPaymentCents: Long,
+        paidAt: String,
+        paymentMethod: String = "Efectivo",
+        serviceLines: List<SaleServiceLineEntity> = emptyList()
+    ): Boolean {
+        require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
+        require(sale.id == idempotencyKey) {
+            "La clave de idempotencia debe coincidir con el identificador único de la venta."
+        }
+        val existing = findSale(idempotencyKey)
+        if (existing != null) {
+            val sameHeader = existing.id == sale.id &&
+                existing.customerId == sale.customerId &&
+                existing.subtotalCents == sale.subtotalCents &&
+                existing.discountCents == sale.discountCents &&
+                existing.totalCents == sale.totalCents &&
+                existing.createdAt == sale.createdAt &&
+                existing.dueAt == sale.dueAt &&
+                existing.deliveryCents == sale.deliveryCents
+            require(sameHeader) {
+                "La clave de esta venta ya fue utilizada con otros datos."
+            }
+            val savedLines = saleLinesForSale(idempotencyKey)
+                .map { listOf(it.productId, it.description, it.quantityMilliUnits, it.unitPriceCents, it.lineTotalCents) }
+                .sortedBy { it.joinToString("|") }
+            val requestedLines = lines
+                .map { listOf(it.productId, it.description, it.quantityMilliUnits, it.unitPriceCents, it.lineTotalCents) }
+                .sortedBy { it.joinToString("|") }
+            require(savedLines == requestedLines) {
+                "La clave de esta venta ya fue utilizada con otro detalle de productos."
+            }
+            val savedServices = saleServiceLinesForSale(idempotencyKey)
+                .map { listOf(it.serviceId, it.description, it.quantityMilliUnits, it.unitPriceCents, it.lineTotalCents, it.appointmentId) }
+                .sortedBy { it.joinToString("|") }
+            val requestedServices = serviceLines
+                .map { listOf(it.serviceId, it.description, it.quantityMilliUnits, it.unitPriceCents, it.lineTotalCents, it.appointmentId) }
+                .sortedBy { it.joinToString("|") }
+            require(savedServices == requestedServices) {
+                "La clave de esta venta ya fue utilizada con otros servicios."
+            }
+            return false
+        }
+        createSaleWithInitialPayment(
+            sale = sale,
+            lines = lines,
+            initialPaymentCents = initialPaymentCents,
+            paidAt = paidAt,
+            paymentMethod = paymentMethod,
+            serviceLines = serviceLines
+        )
+        return true
+    }
+
     /** Creates a purchase and its optional initial supplier payment atomically. */
     @Transaction
     open suspend fun createPurchaseWithInitialPayment(
