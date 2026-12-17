@@ -2657,11 +2657,10 @@ abstract class GestionProDao {
                     val service = serviceById(serviceId)
                         ?: throw IllegalArgumentException("El servicio ya no existe: $serviceId")
                     require(service.active) { "El servicio está archivado: ${service.name}" }
-                    // Services do not consume inventory. Their labor and supplies are
-                    // tracked as business expenses; absent an explicitly captured direct
-                    // cost, persist zero rather than treating the service like a product.
-                    line.copy(unitCostCents = line.unitCostCents ?: 0L)
-                } ?: line
+                }
+                // Catalog-linked and ad-hoc services share the same accounting rule:
+                // they do not consume inventory, and an unspecified direct cost is zero.
+                line.copy(unitCostCents = line.unitCostCents ?: 0L)
             }
             require(lines.isNotEmpty() || serviceLinesWithCostSnapshot.isNotEmpty()) {
                 "Agrega al menos un producto o servicio a la venta."

@@ -7541,10 +7541,11 @@ class GestionProDaoInstrumentedTest {
         )
 
         assertTrue(dao.saleLinesForSale(saleId).isEmpty())
-        assertEquals(listOf(serviceLine), dao.saleServiceLinesForSale(saleId))
+        val persistedServiceLine = dao.saleServiceLinesForSale(saleId).single()
+        assertEquals(serviceLine.copy(unitCostCents = 0L), persistedServiceLine)
         assertEquals(
             "El servicio debe registrarse sin convertir su precio en costo de producto.",
-            0L, dao.saleServiceLinesForSale(saleId).single().unitCostCents
+            0L, persistedServiceLine.unitCostCents
         )
         assertEquals(3_000L, dao.serviceById("service-makeup")?.estimatedCostCents)
         assertEquals(8_000L, dao.findSale(saleId)?.totalCents)
