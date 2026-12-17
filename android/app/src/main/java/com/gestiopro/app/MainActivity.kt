@@ -4550,6 +4550,9 @@ internal fun adjustDraftTransactionLineQuantity(
     if (updatedQuantity <= 0L) return cart.toMutableList().also { it.removeAt(index) }
 
     if (isSale && line.product != null) {
+        require(line.product.active || deltaMilliUnits < 0L) {
+            "No se puede aumentar la cantidad de un producto inactivo."
+        }
         val otherQuantity = cart.asSequence()
             .filterIndexed { itemIndex, item -> itemIndex != index && item.product?.id == line.product.id }
             .fold(0L) { total, item -> Math.addExact(total, item.quantityMilliUnits) }

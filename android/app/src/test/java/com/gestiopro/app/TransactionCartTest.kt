@@ -147,6 +147,23 @@ class TransactionCartTest {
     }
 
     @Test
+    fun inactiveProductCannotBeIncreasedAfterItIsArchived() {
+        val product = product(stockMilliUnits = 5_000L)
+        val cart = appendDraftTransactionLine(emptyList(), product, 2_000L, 20_000L, true)
+        val archivedProduct = product.copy(active = false)
+        val archivedCart = cart.map { it.copy(product = archivedProduct) }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            adjustDraftTransactionLineQuantity(archivedCart, archivedCart.single(), 1_000L, true)
+        }
+        // An already-open sale can still be reduced or removed safely.
+        val reduced = adjustDraftTransactionLineQuantity(
+            archivedCart, archivedCart.single(), -1_000L, true
+        )
+        assertEquals(1_000L, reduced.single().quantityMilliUnits)
+    }
+
+    @Test
     fun reducingCartLineToZeroRemovesIt() {
         val product = product()
         val cart = appendDraftTransactionLine(emptyList(), product, 1_000L, 20_000L, true)
