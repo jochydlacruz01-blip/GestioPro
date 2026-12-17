@@ -4821,6 +4821,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
     val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
+    var mobileCartExpanded by rememberSaveable { mutableStateOf(false) }
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
             Text(
@@ -5158,6 +5159,33 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 }
+                if (!sideBySide) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF102344),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Carrito · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(money(subtotal), color = Color(0xFF8FCBFF), fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = { mobileCartExpanded = !mobileCartExpanded },
+                                enabled = cart.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(if (mobileCartExpanded) "Ocultar" else "Ver carrito")
+                            }
+                        }
+                    }
+                }
+                if (sideBySide || mobileCartExpanded) {
                 Column(
                     modifier = Modifier.fillMaxWidth(if (sideBySide) 0.49f else 1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -5400,7 +5428,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
-                                    cart = emptyList(); servicePriceDrafts = emptyMap(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                                    cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                                     discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                                     operationId = UUID.randomUUID().toString()
                                 } catch (e: CancellationException) {
@@ -5431,6 +5459,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 } finally { busy = false } }
                             }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
+                }
                 }
             }
         }
