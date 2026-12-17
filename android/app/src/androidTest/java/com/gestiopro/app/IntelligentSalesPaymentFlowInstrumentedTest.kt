@@ -38,6 +38,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
         GestionProDatabase.closeInstance()
     }
 
+    // Verifies the real Room sale, payment ledger, and stock paths together.
     @Test
     fun discountedDeliverySaleTracksCashAndTransferCollectionsAndInventoryAtomically() = runBlocking {
         val createdAt = now()
