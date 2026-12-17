@@ -7609,6 +7609,69 @@ class GestionProDaoInstrumentedTest {
     }
 
 
+
+    @Test
+    fun catalogEstimatedServiceCostIsSnapshottedIntoUnifiedSaleAndGrossProfit() = runBlocking {
+        val timestamp = now()
+        val serviceId = "catalog-cost-integration-service"
+        dao.insertService(ServiceEntity(
+            id = serviceId,
+            name = "Instalación",
+            category = "Servicios",
+            description = "Prueba de costo estimado",
+            priceCents = 10_000L,
+            estimatedCostCents = 4_000L,
+            durationMinutes = 60,
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        // Simulate a catalog edit before the sale: the latest estimate must be used.
+        assertEquals(1, dao.updateService(
+            serviceId, "Instalación", "Servicios", null,
+            "Costo actualizado", 10_000L, 4_500L, 60, timestamp
+        ))
+        val catalogService = dao.serviceById(serviceId)
+            ?: throw AssertionError("El servicio actualizado debe permanecer en el catálogo.")
+        assertEquals(4_500L, catalogService.estimatedCostCents)
+
+        val saleId = "catalog-cost-integration-sale"
+        val sale = sale(saleId, 12_000L).copy(createdAt = timestamp)
+        val serviceLine = SaleServiceLineEntity(
+            id = "catalog-cost-integration-line",
+            saleId = saleId,
+            serviceId = serviceId,
+            description = catalogService.name,
+            quantityMilliUnits = 1_000L,
+            unitPriceCents = 12_000L,
+            lineTotalCents = 12_000L,
+            // The sales cart snapshots the estimate selected from the catalog.
+            unitCostCents = catalogService.estimatedCostCents
+        )
+        dao.createSaleWithInitialPayment(
+            sale, emptyList(), 12_000L, timestamp, "Efectivo",
+            serviceLines = listOf(serviceLine)
+        )
+
+        val savedLine = dao.saleServiceLinesForSale(saleId).single()
+        assertEquals(4_500L, savedLine.unitCostCents)
+        assertEquals(12_000L, savedLine.lineTotalCents)
+        assertEquals(12_000L, dao.findSale(saleId)?.totalCents)
+        assertEquals(12_000L, dao.paymentsForSale(saleId).sumOf { it.amountCents })
+        assertTrue("Una línea de servicio no debe crear movimientos de inventario.",
+            dao.allStockMovementsForSource(saleId).isEmpty())
+
+        val dayStart = timestamp.take(10) + "T00:00:00"
+        val dayEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val profit = dao.periodProfit(dayStart, dayEnd)
+        assertEquals("La utilidad debe restar el costo estimado guardado en la factura.",
+            7_500L, profit.grossProfitCents)
+        assertTrue("El costo conocido del servicio debe producir una utilidad confiable.",
+            profit.profitReliable)
+    }
+
+
     @Test
     fun completedAppointmentCanBeLinkedToExactlyOneUnifiedSale() = runBlocking {
         val timestamp = now()
