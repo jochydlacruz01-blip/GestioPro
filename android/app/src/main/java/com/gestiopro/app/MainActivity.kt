@@ -4535,6 +4535,15 @@ internal fun previewInitialPaymentCents(totalCents: Long, rawInput: String): Lon
         .getOrNull()
         ?.coerceAtMost(totalCents)
 }
+internal fun initialPaymentValidationError(totalCents: Long, rawInput: String): String? {
+    if (totalCents < 0L) return "El total de la venta no es válido."
+    val paymentCents = runCatching { cents(rawInput) }.getOrElse {
+        return "Introduce un abono válido y no negativo."
+    }
+    return if (paymentCents > totalCents) {
+        "El abono inicial no puede superar el total de la venta."
+    } else null
+}
 internal fun servicePriceDraftKey(serviceId: String?, appointmentId: String?): String =
     "${serviceId.orEmpty()}:${appointmentId.orEmpty()}"
 
@@ -5429,6 +5438,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
                             val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
                             val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
+                            val initialPaymentError = if (isSale && creditMode && !occasionalSale) {
+                                initialPaymentValidationError(totalPreview, initialPayment)
+                            } else null
                             if (isSale) {
                                 val estimatedCostKnown = cart.all { it.unitCostCents != null }
                                 val estimatedCostCents = runCatching {
@@ -5579,8 +5591,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                             }
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft, onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null, onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
