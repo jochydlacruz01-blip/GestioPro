@@ -4562,8 +4562,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val scope = rememberCoroutineScope()
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     LaunchedEffect(isSale, products) {
-        recentlySold = if (isSale) withContext(Dispatchers.IO) {
-            runCatching { dataSource.recentlySoldProducts(8) }.getOrDefault(emptyList())
+        recentlySold = if (isSale) {
+            try {
+                withContext(Dispatchers.IO) { dataSource.recentlySoldProducts(8) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
         } else emptyList()
     }
     val context = LocalContext.current
@@ -4919,11 +4925,21 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                 val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                 uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
                 save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
-                if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dataSource.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
+                // The transaction has committed: clear its draft/idempotency key before optional refresh.
+                // If refresh is cancelled, the completed sale must not remain available for resubmission.
                 uiStage = "RESET_FORM"
                 cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
                 discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                 operationId = UUID.randomUUID().toString()
+                if (isSale) {
+                    try {
+                        recentlySold = withContext(Dispatchers.IO) { dataSource.recentlySoldProducts(8) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The sale is already saved; a failed recommendation refresh is non-fatal.
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
