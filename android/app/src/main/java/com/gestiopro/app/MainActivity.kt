@@ -4501,6 +4501,9 @@ internal fun suggestedSaleProducts(
         .toList()
 }
 
+internal fun servicePriceDraftKey(serviceId: String?, appointmentId: String?): String =
+    "${serviceId.orEmpty()}:${appointmentId.orEmpty()}"
+
 internal fun appendDraftServiceLine(
     cart: List<DraftTransactionLine>,
     service: ServiceEntity,
@@ -5117,7 +5120,7 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
         )
         if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
         cart.forEachIndexed { itemIndex, item ->
-            val servicePriceKey = "${item.serviceId.orEmpty()}:${item.appointmentId.orEmpty()}:${item.unitPriceCents}"
+            val servicePriceKey = servicePriceDraftKey(item.serviceId, item.appointmentId)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -5205,7 +5208,12 @@ catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
                                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
                             ) { Text("+", color = Blue, fontSize = 18.sp) }
                             TextButton(
-                                onClick = { cart = cart.toMutableList().also { it.removeAt(itemIndex) } },
+                                onClick = {
+                                    cart = cart.toMutableList().also { it.removeAt(itemIndex) }
+                                    if (item.serviceId != null) {
+                                        servicePriceDrafts = servicePriceDrafts - servicePriceKey
+                                    }
+                                },
                                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
                             ) { Text("Quitar", color = Red, fontSize = 11.sp) }
                         }

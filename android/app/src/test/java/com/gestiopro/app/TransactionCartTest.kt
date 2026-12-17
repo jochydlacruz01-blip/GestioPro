@@ -45,6 +45,17 @@ class TransactionCartTest {
     }
 
     @Test
+    fun servicePriceDraftKeyRemainsStableWhenPriceChanges() {
+        val initialKey = servicePriceDraftKey("service-1", "appointment-1")
+        val editedKey = servicePriceDraftKey("service-1", "appointment-1")
+        val unlinkedKey = servicePriceDraftKey("service-1", null)
+
+        assertEquals(initialKey, editedKey)
+        assertEquals("service-1:appointment-1", initialKey)
+        assertEquals("service-1:", unlinkedKey)
+    }
+
+    @Test
     fun serviceLinesKeepDistinctAppointmentLinksInTheUnifiedCart() {
         val service = ServiceEntity(
             id = "service-appointment-cart",
