@@ -371,22 +371,23 @@ private fun GestionProApp(
         }
     }
     val context = LocalContext.current
-    // Compose owns stable interfaces, not DAO instances. Room remains behind these adapters.
-    val transactionHistoryReads: TransactionHistoryDataSource = remember(database) { RoomTransactionHistoryDataSource(database.gestionProDao()) }
-    val lookupReads: EnterpriseLookupDataSource = remember(database) { RoomEnterpriseLookupDataSource(database.gestionProDao()) }
-    val accountStatementReads: AccountStatementDataSource = remember(database) { RoomAccountStatementDataSource(database.gestionProDao()) }
-    val operationalReads: EnterpriseOperationalReadDataSource = remember(database) { RoomEnterpriseOperationalReadDataSource(database.gestionProDao()) }
-    val reportingReads: EnterpriseReportingDataSource = remember(database) { RoomEnterpriseReportingDataSource(database.gestionProDao()) }
-    val configurationReads: EnterpriseConfigurationDataSource = remember(database) { RoomEnterpriseConfigurationDataSource(database.gestionProDao()) }
-    val directoryActions: EnterpriseDirectoryActions = remember(database) { RoomEnterpriseDirectoryActions(database.gestionProDao()) }
-    val stockAdjustmentActions: EnterpriseStockAdjustmentActions = remember(database) { RoomEnterpriseStockAdjustmentActions(database.gestionProDao()) }
-    val expenseActions: EnterpriseExpenseActions = remember(database) { RoomEnterpriseExpenseActions(database.gestionProDao()) }
-    val openingBalancePaymentActions: EnterpriseOpeningBalancePaymentActions = remember(database) { RoomEnterpriseOpeningBalancePaymentActions(database.gestionProDao()) }
-    val transactionPaymentActions: EnterpriseTransactionPaymentActions = remember(database) { RoomEnterpriseTransactionPaymentActions(database.gestionProDao()) }
-    val returnActions: EnterpriseReturnActions = remember(database) { RoomEnterpriseReturnActions(database.gestionProDao()) }
-    val transactionActions: EnterpriseTransactionActions = remember(database) { RoomEnterpriseTransactionActions(database.gestionProDao()) }
-    val financialActions: EnterpriseFinancialActions = remember(database) { RoomEnterpriseFinancialActions(database.gestionProDao()) }
-    val cancellationActions: EnterpriseCancellationActions = remember(database) { RoomEnterpriseCancellationActions(database.gestionProDao()) }
+    // Compose consumes application data contracts; Room construction stays in the data layer.
+    val dataAccess = remember(database) { RoomEnterpriseDataAccessFactory.create(database) }
+    val transactionHistoryReads: TransactionHistoryDataSource = dataAccess.transactionHistoryReads
+    val lookupReads: EnterpriseLookupDataSource = dataAccess.lookupReads
+    val accountStatementReads: AccountStatementDataSource = dataAccess.accountStatementReads
+    val operationalReads: EnterpriseOperationalReadDataSource = dataAccess.operationalReads
+    val reportingReads: EnterpriseReportingDataSource = dataAccess.reportingReads
+    val configurationReads: EnterpriseConfigurationDataSource = dataAccess.configurationReads
+    val directoryActions: EnterpriseDirectoryActions = dataAccess.directoryActions
+    val stockAdjustmentActions: EnterpriseStockAdjustmentActions = dataAccess.stockAdjustmentActions
+    val expenseActions: EnterpriseExpenseActions = dataAccess.expenseActions
+    val openingBalancePaymentActions: EnterpriseOpeningBalancePaymentActions = dataAccess.openingBalancePaymentActions
+    val transactionPaymentActions: EnterpriseTransactionPaymentActions = dataAccess.transactionPaymentActions
+    val returnActions: EnterpriseReturnActions = dataAccess.returnActions
+    val transactionActions: EnterpriseTransactionActions = dataAccess.transactionActions
+    val financialActions: EnterpriseFinancialActions = dataAccess.financialActions
+    val cancellationActions: EnterpriseCancellationActions = dataAccess.cancellationActions
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
