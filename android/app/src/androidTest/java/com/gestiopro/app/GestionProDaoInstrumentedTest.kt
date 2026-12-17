@@ -7686,6 +7686,7 @@ class GestionProDaoInstrumentedTest {
             durationMinutes = 60, active = true, createdAt = timestamp, updatedAt = timestamp
         ))
         val customerId = "discounted-service-ledger-customer"
+        // Partial receivables are only valid for registered customers, never walk-in sales.
         dao.insertCustomer(CustomerEntity(
             id = customerId, name = "Cliente venta de servicio",
             document = null, phone = "", address = "", createdAt = timestamp
