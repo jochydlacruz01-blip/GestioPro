@@ -42,10 +42,10 @@ internal fun IntelligentSalesProductCard(
 ) {
     val positiveMargin = product.priceCents >= product.costCents
     Card(
-        modifier = Modifier.width(166.dp).clickable(onClick = onAdd),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF09232D)),
-        border = BorderStroke(1.dp, Color(0xFF00D7E8).copy(alpha = 0.52f)),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Column(
@@ -60,7 +60,7 @@ internal fun IntelligentSalesProductCard(
             )
             Text(
                 product.name,
-                color = Color(0xFFE9FCFF),
+                color = Color(0xFFF4F7FF),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 minLines = 2,
@@ -69,14 +69,14 @@ internal fun IntelligentSalesProductCard(
             )
             Text(
                 "SKU · ${product.sku.ifBlank { "Sin código" }}",
-                color = Color(0xFF83AEB8),
+                color = Color(0xFFAFC7E8),
                 fontSize = 9.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 formattedPrice,
-                color = Color(0xFF42E8F3),
+                color = Color(0xFFFFA62B),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -84,10 +84,10 @@ internal fun IntelligentSalesProductCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Existencia", color = Color(0xFF91B9C0), fontSize = 10.sp)
+                Text("Existencia", color = Color(0xFFAFC7E8), fontSize = 10.sp)
                 Text(
                     formattedStock,
-                    color = Color(0xFFB8F3D5),
+                    color = Color(0xFF25E69A),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -107,19 +107,19 @@ internal fun IntelligentSalesProductCard(
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF07515B))
+                    .background(Color(0xFF12345B))
                     .padding(horizontal = 9.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
                     Icons.Filled.AddShoppingCart,
                     contentDescription = null,
-                    tint = Color(0xFFB9FAFF),
+                    tint = Color(0xFFE8F7FF),
                     modifier = Modifier.padding(end = 5.dp)
                 )
                 Text(
                     "AGREGAR",
-                    color = Color(0xFFB9FAFF),
+                    color = Color(0xFFE8F7FF),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
