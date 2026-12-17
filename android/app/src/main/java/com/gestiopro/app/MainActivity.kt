@@ -5316,7 +5316,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             }
                             Button(
                                 onClick = { mobileCartExpanded = !mobileCartExpanded },
-                                enabled = cart.isNotEmpty(),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(if (mobileCartExpanded) "Ocultar" else "Ver carrito")
