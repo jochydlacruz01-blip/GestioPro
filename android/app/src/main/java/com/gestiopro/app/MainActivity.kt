@@ -4858,6 +4858,45 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         error = "No existe un producto activo con el código $code."
                                     }
                                 )
+                                Text("Catálogo rápido", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text("Selecciona un artículo sin salir de la pantalla de venta.", color = Muted, fontSize = 11.sp)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    filteredProducts.take(8).forEach { product ->
+                                        Card(
+                                            modifier = Modifier.width(158.dp).clickable { addScannedProduct(product) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102B49)),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.30f))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(11.dp),
+                                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    product.name,
+                                                    color = Color.White,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    minLines = 2
+                                                )
+                                                Text(money(product.priceCents), color = Color(0xFF08DFFF), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                                Text("Existencia: ${quantity(product.stockMilliUnits)}", color = Muted, fontSize = 10.sp)
+                                                Text(
+                                                    "Margen: ${money((product.priceCents - product.costCents).coerceAtLeast(0L))}",
+                                                    color = Green,
+                                                    fontSize = 10.sp
+                                                )
+                                                Text("＋ Agregar", color = Color(0xFF8FCBFF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
                                 if (suggestedProducts.isNotEmpty()) {
                                     Text("Acceso rápido · recientes", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     Row(
