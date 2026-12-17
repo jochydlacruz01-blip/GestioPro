@@ -4920,7 +4920,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             product = product,
                                             formattedPrice = money(product.priceCents),
                                             formattedStock = quantity(product.stockMilliUnits),
-                                            formattedMargin = money((product.priceCents - product.costCents).coerceAtLeast(0L)),
+                                            formattedMargin = money(product.priceCents - product.costCents),
                                             onAdd = { addScannedProduct(product) }
                                         )
                                     }

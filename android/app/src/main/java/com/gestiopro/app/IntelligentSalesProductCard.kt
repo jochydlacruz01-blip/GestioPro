@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,9 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.ProductEntity
 
 /**
- * Tarjeta de catálogo del punto de venta.
- * Usa directamente ProductEntity y el almacenamiento de fotos existente;
- * agregar un artículo sigue pasando por el callback del flujo de venta real.
+ * Tarjeta del catálogo POS.
+ * Muestra el margen real (incluidos márgenes negativos) y conserva el callback
+ * del carrito transaccional existente.
  */
 @Composable
 internal fun IntelligentSalesProductCard(
@@ -37,60 +40,90 @@ internal fun IntelligentSalesProductCard(
     formattedMargin: String,
     onAdd: () -> Unit
 ) {
+    val positiveMargin = product.priceCents >= product.costCents
     Card(
-        modifier = Modifier.width(158.dp).clickable(onClick = onAdd),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF092A32)),
-        border = BorderStroke(1.dp, Color(0xFF00D7E8).copy(alpha = 0.42f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        modifier = Modifier.width(166.dp).clickable(onClick = onAdd),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF09232D)),
+        border = BorderStroke(1.dp, Color(0xFF00D7E8).copy(alpha = 0.52f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             ProductCatalogThumbnail(
                 productId = product.id,
                 productName = product.name,
-                modifier = Modifier.fillMaxWidth().height(92.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                modifier = Modifier.fillMaxWidth().height(104.dp)
+                    .clip(RoundedCornerShape(12.dp))
             )
             Text(
                 product.name,
-                color = Color(0xFFE7FBFF),
-                fontSize = 12.sp,
+                color = Color(0xFFE9FCFF),
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
+                "SKU · ${product.sku.ifBlank { "Sin código" }}",
+                color = Color(0xFF83AEB8),
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
                 formattedPrice,
-                color = Color(0xFF35E6F2),
-                fontSize = 15.sp,
+                color = Color(0xFF42E8F3),
+                fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Stock", color = Color(0xFF91B9C0), fontSize = 10.sp)
-                Text(formattedStock, color = Color(0xFFB8F3D5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("Existencia", color = Color(0xFF91B9C0), fontSize = 10.sp)
+                Text(
+                    formattedStock,
+                    color = Color(0xFFB8F3D5),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Margen", color = Color(0xFF91B9C0), fontSize = 10.sp)
-                Text(formattedMargin, color = Color(0xFF9DE6B6), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    formattedMargin,
+                    color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            Text(
-                "＋ AGREGAR AL CARRITO",
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
-                    .background(Color(0xFF07515B)).padding(vertical = 8.dp),
-                color = Color(0xFFB9FAFF),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF07515B))
+                    .padding(horizontal = 9.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Filled.AddShoppingCart,
+                    contentDescription = null,
+                    tint = Color(0xFFB9FAFF),
+                    modifier = Modifier.padding(end = 5.dp)
+                )
+                Text(
+                    "AGREGAR",
+                    color = Color(0xFFB9FAFF),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
         }
     }
 }
