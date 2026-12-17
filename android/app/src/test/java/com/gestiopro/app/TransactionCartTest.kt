@@ -381,4 +381,16 @@ class TransactionCartTest {
         assertEquals(null, previewInitialPaymentCents(25_000L, "-10"))
         assertEquals(null, previewInitialPaymentCents(-1L, "10"))
     }
+    @Test
+    fun initialPaymentValidationRejectsAmountsAboveSaleTotal() {
+        assertEquals(null, initialPaymentValidationError(25_000L, "250"))
+        assertEquals("El abono inicial no puede superar el total de la venta.", initialPaymentValidationError(25_000L, "250.01"))
+    }
+
+    @Test
+    fun initialPaymentValidationRejectsMalformedOrNegativeAmounts() {
+        assertEquals("Introduce un abono válido y no negativo.", initialPaymentValidationError(25_000L, "abc"))
+        assertEquals("Introduce un abono válido y no negativo.", initialPaymentValidationError(25_000L, "-1"))
+        assertEquals("Introduce un abono válido y no negativo.", initialPaymentValidationError(25_000L, ""))
+    }
 }
