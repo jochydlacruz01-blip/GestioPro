@@ -215,6 +215,29 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCustomer(customer: CustomerEntity)
 
+    /** Creates a customer and validates any opening receivable against closed accounting periods. */
+    @Transaction
+    open suspend fun createCustomerWithOpeningBalance(customer: CustomerEntity) {
+        require(customer.name.isNotBlank()) { "El nombre del cliente es obligatorio." }
+        require(customer.openingBalanceCents >= 0L) { "El saldo inicial del cliente no puede ser negativo." }
+        require(customer.createdAt.isNotBlank()) { "La fecha de registro del cliente es obligatoria." }
+        parseBusinessDate(customer.createdAt)
+        if (customer.openingBalanceCents > 0L) {
+            val effectiveDate = customer.openingBalanceAt
+                ?: throw IllegalArgumentException("Indica la fecha del saldo inicial del cliente.")
+            val parsedDate = parseBusinessDate(effectiveDate)
+            require(!parsedDate.isAfter(java.time.LocalDate.now())) {
+                "La fecha del saldo inicial del cliente no puede estar en el futuro."
+            }
+            requireOpenPeriod(effectiveDate)
+        } else {
+            require(customer.openingBalanceAt == null) {
+                "Un cliente sin saldo inicial no debe conservar una fecha de deuda."
+            }
+        }
+        insertCustomer(customer.copy(name = customer.name.trim()))
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProduct(product: ProductEntity)
 
@@ -297,6 +320,29 @@ abstract class GestionProDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertSupplier(supplier: SupplierEntity)
+
+    /** Creates a supplier and validates any opening payable against closed accounting periods. */
+    @Transaction
+    open suspend fun createSupplierWithOpeningBalance(supplier: SupplierEntity) {
+        require(supplier.name.isNotBlank()) { "El nombre del proveedor es obligatorio." }
+        require(supplier.openingBalanceCents >= 0L) { "El saldo inicial del proveedor no puede ser negativo." }
+        require(supplier.createdAt.isNotBlank()) { "La fecha de registro del proveedor es obligatoria." }
+        parseBusinessDate(supplier.createdAt)
+        if (supplier.openingBalanceCents > 0L) {
+            val effectiveDate = supplier.openingBalanceAt
+                ?: throw IllegalArgumentException("Indica la fecha del saldo inicial del proveedor.")
+            val parsedDate = parseBusinessDate(effectiveDate)
+            require(!parsedDate.isAfter(java.time.LocalDate.now())) {
+                "La fecha del saldo inicial del proveedor no puede estar en el futuro."
+            }
+            requireOpenPeriod(effectiveDate)
+        } else {
+            require(supplier.openingBalanceAt == null) {
+                "Un proveedor sin saldo inicial no debe conservar una fecha de deuda."
+            }
+        }
+        insertSupplier(supplier.copy(name = supplier.name.trim()))
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPurchase(purchase: PurchaseEntity)

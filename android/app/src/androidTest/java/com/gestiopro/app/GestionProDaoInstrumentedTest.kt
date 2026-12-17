@@ -2176,6 +2176,50 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun creatingCustomerAndSupplierOpeningBalancesRejectsClosedPeriodsAtomically() = runBlocking {
+        val timestamp = now()
+        val currentDate = LocalDate.now().toString()
+        val currentCustomer = CustomerEntity(
+            id = "created-open-customer", name = "Cliente actual", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 2_500L, openingBalanceAt = currentDate
+        )
+        val currentSupplier = SupplierEntity(
+            id = "created-open-supplier", name = "Proveedor actual", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 3_500L, openingBalanceAt = currentDate
+        )
+        dao.createCustomerWithOpeningBalance(currentCustomer)
+        dao.createSupplierWithOpeningBalance(currentSupplier)
+        assertEquals(2_500L, dao.findCustomer(currentCustomer.id)!!.openingBalanceCents)
+        assertEquals(3_500L, dao.findSupplier(currentSupplier.id)!!.openingBalanceCents)
+
+        val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
+        val closedMonth = closedMonthDate.toString().take(7)
+        val closedOpeningDate = closedMonthDate.plusDays(5).toString()
+        dao.closePeriod(closedMonth, timestamp)
+
+        val historicalCustomer = currentCustomer.copy(
+            id = "created-closed-customer", name = "Cliente histórico",
+            openingBalanceCents = 4_500L, openingBalanceAt = closedOpeningDate
+        )
+        val historicalSupplier = currentSupplier.copy(
+            id = "created-closed-supplier", name = "Proveedor histórico",
+            openingBalanceCents = 5_500L, openingBalanceAt = closedOpeningDate
+        )
+        assertTrue(
+            "No se debe crear un saldo inicial de cliente dentro de un período cerrado.",
+            runCatching { dao.createCustomerWithOpeningBalance(historicalCustomer) }.isFailure
+        )
+        assertTrue(
+            "No se debe crear un saldo inicial de proveedor dentro de un período cerrado.",
+            runCatching { dao.createSupplierWithOpeningBalance(historicalSupplier) }.isFailure
+        )
+        assertEquals(null, dao.findCustomer(historicalCustomer.id))
+        assertEquals(null, dao.findSupplier(historicalSupplier.id))
+    }
+
+    @Test
     fun openingBalancesCannotBeAddedOrChangedInsideClosedPeriods() = runBlocking {
         val closedMonthDate = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val closedMonth = closedMonthDate.toString().take(7)

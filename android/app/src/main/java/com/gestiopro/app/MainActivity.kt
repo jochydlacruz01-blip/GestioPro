@@ -1624,7 +1624,7 @@ catch (error: Exception) {
                                     withContext(Dispatchers.IO) {
                                         val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                         val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                        database.gestionProDao().insertCustomer(CustomerEntity(
+                                        database.gestionProDao().createCustomerWithOpeningBalance(CustomerEntity(
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -2039,7 +2039,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 withContext(Dispatchers.IO) {
                                     val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                     val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                    database.gestionProDao().insertSupplier(SupplierEntity(
+                                    database.gestionProDao().createSupplierWithOpeningBalance(SupplierEntity(
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
