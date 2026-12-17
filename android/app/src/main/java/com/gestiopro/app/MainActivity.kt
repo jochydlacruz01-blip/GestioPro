@@ -4731,6 +4731,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
     }
     val selected = products.firstOrNull { it.id == productId }
+    // Smart suggestions are advisory only: never suggest exhausted items or products already in this sale.
+    val suggestedProducts = remember(recentlySold, cart) {
+        recentlySold.filter { candidate ->
+            candidate.active && candidate.stockMilliUnits > 0L &&
+                cart.none { line -> line.product?.id == candidate.id }
+        }.take(8)
+    }
     val filteredServices = remember(services, serviceSearchQuery) {
         val query = serviceSearchQuery.trim()
         services.filter {
@@ -4772,14 +4779,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     error = "No existe un producto activo con el código $code."
                 }
             )
-            if (recentlySold.isNotEmpty()) {
+            if (suggestedProducts.isNotEmpty()) {
                 Text("Acceso rápido · recientes", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    recentlySold.forEach { recent ->
+                    suggestedProducts.forEach { recent ->
                         AssistChip(
                             onClick = { addScannedProduct(recent) },
                             label = {
