@@ -229,9 +229,19 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
         }.isFailure
 
         assertTrue(failed)
+
+        val differentMethodRejected = runCatching {
+            dao.createSaleWithInitialPaymentIdempotent(
+                idempotencyKey = sale.id, sale = sale, lines = listOf(line),
+                initialPaymentCents = 1_000L, paidAt = createdAt, paymentMethod = "Transferencia"
+            )
+        }.isFailure
+
+        assertTrue(differentMethodRejected)
         assertEquals(2_000L, dao.findProduct("product-payment-conflict")!!.stockMilliUnits)
         assertEquals(1_000L, dao.findSale(sale.id)!!.paidCents)
         assertEquals(1, dao.paymentsForSale(sale.id).size)
+        assertEquals("Efectivo", dao.paymentsForSale(sale.id).single().paymentMethod)
     }
 
     private fun now(): String = LocalDateTime.now().withNano(0).toString()
