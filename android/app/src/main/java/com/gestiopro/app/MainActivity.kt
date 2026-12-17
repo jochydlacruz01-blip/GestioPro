@@ -5412,6 +5412,61 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
                             val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
                             val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
+                            if (isSale) {
+                                val estimatedCostKnown = cart.all { it.unitCostCents != null }
+                                val estimatedCostCents = runCatching {
+                                    cart.fold(0L) { accumulated, line ->
+                                        val lineCost = line.unitCostCents?.let { cost ->
+                                            com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, cost)
+                                        } ?: 0L
+                                        Math.addExact(accumulated, lineCost)
+                                    }
+                                }.getOrNull()
+                                val estimatedMarginCents = estimatedCostCents?.let { cost ->
+                                    runCatching { Math.subtractExact(subtotal - discountPreview, cost) }.getOrNull()
+                                }
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF102B49)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Text("RESUMEN DE LA VENTA", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Subtotal", color = Muted)
+                                            Text(money(subtotal), color = Color.White)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Descuento", color = Muted)
+                                            Text("− " + money(discountPreview), color = Color.White)
+                                        }
+                                        if (deliveryPreview > 0L) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Delivery", color = Muted)
+                                                Text(money(deliveryPreview), color = Color.White)
+                                            }
+                                        }
+                                        HorizontalDivider(color = Blue.copy(alpha = 0.28f))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("TOTAL A COBRAR", color = Color.White, fontWeight = FontWeight.Bold)
+                                            Text(money(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                        if (estimatedCostKnown && estimatedMarginCents != null) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
+                                                Text(money(estimatedMarginCents), color = if (estimatedMarginCents >= 0L) Color(0xFF72E6B1) else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            Text("Estimación basada en el costo registrado de los artículos y servicios; no incluye el delivery.", color = Muted, fontSize = 10.sp)
+                                        } else {
+                                            Text("Margen estimado no disponible: falta el costo registrado de uno o más artículos o servicios.", color = Muted, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
                             if (isSale && deliveryPreview > 0L) {
                                 Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
                             }
