@@ -32,7 +32,6 @@ class EnterpriseDataAccessFactoryInstrumentedTest {
     @After
     fun tearDown() {
         database.close()
-        GestionProDatabase.closeInstance()
     }
 
     @Test
