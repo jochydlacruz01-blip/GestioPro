@@ -1338,8 +1338,8 @@ catch (error: Exception) {
                             }
                             val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                             val available = activeProducts.count { it.stockMilliUnits > 0L }
-                            val availabilityPercent = calculateInventoryAvailabilityPercent(activeProducts.size, available)
                             val inventoryHealth = calculateInventoryHealth(activeProducts.size, lowStock.size, outOfStock)
+                            val healthPercent = inventoryHealth.healthyPercent
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1360,20 +1360,20 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Porcentaje de productos activos que tienen existencias", color = Muted, fontSize = 12.sp)
+                                            Text("Productos con existencias por encima de su punto de reposición", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("$available de ${activeProducts.size} productos activos", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                            Text("$healthPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("${inventoryHealth.healthyProducts} de ${activeProducts.size} productos saludables", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                         }
                                     }
                                     Box(
                                         Modifier.fillMaxWidth().height(9.dp)
                                             .background(Color(0xFF203B69), RoundedCornerShape(50))
                                     ) {
-                                        if (availabilityPercent > 0) {
+                                        if (healthPercent > 0) {
                                             Box(
-                                                Modifier.fillMaxWidth(availabilityPercent / 100f).fillMaxHeight()
+                                                Modifier.fillMaxWidth(healthPercent / 100f).fillMaxHeight()
                                                     .background(
                                                         androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF16D9FF), Color(0xFF25E69A))),
                                                         RoundedCornerShape(50)
