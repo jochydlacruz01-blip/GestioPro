@@ -4779,6 +4779,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
+    // Cross-sell suggestions are derived from existing sale history; no parallel catalog or schema is introduced.
     var coPurchasedProducts by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     LaunchedEffect(isSale, products) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
