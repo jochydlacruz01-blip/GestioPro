@@ -4457,6 +4457,9 @@ internal fun appendDraftTransactionLine(
 ): List<DraftTransactionLine> {
     require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
     require(unitPriceCents > 0L) { "El precio debe ser mayor que cero." }
+    if (isSale) {
+        require(product.active) { "No se puede vender un producto inactivo." }
+    }
 
     val existingQuantity = cart.asSequence()
         .filter { it.product?.id == product.id }
@@ -4760,6 +4763,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val filteredProducts = remember(products, productSearchQuery) {
         val query = productSearchQuery.trim()
         products.asSequence()
+            .filter { !isSale || it.active }
             .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.sku.contains(query, ignoreCase = true) }
             .sortedWith(compareBy<ProductEntity> { it.name.trim().lowercase(Locale.ROOT) }.thenBy { it.sku.lowercase(Locale.ROOT) })
             .toList()

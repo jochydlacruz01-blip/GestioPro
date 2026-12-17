@@ -94,6 +94,17 @@ class TransactionCartTest {
     }
 
     @Test
+    fun inactiveProductsCannotBeAddedToASale() {
+        val inactive = product().copy(active = false)
+        assertThrows(IllegalArgumentException::class.java) {
+            appendDraftTransactionLine(emptyList(), inactive, 1_000L, inactive.priceCents, true)
+        }
+        // Purchasing remains available for controlled stock replenishment.
+        val purchase = appendDraftTransactionLine(emptyList(), inactive, 1_000L, inactive.costCents, false)
+        assertEquals(inactive.id, purchase.single().product?.id)
+    }
+
+    @Test
     fun saleStockValidationCountsEveryPriceLineForTheSameProduct() {
         val product = product(stockMilliUnits = 6_000L)
         val first = appendDraftTransactionLine(emptyList(), product, 4_000L, 10_000L, true)
