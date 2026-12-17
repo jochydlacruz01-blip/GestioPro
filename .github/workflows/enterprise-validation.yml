@@ -103,4 +103,4 @@ jobs:
           emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
           disable-linux-hw-accel: false
-          script: gradle -p android :app:connectedDebugAndroidTest || (echo "Retry 2/3 after transient runner failure" && sleep 20 && gradle -p android :app:connectedDebugAndroidTest) || (echo "Retry 3/3 after transient runner failure" && sleep 40 && gradle -p android :app:connectedDebugAndroidTest)
+          script: gradle -p android :app:connectedDebugAndroidTest
