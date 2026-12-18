@@ -3747,6 +3747,48 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                     Section.EXPENSES -> {
                         item { ReportSectionHeader("Registrar y consultar gastos") }
                         item {
+                            val activeExpenseTotal = expenses.sumOf { it.amountCents }
+                            val voidedExpenseTotal = voidedExpenses.sumOf { it.amountCents }
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1B35)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.48f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF3B2A24), Color(0xFF17243F), Color(0xFF101A35))
+                                            )
+                                        )
+                                        .padding(15.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        Icon(Icons.Filled.ReceiptLong, contentDescription = null, tint = Gold, modifier = Modifier.size(21.dp))
+                                        Text("Panorama de gastos del mes", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Vigentes", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(money(activeExpenseTotal), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 2)
+                                            Text("${expenses.size} registros", color = Color(0xFF65E6B5), fontSize = 10.sp)
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Anulados", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(money(voidedExpenseTotal), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2)
+                                            Text("${voidedExpenses.size} registros", color = Color(0xFFFFA08D), fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
                             ExpenseEditor { operationId, category, description, amount, method, note ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
