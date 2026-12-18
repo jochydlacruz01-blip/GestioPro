@@ -2661,14 +2661,19 @@ catch (error: Exception) {
                             PrimordiaSynSettingsCenter(
                                 profile = businessProfile,
                                 onProfileChange = { updated ->
-                                    updated.save(context)
-                                    businessProfile = updated
-                                    message = if (updated.productionModuleEnabled) {
-                                        "Producción propia activada."
-                                    } else {
-                                        "Producción propia ocultada. Tus recetas y registros se conservan."
+                                    try {
+                                        updated.save(context)
+                                        businessProfile = updated
+                                        message = if (updated.productionModuleEnabled) {
+                                            "Producción propia activada."
+                                        } else {
+                                            "Producción propia ocultada. Tus recetas y registros se conservan."
+                                        }
+                                        failure = null
+                                    } catch (error: Exception) {
+                                        message = null
+                                        failure = error.message ?: "No se pudo guardar la preferencia. Inténtalo nuevamente."
                                     }
-                                    failure = null
                                 }
                             )
                         }
