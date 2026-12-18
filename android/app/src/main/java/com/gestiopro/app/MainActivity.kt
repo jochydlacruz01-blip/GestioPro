@@ -3151,7 +3151,34 @@ catch (failure: Exception) {
                         val validRange = selectedStart != null && selectedEnd != null &&
                             !selectedEnd.isBefore(selectedStart) && !selectedEnd.isAfter(LocalDate.now())
                         item {
-                            Text("Flujo de efectivo", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF42D9C8).copy(alpha = 0.38f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF0C3445), Color(0xFF123B4A), Color(0xFF172B4A))
+                                        ))
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(46.dp)
+                                            .background(Color(0xFF42D9C8).copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = Color(0xFF7CE9DC), modifier = Modifier.size(25.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Flujo de efectivo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text("Consulta entradas, salidas y movimientos del período.", color = Color(0xFFC2D9E2), fontSize = 12.sp, lineHeight = 17.sp)
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = reportStartDate,
                                 onValueChange = { reportStartDate = it.take(10) },
