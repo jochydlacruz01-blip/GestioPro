@@ -3018,6 +3018,10 @@ catch (failure: Exception) {
                                     )
                                 }
                             }
+                            ReportDateQuickRanges { start, end ->
+                                reportStartDate = start.toString()
+                                reportEndDate = end.toString()
+                            }
                             Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar corresponden al cierre del último día seleccionado.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                             Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
@@ -7891,6 +7895,28 @@ private fun ReportDateInput(
             unfocusedContainerColor = Navy.copy(alpha = 0.18f)
         )
     )
+}
+
+@Composable
+private fun ReportDateQuickRanges(
+    onSelect: (LocalDate, LocalDate) -> Unit
+) {
+    val today = LocalDate.now()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TextButton(onClick = { onSelect(today, today) }) {
+            Text("Hoy", maxLines = 1, softWrap = false)
+        }
+        TextButton(onClick = { onSelect(today.minusDays(6), today) }) {
+            Text("7 días", maxLines = 1, softWrap = false)
+        }
+        TextButton(onClick = { onSelect(today.withDayOfMonth(1), today) }) {
+            Text("Este mes", maxLines = 1, softWrap = false)
+        }
+    }
 }
 
 @Composable
