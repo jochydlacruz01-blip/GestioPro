@@ -1343,16 +1343,26 @@ catch (error: Exception) {
                         }
                         item {
                             val activeProducts = products.filter { it.active }
+                            val demandByProduct = productDemand.associate { it.productId to it.soldMilliUnits }
                             val lowStock = activeProducts.filter { product ->
                                 !isOutOfStock(product.stockMilliUnits) && run {
-                                    val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
-                                    isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                                    val sold = demandByProduct[product.id] ?: 0L
+                                    sold > 0L && isBelowReorderPoint(
+                                        sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays
+                                    )
                                 }
                             }
                             val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
                             val available = activeProducts.count { it.stockMilliUnits > 0L }
-                            val inventoryHealth = calculateInventoryHealth(activeProducts.size, lowStock.size, outOfStock)
+                            val notEvaluated = activeProducts.count {
+                                it.stockMilliUnits > 0L && (demandByProduct[it.id] ?: 0L) <= 0L
+                            }
+                            val evaluatedProductCount = activeProducts.size - notEvaluated
+                            val inventoryHealth = calculateInventoryHealth(
+                                activeProducts.size, lowStock.size, outOfStock, notEvaluated
+                            )
                             val healthPercent = inventoryHealth.healthyPercent
+                            val healthValue = if (evaluatedProductCount == 0) "—" else "$healthPercent%"
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1376,15 +1386,15 @@ catch (error: Exception) {
                                             Text("Productos con existencias por encima de su punto de reposición", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("$healthPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("${inventoryHealth.healthyProducts} de ${activeProducts.size} productos saludables", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                            Text(healthValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("${inventoryHealth.healthyProducts} de $evaluatedProductCount evaluados", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                         }
                                     }
                                     Box(
                                         Modifier.fillMaxWidth().height(9.dp)
                                             .background(Color(0xFF203B69), RoundedCornerShape(50))
                                     ) {
-                                        if (healthPercent > 0) {
+                                        if (evaluatedProductCount > 0 && healthPercent > 0) {
                                             Box(
                                                 Modifier.fillMaxWidth(healthPercent / 100f).fillMaxHeight()
                                                     .background(
@@ -1393,6 +1403,13 @@ catch (error: Exception) {
                                                     )
                                             )
                                         }
+                                    }
+                                    if (notEvaluated > 0) {
+                                        Text(
+                                            "$notEvaluated productos con existencia no tienen ventas netas registradas en los últimos 90 días; su nivel de reposición aún no se puede evaluar.",
+                                            color = Muted,
+                                            fontSize = 11.sp
+                                        )
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(
