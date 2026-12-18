@@ -5559,12 +5559,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    if (selected == null) "Selecciona el producto que recibiste; después escanea cada unidad." 
-                                    else "Producto listo · $scannedUnits unidad(es) en esta compra. Escanea el siguiente código.",
+                                    if (selected == null) "1. Selecciona el producto recibido. 2. Escanea sus unidades; cada lectura suma una unidad automáticamente." 
+                                    else "Producto listo · $scannedUnits unidad(es) añadidas. Escanea la siguiente; no necesitas pulsar «Agregar al detalle».",
                                     color = Muted, fontSize = 11.sp
                                 )
                             }
-                            Field(if (isSale) "Cantidad a vender" else "Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            Field(if (isSale) "Cantidad a vender" else "Cantidad recibida (sin escáner)", qtyText, { qtyText = it }, KeyboardType.Decimal)
                             val linePreview = if (isSale) runCatching {
                                 com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
                             }.getOrNull() else null
@@ -5616,7 +5616,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Blue)
                             ) {
-                                Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Agregar cantidad al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                 }
                 Surface(
