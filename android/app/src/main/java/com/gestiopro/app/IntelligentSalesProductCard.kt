@@ -126,7 +126,7 @@ internal fun IntelligentSalesProductCard(
                     modifier = Modifier.padding(end = 5.dp)
                 )
                 Text(
-                    "SELECCIONAR",
+                    "PREPARAR VENTA",
                     color = Color(0xFFE8F7FF),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold
