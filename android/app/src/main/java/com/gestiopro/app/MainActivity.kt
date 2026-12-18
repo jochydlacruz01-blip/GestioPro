@@ -4964,6 +4964,8 @@ private fun BarcodeScanButton(
 private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var purchaseEntryMode by rememberSaveable { mutableStateOf("MANUAL") }
+    var saleEntryMode by rememberSaveable { mutableStateOf("CATALOG") }
+    var showRecentProducts by rememberSaveable { mutableStateOf(false) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by rememberSaveable { mutableStateOf("") }
@@ -5145,16 +5147,30 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                             if (isSale) {
-                                BarcodeScanButton(
-                                    products = products,
-                                    dao = dao,
-                                    onProductFound = { addScannedProduct(it) },
-                                    onUnknownCode = { code ->
-                                        productSearchQuery = code
-                                        productExpanded = true
-                                        error = "No existe un producto activo con el código $code."
-                                    }
-                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { saleEntryMode = "CATALOG" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (saleEntryMode == "CATALOG") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (saleEntryMode == "CATALOG") Blue else Muted)
+                                    ) { Text("Buscar producto", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                    OutlinedButton(
+                                        onClick = { saleEntryMode = "BARCODE" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (saleEntryMode == "BARCODE") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (saleEntryMode == "BARCODE") Blue else Muted)
+                                    ) { Text("Escanear código", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                }
+                                if (saleEntryMode == "BARCODE") {
+                                    BarcodeScanButton(
+                                        products = products, dao = dao,
+                                        onProductFound = { addScannedProduct(it) },
+                                        onUnknownCode = { code ->
+                                            productSearchQuery = code
+                                            saleEntryMode = "CATALOG"
+                                            error = "No existe un producto activo con el código $code."
+                                        }
+                                    )
+                                    Text("Escanea el producto y se agregará directamente al carrito.", color = Muted, fontSize = 11.sp)
+                                } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -5238,6 +5254,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                                 if (suggestedProducts.isNotEmpty()) {
+                                    TextButton(onClick = { showRecentProducts = !showRecentProducts }) {
+                                        Text(if (showRecentProducts) "Ocultar accesos rápidos" else "Mostrar productos recientes", color = Blue, fontSize = 12.sp)
+                                    }
+                                    if (showRecentProducts) {
                                     Text(
                                         if (coPurchasedProducts.isNotEmpty()) "Suelen comprarse junto a tu selección" else "Acceso rápido · recientes",
                                         color = Muted,
@@ -5272,6 +5292,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         }
                                     }
                                 }
+                                }
+                                }
                             }
                             if (!isSale) {
                                 Text("¿Cómo quieres registrar esta compra?", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -5289,7 +5311,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                                 Text(if (purchaseEntryMode == "MANUAL") "Añade productos indicando cantidad y costo." else "Selecciona un producto y escanea cada unidad recibida.", color = Muted, fontSize = 11.sp)
                             }
-                            OutlinedButton(
+                            if (!isSale) OutlinedButton(
                                 onClick = { productSearchQuery = ""; productExpanded = true },
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = products.isNotEmpty(),
@@ -5298,7 +5320,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             ) {
                                 Text(selected?.name ?: if (isSale) "Elegir producto para preparar venta" else "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
-                            if (productExpanded) {
+                            if (!isSale && productExpanded) {
                                 androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
                                     Surface(
                                         modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
