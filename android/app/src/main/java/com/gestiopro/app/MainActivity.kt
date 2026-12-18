@@ -1367,19 +1367,10 @@ catch (error: Exception) {
                                 Triple("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Color(0xFF08CFFF)),
                                 Triple("Ganancia bruta", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Color(0xFF24E6A0))
                             )
-                            val financialReceivablesPayables = listOf(
-                                Triple("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Color(0xFF9A70FF)),
-                                Triple("Por pagar", summary?.let { money(it.payablesCents) } ?: "—", Gold)
-                            )
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     firstRow.forEach { (label, value, accent) ->
                                         Metric(label, value, Modifier.weight(1f), accent, compact = compactDashboardMetrics)
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    financialReceivablesPayables.forEach { (label, value, accent) ->
-                                        Metric(label, value, Modifier.weight(1f), accent)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1419,6 +1410,7 @@ catch (error: Exception) {
                             )
                             val healthPercent = inventoryHealth.healthyPercent
                             val healthValue = if (evaluatedProductCount == 0) "—" else "$healthPercent%"
+                            var showInventoryDetails by rememberSaveable { mutableStateOf(false) }
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1439,13 +1431,24 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Productos con existencias por encima de su punto de reposición", color = Muted, fontSize = 12.sp)
+                                            Text("Resumen de existencias y alertas", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text(healthValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                                             Text("${inventoryHealth.healthyProducts} de $evaluatedProductCount evaluados", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                         }
                                     }
+                                    TextButton(
+                                        onClick = { showInventoryDetails = !showInventoryDetails },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) {
+                                        Text(
+                                            if (showInventoryDetails) "Ocultar detalles" else "Ver detalles",
+                                            color = Blue,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (showInventoryDetails) {
                                     Box(
                                         Modifier.fillMaxWidth().height(9.dp)
                                             .background(Color(0xFF203B69), RoundedCornerShape(50))
@@ -1519,6 +1522,7 @@ catch (error: Exception) {
                                             color = Green,
                                             fontSize = 12.sp
                                         )
+                                    }
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         TextButton(onClick = { section = Section.PRODUCTS }) {
