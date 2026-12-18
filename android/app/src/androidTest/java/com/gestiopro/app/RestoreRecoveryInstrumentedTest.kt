@@ -837,17 +837,17 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE services (id TEXT PRIMARY KEY)",
                 "CREATE TABLE appointments (id TEXT PRIMARY KEY)",
                 "CREATE TABLE business_notes (id TEXT PRIMARY KEY)",
-                "CREATE TABLE module_feature_settings (id TEXT PRIMARY KEY)"
+                "CREATE TABLE module_feature_settings (id TEXT PRIMARY KEY, agendaMode TEXT NOT NULL DEFAULT 'BOTH')"
             )
             tables.forEach(sqlite::execSQL)
             sqlite.execSQL("PRAGMA application_id = 1196707655")
-            sqlite.execSQL("PRAGMA user_version = 29")
+            sqlite.execSQL("PRAGMA user_version = 35")
         } finally {
             sqlite.close()
         }
 
         try {
-            // Current v29 backups must include the new Services and Agenda tables.
+            // Current v35 backups must include Services, Agenda and the selected agenda mode.
             com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
             val missingFeatureTable = android.database.sqlite.SQLiteDatabase.openDatabase(
                 snapshot.absolutePath,
