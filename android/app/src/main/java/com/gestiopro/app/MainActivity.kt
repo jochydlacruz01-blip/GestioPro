@@ -407,8 +407,8 @@ private fun GestionProApp(
     LaunchedEffect(refresh) {
         currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
     }
-    LaunchedEffect(refresh, section, productionPageIndex) {
-        if (section == Section.PRODUCTION) {
+    LaunchedEffect(refresh, section, productionPageIndex, businessProfile.productionModuleEnabled) {
+        if (section == Section.PRODUCTION && businessProfile.productionModuleEnabled) {
             try {
                 val page = withContext(Dispatchers.IO) {
                     val dao = database.gestionProDao()
