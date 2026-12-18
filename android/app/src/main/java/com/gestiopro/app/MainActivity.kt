@@ -5574,7 +5574,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(if (isSale) "Carrito · ${cart.size} líneas" else "Detalle de compra · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 if (isSale) {
                                     Text("Subtotal · ${money(subtotal)}", color = Color(0xFF8FCBFF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
@@ -5585,9 +5588,15 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             }
                             Button(
                                 onClick = { mobileCartExpanded = !mobileCartExpanded },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                             ) {
-                                Text(if (mobileCartExpanded) "Ocultar" else if (isSale) "Ver carrito" else "Ver detalle")
+                                Text(
+                                    if (mobileCartExpanded) "Ocultar" else if (isSale) "Ver carrito" else "Ver detalle",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
