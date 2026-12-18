@@ -4853,6 +4853,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var qtyText by rememberSaveable { mutableStateOf("1") }
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
+    var discountExpanded by rememberSaveable { mutableStateOf(false) }
     var delivery by rememberSaveable { mutableStateOf("0") }
     var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
@@ -5619,7 +5620,26 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                             }
                             Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
-                            Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                            val discountPreviewForToggle = runCatching { cents(discount) }.getOrDefault(0L).coerceAtLeast(0L)
+                            FilterChip(
+                                selected = discountExpanded || discountPreviewForToggle > 0L,
+                                onClick = { discountExpanded = !discountExpanded },
+                                label = {
+                                    Text(
+                                        if (discountPreviewForToggle > 0L) "Descuento aplicado · ${money(discountPreviewForToggle)}"
+                                        else if (discountExpanded) "Ocultar descuento"
+                                        else "Agregar descuento"
+                                    )
+                                },
+                                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Blue.copy(alpha = 0.22f),
+                                    selectedLabelColor = Color.White,
+                                    labelColor = Muted
+                                )
+                            )
+                            if (discountExpanded || discountPreviewForToggle > 0L) {
+                                Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                            }
                             if (isSale) {
                                 FilterChip(
                                     selected = deliveryEnabled,
@@ -5836,7 +5856,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
                                     cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                                    discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                                    discount = "0"; discountExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                                     operationId = UUID.randomUUID().toString()
                                 } catch (e: CancellationException) {
                                     throw e
