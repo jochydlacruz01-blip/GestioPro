@@ -1628,7 +1628,36 @@ catch (error: Exception) {
                             }
                         }
                         item {
-                            Text("Accesos rápidos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF0B2948), Color(0xFF142044), Color(0xFF17183B))
+                                        ),
+                                        RoundedCornerShape(15.dp)
+                                    )
+                                    .border(1.dp, Color(0xFF54C7FF).copy(alpha = 0.28f), RoundedCornerShape(15.dp))
+                                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF54C7FF).copy(alpha = 0.30f), Color(0xFF7898FF).copy(alpha = 0.12f))
+                                        ),
+                                        RoundedCornerShape(11.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.DashboardCustomize, contentDescription = null, tint = Color(0xFF70DFFF), modifier = Modifier.size(21.dp))
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Accesos rápidos", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("Tus módulos principales, a un toque", color = Muted, fontSize = 11.sp)
+                                }
+                                Icon(Icons.Filled.Bolt, contentDescription = null, tint = Color(0xFFFFC15A), modifier = Modifier.size(19.dp))
+                            }
                             val shortcuts = listOf(
                                 Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
                                 Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
