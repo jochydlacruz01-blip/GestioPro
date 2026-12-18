@@ -129,13 +129,13 @@ data class BusinessProfile(
 
 @Composable
 fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boolean = true, onSave: (BusinessProfile) -> Unit) {
-    var businessName by remember(profile) { mutableStateOf(profile.businessName) }
-    var ownerName by remember(profile) { mutableStateOf(profile.ownerName) }
-    var phone by remember(profile) { mutableStateOf(profile.phone) }
-    var whatsapp by remember(profile) { mutableStateOf(profile.whatsapp) }
-    var address by remember(profile) { mutableStateOf(profile.address) }
-    var email by remember(profile) { mutableStateOf(profile.email) }
-    var currencyCode by remember(profile) { mutableStateOf(profile.currencyCode) }
+    var businessName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.businessName) }
+    var ownerName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.ownerName) }
+    var phone by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.phone) }
+    var whatsapp by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.whatsapp) }
+    var address by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.address) }
+    var email by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.email) }
+    var currencyCode by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.currencyCode) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
