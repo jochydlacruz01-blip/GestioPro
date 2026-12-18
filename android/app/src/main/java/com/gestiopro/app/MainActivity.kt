@@ -4963,6 +4963,7 @@ private fun BarcodeScanButton(
 @Composable
 private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var purchaseEntryMode by rememberSaveable { mutableStateOf("MANUAL") }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by rememberSaveable { mutableStateOf("") }
@@ -5272,6 +5273,22 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
+                            if (!isSale) {
+                                Text("¿Cómo quieres registrar esta compra?", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { purchaseEntryMode = "MANUAL" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (purchaseEntryMode == "MANUAL") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (purchaseEntryMode == "MANUAL") Blue else Muted)
+                                    ) { Text("Manual", fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = { purchaseEntryMode = "BARCODE" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (purchaseEntryMode == "BARCODE") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (purchaseEntryMode == "BARCODE") Blue else Muted)
+                                    ) { Text("Con código de barras", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                }
+                                Text(if (purchaseEntryMode == "MANUAL") "Añade productos indicando cantidad y costo." else "Selecciona un producto y escanea cada unidad recibida.", color = Muted, fontSize = 11.sp)
+                            }
                             OutlinedButton(
                                 onClick = { productSearchQuery = ""; productExpanded = true },
                                 modifier = Modifier.fillMaxWidth(),
@@ -5543,7 +5560,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (!isSale) {
+                            if (!isSale && purchaseEntryMode == "BARCODE") {
                                 val scannedUnits = cart.filter { it.product?.id == selected?.id }
                                     .sumOf { it.quantityMilliUnits } / 1000L
                                 BarcodeScanButton(
@@ -5564,7 +5581,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     color = Muted, fontSize = 11.sp
                                 )
                             }
-                            Field(if (isSale) "Cantidad a vender (editable)" else "Cantidad recibida (sin escáner)", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            if (isSale || purchaseEntryMode == "MANUAL") {
+                                Field(if (isSale) "Cantidad a vender (editable)" else "Cantidad recibida", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            }
                             val linePreview = if (isSale) runCatching {
                                 com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
                             }.getOrNull() else null
@@ -5594,6 +5613,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             } else {
                                 Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
                             }
+                            if (isSale || purchaseEntryMode == "MANUAL") {
                             Button(
                                 enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(),
                                 onClick = {
@@ -5613,6 +5633,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 colors = ButtonDefaults.buttonColors(containerColor = Blue)
                             ) {
                                 Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                             }
                 }
                 Surface(
