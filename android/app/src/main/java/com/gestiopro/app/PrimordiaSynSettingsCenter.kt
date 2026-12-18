@@ -49,7 +49,7 @@ fun PrimordiaSynSettingsCenter(
     profile: BusinessProfile,
     moduleSettings: ModuleFeatureSettingsEntity,
     onProfileChange: (BusinessProfile) -> String?,
-    onModuleSettingsChange: (ModuleFeatureSettingsEntity) -> String?,
+    onModuleSettingsChange: (ModuleFeatureSettingsEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -84,7 +84,7 @@ fun PrimordiaSynSettingsCenter(
                 description = "Activa el catálogo de servicios para organizar y facturar servicios desde Ventas. Desactivarlo conserva su historial.",
                 checked = moduleSettings.servicesEnabled,
                 onCheckedChange = {
-                    saveError = onModuleSettingsChange(moduleSettings.copy(servicesEnabled = it, updatedAt = LocalDateTime.now().toString()))
+                    onModuleSettingsChange(moduleSettings.copy(servicesEnabled = it, updatedAt = LocalDateTime.now().toString()))
                 }
             )
             SettingsToggle(
@@ -92,19 +92,19 @@ fun PrimordiaSynSettingsCenter(
                 description = "Activa o desactiva citas, compromisos y recordatorios. Desactivarla no elimina ningún registro.",
                 checked = moduleSettings.agendaEnabled,
                 onCheckedChange = {
-                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaEnabled = it, updatedAt = LocalDateTime.now().toString()))
+                    onModuleSettingsChange(moduleSettings.copy(agendaEnabled = it, updatedAt = LocalDateTime.now().toString()))
                 }
             )
             if (moduleSettings.agendaEnabled) {
                 Text("¿Cómo deseas utilizar Agenda?", color = Color.White, style = MaterialTheme.typography.bodyLarge)
                 SettingsModeOption("Agenda independiente", "Citas, reuniones y compromisos sin depender del catálogo de servicios.", moduleSettings.agendaMode == "GENERAL") {
-                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaMode = "GENERAL", updatedAt = LocalDateTime.now().toString()))
+                    onModuleSettingsChange(moduleSettings.copy(agendaMode = "GENERAL", updatedAt = LocalDateTime.now().toString()))
                 }
                 SettingsModeOption("Agenda de servicios", "Organiza citas vinculadas a los servicios de tu negocio.", moduleSettings.agendaMode == "SERVICES") {
-                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaMode = "SERVICES", updatedAt = LocalDateTime.now().toString()))
+                    onModuleSettingsChange(moduleSettings.copy(agendaMode = "SERVICES", updatedAt = LocalDateTime.now().toString()))
                 }
                 SettingsModeOption("Ambas modalidades", "Combina citas de servicios con reuniones, pendientes y compromisos generales.", moduleSettings.agendaMode == "BOTH") {
-                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString()))
+                    onModuleSettingsChange(moduleSettings.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString()))
                 }
             }
             SettingsToggle(
