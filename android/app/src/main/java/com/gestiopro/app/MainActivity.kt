@@ -6863,16 +6863,22 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
     var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    EditorCard("Registrar gasto") {
+    CollapsibleEditorCard(
+        "Registrar gasto",
+        "Registra aquí los gastos del negocio. El método efectivo o transferencia se conserva como opción.",
+        formExpanded,
+        { formExpanded = it }
+    ) {
         Field("Categoría", category, { category = it })
         Field("Descripción *", description, { description = it })
         Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text("Método de pago: $method", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("Método de pago: $method", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { option ->
@@ -6893,8 +6899,9 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
                     save(operationId, category, description, amount, method, note)
                     operationId = UUID.randomUUID().toString()
                     category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
+                    formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
+                catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Registrar gasto", fontWeight = FontWeight.Bold) }
