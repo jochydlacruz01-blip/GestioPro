@@ -6728,41 +6728,44 @@ private fun CashOpeningBalanceEditor(
     var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Registrar saldo inicial de caja", color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
-        Field(
-            "Efectivo al abrir (${BusinessCurrency.symbol()})",
-            amount,
-            { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-            KeyboardType.Decimal
-        )
-        Field("Nota (opcional)", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(
-            enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
-            onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        save(operationId, businessDate, amount, note)
-                        operationId = UUID.randomUUID().toString()
-                        amount = ""
-                        note = ""
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (failure: Exception) {
-                        error = failure.message ?: "No se pudo registrar el saldo inicial."
-                    } finally {
-                        busy = false
+        CollapsibleEditorCard("Saldo inicial de caja", "Registra este dato una sola vez cuando comiences a controlar el efectivo. Las ventas y cobros seguirán actualizando el saldo automáticamente.", formExpanded, { formExpanded = it }) {
+            Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
+            Field(
+                "Efectivo al abrir (${BusinessCurrency.symbol()})",
+                amount,
+                { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                KeyboardType.Decimal
+            )
+            Field("Nota (opcional)", note, { note = it })
+            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+            Button(
+                enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            save(operationId, businessDate, amount, note)
+                            operationId = UUID.randomUUID().toString()
+                            amount = ""
+                            note = ""
+                            formExpanded = false
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
                     }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja", fontWeight = FontWeight.Bold) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja", fontWeight = FontWeight.Bold) }
+        }
         if (history.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
@@ -6794,41 +6797,44 @@ private fun BankOpeningBalanceEditor(
     var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Registrar saldo inicial de banco", color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
-        Field(
-            "Saldo bancario al abrir (${BusinessCurrency.symbol()})",
-            amount,
-            { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-            KeyboardType.Decimal
-        )
-        Field("Nota (opcional)", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(
-            enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
-            onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        save(operationId, businessDate, amount, note)
-                        operationId = UUID.randomUUID().toString()
-                        amount = ""
-                        note = ""
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (failure: Exception) {
-                        error = failure.message ?: "No se pudo registrar el saldo inicial."
-                    } finally {
-                        busy = false
+        CollapsibleEditorCard("Saldo inicial de banco", "Registra el saldo existente al comenzar. Las transferencias seguirán reflejándose automáticamente en el balance.", formExpanded, { formExpanded = it }) {
+            Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
+            Field(
+                "Saldo bancario al abrir (${BusinessCurrency.symbol()})",
+                amount,
+                { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                KeyboardType.Decimal
+            )
+            Field("Nota (opcional)", note, { note = it })
+            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+            Button(
+                enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            save(operationId, businessDate, amount, note)
+                            operationId = UUID.randomUUID().toString()
+                            amount = ""
+                            note = ""
+                            formExpanded = false
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
                     }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
+        }
         if (history.isNotEmpty()) {
             Row(
                 Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
