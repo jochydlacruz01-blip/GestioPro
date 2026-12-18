@@ -1733,6 +1733,13 @@ catch (e: Exception) {
                                 onValueChange = { customerFilter = it },
                                 label = { Text("Buscar por nombre, documento o teléfono") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (customerFilter.isNotBlank()) {
+                                        IconButton(onClick = { customerFilter = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -1982,6 +1989,13 @@ catch (e: Exception) {
                                 label = { Text("Buscar producto") },
                                 placeholder = { Text("Nombre, SKU o descripción") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (productFilter.isNotBlank()) {
+                                        IconButton(onClick = { productFilter = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -2139,6 +2153,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 onValueChange = { supplierFilter = it },
                                 label = { Text("Buscar por nombre, documento o teléfono") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (supplierFilter.isNotBlank()) {
+                                        IconButton(onClick = { supplierFilter = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = androidx.compose.material3.TextFieldDefaults.colors(
