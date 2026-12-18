@@ -200,8 +200,12 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 }, modifier = Modifier.fillMaxWidth()) { Text("Guardar anotación") }
             }
         }
-        Text("Citas registradas: " + appointments.size, color = Color.White, fontWeight = FontWeight.Bold)
-        Text("Anotaciones y recordatorios: " + businessNotes.size, color = Color.White, fontWeight = FontWeight.Bold)
+        AgendaSectionHeader(
+            title = "Citas y reuniones",
+            subtitle = "Seguimiento de compromisos programados",
+            count = appointments.size,
+            accent = Color(0xFF16D9FF)
+        )
         businessNotes.forEach { note ->
             Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
@@ -217,6 +221,12 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 }
             }
         }
+        AgendaSectionHeader(
+            title = "Compromisos y recordatorios",
+            subtitle = "Notas y avisos del negocio",
+            count = businessNotes.size,
+            accent = Color(0xFFB68CFF)
+        )
         appointments.forEach { a ->
             var editedNotes by remember(a.id, a.notes) { mutableStateOf(a.notes) }
             val customerName = customers.firstOrNull { it.id == a.customerId }?.name ?: "Sin cliente"
@@ -263,4 +273,45 @@ private fun appointmentStatusLabel(status: String): String = when (status) {
     "completed" -> "Realizada"
     "cancelled" -> "Cancelada"
     else -> "Estado desconocido"
+}
+
+
+@Composable
+private fun AgendaSectionHeader(
+    title: String,
+    subtitle: String,
+    count: Int,
+    accent: Color
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(accent.copy(alpha = 0.17f), Color(0xFF101B3A), Color(0xFF171A43))
+                    )
+                )
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = Color(0xFFAFC7E8), fontSize = 11.sp)
+            }
+            Box(
+                modifier = Modifier
+                    .background(accent.copy(alpha = 0.16f), RoundedCornerShape(11.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(count.toString(), color = accent, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
 }
