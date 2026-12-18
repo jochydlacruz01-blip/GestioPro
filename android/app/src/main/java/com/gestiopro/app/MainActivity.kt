@@ -6667,7 +6667,7 @@ catch (failure: Exception) {
                 Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            if (historyExpanded) history.take(5).forEach { entry ->
+            if (historyExpanded) history.forEach { entry ->
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
@@ -6733,7 +6733,7 @@ catch (failure: Exception) {
                 Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-            if (historyExpanded) history.take(5).forEach { entry ->
+            if (historyExpanded) history.forEach { entry ->
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
