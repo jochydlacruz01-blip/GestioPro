@@ -106,6 +106,15 @@ internal fun findProductWithSku(products: List<ProductEntity>, scannedCode: Stri
     return products.firstOrNull { it.sku.trim().equals(normalizedCode, ignoreCase = true) }
 }
 
+internal fun generateUniqueProductSku(products: List<ProductEntity>): String {
+    val existingSkus = products.map { it.sku.trim().uppercase(Locale.ROOT) }.toSet()
+    var candidate: String
+    do {
+        candidate = "PS-" + UUID.randomUUID().toString().take(8).uppercase(Locale.ROOT)
+    } while (candidate in existingSkus)
+    return candidate
+}
+
 internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: String): Boolean =
     !welcomeAlreadySeen && businessName.isBlank()
 
@@ -6258,7 +6267,7 @@ private fun ProductEditor(
     onExternalPickerFinished: () -> Unit,
     save: suspend (String, List<String>, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
-    var sku by rememberSaveable { mutableStateOf("") }
+    var sku by rememberSaveable { mutableStateOf(generateUniqueProductSku(products)) }
     var additionalBarcodes by rememberSaveable { mutableStateOf(listOf<String>()) }
     var newBarcode by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
@@ -6311,8 +6320,8 @@ private fun ProductEditor(
         OutlinedTextField(
             value = sku,
             onValueChange = { sku = it.take(100); formError = null },
-            label = { Text("Código SKU / código de barras *") },
-            placeholder = { Text("Escribe el código o escanéalo") },
+            label = { Text("SKU interno automático (editable) *") },
+            placeholder = { Text("Se genera automáticamente; puedes cambiarlo") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -6356,7 +6365,7 @@ private fun ProductEditor(
             }
         )
         Text(
-            "Puedes escanear la etiqueta con la cámara o introducir el código manualmente. También admite lectores USB/Bluetooth.",
+            "Este SKU se genera automáticamente y puedes editarlo. Si el producto tiene un código de barras impreso, escanéalo aquí para usarlo como SKU; también puedes añadir otros códigos abajo.",
             color = Muted,
             fontSize = 12.sp,
             lineHeight = 17.sp
@@ -6512,7 +6521,7 @@ catch (error: Exception) {
             scope.launch {
                 try {
                     save(sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
-                    sku = ""; additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
