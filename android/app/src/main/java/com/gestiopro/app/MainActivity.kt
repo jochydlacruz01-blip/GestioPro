@@ -8531,15 +8531,72 @@ private fun ReportSectionHeader(title: String) {
         "venta" in normalizedTitle -> Icons.Filled.ShoppingCart
         else -> Icons.Filled.Assessment
     }
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .background(accent.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF081A35)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.62f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
-        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
-        Text(title, modifier = Modifier.weight(1f), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 19.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.28f),
+                            Color(0xFF102B4C),
+                            Color(0xFF171A3C),
+                            Color(0xFF071329)
+                        )
+                    )
+                )
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(42.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.10f))
+                        ),
+                        RoundedCornerShape(13.dp)
+                    )
+                    .border(1.dp, accent.copy(alpha = 0.52f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "GESTIÓN · PRIMORDIASYN",
+                    color = accent.copy(alpha = 0.92f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.15.sp,
+                    maxLines = 1
+                )
+            }
+            Box(
+                Modifier.width(3.dp).height(34.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.12f))),
+                        RoundedCornerShape(3.dp)
+                    )
+            )
+        }
     }
 }
 
