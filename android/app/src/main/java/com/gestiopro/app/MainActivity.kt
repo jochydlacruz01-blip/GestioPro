@@ -7104,13 +7104,13 @@ private fun CollapsibleEditorCard(
 private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composable ColumnScope.() -> Unit) {
     val normalizedTitle = title.lowercase(Locale.ROOT)
     val accent = when {
-        "venta" in normalizedTitle -> Color(0xFF29C7F2)
-        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
+        "venta" in normalizedTitle -> Blue
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Gold
         "producto" in normalizedTitle || "inventario" in normalizedTitle -> Color(0xFF35D4C5)
         "cliente" in normalizedTitle -> Color(0xFFFFB45C)
         "gasto" in normalizedTitle || "pago" in normalizedTitle || "abono" in normalizedTitle -> Color(0xFFFFA86B)
-        "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
-        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Gold
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Blue
         else -> Color(0xFFB58AFF)
     }
     val symbol = when {
@@ -8067,11 +8067,11 @@ private fun ReportSectionHeader(title: String) {
         "inventario" in normalizedTitle -> Color(0xFF35D4C5)
         "cobrar" in normalizedTitle -> Color(0xFF42D99A)
         "pagar" in normalizedTitle -> Color(0xFFFF8A75)
-        "export" in normalizedTitle || "reporte" in normalizedTitle -> Color(0xFF7898FF)
-        "compra" in normalizedTitle -> Color(0xFFB18CFF)
-        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
-        "producción" in normalizedTitle || "produccion" in normalizedTitle -> Color(0xFFFF8B62)
-        "gasto" in normalizedTitle -> Color(0xFFFFC15A)
+        "export" in normalizedTitle || "reporte" in normalizedTitle -> Blue
+        "compra" in normalizedTitle -> Gold
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Blue
+        "producción" in normalizedTitle || "produccion" in normalizedTitle -> Gold
+        "gasto" in normalizedTitle -> Gold
         "venta" in normalizedTitle -> Color(0xFF29C7F2)
         else -> Color(0xFF54C7FF)
     }
@@ -8147,13 +8147,13 @@ private fun PanelCard(title: String, detail: String) {
         "venta" in normalizedTitle || "cobro" in normalizedTitle -> Color(0xFF29C7F2)
         "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
         "inventario" in normalizedTitle || "producto" in normalizedTitle -> Color(0xFF35D4C5)
-        "cliente" in normalizedTitle || "cobrar" in normalizedTitle -> Color(0xFFFFB45C)
-        "gasto" in normalizedTitle || "pagar" in normalizedTitle -> Color(0xFFFFA86B)
-        "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Color(0xFF7898FF)
+        "cliente" in normalizedTitle || "cobrar" in normalizedTitle -> Gold
+        "gasto" in normalizedTitle || "pagar" in normalizedTitle -> Gold
+        "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Blue
         "efectivo" in normalizedTitle || "flujo" in normalizedTitle || "banco" in normalizedTitle -> Color(0xFF54C7FF)
         "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
         "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
-        "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Color(0xFFB58AFF)
+        "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Blue
         else -> Blue
     }
     val symbol = when {
