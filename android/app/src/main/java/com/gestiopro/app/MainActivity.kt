@@ -3770,7 +3770,7 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                         Icon(Icons.Filled.ReceiptLong, contentDescription = null, tint = Gold, modifier = Modifier.size(21.dp))
-                                        Text("Panorama de gastos del mes", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                        Text("Resumen de gastos registrados", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
