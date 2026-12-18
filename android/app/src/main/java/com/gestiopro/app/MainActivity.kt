@@ -7926,7 +7926,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
         Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
-        Triple("Configuración", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
+        Triple("Centro de Control", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
     ) + listOf(
         Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION),
         Triple("Ayuda y soporte", Icons.Filled.HelpOutline, Section.HELP)
