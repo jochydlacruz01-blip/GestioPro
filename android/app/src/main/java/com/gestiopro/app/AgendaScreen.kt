@@ -1,10 +1,14 @@
 package com.gestiopro.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,26 +67,47 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            when (agendaMode) {
-                "GENERAL" -> "Agenda independiente"
-                "SERVICES" -> "Agenda de servicios"
-                else -> "Agenda del negocio"
-            },
-            color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold
-        )
-        Text(
-            when (agendaMode) {
-                "GENERAL" -> "Organiza reuniones, compromisos, citas y recordatorios sin depender del catálogo de servicios."
-                "SERVICES" -> "Programa citas vinculadas a los servicios de tu negocio. La cita no genera un cobro."
-                else -> "Combina citas de servicios con reuniones, compromisos y recordatorios generales."
-            },
-            color = Color(0xFFAFC7E8), fontSize = 13.sp
-        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+            border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.58f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF123D62), Color(0xFF171A43), Color(0xFF24183F))))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    when (agendaMode) {
+                        "GENERAL" -> "Agenda independiente"
+                        "SERVICES" -> "Agenda de servicios"
+                        else -> "Agenda del negocio"
+                    },
+                    color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    when (agendaMode) {
+                        "GENERAL" -> "Organiza reuniones, compromisos, citas y recordatorios sin depender del catálogo de servicios."
+                        "SERVICES" -> "Programa citas vinculadas a los servicios de tu negocio. La cita no genera un cobro."
+                        else -> "Combina citas de servicios con reuniones, compromisos y recordatorios generales."
+                    },
+                    color = Color(0xFFD0DDF4), fontSize = 13.sp, lineHeight = 19.sp
+                )
+            }
+        }
         if (agendaMode == "SERVICES" && !servicesEnabled) {
             Text("Para utilizar la modalidad de servicios, activa primero el módulo Servicios desde el Centro de Control o cambia Agenda a modalidad independiente.", color = Color(0xFFFFC15A), fontSize = 13.sp)
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -143,7 +168,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 error?.let { Text(it, color = Color(0xFFFF526D), fontSize = 12.sp) }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Nueva anotación o compromiso", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -172,7 +203,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
         Text("Citas registradas: " + appointments.size, color = Color.White, fontWeight = FontWeight.Bold)
         Text("Anotaciones y recordatorios: " + businessNotes.size, color = Color.White, fontWeight = FontWeight.Bold)
         businessNotes.forEach { note ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+            Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(note.title, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(note.content, color = Color(0xFFAFC7E8), fontSize = 13.sp)
@@ -183,7 +220,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
         appointments.forEach { a ->
             var editedNotes by remember(a.id, a.notes) { mutableStateOf(a.notes) }
             val customerName = customers.firstOrNull { it.id == a.customerId }?.name ?: "Sin cliente"
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+            Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
                     val serviceName = services.firstOrNull { it.id == a.serviceId }?.name
