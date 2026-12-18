@@ -2670,9 +2670,12 @@ catch (error: Exception) {
                                             "Producción propia ocultada. Tus recetas y registros se conservan."
                                         }
                                         failure = null
+                                        null
                                     } catch (error: Exception) {
                                         message = null
-                                        failure = error.message ?: "No se pudo guardar la preferencia. Inténtalo nuevamente."
+                                        val errorMessage = error.message ?: "No se pudo guardar la preferencia. Inténtalo nuevamente."
+                                        failure = errorMessage
+                                        errorMessage
                                     }
                                 }
                             )
