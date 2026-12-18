@@ -26,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -82,15 +83,15 @@ fun PrimordiaSynSettingsCenter(
 
         SettingsGroup(
             title = "FORMAS DE TRABAJAR",
-            description = "Estamos preparando controles para elegir los flujos de captura sin duplicar funciones."
+            description = "Usa las opciones actuales dentro de cada módulo; aquí no activamos funciones que todavía no tienen un ajuste independiente."
         ) {
             SettingsInfoRow(
                 title = "Ventas y compras",
-                description = "Se conservarán las opciones manuales y mixtas. El lector de códigos se configurará después de verificar cada flujo existente."
+                description = "Las modalidades manuales y mixtas siguen dentro de Ventas y Compras. No se añade un interruptor que pueda ocultar una forma de operar."
             )
             SettingsInfoRow(
                 title = "Búsqueda e inventario",
-                description = "Las búsquedas rápidas y entradas de inventario se revisarán antes de ofrecer interruptores."
+                description = "La búsqueda y las entradas de inventario continúan disponibles en sus pantallas habituales."
             )
         }
 
@@ -145,7 +146,7 @@ private fun SettingsGroup(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded },
+                    .clickable(role = Role.Button) { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
