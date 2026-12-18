@@ -4965,7 +4965,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     val compactDiscountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
     val compactDeliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
     val compactTotalPreview = runCatching { Math.addExact(subtotal - compactDiscountPreview, compactDeliveryPreview) }.getOrDefault(Long.MAX_VALUE)
-    var mobileCartExpanded by rememberSaveable { mutableStateOf(true) }
     EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
         if (isSale) {
             Column(
@@ -5000,6 +4999,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val sideBySide = isSale && transactionEditorUsesSideBySideLayout(maxWidth.value.toInt())
             val phoneLayout = maxWidth < 600.dp
+            var mobileCartExpanded by rememberSaveable(isSale, phoneLayout) {
+                mutableStateOf(!isSale || !phoneLayout)
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
