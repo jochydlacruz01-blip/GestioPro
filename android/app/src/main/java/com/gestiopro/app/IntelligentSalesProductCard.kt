@@ -71,7 +71,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "SKU · ${product.sku.ifBlank { "Sin código" }}",
                     color = Color(0xFFAFC7E8),
-                    fontSize = 8.sp,
+                    fontSize = 9.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -128,7 +128,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "PREPARAR VENTA",
                     color = Color(0xFFE8F7FF),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }

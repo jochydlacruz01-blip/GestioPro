@@ -326,6 +326,8 @@ private fun GestionProApp(
     var productStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
+    var customerEditorExpanded by rememberSaveable { mutableStateOf(false) }
+    var supplierEditorExpanded by rememberSaveable { mutableStateOf(false) }
     var customerStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var supplierStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var expandedCustomerStatementId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -346,6 +348,8 @@ private fun GestionProApp(
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportAuxiliariesExpanded by rememberSaveable { mutableStateOf(false) }
     var expenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var voidedExpenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var salesTotal by remember { mutableIntStateOf(0) }
@@ -398,12 +402,17 @@ private fun GestionProApp(
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(businessProfile.productionModuleEnabled, section) {
+        if (!businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
+            section = Section.HOME
+        }
+    }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
     LaunchedEffect(refresh) {
         currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
     }
-    LaunchedEffect(refresh, section, productionPageIndex) {
-        if (section == Section.PRODUCTION) {
+    LaunchedEffect(refresh, section, productionPageIndex, businessProfile.productionModuleEnabled) {
+        if (section == Section.PRODUCTION && businessProfile.productionModuleEnabled) {
             try {
                 val page = withContext(Dispatchers.IO) {
                     val dao = database.gestionProDao()
@@ -1169,8 +1178,8 @@ catch (error: Exception) {
                                 "Gastos" to Section.EXPENSES,
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
-                                "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ) + listOf("Producción propia" to Section.PRODUCTION, "Ayuda y soporte" to Section.HELP)
+                                "Configuración" to Section.BUSINESS_PROFILE
+                            ) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()) + listOf("Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
                                 val menuIcon = when (destination) {
                                     Section.CUSTOMERS -> Icons.Filled.People
@@ -1715,6 +1724,28 @@ catch (error: Exception) {
                         }
                         item { ReportSectionHeader("Directorio de clientes") }
                         item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D203D)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB45C).copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Clientes", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Registra un cliente cuando lo necesites.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { customerEditorExpanded = !customerEditorExpanded }) {
+                                        Text(if (customerEditorExpanded) "Cerrar" else "＋ Nuevo", color = Color(0xFFFFB45C), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        if (customerEditorExpanded) item {
                             CustomerEditor { name, doc, phone, address, openingBalance, openingBalanceDate ->
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -1728,6 +1759,7 @@ catch (error: Exception) {
                                         ))
                                     }
                                     message = "Cliente guardado."
+                                    customerEditorExpanded = false
                                     refresh++
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) {
@@ -2141,6 +2173,28 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item { ReportSectionHeader("Directorio de proveedores") }
                         item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D203D)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF45D6A4).copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Proveedores", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Registra un proveedor cuando lo necesites.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { supplierEditorExpanded = !supplierEditorExpanded }) {
+                                        Text(if (supplierEditorExpanded) "Cerrar" else "＋ Nuevo", color = Color(0xFF45D6A4), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        if (supplierEditorExpanded) item {
                             SupplierEditor { name, document, phone, address, openingBalance, openingBalanceDate ->
                                 withContext(Dispatchers.IO) {
                                     val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
@@ -2153,6 +2207,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     ))
                                 }
                                 message = "Proveedor guardado."
+                                supplierEditorExpanded = false
                                 refresh++
                             }
                         }
@@ -2651,7 +2706,31 @@ catch (error: Exception) {
                         }
                     }
                     Section.BUSINESS_PROFILE -> {
-                        item { ReportSectionHeader("Perfil y configuración del negocio") }
+                        item { ReportSectionHeader("Personaliza tu PrimordiaSyn") }
+                        item {
+                            PrimordiaSynSettingsCenter(
+                                profile = businessProfile,
+                                onProfileChange = { updated ->
+                                    try {
+                                        updated.save(context)
+                                        businessProfile = updated
+                                        message = if (updated.productionModuleEnabled) {
+                                            "Producción propia activada."
+                                        } else {
+                                            "Producción propia ocultada. Tus recetas y registros se conservan."
+                                        }
+                                        failure = null
+                                        null
+                                    } catch (error: Exception) {
+                                        message = null
+                                        val errorMessage = error.message ?: "No se pudo guardar la preferencia. Inténtalo nuevamente."
+                                        failure = errorMessage
+                                        errorMessage
+                                    }
+                                }
+                            )
+                        }
+                        item { ReportSectionHeader("Datos del negocio") }
                         item {
                             BusinessProfileEditor(profile = businessProfile, currencyChangeAllowed = currencyChangeAllowed) { updated ->
                                 require(currencyChangeAllowed || updated.currencyCode == businessProfile.currencyCode) { "No se puede cambiar la moneda después de registrar operaciones." }
@@ -3062,18 +3141,62 @@ catch (failure: Exception) {
                                 if (validReportRange) "$reportStartDate al $reportEndDate" else "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura."
                             )
                         }
-                        item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
-                        item { Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
-                        item { Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
-                        item { Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
-                        item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
-                        item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
-                        item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
-                        item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
-                        item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
-                        item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+
+
+                        item {
+                            val wideFinancialCards = LocalConfiguration.current.screenWidthDp >= 600
+                            if (wideFinancialCards) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
+                                        Metric("Cobros recibidos", r?.let { money(it.collectionsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.weight(1f), Gold, compact = true)
+                                        Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                        Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.weight(1f), Color(0xFF9C83FF), compact = true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue)
+                                    Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green)
+                                    Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold)
+                                    Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red)
+                                    Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green)
+                                    Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF))
+                                    Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red)
+                                }
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Desglose por medios de pago", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Consulta efectivo, transferencias y operaciones históricas sin clasificar.", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { reportBreakdownsExpanded = !reportBreakdownsExpanded }) {
+                                    Text(if (reportBreakdownsExpanded) "Ocultar" else "Ver detalle", color = Blue)
+                                }
+                            }
+                        }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
+
+
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
+
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
+
+
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
                         item {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
@@ -3186,6 +3309,18 @@ catch (error: Exception) {
                                 OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Restaurar respaldo", fontWeight = FontWeight.Bold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             }
                         }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Auxiliares y antigüedad de cartera", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Inventario, cuentas por cobrar y cuentas por pagar.", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { reportAuxiliariesExpanded = !reportAuxiliariesExpanded }) {
+                                    Text(if (reportAuxiliariesExpanded) "Ocultar" else "Ver detalle", color = Blue)
+                                }
+                            }
+                        }
+                        if (reportAuxiliariesExpanded) {
                         item {
                             ReportSectionHeader("Auxiliar de movimientos de inventario")
                             Text("Entradas y salidas registradas en el historial real de inventario, dentro del rango seleccionado.", color = Muted, fontSize = 12.sp)
@@ -3315,6 +3450,7 @@ catch (error: Exception) {
                             }
                         }
 
+                        }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Historial de cierres · ${closingHistory.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -8278,7 +8414,7 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
     ) {
         if (thumbnail != null) {
             Image(

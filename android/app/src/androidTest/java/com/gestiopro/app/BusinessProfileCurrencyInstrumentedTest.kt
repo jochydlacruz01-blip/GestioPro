@@ -58,4 +58,34 @@ class BusinessProfileCurrencyInstrumentedTest {
 
         assertEquals("DOP", BusinessProfile.load(context).currencyCode)
     }
+    @Test
+    fun productionPreferencePersistsWhenBusinessProfileIsReloaded() {
+        BusinessProfile(
+            businessName = "Negocio de prueba",
+            productionModuleEnabled = true
+        ).save(context)
+
+        assertEquals(true, BusinessProfile.load(context).productionModuleEnabled)
+    }
+
+    @Test
+    fun backupAndRestorePreserveProductionPreference() {
+        BusinessProfile(productionModuleEnabled = true).save(context)
+        val backup = BusinessProfile.exportForBackup(context)
+
+        BusinessProfile(productionModuleEnabled = false).save(context)
+        BusinessProfile.restoreFromBackup(context, backup)
+
+        assertEquals(true, BusinessProfile.load(context).productionModuleEnabled)
+    }
+
+    @Test
+    fun legacyBackupWithoutProductionPreferenceDefaultsToDisabled() {
+        val legacyBackup = """{"businessName":"Negocio anterior"}"""
+
+        BusinessProfile.restoreFromBackup(context, legacyBackup)
+
+        assertEquals(false, BusinessProfile.load(context).productionModuleEnabled)
+    }
+
 }

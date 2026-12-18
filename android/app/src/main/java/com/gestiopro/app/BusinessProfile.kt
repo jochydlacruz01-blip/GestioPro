@@ -129,14 +129,13 @@ data class BusinessProfile(
 
 @Composable
 fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boolean = true, onSave: (BusinessProfile) -> Unit) {
-    var businessName by remember(profile) { mutableStateOf(profile.businessName) }
-    var ownerName by remember(profile) { mutableStateOf(profile.ownerName) }
-    var phone by remember(profile) { mutableStateOf(profile.phone) }
-    var whatsapp by remember(profile) { mutableStateOf(profile.whatsapp) }
-    var address by remember(profile) { mutableStateOf(profile.address) }
-    var email by remember(profile) { mutableStateOf(profile.email) }
-    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
-    var currencyCode by remember(profile) { mutableStateOf(profile.currencyCode) }
+    var businessName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.businessName) }
+    var ownerName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.ownerName) }
+    var phone by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.phone) }
+    var whatsapp by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.whatsapp) }
+    var address by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.address) }
+    var email by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.email) }
+    var currencyCode by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.currencyCode) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -229,37 +228,6 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 }
             }
         }
-        androidx.compose.material3.Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(19.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF101A36)),
-            border = BorderStroke(1.dp, Color(0xFFB98CFF).copy(alpha = 0.82f)),
-            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Color(0xFF172B50), Color(0xFF101B38), Color(0xFF24183F))))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium, color = Color(0xFFB98CFF))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Producción propia", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
-                    }
-                    androidx.compose.material3.Switch(checked = productionModuleEnabled, onCheckedChange = {
-                        productionModuleEnabled = it
-                        saveError = null
-                        saveSuccess = null
-                    })
-                }
-            }
-        }
         if (validationError != null) {
             Text(validationError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -276,7 +244,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 return@Button
             }
             try {
-                onSave(BusinessProfile(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = profile.taxId, currencyCode = currencyCode, productionModuleEnabled = productionModuleEnabled))
+                onSave(BusinessProfile(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = profile.taxId, currencyCode = currencyCode, productionModuleEnabled = profile.productionModuleEnabled))
                 validationError = null
                 saveError = null
                 saveSuccess = "✓ Datos del negocio guardados correctamente."
