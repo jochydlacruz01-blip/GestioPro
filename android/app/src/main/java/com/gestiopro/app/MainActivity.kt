@@ -398,6 +398,11 @@ private fun GestionProApp(
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(businessProfile.productionModuleEnabled, section) {
+        if (!businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
+            section = Section.HOME
+        }
+    }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
     LaunchedEffect(refresh) {
         currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
