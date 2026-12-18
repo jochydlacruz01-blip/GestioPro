@@ -5,10 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,10 +46,14 @@ fun PrimordiaSynSettingsCenter(
 ) {
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Column(
+    Box(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = "PERSONALIZA TU PRIMORDIASYN",
@@ -116,6 +122,7 @@ fun PrimordiaSynSettingsCenter(
                 title = "Acceso a módulos",
                 description = "Un módulo oculto debe seguir protegido aunque se intente abrir desde otra ruta."
             )
+        }
         }
     }
 }
