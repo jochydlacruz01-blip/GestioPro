@@ -4856,6 +4856,9 @@ private fun BarcodeScanButton(
     var scannedCodes by rememberSaveable(scanSessionKey) {
         mutableStateOf(emptyList<String>())
     }
+    var processingCodes by rememberSaveable(scanSessionKey) {
+        mutableStateOf(emptyList<String>())
+    }
 
     fun resolveBarcode(code: String) {
         val normalizedCode = code.trim()
@@ -4863,12 +4866,15 @@ private fun BarcodeScanButton(
             scanError = "El código leído está vacío. Intenta nuevamente."
             return
         }
+        if (scannedCodes.any { it.equals(normalizedCode, ignoreCase = true) } ||
+            processingCodes.any { it.equals(normalizedCode, ignoreCase = true) }
+        ) {
+            scanError = "Este código ya fue escaneado o se está procesando en esta compra."
+            return
+        }
+        processingCodes = processingCodes + normalizedCode
         scope.launch {
             try {
-                if (scannedCodes.any { it.equals(normalizedCode, ignoreCase = true) }) {
-                    scanError = "Este código ya fue escaneado en esta compra."
-                    return@launch
-                }
                 val product = withContext(Dispatchers.IO) {
                     dao.findActiveProductByBarcode(normalizedCode)
                 }
@@ -4896,6 +4902,10 @@ private fun BarcodeScanButton(
             } catch (failure: Exception) {
                 scanError = failure.localizedMessage
                     ?: "No se pudo consultar el producto. Intenta nuevamente."
+            } finally {
+                processingCodes = processingCodes.filterNot {
+                    it.equals(normalizedCode, ignoreCase = true)
+                }
             }
         }
     }
