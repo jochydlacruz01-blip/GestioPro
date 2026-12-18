@@ -5601,12 +5601,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         val qty = milli(qtyText)
                                         val price = cents(priceText)
                                         cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
-                                        // Keep the selected sale item and its edited price ready for a repeat line.
-                                        // Purchases retain their existing reset behavior.
-                                        if (!isSale) {
-                                            productId = ""
-                                            priceText = ""
-                                        }
+                                        // Keep the selected item and its price ready for another quantity entry.
+                                        // This avoids reselecting the same product after every manual purchase line.
                                         qtyText = "1"
                                         error = null
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
