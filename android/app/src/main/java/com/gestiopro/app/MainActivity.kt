@@ -1330,40 +1330,31 @@ catch (error: Exception) {
                             val payableUpcoming = dashboardPayablesAging.filter {
                                 it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
                             }
-                            val alerts = listOf(
-                                Triple("Cobros vencidos", receivableOverdue.sumOf { it.balanceCents }, Pair(Color(0xFFFF6B6B), Section.RECEIVABLES)),
-                                Triple("Cobros por vencer", receivableUpcoming.sumOf { it.balanceCents }, Pair(Color(0xFF08CFFF), Section.RECEIVABLES)),
-                                Triple("Deudas vencidas", payableOverdue.sumOf { it.balanceCents }, Pair(Color(0xFFFF8A75), Section.PAYABLES)),
-                                Triple("Deudas por vencer", payableUpcoming.sumOf { it.balanceCents }, Pair(Color(0xFFFFC15A), Section.PAYABLES))
-                            )
-                            Column(
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(Color(0xFF0A1931), RoundedCornerShape(20.dp))
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Alertas financieras", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    Text("Toca una alerta para revisar y gestionar los saldos.", color = Muted, fontSize = 11.sp)
-                                }
-                                alerts.chunked(2).forEach { row ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                        row.forEach { (label, amount, destination) ->
-                                            Surface(
-                                                onClick = { section = destination.second },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(15.dp),
-                                                color = Color(0xFF102541),
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, destination.first.copy(alpha = 0.45f))
-                                            ) {
-                                                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                    Text(label, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                    Text(money(amount), color = destination.first, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                                                    Text("Ver detalles  ›", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
-                                                }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Pendiente de gestionar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Tus cobros y compromisos, reunidos en una sola vista.", color = Muted, fontSize = 11.sp)
+                                listOf(
+                                    Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
+                                    Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
+                                ).forEach { (main, breakdown) ->
+                                    Surface(
+                                        onClick = { section = main.third },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(15.dp),
+                                        color = Color(0xFF0A1931),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.28f))
+                                    ) {
+                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text(main.first, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                                Text(money(main.second), color = if (main.third == Section.RECEIVABLES) Green else Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                            }
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                                Text("Vencido  ${money(breakdown.first)}", color = if (breakdown.first > 0L) Red else Muted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+                                                Text("Por vencer  ${money(breakdown.second)}", color = Blue, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
+                                                Icon(Icons.Filled.ArrowForward, contentDescription = "Abrir ${main.first}", tint = Blue, modifier = Modifier.size(16.dp))
                                             }
                                         }
-                                        if (row.size == 1) Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -1578,19 +1569,25 @@ catch (error: Exception) {
                                 Triple("Devoluciones a proveedor", Icons.Filled.AssignmentReturn, Section.PURCHASE_RETURNS),
                                 Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
+                            var showAllShortcuts by remember { mutableStateOf(false) }
                             val shortcutScreenWidth = LocalConfiguration.current.screenWidthDp
                             val shortcutColumns = when {
                                 shortcutScreenWidth < 400 -> 2
                                 shortcutScreenWidth >= 1100 -> 4
                                 else -> 3
                             }
-                            shortcuts.chunked(shortcutColumns).forEach { group ->
+                            val visibleShortcuts = if (showAllShortcuts) shortcuts else shortcuts.take(4)
+                            visibleShortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.forEach { (label, symbol, destination) ->
                                         ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
                                     }
                                     repeat(shortcutColumns - group.size) { Spacer(Modifier.weight(1f)) }
                                 }
+                            }
+                            TextButton(onClick = { showAllShortcuts = !showAllShortcuts }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (showAllShortcuts) "Mostrar menos accesos" else "Ver todos los módulos", color = Blue, fontWeight = FontWeight.SemiBold)
+                                Icon(if (showAllShortcuts) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = Blue)
                             }
                         }
                         item {
