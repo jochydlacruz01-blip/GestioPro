@@ -1325,8 +1325,40 @@ catch (error: Exception) {
                             }
                         }
                         item {
-                            Text("Resumen de tu negocio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Indicadores calculados a partir de tus operaciones registradas.", color = Muted, fontSize = 12.sp)
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.42f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().background(
+                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            listOf(Color(0xFF0B2B4D), Color(0xFF14234B), Color(0xFF211747))
+                                        )
+                                    ).padding(horizontal = 15.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        Modifier.size(40.dp).background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                                listOf(Color(0xFF08DFFF).copy(alpha = 0.25f), Color(0xFF9B70FF).copy(alpha = 0.28f))
+                                            ),
+                                            RoundedCornerShape(12.dp)
+                                        ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(22.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Resumen de tu negocio", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("Indicadores de tus operaciones registradas", color = Color(0xFFC2D5EE), fontSize = 11.sp)
+                                    }
+                                    Box(Modifier.size(7.dp).background(Color(0xFF24E6A0), androidx.compose.foundation.shape.CircleShape))
+                                }
+                            }
                         }
                         item {
                             val today = LocalDate.now()
