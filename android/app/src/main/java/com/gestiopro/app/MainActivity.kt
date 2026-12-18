@@ -2229,7 +2229,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                                     ownerName = businessProfile.ownerName,
                                                     businessPhone = businessProfile.phone,
                                                     address = businessProfile.address,
-                                                                                                        email = businessProfile.email,
+                                                    email = businessProfile.email,
                                                     businessWhatsapp = businessProfile.whatsapp,
                                                     customerName = saleCustomer?.name ?: "Cliente",
                                                     saleReference = sale.id,
@@ -6341,7 +6341,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
     val scope = rememberCoroutineScope()
     EditorCard("Registrar proveedor") {
         Field("Nombre o razón social *", name, { name = it })
-        Field("RNC / documento", document, { document = it })
+        Field("Documento (opcional)", document, { document = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
         Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
