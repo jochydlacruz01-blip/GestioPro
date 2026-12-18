@@ -5514,15 +5514,15 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 initialPaymentValidationError(totalPreview, initialPayment)
                             } else null
                             if (isSale) {
-                                val estimatedCostKnown = cart.all { it.unitCostCents != null }
-                                val estimatedCostCents = runCatching {
+                                val missingCostLines = cart.filter { it.unitCostCents == null }
+                                val estimatedCostKnown = missingCostLines.isEmpty()
+                                val estimatedCostCents = if (estimatedCostKnown) runCatching {
                                     cart.fold(0L) { accumulated, line ->
-                                        val lineCost = line.unitCostCents?.let { cost ->
-                                            com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, cost)
-                                        } ?: 0L
+                                        val cost = requireNotNull(line.unitCostCents)
+                                        val lineCost = com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, cost)
                                         Math.addExact(accumulated, lineCost)
                                     }
-                                }.getOrNull()
+                                }.getOrNull() else null
                                 val estimatedMarginCents = estimatedCostCents?.let { cost ->
                                     runCatching { Math.subtractExact(subtotal - discountPreview, cost) }.getOrNull()
                                 }
@@ -5556,14 +5556,24 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             Text("TOTAL A COBRAR", color = Gold, fontWeight = FontWeight.ExtraBold)
                                             Text(money(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                                         }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
+                                            Text(
+                                                if (estimatedCostKnown && estimatedMarginCents != null) money(estimatedMarginCents) else "No calculable",
+                                                color = if (estimatedMarginCents != null && estimatedMarginCents >= 0L) Color(0xFF72E6B1) else if (estimatedMarginCents != null) Red else Gold,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                         if (estimatedCostKnown && estimatedMarginCents != null) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
-                                                Text(money(estimatedMarginCents), color = if (estimatedMarginCents >= 0L) Color(0xFF72E6B1) else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                            }
                                             Text("Estimación basada en el costo registrado de los artículos y servicios; no incluye el delivery.", color = Muted, fontSize = 10.sp)
                                         } else {
-                                            Text("Margen estimado no disponible: falta el costo registrado de uno o más artículos o servicios.", color = Muted, fontSize = 10.sp)
+                                            val missingNames = missingCostLines.map { it.description }.distinct().joinToString(", ")
+                                            Text(
+                                                "Registra el costo estimado de: $missingNames en el catálogo de servicios/productos para calcular el margen completo.",
+                                                color = Gold,
+                                                fontSize = 10.sp
+                                            )
                                         }
                                     }
                                 }
