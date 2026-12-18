@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 34
+    private const val SUPPORTED_SCHEMA_VERSION = 35
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -533,6 +533,9 @@ object DatabaseTransfer {
                         "sales_returns" to setOf("refundStatus", "refundCompletedAt"),
                         "purchase_returns" to setOf("refundStatus", "refundCompletedAt")
                     )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 35) {
+                    mapOf("module_feature_settings" to setOf("agendaMode"))
                 } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
             allRequiredColumns.forEach { (table, columns) ->
