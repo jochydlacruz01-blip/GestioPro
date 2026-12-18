@@ -5504,8 +5504,16 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         if (isSale) {
             Column(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(Panel)
-                    .border(1.dp, Blue.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF123B62),
+                                Color(0xFF182A50),
+                                Color(0xFF12434A)
+                            )
+                        )
+                    )
+                    .border(1.dp, Color(0xFF42CFFF).copy(alpha = 0.48f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
