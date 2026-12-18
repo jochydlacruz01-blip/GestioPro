@@ -1174,7 +1174,7 @@ catch (error: Exception) {
                                 "Gastos" to Section.EXPENSES,
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
-                                "Datos del negocio" to Section.BUSINESS_PROFILE
+                                "Configuración" to Section.BUSINESS_PROFILE
                             ) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()) + listOf("Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
                                 val menuIcon = when (destination) {
