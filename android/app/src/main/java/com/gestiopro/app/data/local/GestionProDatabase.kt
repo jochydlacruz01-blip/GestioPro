@@ -305,7 +305,8 @@ abstract class GestionProDatabase : RoomDatabase() {
         }
 
         private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
-            require(table == "stock_movements" && column in setOf("costBeforeCents", "costAfterCents"))
+            require(table.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")))
+            require(column.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")))
             db.query("PRAGMA table_info($table)").use { cursor ->
                 val nameIndex = cursor.getColumnIndexOrThrow("name")
                 while (cursor.moveToNext()) {
@@ -771,7 +772,11 @@ abstract class GestionProDatabase : RoomDatabase() {
 
         internal val MIGRATION_34_35 = object : Migration(34, 35) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE module_feature_settings ADD COLUMN agendaMode TEXT NOT NULL DEFAULT 'BOTH'")
+                // Some restored databases may already contain this column while
+                // their Room version marker is still 34. Keep the migration idempotent.
+                if (!hasColumn(db, "module_feature_settings", "agendaMode")) {
+                    db.execSQL("ALTER TABLE module_feature_settings ADD COLUMN agendaMode TEXT NOT NULL DEFAULT 'BOTH'")
+                }
             }
         }
 
