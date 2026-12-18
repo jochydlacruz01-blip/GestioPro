@@ -4853,7 +4853,7 @@ private fun BarcodeScanButton(
     val scope = rememberCoroutineScope()
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
-    var scannedCodes by rememberSaveable(scanSessionKey, selectedProduct?.id) {
+    var scannedCodes by rememberSaveable(scanSessionKey) {
         mutableStateOf(emptyList<String>())
     }
 
