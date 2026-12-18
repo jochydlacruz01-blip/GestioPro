@@ -653,5 +653,6 @@ data class ModuleFeatureSettingsEntity(
     @PrimaryKey val id: String = "default",
     @ColumnInfo(defaultValue = "0") val servicesEnabled: Boolean = false,
     @ColumnInfo(defaultValue = "0") val agendaEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "'BOTH'") val agendaMode: String = "BOTH",
     val updatedAt: String
 )
