@@ -5198,6 +5198,18 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
+                            if (!isSale) {
+                                BarcodeScanButton(
+                                    products = products,
+                                    dao = dao,
+                                    onProductFound = { addScannedProduct(it) },
+                                    onUnknownCode = { code ->
+                                        productSearchQuery = code
+                                        productExpanded = true
+                                        error = "No existe un producto activo con el código $code. Puedes buscarlo o registrarlo en Inventario."
+                                    }
+                                )
+                            }
                             OutlinedButton(
                                 onClick = { productSearchQuery = ""; productExpanded = true },
                                 modifier = Modifier.fillMaxWidth(),
