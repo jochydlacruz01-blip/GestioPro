@@ -5564,7 +5564,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     color = Muted, fontSize = 11.sp
                                 )
                             }
-                            Field(if (isSale) "Cantidad a vender" else "Cantidad recibida (sin escáner)", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            Field(if (isSale) "Cantidad a vender (editable)" else "Cantidad recibida (sin escáner)", qtyText, { qtyText = it }, KeyboardType.Decimal)
                             val linePreview = if (isSale) runCatching {
                                 com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
                             }.getOrNull() else null
@@ -5587,7 +5587,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         shape = RoundedCornerShape(12.dp)
                                     ) { Text("+ 1 unidad") }
                                 }
-                                Field("Precio de venta por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
+                                Field("Precio por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
                                 if (linePreview != null && selected != null) {
                                     Text("Importe de esta línea: ${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -5612,7 +5612,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Blue)
                             ) {
-                                Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Agregar cantidad al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                 }
                 Surface(
