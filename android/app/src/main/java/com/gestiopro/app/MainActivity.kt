@@ -5581,11 +5581,43 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 )
             }
         }
-        Box {
-            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
-                DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
-                parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Panel,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (isSale) "CLIENTE DE LA VENTA" else "PROVEEDOR DE LA COMPRA", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (partyId.isBlank()) "OCASIONAL" else "SELECCIONADO", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { partyExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                    ) {
+                        Text(
+                            parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor",
+                            maxLines = 2,
+                            softWrap = true,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                    DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
+                        DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
+                        parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
+                    }
+                }
             }
         }
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -6117,10 +6149,16 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             }
                 }
                 Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Panel,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
+                        modifier = Modifier.fillMaxWidth().background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF102B4A), Color(0xFF10243F), Color(0xFF123A43))
+                            ),
+                            RoundedCornerShape(18.dp)
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.Transparent,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF42CFFF).copy(alpha = 0.42f)),
+                        shadowElevation = 3.dp
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
