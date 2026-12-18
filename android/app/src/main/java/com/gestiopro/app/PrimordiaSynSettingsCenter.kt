@@ -56,7 +56,7 @@ fun PrimordiaSynSettingsCenter(
         ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = "PERSONALIZA TU PRIMORDIASYN",
+                text = "CENTRO DE CONTROL",
                 color = Color(0xFF08DFFF),
                 style = MaterialTheme.typography.titleLarge
             )
