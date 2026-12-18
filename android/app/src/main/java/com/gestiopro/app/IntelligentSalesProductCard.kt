@@ -46,7 +46,7 @@ internal fun IntelligentSalesProductCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
         shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.28f)),
+        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.26f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(

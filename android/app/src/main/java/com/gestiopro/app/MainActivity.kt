@@ -5241,7 +5241,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             Column(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(Panel)
-                    .border(1.dp, Blue.copy(alpha = 0.48f), RoundedCornerShape(16.dp))
+                    .border(1.dp, Blue.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -5795,7 +5795,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         color = Panel,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -5833,7 +5833,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     modifier = Modifier
                         .fillMaxWidth(if (sideBySide) 0.49f else 1f)
                         .background(Navy, RoundedCornerShape(18.dp))
-                        .border(1.dp, Blue.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .border(1.dp, Blue.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -5856,7 +5856,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f))
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.26f))
                                 ) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -6029,7 +6029,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.72f))
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.42f))
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -8414,7 +8414,7 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
     ) {
         if (thumbnail != null) {
             Image(
