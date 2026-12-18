@@ -610,7 +610,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(34, cursor.getInt(0))
+                    assertEquals(35, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()
@@ -821,9 +821,9 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE purchase_lines (id TEXT PRIMARY KEY)",
                 "CREATE TABLE supplier_payments (id TEXT PRIMARY KEY)",
                 "CREATE TABLE stock_movements (id TEXT PRIMARY KEY)",
-                "CREATE TABLE sales_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL)",
+                "CREATE TABLE sales_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL, refundStatus TEXT NOT NULL, refundCompletedAt TEXT)",
                 "CREATE TABLE sale_return_lines (id TEXT PRIMARY KEY)",
-                "CREATE TABLE purchase_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL)",
+                "CREATE TABLE purchase_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL, refundStatus TEXT NOT NULL, refundCompletedAt TEXT)",
                 "CREATE TABLE purchase_return_lines (id TEXT PRIMARY KEY)",
                 "CREATE TABLE period_closings (id TEXT PRIMARY KEY, profitReliable INTEGER NOT NULL, grossProfitCents INTEGER NOT NULL, expensesTotalCents INTEGER NOT NULL, netCashFlowCents INTEGER NOT NULL, refundsTotalCents INTEGER NOT NULL)",
                 "CREATE TABLE expenses (id TEXT PRIMARY KEY, voidedAt TEXT, voidReason TEXT)",
@@ -833,9 +833,15 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE supplier_opening_balance_payments (id TEXT PRIMARY KEY, supplierId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE production_batches (id TEXT PRIMARY KEY, additionalCostCents INTEGER NOT NULL)",
                 "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)",
+                "CREATE TABLE customer_opening_balance_payments (id TEXT PRIMARY KEY, customerId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
+                "CREATE TABLE supplier_opening_balance_payments (id TEXT PRIMARY KEY, supplierId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE product_barcodes (id TEXT PRIMARY KEY)",
-                "CREATE TABLE services (id TEXT PRIMARY KEY)",
+                "CREATE TABLE services (id TEXT PRIMARY KEY, categoryId TEXT)",
                 "CREATE TABLE appointments (id TEXT PRIMARY KEY)",
+                "CREATE TABLE service_categories (id TEXT PRIMARY KEY)",
+                "CREATE TABLE service_charges (id TEXT PRIMARY KEY, appointmentId TEXT, serviceId TEXT, customerId TEXT, description TEXT, performedAt TEXT, amountCents INTEGER, costCents INTEGER, status TEXT, createdAt TEXT, updatedAt TEXT)",
+                "CREATE TABLE service_payments (id TEXT PRIMARY KEY, chargeId TEXT, amountCents INTEGER, paymentMethod TEXT, paidAt TEXT, note TEXT, externalReference TEXT, reversedAt TEXT, reversalReason TEXT)",
+                "CREATE TABLE sale_service_lines (id TEXT PRIMARY KEY, saleId TEXT, serviceId TEXT, description TEXT, quantityMilliUnits INTEGER, unitPriceCents INTEGER, lineTotalCents INTEGER, unitCostCents INTEGER, legacyChargeId TEXT)",
                 "CREATE TABLE business_notes (id TEXT PRIMARY KEY)",
                 "CREATE TABLE module_feature_settings (id TEXT PRIMARY KEY, agendaMode TEXT NOT NULL DEFAULT 'BOTH')"
             )
