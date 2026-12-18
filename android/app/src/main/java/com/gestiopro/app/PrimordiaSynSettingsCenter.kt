@@ -1,0 +1,168 @@
+package com.gestiopro.app
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * Centro de personalización visual. It deliberately changes only the existing
+ * business-profile production flag; operational workflows remain untouched
+ * until their current navigation and validation paths have been mapped.
+ */
+@Composable
+fun PrimordiaSynSettingsCenter(
+    profile: BusinessProfile,
+    onProfileChange: (BusinessProfile) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "PERSONALIZA TU PRIMORDIASYN",
+                color = Color(0xFF08DFFF),
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                text = "Activa solamente las herramientas que utiliza tu negocio. Tus registros se conservan.",
+                color = Color(0xFFB9C9E8),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        SettingsGroup(
+            title = "MÓDULOS DEL NEGOCIO",
+            description = "Organiza qué áreas aparecen disponibles en tu sistema."
+        ) {
+            SettingsToggle(
+                title = "Producción propia",
+                description = "Muestra u oculta el área de producción. Desactivarla no elimina recetas ni registros.",
+                checked = profile.productionModuleEnabled,
+                onCheckedChange = {
+                    onProfileChange(profile.copy(productionModuleEnabled = it))
+                }
+            )
+            SettingsInfoRow(
+                title = "Ventas, compras e inventario",
+                description = "Permanecen disponibles para proteger las operaciones esenciales del negocio."
+            )
+            SettingsInfoRow(
+                title = "Clientes, proveedores y finanzas",
+                description = "Sus funciones actuales se mantienen sin cambios."
+            )
+        }
+
+        SettingsGroup(
+            title = "FORMAS DE TRABAJAR",
+            description = "Estamos preparando controles para elegir los flujos de captura sin duplicar funciones."
+        ) {
+            SettingsInfoRow(
+                title = "Ventas y compras",
+                description = "Se conservarán las opciones manuales y mixtas. El lector de códigos se configurará después de verificar cada flujo existente."
+            )
+            SettingsInfoRow(
+                title = "Búsqueda e inventario",
+                description = "Las búsquedas rápidas y entradas de inventario se revisarán antes de ofrecer interruptores."
+            )
+        }
+
+        SettingsGroup(
+            title = "SEGURIDAD DE TUS DATOS",
+            description = "La personalización no debe cambiar la contabilidad."
+        ) {
+            SettingsInfoRow(
+                title = "Datos y respaldos",
+                description = "Este centro no borra operaciones, modifica saldos ni altera el contenido de los respaldos."
+            )
+            SettingsInfoRow(
+                title = "Acceso a módulos",
+                description = "Un módulo oculto debe seguir protegido aunque se intente abrir desde otra ruta."
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    description: String,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
+        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.38f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF102849), Color(0xFF0A1730), Color(0xFF10132C))
+                    )
+                )
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleSmall)
+                Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggle(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(title: String, description: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xFF071226), RoundedCornerShape(13.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+    }
+}
