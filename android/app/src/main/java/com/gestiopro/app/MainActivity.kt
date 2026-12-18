@@ -2548,7 +2548,36 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
 
                     }
                     Section.PURCHASES -> {
-                        item { ReportSectionHeader("Registrar y consultar compras") }
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB18CFF).copy(alpha = 0.38f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF172B50), Color(0xFF29204B), Color(0xFF102A3D))
+                                        ))
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(46.dp)
+                                            .background(Color(0xFFB18CFF).copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = Color(0xFFD2B8FF), modifier = Modifier.size(25.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Compras y abastecimiento", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text("Registra entradas, consulta el historial y conserva el control de tus proveedores.", color = Color(0xFFC2CDE0), fontSize = 12.sp, lineHeight = 17.sp)
+                                    }
+                                }
+                            }
+                        }
                         item {
                             MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
