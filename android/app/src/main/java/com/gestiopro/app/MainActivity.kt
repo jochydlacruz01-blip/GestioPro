@@ -1899,7 +1899,11 @@ catch (e: Exception) {
                             }
                         }
                         item {
-                            Text("Clientes: ${customers.size} · Activos: ${customers.count { it.active }} · Archivados: ${customers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric("Total", customers.size.toString(), Modifier.weight(1f), Color(0xFFFFB45C), compact = true)
+                                Metric("Activos", customers.count { it.active }.toString(), Modifier.weight(1f), Color(0xFF35D4A0), compact = true)
+                                Metric("Archivados", customers.count { !it.active }.toString(), Modifier.weight(1f), Color(0xFF8A9BB8), compact = true)
+                            }
                             OutlinedTextField(
                                 value = customerFilter,
                                 onValueChange = { customerFilter = it },
@@ -2347,7 +2351,11 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             }
                         }
                         item {
-                            Text("Proveedores: ${suppliers.size} · Activos: ${suppliers.count { it.active }} · Archivados: ${suppliers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric("Total", suppliers.size.toString(), Modifier.weight(1f), Color(0xFF45D6A4), compact = true)
+                                Metric("Activos", suppliers.count { it.active }.toString(), Modifier.weight(1f), Color(0xFF35D4A0), compact = true)
+                                Metric("Archivados", suppliers.count { !it.active }.toString(), Modifier.weight(1f), Color(0xFF8A9BB8), compact = true)
+                            }
                             OutlinedTextField(
                                 value = supplierFilter,
                                 onValueChange = { supplierFilter = it },
