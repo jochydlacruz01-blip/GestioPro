@@ -28,9 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.ProductEntity
 
 /**
- * Tarjeta del catálogo POS con presentación compacta dedicada a teléfonos.
- * Muestra el margen real (incluidos márgenes negativos) y conserva el callback
- * del carrito transaccional existente.
+ * Tarjeta compacta del catálogo POS.
+ * El toque selecciona el producto para preparar la línea; no lo agrega al carrito
+ * hasta que el usuario confirme cantidad y precio en el editor.
  */
 @Composable
 internal fun IntelligentSalesProductCard(
@@ -116,7 +116,7 @@ internal fun IntelligentSalesProductCard(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF12345B))
-                    .padding(horizontal = 7.dp, vertical = if (compact) 6.dp else 6.dp),
+                    .padding(horizontal = 7.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
@@ -126,9 +126,9 @@ internal fun IntelligentSalesProductCard(
                     modifier = Modifier.padding(end = 5.dp)
                 )
                 Text(
-                    "AGREGAR",
+                    "SELECCIONAR",
                     color = Color(0xFFE8F7FF),
-                    fontSize = if (compact) 9.sp else 9.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
