@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,12 +46,23 @@ internal fun IntelligentSalesProductCard(
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
         shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.26f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(1.dp, Color(0xFF27DFFF).copy(alpha = 0.38f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(if (compact) 9.dp else 8.dp),
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(if (compact) 16.dp else 18.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF142B50),
+                            Color(0xFF101D3B),
+                            Color(0xFF12343F)
+                        )
+                    )
+                )
+                .padding(if (compact) 10.dp else 9.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 4.dp)
         ) {
             ProductCatalogThumbnail(
@@ -115,8 +127,12 @@ internal fun IntelligentSalesProductCard(
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF12345B))
-                    .padding(horizontal = 7.dp, vertical = 6.dp),
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF15517A), Color(0xFF176078), Color(0xFF174C68))
+                        )
+                    )
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
