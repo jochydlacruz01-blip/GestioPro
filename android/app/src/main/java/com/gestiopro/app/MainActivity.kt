@@ -5893,7 +5893,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.72f))
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.42f))
                                 ) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth().padding(14.dp),
