@@ -67,6 +67,32 @@ class ForecastMathTest {
     }
 
     @Test
+    fun productsWithoutDemandHistoryAreNotCountedAsHealthy() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 5,
+            lowStockProductCount = 1,
+            outOfStockProductCount = 1,
+            notEvaluatedProductCount = 2
+        )
+        assertEquals(1, health.healthyProducts)
+        assertEquals(2, health.notEvaluatedProducts)
+        assertEquals(25, health.healthyPercent)
+    }
+
+    @Test
+    fun allProductsWithoutDemandHistoryHaveNoEvaluableHealthPercentage() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 2,
+            lowStockProductCount = 0,
+            outOfStockProductCount = 0,
+            notEvaluatedProductCount = 2
+        )
+        assertEquals(0, health.healthyProducts)
+        assertEquals(2, health.notEvaluatedProducts)
+        assertEquals(0, health.healthyPercent)
+    }
+
+    @Test
     fun emptyInventoryHasZeroHealthyPercent() {
         val health = calculateInventoryHealth(0, 0, 0)
         assertEquals(0, health.healthyPercent)
