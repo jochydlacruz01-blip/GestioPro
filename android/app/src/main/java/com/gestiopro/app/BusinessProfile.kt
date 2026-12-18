@@ -135,7 +135,6 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
     var whatsapp by remember(profile) { mutableStateOf(profile.whatsapp) }
     var address by remember(profile) { mutableStateOf(profile.address) }
     var email by remember(profile) { mutableStateOf(profile.email) }
-    var taxId by remember(profile) { mutableStateOf(profile.taxId) }
     var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
     var currencyCode by remember(profile) { mutableStateOf(profile.currencyCode) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
@@ -190,8 +189,6 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
             address, { address = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
             email, { email = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(
-            taxId, { taxId = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -279,7 +276,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 return@Button
             }
             try {
-                onSave(BusinessProfile(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = taxId.trim(), currencyCode = currencyCode, productionModuleEnabled = productionModuleEnabled))
+                onSave(BusinessProfile(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = profile.taxId, currencyCode = currencyCode, productionModuleEnabled = productionModuleEnabled))
                 validationError = null
                 saveError = null
                 saveSuccess = "✓ Datos del negocio guardados correctamente."

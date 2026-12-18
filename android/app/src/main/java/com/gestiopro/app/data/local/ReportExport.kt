@@ -12,7 +12,6 @@ fun saleInvoiceMessage(
     ownerName: String = "",
     businessPhone: String = "",
     address: String = "",
-    taxId: String = "",
     email: String = "",
     businessWhatsapp: String = "",
     customerName: String,
@@ -40,7 +39,6 @@ fun saleInvoiceMessage(
         if (ownerName.isNotBlank()) append("Atendido por: $ownerName\n")
         if (businessPhone.isNotBlank()) append("Tel.: $businessPhone\n")
         if (address.isNotBlank()) append("$address\n")
-        if (taxId.isNotBlank()) append("RNC: $taxId\n")
         if (email.isNotBlank()) append("Correo: $email\n")
         if (businessWhatsapp.isNotBlank()) append("WhatsApp del negocio: $businessWhatsapp\n")
         append("\nCliente: ${customerName.ifBlank { "Cliente" }}\n")

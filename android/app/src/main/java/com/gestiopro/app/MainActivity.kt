@@ -2229,8 +2229,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                                     ownerName = businessProfile.ownerName,
                                                     businessPhone = businessProfile.phone,
                                                     address = businessProfile.address,
-                                                    taxId = businessProfile.taxId,
-                                                    email = businessProfile.email,
+                                                                                                        email = businessProfile.email,
                                                     businessWhatsapp = businessProfile.whatsapp,
                                                     customerName = saleCustomer?.name ?: "Cliente",
                                                     saleReference = sale.id,
@@ -6010,7 +6009,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogField(name, { name = it }, "Nombre o razón social")
-                DialogField(document, { document = it }, "RNC / documento")
+                DialogField(document, { document = it }, "Documento (opcional)")
                 DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
                 DialogField(address, { address = it }, "Dirección", singleLine = false)
                 DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (${BusinessCurrency.symbol()})", KeyboardType.Decimal)

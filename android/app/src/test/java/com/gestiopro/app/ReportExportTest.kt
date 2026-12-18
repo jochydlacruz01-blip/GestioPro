@@ -56,6 +56,8 @@ class ReportExportTest {
         assertTrue(message.contains("Saldo pendiente: RD$ 55.00"))
         assertTrue(message.contains("Vence: 2026-12-20"))
         assertTrue(message.contains("Producto A"))
+        assertFalse(message.contains("RNC"))
+        assertFalse(message.contains("ITBIS"))
     }
 
     @Test
