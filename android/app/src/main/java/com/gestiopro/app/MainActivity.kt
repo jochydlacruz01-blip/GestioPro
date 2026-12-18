@@ -5992,13 +5992,18 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == selectedId }
-    CollapsibleEditorCard("Ajustar inventario", "Usa este formulario para registrar una entrada o salida manual. Las compras y ventas continúan actualizando existencias automáticamente.", editorExpanded, { editorExpanded = it }) {
-        BarcodeScanButton(
-            products = products,
-            dao = dao,
-            onProductFound = { selectedId = it.id; expanded = false; error = null },
-            onUnknownCode = { error = "No existe un producto activo con el código $it." }
-        )
+    BarcodeScanButton(
+        products = products,
+        dao = dao,
+        onProductFound = {
+            selectedId = it.id
+            expanded = false
+            error = null
+            editorExpanded = true
+        },
+        onUnknownCode = { error = "No existe un producto activo con el código $it." }
+    )
+    CollapsibleEditorCard("Ajustar inventario", "Escanea un producto para abrir este ajuste ya seleccionado, o despliega el formulario para elegirlo manualmente. Las compras y ventas actualizan existencias automáticamente.", editorExpanded, { editorExpanded = it }) {
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
                 Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
