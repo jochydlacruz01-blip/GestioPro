@@ -5058,7 +5058,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
             val sideBySide = isSale && transactionEditorUsesSideBySideLayout(maxWidth.value.toInt())
             val phoneLayout = maxWidth < 600.dp
             var mobileCartExpanded by rememberSaveable(isSale, phoneLayout) {
-                mutableStateOf(!isSale || !phoneLayout)
+                // Keep the transaction summary visible while allowing more room for product entry on phones.
+                // Tablets retain the full cart beside the editor.
+                mutableStateOf(!phoneLayout)
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -5548,7 +5550,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Carrito · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(if (isSale) "Carrito · ${cart.size} líneas" else "Detalle de compra · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 if (isSale) {
                                     Text("Subtotal · ${money(subtotal)}", color = Color(0xFF8FCBFF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                     Text("Total estimado · ${money(compactTotalPreview)}", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
@@ -5560,7 +5562,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 onClick = { mobileCartExpanded = !mobileCartExpanded },
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text(if (mobileCartExpanded) "Ocultar" else "Ver carrito")
+                                Text(if (mobileCartExpanded) "Ocultar" else if (isSale) "Ver carrito" else "Ver detalle")
                             }
                         }
                     }
