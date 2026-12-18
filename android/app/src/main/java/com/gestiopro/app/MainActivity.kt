@@ -2065,9 +2065,62 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             }
                         }
                         item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Historial de movimientos · ${stockMovementTotal} registros", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { inventoryHistoryExpanded = !inventoryHistoryExpanded }) { Text(if (inventoryHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(17.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF081A34)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF35D4C5).copy(alpha = 0.58f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF123B4A), Color(0xFF10294A), Color(0xFF111A39))
+                                            )
+                                        )
+                                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        Modifier.size(38.dp)
+                                            .background(Color(0xFF35D4C5).copy(alpha = 0.17f), RoundedCornerShape(12.dp))
+                                            .border(1.dp, Color(0xFF35D4C5).copy(alpha = 0.34f), RoundedCornerShape(12.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.History, contentDescription = null, tint = Color(0xFF65E7D8), modifier = Modifier.size(21.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Historial de movimientos", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                        Text("Entradas, salidas y ajustes de existencias", color = Color(0xFFC2D5E8), fontSize = 11.sp)
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF35D4C5).copy(alpha = 0.15f),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF35D4C5).copy(alpha = 0.35f))
+                                    ) {
+                                        Text(
+                                            stockMovementTotal.toString(),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                            color = Color(0xFF8AF0E5),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { inventoryHistoryExpanded = !inventoryHistoryExpanded },
+                                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(if (inventoryHistoryExpanded) "Ocultar" else "Ver", color = Color(0xFF65E7D8), fontWeight = FontWeight.Bold)
+                                        Icon(
+                                            if (inventoryHistoryExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = null,
+                                            tint = Color(0xFF65E7D8),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                         if (inventoryHistoryExpanded) items(stockMovementHistory, key = { it.id }) { movement ->
