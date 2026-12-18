@@ -82,6 +82,7 @@ fun ProductionModuleEditor(
     onSave: suspend (ProductionBatchEntity, List<ProductionConsumptionEntity>) -> Unit
 ) {
     var recipeMode by rememberSaveable { mutableStateOf(false) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull { it.active }?.id.orEmpty()) }
     var outputQuantity by rememberSaveable { mutableStateOf("") }
     var quickCost by rememberSaveable { mutableStateOf("") }
@@ -158,6 +159,29 @@ fun ProductionModuleEditor(
             }
         }
         Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (recipeMode) "Modo: por receta" else "Modo: producción rápida", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    output?.name?.let { "Producto: $it" } ?: "Selecciona el producto al abrir el formulario",
+                    color = Color(0xFFB9C9E8),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            androidx.compose.material3.OutlinedButton(
+                onClick = { formExpanded = !formExpanded },
+                shape = RoundedCornerShape(13.dp),
+                border = BorderStroke(1.dp, Color(0xFF08DFFF)),
+                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+            ) { Text(if (formExpanded) "Ocultar" else "Nueva producción") }
+        }
+        if (formExpanded) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -443,6 +467,7 @@ fun ProductionModuleEditor(
                                     ingredients.clear()
                                     operationId = UUID.randomUUID().toString()
                                     error = null
+                                    formExpanded = false
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                     throw cancelled
                                 } catch (failure: Exception) {
@@ -457,6 +482,7 @@ fun ProductionModuleEditor(
                     enabled = products.any { it.active } && !saving
                 ) { Text(if (saving) "Registrando..." else "Registrar producción", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             }
+        }
         }
         Text("Importante: los ingredientes deben registrarse como productos de inventario para controlar sus existencias. Los costos consumidos pasan al costo del producto fabricado; no se crea un gasto duplicado.")
         }
