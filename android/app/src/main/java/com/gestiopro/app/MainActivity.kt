@@ -5610,7 +5610,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 if (linePreview != null && selected != null) {
                                     Text("Importe de esta línea: ${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
-                            } else {
+                            } else if (purchaseEntryMode == "MANUAL") {
                                 Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
                             }
                             if (isSale || purchaseEntryMode == "MANUAL") {
