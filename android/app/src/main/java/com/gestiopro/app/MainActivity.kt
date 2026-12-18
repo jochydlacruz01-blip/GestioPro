@@ -4837,12 +4837,16 @@ private fun BarcodeScanButton(
     onUnknownCode: (String) -> Unit,
     modifier: Modifier = Modifier,
     selectedProduct: ProductEntity? = null,
-    requireSelectionForScan: Boolean = false
+    requireSelectionForScan: Boolean = false,
+    scanSessionKey: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanError by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var scannedCodes by rememberSaveable(scanSessionKey, selectedProduct?.id) {
+        mutableStateOf(emptyList<String>())
+    }
 
     fun resolveBarcode(code: String) {
         val normalizedCode = code.trim()
@@ -4852,6 +4856,10 @@ private fun BarcodeScanButton(
         }
         scope.launch {
             try {
+                if (scannedCodes.any { it.equals(normalizedCode, ignoreCase = true) }) {
+                    scanError = "Este código ya fue escaneado en esta compra."
+                    return@launch
+                }
                 val product = withContext(Dispatchers.IO) {
                     dao.findActiveProductByBarcode(normalizedCode)
                 }
@@ -4859,6 +4867,7 @@ private fun BarcodeScanButton(
                     if (selectedProduct != null && product.id != selectedProduct.id) {
                         scanError = "Este código ya pertenece a ${product.name}, no a ${selectedProduct.name}."
                     } else {
+                        scannedCodes = scannedCodes + normalizedCode
                         onProductFound(selectedProduct ?: product)
                         scanError = null
                     }
@@ -4866,6 +4875,7 @@ private fun BarcodeScanButton(
                     withContext(Dispatchers.IO) {
                         dao.associatePurchaseBarcode(selectedProduct.id, normalizedCode)
                     }
+                    scannedCodes = scannedCodes + normalizedCode
                     onProductFound(selectedProduct)
                     scanError = null
                 } else {
@@ -5526,6 +5536,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     },
                                     selectedProduct = selected,
                                     requireSelectionForScan = true,
+                                    scanSessionKey = operationId,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
