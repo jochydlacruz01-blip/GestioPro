@@ -134,31 +134,75 @@ fun ProductionModuleEditor(
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.fillMaxWidth().widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            androidx.compose.foundation.layout.Box(
-                Modifier.background(Color(0xFF103B55).copy(alpha = 0.18f), RoundedCornerShape(13.dp)).padding(10.dp)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(19.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF081A35)),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFF08DFFF).copy(alpha = 0.25f),
+                                Color(0xFF123B61),
+                                Color(0xFF171A3C),
+                                Color(0xFF071329)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(24.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "PRODUCCIÓN PROPIA",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF08DFFF),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "Fabricación, recetas y control de lotes",
-                    color = Color(0xFFB9C9E8),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(46.dp)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF08DFFF).copy(alpha = 0.32f), Color(0xFF08DFFF).copy(alpha = 0.09f))
+                            ),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .then(Modifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Build, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(25.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "PRODUCCIÓN PROPIA",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Fabricación, recetas y control de lotes",
+                        color = Color(0xFF9BEFFF),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Registra lotes y consulta su impacto en inventario y costos.",
+                        color = Color(0xFFB9C9E8),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                androidx.compose.foundation.layout.Box(
+                    Modifier.widthIn(min = 3.dp).height(38.dp)
+                        .background(
+                            Brush.verticalGradient(listOf(Color(0xFF08DFFF), Color(0xFF08DFFF).copy(alpha = 0.12f))),
+                            RoundedCornerShape(3.dp)
+                        )
                 )
             }
         }
-        Text("Registra los productos que fabricas. Cada lote actualiza inventario y costo promedio en una sola operación.", color = Color(0xFFB9C9E8))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
