@@ -1591,8 +1591,29 @@ catch (error: Exception) {
                                 Column(Modifier.fillMaxWidth().background(
                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071A35), Color(0xFF15143A), Color(0xFF09213D)))
                                 ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 12.sp)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                    ) {
+                                        Box(
+                                            Modifier.size(39.dp).background(
+                                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                                    listOf(Color(0xFF8C55FF).copy(alpha = 0.34f), Color(0xFF08DFFF).copy(alpha = 0.18f))
+                                                ),
+                                                RoundedCornerShape(12.dp)
+                                            ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Insights, contentDescription = null, tint = Color(0xFFB99AFF), modifier = Modifier.size(22.dp))
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                            Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 12.sp)
+                                        }
+                                        Text("6M", color = Color(0xFFB99AFF), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.background(Color(0xFF8C55FF).copy(alpha = 0.16f), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp))
+                                    }
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
