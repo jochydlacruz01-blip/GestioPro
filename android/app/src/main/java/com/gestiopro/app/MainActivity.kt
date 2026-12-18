@@ -4966,6 +4966,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var purchaseEntryMode by rememberSaveable { mutableStateOf("MANUAL") }
     var saleEntryMode by rememberSaveable { mutableStateOf("CATALOG") }
     var showRecentProducts by rememberSaveable { mutableStateOf(false) }
+    var saleOptionsExpanded by rememberSaveable { mutableStateOf(false) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by rememberSaveable { mutableStateOf("") }
@@ -5104,21 +5105,17 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                     .background(Panel)
                     .border(1.dp, Blue.copy(alpha = 0.48f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     businessName.ifBlank { "Punto de venta" },
-                    color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold,
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "VENTA INTELIGENTE  ·  Catálogo, carrito y cobro",
+                    "VENTA · Busca, agrega y cobra",
                     color = Color(0xFF8EDBFF), fontSize = 10.sp, fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Productos y servicios en una sola venta · búsqueda rápida, lector de códigos y acceso a artículos recientes.",
-                    color = Muted, fontSize = 12.sp, lineHeight = 16.sp
                 )
             }
         }
@@ -5821,38 +5818,55 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             }
                             Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
                             val discountPreviewForToggle = runCatching { cents(discount) }.getOrDefault(0L).coerceAtLeast(0L)
-                            FilterChip(
-                                selected = discountExpanded || discountPreviewForToggle > 0L,
-                                onClick = { discountExpanded = !discountExpanded },
-                                label = {
-                                    Text(
-                                        if (discountPreviewForToggle > 0L) "Descuento aplicado · ${money(discountPreviewForToggle)}"
-                                        else if (discountExpanded) "Ocultar descuento"
-                                        else "Agregar descuento"
-                                    )
-                                },
-                                colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Blue.copy(alpha = 0.22f),
-                                    selectedLabelColor = Color.White,
-                                    labelColor = Muted
-                                )
-                            )
-                            if (discountExpanded || discountPreviewForToggle > 0L) {
-                                Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
-                            }
                             if (isSale) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { saleOptionsExpanded = !saleOptionsExpanded }) {
+                                        Text(
+                                            when {
+                                                saleOptionsExpanded -> "Ocultar opciones"
+                                                discountPreviewForToggle > 0L || deliveryEnabled -> "Opciones aplicadas · editar"
+                                                else -> "Más opciones"
+                                            },
+                                            color = Blue,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                            if (!isSale || saleOptionsExpanded) {
                                 FilterChip(
-                                    selected = deliveryEnabled,
-                                    onClick = {
-                                        deliveryEnabled = !deliveryEnabled
-                                        if (!deliveryEnabled) delivery = "0"
+                                    selected = discountExpanded || discountPreviewForToggle > 0L,
+                                    onClick = { discountExpanded = !discountExpanded },
+                                    label = {
+                                        Text(
+                                            if (discountPreviewForToggle > 0L) "Descuento aplicado · ${money(discountPreviewForToggle)}"
+                                            else if (discountExpanded) "Ocultar descuento"
+                                            else "Agregar descuento"
+                                        )
                                     },
-                                    label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
-                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Blue.copy(alpha = 0.22f),
+                                        selectedLabelColor = Color.White,
+                                        labelColor = Muted
+                                    )
                                 )
-                                if (deliveryEnabled) {
-                                    Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
-                                    Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
+                                if (discountExpanded || discountPreviewForToggle > 0L) {
+                                    Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                                }
+                                if (isSale) {
+                                    FilterChip(
+                                        selected = deliveryEnabled,
+                                        onClick = {
+                                            deliveryEnabled = !deliveryEnabled
+                                            if (!deliveryEnabled) delivery = "0"
+                                        },
+                                        label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    )
+                                    if (deliveryEnabled) {
+                                        Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
+                                        Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
+                                    }
                                 }
                             }
                             val occasionalSale = isSale && partyId.isBlank()
@@ -5905,24 +5919,26 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                             Text("TOTAL A COBRAR", color = Gold, fontWeight = FontWeight.ExtraBold)
                                             Text(money(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
-                                            Text(
-                                                if (estimatedCostKnown && estimatedMarginCents != null) money(estimatedMarginCents) else "No calculable",
-                                                color = if (estimatedMarginCents != null && estimatedMarginCents >= 0L) Color(0xFF72E6B1) else if (estimatedMarginCents != null) Red else Gold,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        if (estimatedCostKnown && estimatedMarginCents != null) {
-                                            Text("Estimación basada en el costo registrado de los artículos y servicios; no incluye el delivery.", color = Muted, fontSize = 10.sp)
-                                        } else {
-                                            val missingNames = missingCostLines.map { it.description }.distinct().joinToString(", ")
-                                            Text(
-                                                "Registra el costo estimado de: $missingNames en el catálogo de servicios/productos para calcular el margen completo.",
-                                                color = Gold,
-                                                fontSize = 10.sp
-                                            )
+                                        if (saleOptionsExpanded) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
+                                                Text(
+                                                    if (estimatedCostKnown && estimatedMarginCents != null) money(estimatedMarginCents) else "No calculable",
+                                                    color = if (estimatedMarginCents != null && estimatedMarginCents >= 0L) Color(0xFF72E6B1) else if (estimatedMarginCents != null) Red else Gold,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            if (estimatedCostKnown && estimatedMarginCents != null) {
+                                                Text("Estimación basada en el costo registrado de los artículos y servicios; no incluye el delivery.", color = Muted, fontSize = 10.sp)
+                                            } else {
+                                                val missingNames = missingCostLines.map { it.description }.distinct().joinToString(", ")
+                                                Text(
+                                                    "Registra el costo estimado de: $missingNames en el catálogo de servicios/productos para calcular el margen completo.",
+                                                    color = Gold,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -6042,7 +6058,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
                                     cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                                    discount = "0"; discountExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
                                     operationId = UUID.randomUUID().toString()
                                 } catch (e: CancellationException) {
                                     throw e
