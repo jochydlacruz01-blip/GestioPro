@@ -401,6 +401,46 @@ private fun GestionProApp(
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
+    var moduleFeatureSettings by remember { mutableStateOf<ModuleFeatureSettingsEntity?>(null) }
+    LaunchedEffect(database, refresh) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { database.gestionProDao().moduleFeatureSettings() }
+            val normalized = when {
+                loaded == null -> ModuleFeatureSettingsEntity(
+                    servicesEnabled = true,
+                    agendaEnabled = true,
+                    agendaMode = "BOTH",
+                    updatedAt = LocalDateTime.now().toString()
+                )
+                loaded.updatedAt.isBlank() -> loaded.copy(
+                    servicesEnabled = true,
+                    agendaEnabled = true,
+                    agendaMode = "BOTH",
+                    updatedAt = LocalDateTime.now().toString()
+                )
+                loaded.agendaMode !in setOf("GENERAL", "SERVICES", "BOTH") ->
+                    loaded.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString())
+                else -> loaded
+            }
+            if (loaded == null || normalized != loaded) {
+                withContext(Dispatchers.IO) { database.gestionProDao().saveModuleFeatureSettings(normalized) }
+            }
+            moduleFeatureSettings = normalized
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudieron cargar las preferencias de módulos."
+        }
+    }
+    LaunchedEffect(section, moduleFeatureSettings) {
+        val settings = moduleFeatureSettings ?: return@LaunchedEffect
+        if ((section == Section.SERVICES && !settings.servicesEnabled) ||
+            (section == Section.AGENDA && !settings.agendaEnabled)
+        ) {
+            section = Section.HOME
+            message = "Ese módulo está desactivado. Puedes volver a activarlo desde el Centro de Control."
+        }
+    }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
     LaunchedEffect(businessProfile.productionModuleEnabled, section) {
         if (!businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
@@ -1167,8 +1207,6 @@ catch (error: Exception) {
                         DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                             val moreEntries = listOf(
                                 "Clientes" to Section.CUSTOMERS,
-                                "Servicios" to Section.SERVICES,
-                                "Agenda" to Section.AGENDA,
                                 "Proveedores" to Section.SUPPLIERS,
                                 "Compras" to Section.PURCHASES,
                                 "Devoluciones de ventas" to Section.RETURNS,
@@ -1179,7 +1217,7 @@ catch (error: Exception) {
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Centro de Control" to Section.BUSINESS_PROFILE
-                            ) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()) + listOf("Ayuda y soporte" to Section.HELP)
+                            ) + (if (moduleFeatureSettings?.servicesEnabled == true) listOf("Servicios" to Section.SERVICES) else emptyList()) + (if (moduleFeatureSettings?.agendaEnabled == true) listOf("Agenda" to Section.AGENDA) else emptyList()) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()) + listOf("Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
                                 val menuIcon = when (destination) {
                                     Section.CUSTOMERS -> Icons.Filled.People
@@ -1264,7 +1302,7 @@ catch (error: Exception) {
                 color = Color.Transparent
             ) {
                 Row(Modifier.fillMaxSize()) {
-                    if (wideLayout) PrimordiaSynSidebar(section, businessProfile.productionModuleEnabled, onSelect = { section = it })
+                    if (wideLayout) PrimordiaSynSidebar(section, businessProfile.productionModuleEnabled, moduleFeatureSettings?.servicesEnabled == true, moduleFeatureSettings?.agendaEnabled == true, onSelect = { section = it })
                     LazyColumn(
                     Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1680,7 +1718,8 @@ catch (error: Exception) {
                                 shortcutScreenWidth >= 1100 -> 4
                                 else -> 3
                             }
-                            val visibleShortcuts = if (showAllShortcuts) shortcuts else shortcuts.take(4)
+                            val availableShortcuts = shortcuts.filter { it.third != Section.SERVICES || moduleFeatureSettings?.servicesEnabled == true }
+                            val visibleShortcuts = if (showAllShortcuts) availableShortcuts else availableShortcuts.take(4)
                             visibleShortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.forEach { (label, symbol, destination) ->
@@ -1985,10 +2024,15 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                     }
                     Section.SERVICES -> {
-                        item { ServicesCatalogScreen(database.gestionProDao(), refresh) { refresh++ } }
+                        if (moduleFeatureSettings?.servicesEnabled == true) {
+                            item { ServicesCatalogScreen(database.gestionProDao(), refresh) { refresh++ } }
+                        }
                     }
                     Section.AGENDA -> {
-                        item { AgendaScreen(database.gestionProDao(), refresh) { refresh++ } }
+                        val settings = moduleFeatureSettings
+                        if (settings?.agendaEnabled == true) {
+                            item { AgendaScreen(database.gestionProDao(), refresh, settings.agendaMode, settings.servicesEnabled) { refresh++ } }
+                        }
                     }
                     Section.PRODUCTS -> {
                         item { ReportSectionHeader("Inventario y existencias") }
@@ -2380,7 +2424,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2801,6 +2845,27 @@ catch (error: Exception) {
                         item {
                             PrimordiaSynSettingsCenter(
                                 profile = businessProfile,
+                                moduleSettings = moduleFeatureSettings ?: ModuleFeatureSettingsEntity(servicesEnabled = true, agendaEnabled = true, agendaMode = "BOTH", updatedAt = ""),
+                                onModuleSettingsChange = { updated ->
+                                    transferScope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { database.gestionProDao().saveModuleFeatureSettings(updated) }
+                                            moduleFeatureSettings = updated
+                                            message = when {
+                                                updated.agendaEnabled && updated.agendaMode == "GENERAL" -> "Agenda independiente activada."
+                                                updated.agendaEnabled && updated.agendaMode == "SERVICES" -> "Agenda de servicios configurada."
+                                                updated.agendaEnabled && updated.agendaMode == "BOTH" -> "Agenda en ambas modalidades."
+                                                !updated.agendaEnabled -> "Agenda desactivada. Tus citas y anotaciones se conservan."
+                                                !updated.servicesEnabled -> "Servicios desactivados. El historial se conserva."
+                                                else -> "Preferencias de módulos guardadas."
+                                            }
+                                            failure = null
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (error: Exception) {
+                                            failure = error.message ?: "No se pudo guardar la preferencia del módulo."
+                                        }
+                                    }
+                                },
                                 onProfileChange = { updated ->
                                     try {
                                         updated.save(context)
@@ -5189,7 +5254,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var purchaseEntryMode by rememberSaveable { mutableStateOf("MANUAL") }
     var saleEntryMode by rememberSaveable { mutableStateOf("CATALOG") }
@@ -5264,14 +5329,14 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
     // Cross-sell suggestions are derived from existing sale history; no parallel catalog or schema is introduced.
     var coPurchasedProducts by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
-    LaunchedEffect(isSale, products) {
+    LaunchedEffect(isSale, products, servicesEnabled, agendaEnabled) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
             runCatching { dao.recentlySoldProducts(8) }.getOrDefault(emptyList())
         } else emptyList()
-        services = if (isSale) withContext(Dispatchers.IO) {
+        services = if (isSale && servicesEnabled) withContext(Dispatchers.IO) {
             runCatching { dao.allServices().filter { it.active } }.getOrDefault(emptyList())
         } else emptyList()
-        completedAppointments = if (isSale) withContext(Dispatchers.IO) {
+        completedAppointments = if (isSale && agendaEnabled) withContext(Dispatchers.IO) {
             runCatching { dao.completedUnbilledAppointments() }.getOrDefault(emptyList())
         } else emptyList()
     }
@@ -7907,7 +7972,7 @@ private fun sectionAccentColor(section: Section): Color = when (section) {
 }
 
 @Composable
-private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
+private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, showServices: Boolean, showAgenda: Boolean, onSelect: (Section) -> Unit) {
     val availableWidth = LocalConfiguration.current.screenWidthDp
     val sidebarWidth = when {
         availableWidth < 1100 -> 220.dp
@@ -7921,6 +7986,8 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
         Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+        Triple("Servicios", Icons.Filled.Build, Section.SERVICES),
+        Triple("Agenda", Icons.Filled.Event, Section.AGENDA),
         Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
         Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
         Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
@@ -7951,7 +8018,7 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
             Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            entries.filter { showProduction || it.third != Section.PRODUCTION }.forEach { (label, icon, destination) ->
+            entries.filter { (showProduction || it.third != Section.PRODUCTION) && (showServices || it.third != Section.SERVICES) && (showAgenda || it.third != Section.AGENDA) }.forEach { (label, icon, destination) ->
                 val active = selected == destination
                 Surface(
                     onClick = { onSelect(destination) },
