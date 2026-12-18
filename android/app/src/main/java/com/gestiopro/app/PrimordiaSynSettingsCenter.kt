@@ -39,9 +39,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PrimordiaSynSettingsCenter(
     profile: BusinessProfile,
-    onProfileChange: (BusinessProfile) -> Unit,
+    onProfileChange: (BusinessProfile) -> String?,
     modifier: Modifier = Modifier
 ) {
+    var saveError by rememberSaveable { mutableStateOf<String?>(null) }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -68,9 +70,16 @@ fun PrimordiaSynSettingsCenter(
                 description = "Muestra u oculta el área de producción. Desactivarla no elimina recetas ni registros.",
                 checked = profile.productionModuleEnabled,
                 onCheckedChange = {
-                    onProfileChange(profile.copy(productionModuleEnabled = it))
+                    saveError = onProfileChange(profile.copy(productionModuleEnabled = it))
                 }
             )
+            if (saveError != null) {
+                Text(
+                    text = saveError.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             SettingsInfoRow(
                 title = "Ventas, compras e inventario",
                 description = "Permanecen disponibles para proteger las operaciones esenciales del negocio."
