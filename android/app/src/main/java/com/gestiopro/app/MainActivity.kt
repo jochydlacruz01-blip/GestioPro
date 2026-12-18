@@ -5738,14 +5738,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
-                                Box {
-                                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                                    DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                                        listOf("Efectivo", "Transferencia").forEach { method ->
-                                            DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
-                                        }
-                                    }
-                                }
+                                PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it })
                             } else {
                                 FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
@@ -5799,14 +5792,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         )
                                     }
                                     if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
-                                        Box {
-                                            OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                                            DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                                                listOf("Efectivo", "Transferencia").forEach { method ->
-                                                    DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
-                                                }
-                                            }
-                                        }
+                                        PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it }, label = "Método del abono")
                                     }
                                     Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
                                 } else {
@@ -5889,6 +5875,38 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                 }
                 }
             }
+        }
+    }
+}
+@Composable
+private fun PaymentMethodSelector(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String = "Forma de pago"
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = value == "Efectivo",
+                onClick = { onValueChange("Efectivo") },
+                label = { Text("Efectivo") },
+                leadingIcon = { Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f),
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.24f), selectedLabelColor = Color.White, labelColor = Muted)
+            )
+            FilterChip(
+                selected = value == "Transferencia",
+                onClick = { onValueChange("Transferencia") },
+                label = { Text("Transferencia") },
+                leadingIcon = { Icon(Icons.Filled.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f),
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.24f), selectedLabelColor = Color.White, labelColor = Muted)
+            )
         }
     }
 }
