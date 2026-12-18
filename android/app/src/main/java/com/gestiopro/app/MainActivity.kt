@@ -326,6 +326,8 @@ private fun GestionProApp(
     var productStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
+    var customerEditorExpanded by rememberSaveable { mutableStateOf(false) }
+    var supplierEditorExpanded by rememberSaveable { mutableStateOf(false) }
     var customerStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var supplierStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var expandedCustomerStatementId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1720,6 +1722,28 @@ catch (error: Exception) {
                         }
                         item { ReportSectionHeader("Directorio de clientes") }
                         item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D203D)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB45C).copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Clientes", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Registra un cliente cuando lo necesites.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { customerEditorExpanded = !customerEditorExpanded }) {
+                                        Text(if (customerEditorExpanded) "Cerrar" else "＋ Nuevo", color = Color(0xFFFFB45C), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        if (customerEditorExpanded) item {
                             CustomerEditor { name, doc, phone, address, openingBalance, openingBalanceDate ->
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -1733,6 +1757,7 @@ catch (error: Exception) {
                                         ))
                                     }
                                     message = "Cliente guardado."
+                                    customerEditorExpanded = false
                                     refresh++
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) {
@@ -2146,6 +2171,28 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item { ReportSectionHeader("Directorio de proveedores") }
                         item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D203D)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF45D6A4).copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Proveedores", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Registra un proveedor cuando lo necesites.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { supplierEditorExpanded = !supplierEditorExpanded }) {
+                                        Text(if (supplierEditorExpanded) "Cerrar" else "＋ Nuevo", color = Color(0xFF45D6A4), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        if (supplierEditorExpanded) item {
                             SupplierEditor { name, document, phone, address, openingBalance, openingBalanceDate ->
                                 withContext(Dispatchers.IO) {
                                     val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
@@ -2158,6 +2205,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     ))
                                 }
                                 message = "Proveedor guardado."
+                                supplierEditorExpanded = false
                                 refresh++
                             }
                         }
