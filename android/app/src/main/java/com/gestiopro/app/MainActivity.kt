@@ -5464,7 +5464,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Blue)
                             ) {
-                                Text(if (isSale) "Agregar producto al carrito" else "Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                 }
                 Surface(
