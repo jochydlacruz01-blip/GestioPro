@@ -22,7 +22,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 @Composable
-internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> Unit) {
+internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: String, servicesEnabled: Boolean, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     val formatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
     var appointments by remember { mutableStateOf(emptyList<AppointmentEntity>()) }
@@ -39,10 +39,11 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
     var serviceMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val showServicePicker = servicesEnabled && agendaMode != "GENERAL"
 
-    LaunchedEffect(refreshKey) {
+    LaunchedEffect(refreshKey, showServicePicker) {
         try {
-            val result = withContext(Dispatchers.IO) { Triple(dao.allAppointments(), dao.allCustomers(), dao.activeServices()) }
+            val result = withContext(Dispatchers.IO) { Triple(dao.allAppointments(), dao.allCustomers(), if (showServicePicker) dao.activeServices() else emptyList()) }
             appointments = result.first
             customers = result.second
             services = result.third
@@ -50,8 +51,25 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Agenda de servicios", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-        Text("Las citas organizan el trabajo; no generan ventas ni ingresos hasta registrar un cobro real.", color = Color(0xFFAFC7E8), fontSize = 13.sp)
+        Text(
+            when (agendaMode) {
+                "GENERAL" -> "Agenda independiente"
+                "SERVICES" -> "Agenda de servicios"
+                else -> "Agenda del negocio"
+            },
+            color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold
+        )
+        Text(
+            when (agendaMode) {
+                "GENERAL" -> "Organiza reuniones, compromisos, citas y recordatorios sin depender del catálogo de servicios."
+                "SERVICES" -> "Programa citas vinculadas a los servicios de tu negocio. La cita no genera un cobro."
+                else -> "Combina citas de servicios con reuniones, compromisos y recordatorios generales."
+            },
+            color = Color(0xFFAFC7E8), fontSize = 13.sp
+        )
+        if (agendaMode == "SERVICES" && !servicesEnabled) {
+            Text("Para utilizar la modalidad de servicios, activa primero el módulo Servicios desde el Centro de Control o cambia Agenda a modalidad independiente.", color = Color(0xFFFFC15A), fontSize = 13.sp)
+        }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
@@ -63,18 +81,21 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                         customers.filter { it.active }.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { customer = c; customerMenu = false }) }
                     }
                 }
-                Box {
-                    OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(service?.name ?: "Seleccionar servicio (opcional)") }
-                    DropdownMenu(serviceMenu, { serviceMenu = false }) {
-                        DropdownMenuItem(text = { Text("Sin servicio") }, onClick = { service = null; serviceMenu = false })
-                        services.forEach { s -> DropdownMenuItem(text = { Text(s.name) }, onClick = {
-                            service = s
-                            if (title.isBlank()) title = s.name
-                            if (price.isBlank()) price = BigDecimal.valueOf(s.priceCents, 2).toPlainString()
-                            duration = s.durationMinutes.toString()
-                            serviceMenu = false
-                        }) }
+                if (showServicePicker) {
+                    Box {
+                        OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(service?.name ?: "Seleccionar servicio (opcional)") }
+                        DropdownMenu(serviceMenu, { serviceMenu = false }) {
+                            DropdownMenuItem(text = { Text("Sin servicio") }, onClick = { service = null; serviceMenu = false })
+                            services.forEach { s -> DropdownMenuItem(text = { Text(s.name) }, onClick = {
+                                service = s
+                                if (title.isBlank()) title = s.name
+                                if (price.isBlank()) price = BigDecimal.valueOf(s.priceCents, 2).toPlainString()
+                                duration = s.durationMinutes.toString()
+                                serviceMenu = false
+                            }) }
+                        }
                     }
+    
                 }
                 OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
@@ -86,6 +107,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
                     try {
                         val name = title.trim().ifBlank { service?.name.orEmpty() }
                         require(name.isNotBlank()) { "Escribe el motivo o elige un servicio." }
+                        if (agendaMode == "SERVICES") require(servicesEnabled && service != null) { "Selecciona un servicio y asegúrate de tener activo el módulo Servicios." }
                         val scheduled = LocalDateTime.parse(dateTime.trim(), formatter)
                         val minutes = duration.toIntOrNull() ?: 0
                         require(minutes in 1..1440) { "La duración debe ser de 1 a 1440 minutos." }
@@ -116,7 +138,8 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> 
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(customerName + " · " + a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min", color = Color(0xFFAFC7E8), fontSize = 12.sp)
+                    val serviceName = services.firstOrNull { it.id == a.serviceId }?.name
+                    Text(listOfNotNull(customerName, serviceName, a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min").joinToString(" · "), color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + appointmentStatusLabel(a.status), color = Color(0xFF16D9FF), fontSize = 12.sp)
                     OutlinedTextField(editedNotes, { editedNotes = it.take(2000) }, label = { Text("Notas / recordatorio") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3)
                     OutlinedButton(onClick = {
