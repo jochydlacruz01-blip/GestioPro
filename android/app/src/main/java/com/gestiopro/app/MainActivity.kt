@@ -7533,8 +7533,13 @@ private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, 
         drawSeries(sales, Color(0xFF39D9F2))
         drawSeries(purchases, Gold)
     }
+    val monthLabels = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        months.forEach { month -> Text(month.takeLast(2), color = Muted, fontSize = 11.sp) }
+        months.forEach { month ->
+            val monthNumber = month.substringAfter("-", "").toIntOrNull()?.coerceIn(1, 12)
+            val label = monthNumber?.let { monthLabels[it - 1] } ?: month
+            Text(label, color = Color(0xFFC2D5EE), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
