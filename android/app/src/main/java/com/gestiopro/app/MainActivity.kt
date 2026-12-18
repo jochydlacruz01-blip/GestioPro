@@ -3694,12 +3694,20 @@ private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
 @Composable
 private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) {
     var returns by remember(purchaseId) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
+    var expanded by rememberSaveable(purchaseId) { mutableStateOf(false) }
     LaunchedEffect(purchaseId) {
         returns = withContext(Dispatchers.IO) { dao.purchaseReturnsForPurchase(purchaseId) }
     }
     if (returns.isNotEmpty()) {
-        Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        returns.forEach { item ->
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Devoluciones al proveedor (${returns.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (expanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        if (expanded) returns.forEach { item ->
             PanelCard(
                 "Devolución · ${item.createdAt.take(10)}",
                 money(item.amountCents) + " · " +
@@ -3714,6 +3722,8 @@ private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) 
 private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, dao: GestionProDao, refreshKey: Int) {
     var payments by remember(sale.id) { mutableStateOf(emptyList<PaymentEntity>()) }
     var returns by remember(sale.id) { mutableStateOf(emptyList<SaleReturnEntity>()) }
+    var paymentsExpanded by rememberSaveable(sale.id) { mutableStateOf(false) }
+    var returnsExpanded by rememberSaveable(sale.id) { mutableStateOf(false) }
     LaunchedEffect(sale.id, refreshKey) {
         val history = withContext(Dispatchers.IO) {
             dao.paymentHistoryForSale(sale.id) to dao.saleReturnsForSale(sale.id)
@@ -3728,8 +3738,15 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
                 "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha")
         )
         if (payments.isNotEmpty()) {
-            Text("Historial de abonos", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            payments.forEach { payment ->
+            Row(
+                Modifier.fillMaxWidth().clickable { paymentsExpanded = !paymentsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Abonos y reversiones (${payments.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (paymentsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (paymentsExpanded) payments.forEach { payment ->
                 PanelCard(
                     (if (payment.amountCents < 0L) "Reversión de abono · " else "Abono · ") + payment.paidAt.take(10),
                     money(kotlin.math.abs(payment.amountCents)) + " · " + payment.note.ifBlank { "Sin nota adicional" }
@@ -3737,8 +3754,15 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
             }
         }
         if (returns.isNotEmpty()) {
-            Text("Devoluciones registradas", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            returns.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clickable { returnsExpanded = !returnsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Devoluciones registradas (${returns.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (returnsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (returnsExpanded) returns.forEach { item ->
                 PanelCard(
                     "Devolución · ${item.createdAt.take(10)}",
                     money(item.amountCents) + " · " +
@@ -3754,6 +3778,8 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
 private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: String, dao: GestionProDao, refreshKey: Int) {
     var payments by remember(purchase.id) { mutableStateOf(emptyList<SupplierPaymentEntity>()) }
     var returns by remember(purchase.id) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
+    var paymentsExpanded by rememberSaveable(purchase.id) { mutableStateOf(false) }
+    var returnsExpanded by rememberSaveable(purchase.id) { mutableStateOf(false) }
     LaunchedEffect(purchase.id, refreshKey) {
         val history = withContext(Dispatchers.IO) {
             dao.supplierPaymentsForPurchase(purchase.id) to dao.purchaseReturnsForPurchase(purchase.id)
@@ -3768,8 +3794,15 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
                 "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha")
         )
         if (payments.isNotEmpty()) {
-            Text("Historial de pagos", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            payments.forEach { payment ->
+            Row(
+                Modifier.fillMaxWidth().clickable { paymentsExpanded = !paymentsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Pagos y reversiones (${payments.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (paymentsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (paymentsExpanded) payments.forEach { payment ->
                 PanelCard(
                     "Pago · ${payment.paidAt.take(10)}",
                     money(payment.amountCents) + " · " + payment.note.ifBlank { "Sin nota adicional" }
@@ -3777,8 +3810,15 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
             }
         }
         if (returns.isNotEmpty()) {
-            Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            returns.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clickable { returnsExpanded = !returnsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Devoluciones al proveedor (${returns.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (returnsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (returnsExpanded) returns.forEach { item ->
                 PanelCard(
                     "Devolución · ${item.createdAt.take(10)}",
                     money(item.amountCents) + " · " +
@@ -6584,6 +6624,7 @@ private fun CashOpeningBalanceEditor(
     var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Registrar saldo inicial de caja", color = Color.White, fontWeight = FontWeight.Bold)
         Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
@@ -6619,8 +6660,15 @@ catch (failure: Exception) {
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
         ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja", fontWeight = FontWeight.Bold) }
         if (history.isNotEmpty()) {
-            Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
-            history.take(5).forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (historyExpanded) history.take(5).forEach { entry ->
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
@@ -6642,6 +6690,7 @@ private fun BankOpeningBalanceEditor(
     var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Registrar saldo inicial de banco", color = Color.White, fontWeight = FontWeight.Bold)
         Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
@@ -6677,8 +6726,15 @@ catch (failure: Exception) {
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
         ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
         if (history.isNotEmpty()) {
-            Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
-            history.take(5).forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (historyExpanded) history.take(5).forEach { entry ->
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
