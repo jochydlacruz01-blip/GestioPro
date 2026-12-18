@@ -152,7 +152,7 @@ fun PrimordiaSynSettingsCenter(
         ) {
             SettingsInfoRow(
                 title = "Datos y respaldos",
-                description = "No borra operaciones ni modifica saldos. Las preferencias del negocio, incluido Producción propia, se conservan en el respaldo del perfil."
+                description = "No borra operaciones ni modifica saldos. Las preferencias de Servicios, Agenda, su modalidad y Producción propia se conservan en los respaldos."
             )
             SettingsInfoRow(
                 title = "Acceso a módulos",
