@@ -5972,6 +5972,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
+    var editorExpanded by rememberSaveable { mutableStateOf(false) }
     var increase by rememberSaveable { mutableStateOf(true) }
     var amount by rememberSaveable { mutableStateOf("") }
     var reason by rememberSaveable { mutableStateOf("") }
@@ -5979,7 +5980,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == selectedId }
-    EditorCard("Ajustar inventario") {
+    CollapsibleEditorCard("Ajustar inventario", "Usa este formulario para registrar una entrada o salida manual. Las compras y ventas continúan actualizando existencias automáticamente.", editorExpanded, { editorExpanded = it }) {
         BarcodeScanButton(
             products = products,
             dao = dao,
@@ -6018,6 +6019,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
                     operationId = UUID.randomUUID().toString()
                     amount = ""
                     reason = ""
+                    editorExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
                 finally { busy = false }
@@ -6131,10 +6133,11 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
     var address by rememberSaveable { mutableStateOf("") }
     var openingBalance by rememberSaveable { mutableStateOf("") }
     var openingBalanceDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    EditorCard("Registrar cliente") {
+    CollapsibleEditorCard("Registrar cliente", "Añade un cliente cuando lo necesites. Documento, teléfono, dirección y saldo inicial siguen disponibles como datos opcionales.", formExpanded, { formExpanded = it }) {
         Field("Nombre completo *", name, { name = it })
         Field("Documento (opcional)", doc, { doc = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
@@ -6148,7 +6151,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
             scope.launch {
                 try {
                     save(name, doc, phone, address, openingBalance, openingBalanceDate)
-                    name = ""; doc = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
+                    name = ""; doc = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString(); formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
                 finally { busy = false }
@@ -6437,10 +6440,11 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
     var address by rememberSaveable { mutableStateOf("") }
     var openingBalance by rememberSaveable { mutableStateOf("") }
     var openingBalanceDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    EditorCard("Registrar proveedor") {
+    CollapsibleEditorCard("Registrar proveedor", "Añade un proveedor cuando lo necesites. Documento, teléfono, dirección y saldo inicial se mantienen disponibles como opciones.", formExpanded, { formExpanded = it }) {
         Field("Nombre o razón social *", name, { name = it })
         Field("Documento (opcional)", document, { document = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
@@ -6454,7 +6458,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
             scope.launch {
                 try {
                     save(name, document, phone, address, openingBalance, openingBalanceDate)
-                    name = ""; document = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
+                    name = ""; document = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString(); formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
                 finally { busy = false }
@@ -6888,6 +6892,34 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Registrar gasto", fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun CollapsibleEditorCard(
+    title: String,
+    description: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    EditorCard(title) {
+        if (expanded) {
+            content()
+            TextButton(
+                onClick = { onExpandedChange(false) },
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.textButtonColors(contentColor = Blue)
+            ) { Text("Ocultar formulario") }
+        } else {
+            Text(description, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            OutlinedButton(
+                onClick = { onExpandedChange(true) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Abrir formulario", fontWeight = FontWeight.Bold) }
+        }
     }
 }
 
