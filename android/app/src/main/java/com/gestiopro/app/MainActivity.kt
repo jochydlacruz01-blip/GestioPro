@@ -6790,6 +6790,26 @@ private fun ProductEditor(
         cameraUri = null
     }
     EditorCard("Registrar producto") {
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF123B62), Color(0xFF182A50), Color(0xFF12434A))
+                    )
+                )
+                .border(1.dp, Color(0xFF42CFFF).copy(alpha = 0.42f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Icon(Icons.Filled.Inventory2, contentDescription = null, tint = Color(0xFF8DE5FF))
+                Text("Ficha del producto", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Text(
+                "Identificación, códigos, costos y existencias en una sola ficha.",
+                color = Color(0xFFD2EAF7), fontSize = 12.sp, lineHeight = 17.sp
+            )
+        }
         OutlinedTextField(
             value = sku,
             onValueChange = { sku = it.take(100); formError = null },
