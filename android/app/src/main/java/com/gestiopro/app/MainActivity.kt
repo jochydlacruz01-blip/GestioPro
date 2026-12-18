@@ -1352,7 +1352,7 @@ catch (error: Exception) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                                                 Text("Vencido  ${money(breakdown.first)}", color = if (breakdown.first > 0L) Red else Muted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
                                                 Text("Por vencer  ${money(breakdown.second)}", color = Blue, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-                                                Icon(Icons.Filled.ArrowForward, contentDescription = "Abrir ${main.first}", tint = Blue, modifier = Modifier.size(16.dp))
+                                                Text("›", color = Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
