@@ -8153,6 +8153,18 @@ class GestionProDaoInstrumentedTest {
             buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
         }
         assertTrue(purchaseRefundColumns.containsAll(setOf("refundStatus", "refundCompletedAt")))
+
+        // A partially restored v34 database may already contain agendaMode.
+        // Re-running 34 -> 35 must remain safe and must not duplicate the column.
+        GestionProDatabase.MIGRATION_34_35.migrate(db)
+        val agendaModeColumns = db.query("PRAGMA table_info('module_feature_settings')").use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(1) == "agendaMode") add(cursor.getString(1))
+                }
+            }
+        }
+        assertEquals(listOf("agendaMode"), agendaModeColumns)
     }
 
     @Test
