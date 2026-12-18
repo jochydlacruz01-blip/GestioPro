@@ -5571,7 +5571,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                             }
                                                                         if (isSale) {
-                                Text("1. Selecciona un producto · 2. Ajusta cantidad y precio · 3. Agrégalo al carrito", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
                             }
                             if (selected != null) {
                                 Text(
