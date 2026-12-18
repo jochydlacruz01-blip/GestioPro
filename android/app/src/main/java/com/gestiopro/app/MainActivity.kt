@@ -1339,30 +1339,39 @@ catch (error: Exception) {
                             val payableUpcoming = dashboardPayablesAging.filter {
                                 it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
                             }
+                            val pendingEntries = listOf(
+                                Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
+                                Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Pendiente de gestionar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("Tus cobros y compromisos, reunidos en una sola vista.", color = Muted, fontSize = 11.sp)
-                                listOf(
-                                    Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
-                                    Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
-                                ).forEach { (main, breakdown) ->
-                                    Surface(
-                                        onClick = { section = main.third },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(15.dp),
-                                        color = Color(0xFF0A1931),
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.28f))
-                                    ) {
-                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text(main.first, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                                Text(money(main.second), color = if (main.third == Section.RECEIVABLES) Green else Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                                            }
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                                Text("Vencido  ${money(breakdown.first)}", color = if (breakdown.first > 0L) Red else Muted, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-                                                Text("Por vencer  ${money(breakdown.second)}", color = Blue, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false)
-                                                Text("›", color = Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                            }
+                                if (wideLayout) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pendingEntries.forEach { (main, breakdown) ->
+                                            PendingManagementCard(
+                                                title = main.first,
+                                                amount = main.second,
+                                                destination = main.third,
+                                                overdue = breakdown.first,
+                                                upcoming = breakdown.second,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { section = main.third }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pendingEntries.forEach { (main, breakdown) ->
+                                            PendingManagementCard(
+                                                title = main.first,
+                                                amount = main.second,
+                                                destination = main.third,
+                                                overdue = breakdown.first,
+                                                upcoming = breakdown.second,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                onClick = { section = main.third }
+                                            )
                                         }
                                     }
                                 }
@@ -7705,6 +7714,88 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             },
             dismissButton = { TextButton(onClick = { showCategoryEditor = false }) { Text("Cancelar") } }
         )
+    }
+}
+
+@Composable
+private fun PendingManagementCard(
+    title: String,
+    amount: Long,
+    destination: Section,
+    overdue: Long,
+    upcoming: Long,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val accent = if (destination == Section.RECEIVABLES) Green else Gold
+    val icon = if (destination == Section.RECEIVABLES) Icons.Filled.AttachMoney else Icons.Filled.Payment
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(17.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        shadowElevation = 3.dp
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.18f), Color(0xFF102747), Color(0xFF0A1730))
+                    )
+                )
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(32.dp).background(accent.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+                }
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    money(amount),
+                    color = accent,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Vencido  ${money(overdue)}",
+                    color = if (overdue > 0L) Red else Muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    "Por vencer  ${money(upcoming)}",
+                    color = Blue,
+                    fontSize = 10.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text("›", color = accent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
