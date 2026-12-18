@@ -49,8 +49,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(33, migrations.size)
-        for (version in 1 until 34) {
+        assertEquals(34, migrations.size)
+        for (version in 1 until 35) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -4467,8 +4467,10 @@ class GestionProDaoInstrumentedTest {
             legacy.execSQL("CREATE INDEX index_sales_returns_createdAt ON sales_returns(createdAt)")
 
             // The database was created from the current schema before being rewound to v8.
-            // Remove the v13-only index so the fixture matches a genuine version-8 database.
+            // Remove columns and indexes introduced after v8 so the fixture follows
+            // the same sequential migration path as a genuine legacy backup.
             legacy.execSQL("DROP INDEX IF EXISTS index_products_supplierId")
+            legacy.execSQL("ALTER TABLE module_feature_settings DROP COLUMN agendaMode")
             legacy.execSQL("PRAGMA user_version = 8")
         } finally {
             legacy.close()
@@ -4480,7 +4482,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(34, cursor.getInt(0))
+                assertEquals(35, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
