@@ -260,6 +260,8 @@ catch (failure: Exception) {
 
 private data class DashboardLoad(
     val summary: DashboardSummary,
+    val receivablesAging: List<com.gestiopro.app.data.local.ReceivableAgingRow>,
+    val payablesAging: List<com.gestiopro.app.data.local.PayableAgingRow>,
     val customers: List<CustomerEntity>,
     val products: List<ProductEntity>,
     val suppliers: List<SupplierEntity>,
@@ -345,6 +347,8 @@ private fun GestionProApp(
     var expenseVoidReason by remember { mutableStateOf("") }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
+    var dashboardReceivablesAging by remember { mutableStateOf(emptyList<com.gestiopro.app.data.local.ReceivableAgingRow>()) }
+    var dashboardPayablesAging by remember { mutableStateOf(emptyList<com.gestiopro.app.data.local.PayableAgingRow>()) }
     var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var productionBatches by remember { mutableStateOf(emptyList<ProductionBatchEntity>()) }
     var productionPageIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -875,6 +879,8 @@ catch (error: Exception) {
                 val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
+                    receivablesAging = dao.receivablesAging(today.toString()),
+                    payablesAging = dao.payablesAging(today.toString()),
                     customers = dao.allCustomers(),
                     products = dao.allProducts(),
                     suppliers = dao.allSuppliers(),
@@ -893,6 +899,8 @@ catch (error: Exception) {
                 )
             }
             summary = loaded.summary
+            dashboardReceivablesAging = loaded.receivablesAging
+            dashboardPayablesAging = loaded.payablesAging
             customers = loaded.customers
             products = loaded.products
             suppliers = loaded.suppliers
@@ -1301,6 +1309,55 @@ catch (error: Exception) {
                         item {
                             Text("Resumen de tu negocio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                             Text("Indicadores calculados a partir de tus operaciones registradas.", color = Muted, fontSize = 12.sp)
+                        }
+                        item {
+                            val today = LocalDate.now()
+                            val todayKey = today.toString()
+                            val receivableOverdue = dashboardReceivablesAging.filter { it.balanceCents > 0L && it.overdueDays > 0 }
+                            val receivableUpcoming = dashboardReceivablesAging.filter {
+                                it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
+                            }
+                            val payableOverdue = dashboardPayablesAging.filter { it.balanceCents > 0L && it.overdueDays > 0 }
+                            val payableUpcoming = dashboardPayablesAging.filter {
+                                it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
+                            }
+                            val alerts = listOf(
+                                Triple("Cobros vencidos", receivableOverdue.sumOf { it.balanceCents }, Pair(Color(0xFFFF6B6B), Section.RECEIVABLES)),
+                                Triple("Cobros por vencer", receivableUpcoming.sumOf { it.balanceCents }, Pair(Color(0xFF08CFFF), Section.RECEIVABLES)),
+                                Triple("Deudas vencidas", payableOverdue.sumOf { it.balanceCents }, Pair(Color(0xFFFF8A75), Section.PAYABLES)),
+                                Triple("Deudas por vencer", payableUpcoming.sumOf { it.balanceCents }, Pair(Color(0xFFFFC15A), Section.PAYABLES))
+                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(Color(0xFF0A1931), RoundedCornerShape(20.dp))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Alertas financieras", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                    Text("Toca una alerta para revisar y gestionar los saldos.", color = Muted, fontSize = 11.sp)
+                                }
+                                alerts.chunked(2).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        row.forEach { (label, amount, destination) ->
+                                            Surface(
+                                                onClick = { section = destination.second },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(15.dp),
+                                                color = Color(0xFF102541),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, destination.first.copy(alpha = 0.45f))
+                                            ) {
+                                                Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                    Text(label, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(money(amount), color = destination.first, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                                                    Text("Ver detalles  ›", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                                                }
+                                            }
+                                        }
+                                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                         item {
                             val activeProducts = products.filter { it.active }
