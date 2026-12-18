@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.AppointmentEntity
+import com.gestiopro.app.data.local.BusinessNoteEntity
 import com.gestiopro.app.data.local.CustomerEntity
 import com.gestiopro.app.data.local.ServiceEntity
 import com.gestiopro.app.data.local.GestionProDao
@@ -28,6 +29,10 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
     var appointments by remember { mutableStateOf(emptyList<AppointmentEntity>()) }
     var customers by remember { mutableStateOf(emptyList<CustomerEntity>()) }
     var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
+    var businessNotes by remember { mutableStateOf(emptyList<BusinessNoteEntity>()) }
+    var noteTitle by remember { mutableStateOf("") }
+    var noteContent by remember { mutableStateOf("") }
+    var noteReminderAt by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var dateTime by remember { mutableStateOf(LocalDateTime.now().plusHours(1).withSecond(0).format(formatter)) }
     var duration by remember { mutableStateOf("60") }
@@ -43,10 +48,17 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
 
     LaunchedEffect(refreshKey, showServicePicker) {
         try {
-            val result = withContext(Dispatchers.IO) { Triple(dao.allAppointments(), dao.allCustomers(), if (showServicePicker) dao.activeServices() else emptyList()) }
+            val result = withContext(Dispatchers.IO) {
+                Triple(
+                    dao.allAppointments(),
+                    dao.allCustomers(),
+                    dao.allServices() to dao.allBusinessNotes()
+                )
+            }
             appointments = result.first
             customers = result.second
-            services = result.third
+            services = if (showServicePicker) result.third.first.filter { it.active } else result.third.first
+            businessNotes = result.third.second
         } catch (e: Exception) { error = e.message ?: "No se pudo cargar la agenda." }
     }
 
@@ -131,7 +143,43 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 error?.let { Text(it, color = Color(0xFFFF526D), fontSize = 12.sp) }
             }
         }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("Nueva anotación o compromiso", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
+                OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(noteContent, { noteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Fecha de recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Button(onClick = {
+                    try {
+                        require(noteTitle.isNotBlank()) { "Escribe el título de la anotación." }
+                        require(noteContent.isNotBlank()) { "Escribe el detalle o seguimiento." }
+                        val reminder = noteReminderAt.trim().takeIf { it.isNotBlank() }?.let { LocalDateTime.parse(it, formatter).toString() }
+                        val now = LocalDateTime.now().toString()
+                        val note = BusinessNoteEntity(UUID.randomUUID().toString(), null, null, noteTitle.trim(), noteContent.trim(), reminder, now, now)
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { dao.insertBusinessNote(note) }
+                                noteTitle = ""; noteContent = ""; noteReminderAt = ""
+                                notice = "Anotación guardada. No se ha generado ninguna venta ni movimiento de caja."
+                                error = null
+                                onChanged()
+                            } catch (e: Exception) { error = e.message ?: "No se pudo guardar la anotación." }
+                        }
+                    } catch (e: Exception) { error = e.message ?: "Revisa los datos de la anotación." }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Guardar anotación") }
+            }
+        }
         Text("Citas registradas: " + appointments.size, color = Color.White, fontWeight = FontWeight.Bold)
+        Text("Anotaciones y recordatorios: " + businessNotes.size, color = Color.White, fontWeight = FontWeight.Bold)
+        businessNotes.forEach { note ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(note.title, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(note.content, color = Color(0xFFAFC7E8), fontSize = 13.sp)
+                    note.reminderAt?.let { Text("Recordatorio: " + it.replace('T', ' '), color = Color(0xFF16D9FF), fontSize = 12.sp) }
+                }
+            }
+        }
         appointments.forEach { a ->
             var editedNotes by remember(a.id, a.notes) { mutableStateOf(a.notes) }
             val customerName = customers.firstOrNull { it.id == a.customerId }?.name ?: "Sin cliente"
