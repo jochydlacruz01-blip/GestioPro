@@ -348,6 +348,8 @@ private fun GestionProApp(
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportAuxiliariesExpanded by rememberSaveable { mutableStateOf(false) }
     var expenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var voidedExpenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var salesTotal by remember { mutableIntStateOf(0) }
@@ -3141,16 +3143,27 @@ catch (failure: Exception) {
                         }
                         item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
                         item { Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Desglose por medios de pago", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Consulta efectivo, transferencias y operaciones históricas sin clasificar.", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { reportBreakdownsExpanded = !reportBreakdownsExpanded }) {
+                                    Text(if (reportBreakdownsExpanded) "Ocultar" else "Ver detalle", color = Blue)
+                                }
+                            }
+                        }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
                         item { Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
                         item { Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
-                        item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
-                        item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
                         item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
                         item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
                         item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
-                        item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
                         item {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
@@ -3263,6 +3276,18 @@ catch (error: Exception) {
                                 OutlinedButton(onClick = { restorePassword = ""; showRestorePasswordDialog = true }, enabled = !transferBusy, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB58AFF).copy(alpha = 0.78f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD0B5FF)), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 13.dp)) { Text("Restaurar respaldo", fontWeight = FontWeight.Bold, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             }
                         }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Auxiliares y antigüedad de cartera", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Inventario, cuentas por cobrar y cuentas por pagar.", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { reportAuxiliariesExpanded = !reportAuxiliariesExpanded }) {
+                                    Text(if (reportAuxiliariesExpanded) "Ocultar" else "Ver detalle", color = Blue)
+                                }
+                            }
+                        }
+                        if (reportAuxiliariesExpanded) {
                         item {
                             ReportSectionHeader("Auxiliar de movimientos de inventario")
                             Text("Entradas y salidas registradas en el historial real de inventario, dentro del rango seleccionado.", color = Muted, fontSize = 12.sp)
@@ -3392,6 +3417,7 @@ catch (error: Exception) {
                             }
                         }
 
+                        }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Historial de cierres · ${closingHistory.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
