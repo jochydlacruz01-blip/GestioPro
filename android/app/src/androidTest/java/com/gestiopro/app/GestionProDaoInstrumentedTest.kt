@@ -6911,6 +6911,54 @@ class GestionProDaoInstrumentedTest {
         assertEquals("product-2", dao.recentlySoldProducts(1).single().id)
     }
 
+    @Test
+    fun mixedProductAndServiceSalePersistsBothDetailsAndOnlyDeductsProductInventory() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 3_000L))
+        dao.insertService(ServiceEntity(
+            id = "mixed-sale-service",
+            name = "Instalación",
+            category = "Servicio",
+            description = "Instalación a domicilio",
+            priceCents = 5_000L,
+            estimatedCostCents = 2_000L,
+            durationMinutes = 60,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+
+        val saleId = "mixed-product-service-sale"
+        val sale = sale(saleId, 16_000L).copy(createdAt = timestamp)
+        val productLine = saleLine(saleId)
+        val serviceLine = SaleServiceLineEntity(
+            id = "mixed-service-line",
+            saleId = saleId,
+            serviceId = "mixed-sale-service",
+            description = "Instalación",
+            quantityMilliUnits = 1_000L,
+            unitPriceCents = 6_000L,
+            lineTotalCents = 6_000L,
+            unitCostCents = 2_000L
+        )
+
+        dao.createSaleWithInitialPaymentIdempotent(
+            idempotencyKey = saleId,
+            sale = sale,
+            lines = listOf(productLine),
+            initialPaymentCents = 16_000L,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo",
+            serviceLines = listOf(serviceLine)
+        )
+
+        assertEquals(16_000L, dao.saleById(saleId)?.totalCents)
+        assertEquals(1, dao.saleLinesForSale(saleId).size)
+        assertEquals(1, dao.saleServiceLinesForSale(saleId).size)
+        assertEquals(2_000L, dao.findProduct("product-1")?.stockMilliUnits)
+        assertEquals(16_000L, dao.paymentsForSale(saleId).sumOf { it.amountCents })
+        assertEquals(5_000L, dao.serviceById("mixed-sale-service")?.priceCents)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
