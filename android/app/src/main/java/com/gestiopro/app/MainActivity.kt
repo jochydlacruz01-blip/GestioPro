@@ -4836,7 +4836,8 @@ private fun BarcodeScanButton(
     onProductFound: (ProductEntity) -> Unit,
     onUnknownCode: (String) -> Unit,
     modifier: Modifier = Modifier,
-    selectedProduct: ProductEntity? = null
+    selectedProduct: ProductEntity? = null,
+    requireSelectionForScan: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -4917,7 +4918,7 @@ private fun BarcodeScanButton(
                     }
                 }
             },
-            enabled = !scanning && (selectedProduct != null || onUnknownCode != null),
+            enabled = !scanning && (!requireSelectionForScan || selectedProduct != null),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
@@ -5524,6 +5525,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         error = "Selecciona primero el producto al que pertenece el código $code."
                                     },
                                     selectedProduct = selected,
+                                    requireSelectionForScan = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
