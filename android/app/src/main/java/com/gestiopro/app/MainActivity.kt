@@ -6091,10 +6091,10 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
         },
         onUnknownCode = { error = "No existe un producto activo con el código $it." }
     )
-    CollapsibleEditorCard("Ajustar inventario", "Escanea un producto para abrir este ajuste ya seleccionado, o despliega el formulario para elegirlo manualmente. Las compras y ventas actualizan existencias automáticamente.", editorExpanded, { editorExpanded = it }) {
+    CollapsibleEditorCard("Ajustar inventario", "Usa esto para corregir existencias iniciales, pérdidas o diferencias de conteo. También puedes escanear el producto. Las compras y ventas actualizan el stock automáticamente.", editorExpanded, { editorExpanded = it }) {
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(selected?.let { "${it.name} · Stock: ${quantity(it.stockMilliUnits)}" } ?: if (products.isEmpty()) "Registra primero un producto" else "Elegir producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 products.forEach { product ->
@@ -6107,11 +6107,11 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Entrada") })
-            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Salida") })
+            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Sumar stock") })
+            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Restar stock") })
         }
-        Field("Cantidad *", amount, { amount = it }, KeyboardType.Decimal)
-        Field("Motivo del ajuste *", reason, { reason = it })
+        Field(if (increase) "Unidades que vas a sumar *" else "Unidades que vas a restar *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Motivo (ej. conteo, daño o pérdida) *", reason, { reason = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = selected != null && amount.isNotBlank() && reason.isNotBlank() && !busy, onClick = {
             busy = true
@@ -6129,7 +6129,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
 catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Guardando…" else "Guardar ajuste", fontWeight = FontWeight.Bold) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Aplicando…" else "Aplicar cambio de stock", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
