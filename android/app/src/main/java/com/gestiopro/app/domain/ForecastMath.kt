@@ -48,25 +48,34 @@ data class InventoryHealth(
     val healthyProducts: Int,
     val lowStockProducts: Int,
     val outOfStockProducts: Int,
+    val notEvaluatedProducts: Int,
     val healthyPercent: Int
 )
 
 /**
- * Counts low-stock and out-of-stock products separately. The percentage represents
- * products above their reorder point, not simply products with a positive balance.
+ * Keeps products without positive net demand in the selected demand window out of
+ * the "healthy" category. No sales history is not evidence that stock is sufficient.
+ * Out-of-stock products remain evaluated because zero stock is always actionable.
  */
 fun calculateInventoryHealth(
     activeProductCount: Int,
     lowStockProductCount: Int,
-    outOfStockProductCount: Int
+    outOfStockProductCount: Int,
+    notEvaluatedProductCount: Int = 0
 ): InventoryHealth {
     require(activeProductCount >= 0)
-    require(lowStockProductCount >= 0 && outOfStockProductCount >= 0)
-    require(lowStockProductCount.toLong() + outOfStockProductCount.toLong() <= activeProductCount.toLong())
-    val healthy = activeProductCount - lowStockProductCount - outOfStockProductCount
-    val percent = if (activeProductCount == 0) 0 else
-        (healthy.toLong() * 100L / activeProductCount.toLong()).toInt()
-    return InventoryHealth(healthy, lowStockProductCount, outOfStockProductCount, percent)
+    require(lowStockProductCount >= 0 && outOfStockProductCount >= 0 && notEvaluatedProductCount >= 0)
+    require(
+        lowStockProductCount.toLong() + outOfStockProductCount.toLong() +
+            notEvaluatedProductCount.toLong() <= activeProductCount.toLong()
+    )
+    val evaluated = activeProductCount - notEvaluatedProductCount
+    val healthy = evaluated - lowStockProductCount - outOfStockProductCount
+    val percent = if (evaluated == 0) 0 else
+        (healthy.toLong() * 100L / evaluated.toLong()).toInt()
+    return InventoryHealth(
+        healthy, lowStockProductCount, outOfStockProductCount, notEvaluatedProductCount, percent
+    )
 }
 
 /**
