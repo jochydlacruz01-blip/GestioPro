@@ -8145,14 +8145,14 @@ private fun PanelCard(title: String, detail: String) {
     val normalizedTitle = title.lowercase(Locale.ROOT)
     val accent = when {
         "venta" in normalizedTitle || "cobro" in normalizedTitle -> Color(0xFF29C7F2)
-        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Gold
         "inventario" in normalizedTitle || "producto" in normalizedTitle -> Color(0xFF35D4C5)
         "cliente" in normalizedTitle || "cobrar" in normalizedTitle -> Gold
         "gasto" in normalizedTitle || "pagar" in normalizedTitle -> Gold
         "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Blue
         "efectivo" in normalizedTitle || "flujo" in normalizedTitle || "banco" in normalizedTitle -> Color(0xFF54C7FF)
-        "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
-        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Gold
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Blue
         "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Blue
         else -> Blue
     }
