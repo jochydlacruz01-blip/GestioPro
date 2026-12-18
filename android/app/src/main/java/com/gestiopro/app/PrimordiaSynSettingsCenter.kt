@@ -2,6 +2,8 @@ package com.gestiopro.app
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,10 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -106,12 +116,20 @@ private fun SettingsGroup(
     description: String,
     content: @Composable () -> Unit
 ) {
+    // Keep the main business controls visible while secondary groups start compact.
+    // rememberSaveable preserves the user's choice through recomposition and rotation.
+    var expanded by rememberSaveable(title) {
+        mutableStateOf(title == "MÓDULOS DEL NEGOCIO")
+    }
+
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
-        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.38f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = if (expanded) 0.48f else 0.28f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (expanded) 4.dp else 2.dp)
     ) {
         Column(
             modifier = Modifier
@@ -124,11 +142,27 @@ private fun SettingsGroup(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleSmall)
-                Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(title, color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleSmall)
+                    Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "Contraer sección" else "Expandir sección",
+                    tint = Color(0xFF08DFFF)
+                )
             }
-            content()
+            if (expanded) content()
         }
     }
 }
