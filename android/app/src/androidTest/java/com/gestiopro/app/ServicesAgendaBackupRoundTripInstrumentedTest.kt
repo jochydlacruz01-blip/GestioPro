@@ -140,6 +140,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
             ModuleFeatureSettingsEntity(
                 servicesEnabled = true,
                 agendaEnabled = false,
+                agendaMode = "GENERAL",
                 updatedAt = timestamp
             )
         )
@@ -281,6 +282,7 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         assertEquals("default", restoredFlags!!.id)
         assertEquals(true, restoredFlags.servicesEnabled)
         assertEquals(false, restoredFlags.agendaEnabled)
+        assertEquals("GENERAL", restoredFlags.agendaMode)
         assertEquals(timestamp, restoredFlags.updatedAt)
     }
 }
