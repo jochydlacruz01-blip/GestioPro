@@ -873,7 +873,7 @@ class RestoreRecoveryInstrumentedTest {
                 android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
             )
             try {
-                restoreFeatureTable.execSQL("CREATE TABLE services (id TEXT PRIMARY KEY)")
+                restoreFeatureTable.execSQL("CREATE TABLE services (id TEXT PRIMARY KEY, categoryId TEXT)")
             } finally {
                 restoreFeatureTable.close()
             }
