@@ -5037,7 +5037,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     ) {
                                         Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Servicios · ${services.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (services.isEmpty()) "Sin servicios" else "Agregar servicio · ${services.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 OutlinedTextField(
