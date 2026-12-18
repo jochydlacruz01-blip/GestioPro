@@ -3363,6 +3363,7 @@ catch (failure: Exception) {
                         }
 
 
+                        item { ReportSectionHeader("Indicadores clave del período") }
                         item {
                             val wideFinancialCards = LocalConfiguration.current.screenWidthDp >= 600
                             if (wideFinancialCards) {
@@ -3396,6 +3397,7 @@ catch (failure: Exception) {
                                 }
                             }
                         }
+                        item { ReportSectionHeader("Conciliación y resultados") }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
