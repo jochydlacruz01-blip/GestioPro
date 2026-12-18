@@ -46,8 +46,8 @@ internal fun IntelligentSalesProductCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
         shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
+        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.26f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(if (compact) 9.dp else 8.dp),
@@ -78,7 +78,7 @@ internal fun IntelligentSalesProductCard(
             }
             Text(
                 formattedPrice,
-                color = Color(0xFFFFA62B),
+                color = Color(0xFFF3C65F),
                 fontSize = if (compact) 16.sp else 15.sp,
                 fontWeight = FontWeight.ExtraBold
             )
