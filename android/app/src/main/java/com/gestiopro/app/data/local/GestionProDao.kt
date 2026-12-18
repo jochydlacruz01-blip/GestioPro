@@ -258,6 +258,29 @@ abstract class GestionProDao {
     @Query("SELECT productId FROM product_barcodes WHERE barcode = :barcode COLLATE NOCASE LIMIT 1")
     abstract suspend fun productIdForBarcode(barcode: String): String?
 
+    /**
+     * Learns a newly received unit barcode for an already selected product.
+     * It never changes stock or creates a purchase; the purchase transaction remains
+     * the single source of truth for inventory quantities.
+     */
+    @Transaction
+    open suspend fun associatePurchaseBarcode(productId: String, barcode: String) {
+        val normalized = barcode.trim()
+        require(normalized.isNotEmpty()) { "El código leído está vacío." }
+        val product = findProduct(productId)
+            ?: throw IllegalArgumentException("El producto seleccionado ya no existe.")
+        require(product.active) { "El producto está archivado y no puede recibir códigos nuevos." }
+        val existingProductId = productIdForBarcode(normalized)
+        require(existingProductId == null || existingProductId == productId) {
+            "El código $normalized ya pertenece a otro producto. No se realizó ningún cambio."
+        }
+        if (existingProductId == null) {
+            insertProductBarcode(
+                ProductBarcodeEntity(normalized, productId, java.time.LocalDateTime.now().toString())
+            )
+        }
+    }
+
     /** Creates a product and records its opening stock as an auditable inventory movement. */
     @Transaction
     open suspend fun createProductWithOpeningStock(product: ProductEntity, additionalBarcodes: List<String> = emptyList()) {
