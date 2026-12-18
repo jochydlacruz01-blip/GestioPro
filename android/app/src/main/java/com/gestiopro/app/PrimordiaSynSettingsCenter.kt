@@ -21,6 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +170,27 @@ private fun SettingsGroup(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val groupIcon = when (title) {
+                    "MÓDULOS DEL NEGOCIO" -> Icons.Filled.Build
+                    "FORMAS DE TRABAJAR" -> Icons.Filled.Settings
+                    else -> Icons.Filled.Security
+                }
+                Box(
+                    modifier = Modifier
+                        .background(
+                            Brush.linearGradient(listOf(Color(0xFF087EAC), Color(0xFF543A9B))),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = groupIcon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
