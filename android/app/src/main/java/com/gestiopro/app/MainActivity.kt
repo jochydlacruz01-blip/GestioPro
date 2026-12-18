@@ -5413,6 +5413,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 )
                             }
                             Field(if (isSale) "Cantidad a vender" else "Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            val linePreview = if (isSale) runCatching {
+                                com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
+                            }.getOrNull() else null
                             if (isSale) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
@@ -5433,9 +5436,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     ) { Text("+ 1 unidad") }
                                 }
                                 Field("Precio de venta por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
-                                val linePreview = runCatching {
-                                    com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
-                                }.getOrNull()
                                 if (linePreview != null && selected != null) {
                                     Text("Importe de esta línea: ${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
