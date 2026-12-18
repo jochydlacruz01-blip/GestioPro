@@ -4835,7 +4835,8 @@ private fun BarcodeScanButton(
     dao: GestionProDao,
     onProductFound: (ProductEntity) -> Unit,
     onUnknownCode: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedProduct: ProductEntity? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -4854,7 +4855,17 @@ private fun BarcodeScanButton(
                     dao.findActiveProductByBarcode(normalizedCode)
                 }
                 if (product != null) {
-                    onProductFound(product)
+                    if (selectedProduct != null && product.id != selectedProduct.id) {
+                        scanError = "Este código ya pertenece a ${product.name}, no a ${selectedProduct.name}."
+                    } else {
+                        onProductFound(selectedProduct ?: product)
+                        scanError = null
+                    }
+                } else if (selectedProduct != null) {
+                    withContext(Dispatchers.IO) {
+                        dao.associatePurchaseBarcode(selectedProduct.id, normalizedCode)
+                    }
+                    onProductFound(selectedProduct)
                     scanError = null
                 } else {
                     onUnknownCode(normalizedCode)
@@ -4906,14 +4917,14 @@ private fun BarcodeScanButton(
                     }
                 }
             },
-            enabled = !scanning,
+            enabled = !scanning && (selectedProduct != null || onUnknownCode != null),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
         ) {
             Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text(if (scanning) "Abriendo lector…" else "Escanear con cámara")
+            Text(if (scanning) "Abriendo lector…" else if (selectedProduct != null) "Escanear unidad de este producto" else "Escanear con cámara")
         }
         if (scanError != null) Text(scanError!!, color = Red, fontSize = 12.sp)
     }
@@ -5016,9 +5027,15 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         try {
             val unitPrice = if (isSale) product.priceCents else product.costCents
             cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
-            productId = ""
+            if (isSale) {
+                productId = ""
+                priceText = ""
+            } else {
+                // Keep the selected purchase product ready for the next unit scan.
+                productId = product.id
+                priceText = BigDecimal.valueOf(product.costCents, 2).toPlainString()
+            }
             qtyText = "1"
-            priceText = ""
             productExpanded = false
             productSearchQuery = ""
             error = null
@@ -5224,18 +5241,6 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         }
                                     }
                                 }
-                            }
-                            if (!isSale) {
-                                BarcodeScanButton(
-                                    products = products,
-                                    dao = dao,
-                                    onProductFound = { addScannedProduct(it) },
-                                    onUnknownCode = { code ->
-                                        productSearchQuery = code
-                                        productExpanded = true
-                                        error = "No existe un producto activo con el código $code. Puedes buscarlo o registrarlo en Inventario."
-                                    }
-                                )
                             }
                             OutlinedButton(
                                 onClick = { productSearchQuery = ""; productExpanded = true },
@@ -5506,6 +5511,25 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     "Seleccionado: ${selected.name} · Existencia: ${quantity(selected.stockMilliUnits)}",
                                     color = Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (!isSale) {
+                                val scannedUnits = cart.filter { it.product?.id == selected?.id }
+                                    .sumOf { it.quantityMilliUnits } / 1000L
+                                BarcodeScanButton(
+                                    products = products,
+                                    dao = dao,
+                                    onProductFound = { addScannedProduct(it) },
+                                    onUnknownCode = { code ->
+                                        error = "Selecciona primero el producto al que pertenece el código $code."
+                                    },
+                                    selectedProduct = selected,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    if (selected == null) "Selecciona el producto que recibiste; después escanea cada unidad." 
+                                    else "Producto listo · $scannedUnits unidad(es) en esta compra. Escanea el siguiente código.",
+                                    color = Muted, fontSize = 11.sp
                                 )
                             }
                             Field(if (isSale) "Cantidad a vender" else "Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
