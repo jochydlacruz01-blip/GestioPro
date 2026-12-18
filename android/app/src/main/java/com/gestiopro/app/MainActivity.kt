@@ -5349,7 +5349,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             }
                             if (selected != null) {
                                 Text(
-                                    "Seleccionado: \${selected.name} · Existencia: \${quantity(selected.stockMilliUnits)}",
+                                    "Seleccionado: ${selected.name} · Existencia: ${quantity(selected.stockMilliUnits)}",
                                     color = Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis
                                 )
@@ -5379,10 +5379,10 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
                                 }.getOrNull()
                                 if (linePreview != null && selected != null) {
-                                    Text("Importe de esta línea: \${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    Text("Importe de esta línea: ${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
                             } else {
-                                Field("Costo unitario (\${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                                Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
                             }
                             Button(
                                 enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(),
