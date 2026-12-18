@@ -5000,7 +5000,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     shape = RoundedCornerShape(14.dp)
                                 )
                                 Text(
-                                    "${filteredProducts.size} producto(s) disponibles · toca una tarjeta para agregar",
+                                    "${filteredProducts.size} producto(s) disponibles · toca uno para preparar la venta",
                                     color = Muted,
                                     fontSize = 11.sp
                                 )
@@ -5033,7 +5033,16 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 formattedStock = quantity(product.stockMilliUnits),
                                                 formattedMargin = money(product.priceCents - product.costCents),
                                                 compact = phoneLayout,
-                                                onAdd = { addScannedProduct(product) }
+                                                onAdd = {
+                                                    if (isSale) {
+                                                        productId = product.id
+                                                        qtyText = "1"
+                                                        priceText = BigDecimal.valueOf(product.priceCents, 2).toPlainString()
+                                                        error = null
+                                                    } else {
+                                                        addScannedProduct(product)
+                                                    }
+                                                }
                                             )
                                         }
                                     }
@@ -5052,7 +5061,16 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     ) {
                                         suggestedProducts.forEach { recent ->
                                             AssistChip(
-                                                onClick = { addScannedProduct(recent) },
+                                                onClick = {
+                                                    if (isSale) {
+                                                        productId = recent.id
+                                                        qtyText = "1"
+                                                        priceText = BigDecimal.valueOf(recent.priceCents, 2).toPlainString()
+                                                        error = null
+                                                    } else {
+                                                        addScannedProduct(recent)
+                                                    }
+                                                },
                                                 label = {
                                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                                         Text(recent.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -5072,7 +5090,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
                             ) {
-                                Text(selected?.name ?: if (isSale) "Ajuste manual · producto, cantidad y precio" else "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(selected?.name ?: if (isSale) "Elegir producto para preparar venta" else "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             if (productExpanded) {
                                 androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
@@ -5326,16 +5344,66 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                                    Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
-                            Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
-                            Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
-                                try {
-                                    val qty = milli(qtyText); val price = cents(priceText)
-                                    cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
-                                    productId = ""; qtyText = "1"; priceText = ""; error = null
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
-                            }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                                                                        if (isSale) {
+                                Text("1. Selecciona un producto · 2. Ajusta cantidad y precio · 3. Agrégalo al carrito", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                            if (selected != null) {
+                                Text(
+                                    "Seleccionado: \${selected.name} · Existencia: \${quantity(selected.stockMilliUnits)}",
+                                    color = Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Field(if (isSale) "Cantidad a vender" else "Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                            if (isSale) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
+                                            qtyText = quantity((current - 1000L).coerceAtLeast(1000L))
+                                        },
+                                        enabled = selected != null, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) { Text("− 1 unidad") }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
+                                            qtyText = quantity(Math.addExact(current, 1000L))
+                                        },
+                                        enabled = selected != null, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) { Text("+ 1 unidad") }
+                                }
+                                Field("Precio de venta por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
+                                val linePreview = runCatching {
+                                    com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
+                                }.getOrNull()
+                                if (linePreview != null && selected != null) {
+                                    Text("Importe de esta línea: \${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Field("Costo unitario (\${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                            }
+                            Button(
+                                enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(),
+                                onClick = {
+                                    try {
+                                        val qty = milli(qtyText)
+                                        val price = cents(priceText)
+                                        cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
+                                        productId = ""
+                                        qtyText = "1"
+                                        priceText = ""
+                                        error = null
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                    catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                            ) {
+                                Text(if (isSale) "Agregar producto al carrito" else "Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                 }
                 Surface(
                         modifier = Modifier.fillMaxWidth(),
