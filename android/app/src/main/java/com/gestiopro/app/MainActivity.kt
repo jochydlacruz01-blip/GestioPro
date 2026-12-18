@@ -1277,7 +1277,7 @@ catch (error: Exception) {
                                 Row(
                                     Modifier.fillMaxWidth().background(
                                         androidx.compose.ui.graphics.Brush.linearGradient(
-                                            listOf(Color(0xFF07152F), Color(0xFF0B3C78), Color(0xFF211052))
+                                            listOf(Color(0xFF061426), Color(0xFF0B3158), Color(0xFF06445A))
                                         )
                                     ).padding(horizontal = if (compactWelcome) 14.dp else 18.dp, vertical = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1305,7 +1305,7 @@ catch (error: Exception) {
                                     }
                                     Box(
                                         Modifier.size(if (compactWelcome) 44.dp else 52.dp).background(
-                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFF8A42FF))),
+                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFFF3C65F))),
                                             RoundedCornerShape(16.dp)
                                         ),
                                         contentAlignment = Alignment.Center
