@@ -5885,7 +5885,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
                                     }
                                 } finally { busy = false } }
-                            }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta" else "Guardar compra", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) }
+                            }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${money(totalPreview)}" else "Guardar compra · ${money(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
                 }
             }
