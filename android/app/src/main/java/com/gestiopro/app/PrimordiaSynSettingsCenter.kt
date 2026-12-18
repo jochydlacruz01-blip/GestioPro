@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.gestiopro.app.data.local.ModuleFeatureSettingsEntity
+import java.time.LocalDateTime
 
 /**
  * Centro de personalización visual. It deliberately changes only the existing
@@ -45,7 +47,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PrimordiaSynSettingsCenter(
     profile: BusinessProfile,
+    moduleSettings: ModuleFeatureSettingsEntity,
     onProfileChange: (BusinessProfile) -> String?,
+    onModuleSettingsChange: (ModuleFeatureSettingsEntity) -> String?,
     modifier: Modifier = Modifier
 ) {
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -73,8 +77,36 @@ fun PrimordiaSynSettingsCenter(
 
         SettingsGroup(
             title = "MÓDULOS DEL NEGOCIO",
-            description = "Organiza qué áreas aparecen disponibles en tu sistema."
+            description = "Activa los módulos que utiliza tu negocio y elige cómo organizar tus citas."
         ) {
+            SettingsToggle(
+                title = "Servicios",
+                description = "Activa el catálogo de servicios para organizar y facturar servicios desde Ventas. Desactivarlo conserva su historial.",
+                checked = moduleSettings.servicesEnabled,
+                onCheckedChange = {
+                    saveError = onModuleSettingsChange(moduleSettings.copy(servicesEnabled = it, updatedAt = LocalDateTime.now().toString()))
+                }
+            )
+            SettingsToggle(
+                title = "Agenda",
+                description = "Activa o desactiva citas, compromisos y recordatorios. Desactivarla no elimina ningún registro.",
+                checked = moduleSettings.agendaEnabled,
+                onCheckedChange = {
+                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaEnabled = it, updatedAt = LocalDateTime.now().toString()))
+                }
+            )
+            if (moduleSettings.agendaEnabled) {
+                Text("¿Cómo deseas utilizar Agenda?", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                SettingsModeOption("Agenda independiente", "Citas, reuniones y compromisos sin depender del catálogo de servicios.", moduleSettings.agendaMode == "GENERAL") {
+                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaMode = "GENERAL", updatedAt = LocalDateTime.now().toString()))
+                }
+                SettingsModeOption("Agenda de servicios", "Organiza citas vinculadas a los servicios de tu negocio.", moduleSettings.agendaMode == "SERVICES") {
+                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaMode = "SERVICES", updatedAt = LocalDateTime.now().toString()))
+                }
+                SettingsModeOption("Ambas modalidades", "Combina citas de servicios con reuniones, pendientes y compromisos generales.", moduleSettings.agendaMode == "BOTH") {
+                    saveError = onModuleSettingsChange(moduleSettings.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString()))
+                }
+            }
             SettingsToggle(
                 title = "Producción propia",
                 description = "Muestra u oculta el área de producción. Desactivarla no elimina recetas ni registros.",
@@ -102,7 +134,7 @@ fun PrimordiaSynSettingsCenter(
 
         SettingsGroup(
             title = "FORMAS DE TRABAJAR",
-            description = "Usa las opciones actuales dentro de cada módulo; aquí no activamos funciones que todavía no tienen un ajuste independiente."
+            description = "Configura la forma de organizar las citas sin mezclar la agenda con los movimientos financieros."
         ) {
             SettingsInfoRow(
                 title = "Ventas y compras",
@@ -226,6 +258,33 @@ private fun SettingsToggle(
             Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsModeOption(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) Color(0xFF123D62) else Color(0xFF071226),
+                RoundedCornerShape(13.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.material3.RadioButton(selected = selected, onClick = onClick)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
