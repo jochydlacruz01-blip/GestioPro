@@ -1170,7 +1170,7 @@ catch (error: Exception) {
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
                                 "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ) + listOf("Producción propia" to Section.PRODUCTION, "Ayuda y soporte" to Section.HELP)
+                            ) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()) + listOf("Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
                                 val menuIcon = when (destination) {
                                     Section.CUSTOMERS -> Icons.Filled.People
@@ -2651,7 +2651,23 @@ catch (error: Exception) {
                         }
                     }
                     Section.BUSINESS_PROFILE -> {
-                        item { ReportSectionHeader("Perfil y configuración del negocio") }
+                        item { ReportSectionHeader("Personaliza tu PrimordiaSyn") }
+                        item {
+                            PrimordiaSynSettingsCenter(
+                                profile = businessProfile,
+                                onProfileChange = { updated ->
+                                    updated.save(context)
+                                    businessProfile = updated
+                                    message = if (updated.productionModuleEnabled) {
+                                        "Producción propia activada."
+                                    } else {
+                                        "Producción propia ocultada. Tus recetas y registros se conservan."
+                                    }
+                                    failure = null
+                                }
+                            )
+                        }
+                        item { ReportSectionHeader("Datos del negocio") }
                         item {
                             BusinessProfileEditor(profile = businessProfile, currencyChangeAllowed = currencyChangeAllowed) { updated ->
                                 require(currencyChangeAllowed || updated.currencyCode == businessProfile.currencyCode) { "No se puede cambiar la moneda después de registrar operaciones." }
