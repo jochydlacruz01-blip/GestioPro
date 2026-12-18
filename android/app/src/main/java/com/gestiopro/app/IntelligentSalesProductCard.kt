@@ -46,8 +46,8 @@ internal fun IntelligentSalesProductCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
         shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
-        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.48f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
+        border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.28f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(if (compact) 9.dp else 8.dp),
@@ -71,14 +71,14 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "SKU · ${product.sku.ifBlank { "Sin código" }}",
                     color = Color(0xFFAFC7E8),
-                    fontSize = 8.sp,
+                    fontSize = 9.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
                 formattedPrice,
-                color = Color(0xFFFFA62B),
+                color = Color(0xFFF3C65F),
                 fontSize = if (compact) 16.sp else 15.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -128,7 +128,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "PREPARAR VENTA",
                     color = Color(0xFFE8F7FF),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
