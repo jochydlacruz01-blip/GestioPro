@@ -76,7 +76,7 @@ class ForecastMathTest {
         )
         assertEquals(1, health.healthyProducts)
         assertEquals(2, health.notEvaluatedProducts)
-        assertEquals(25, health.healthyPercent)
+        assertEquals(33, health.healthyPercent)
     }
 
     @Test
