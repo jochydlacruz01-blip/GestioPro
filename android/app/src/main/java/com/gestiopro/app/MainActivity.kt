@@ -648,8 +648,8 @@ catch (error: Exception) {
                                     "Efectivo disponible" to if (freshReport.cashOpeningConfigured) money(freshReport.cashAvailableCents) else "No configurado",
                                     "Utilidad bruta estimada" to if (freshProfit.profitReliable) money(freshProfit.grossProfitCents) else "No disponible",
                                     "Resultado después de gastos registrados" to if (freshProfit.profitReliable) money(calculateOperatingResultCents(freshProfit.grossProfitCents, freshReport.expensesCents)) else "No disponible",
-                                    "Saldo actual por cobrar" to money(freshReport.receivablesCents),
-                                    "Saldo actual por pagar" to money(freshReport.payablesCents)
+                                    "Saldo por cobrar al cierre del período" to money(freshReport.receivablesCents),
+                                    "Saldo por pagar al cierre del período" to money(freshReport.payablesCents)
                                 )
                                 rows.forEach { (label, value) ->
                                     val labelLines = wrapPdfReportText(label, 330f) { paint.measureText(it) }
@@ -668,7 +668,7 @@ catch (error: Exception) {
                                 y += 18f
                                 paint.textSize = 9f
                                 summaryPage.canvas.drawText("El resultado tras gastos no incluye impuestos ni costos no registrados.", 40f, y, paint)
-                                summaryPage.canvas.drawText("Los saldos por cobrar y pagar reflejan la situación actual.", 40f, y + 14f, paint)
+                                summaryPage.canvas.drawText("Los saldos por cobrar y pagar corresponden al cierre del último día seleccionado.", 40f, y + 14f, paint)
                                 document.finishPage(summaryPage)
 
                                 var offset = 0
