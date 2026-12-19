@@ -2762,7 +2762,15 @@ class GestionProDaoInstrumentedTest {
             dao.insertSale(sale("return-page-sale-$index", 1_000L).copy(
                 createdAt = "2026-01-%02dT10:00:00".format((index % 28) + 1)
             ))
-            dao.insertPurchase(purchase("return-page-purchase-$index", 1_000L).copy(
+            dao.insertPurchase(PurchaseEntity(
+                id = "return-page-purchase-$index",
+                supplierId = null,
+                subtotalCents = 1_000L,
+                discountCents = 0L,
+                totalCents = 1_000L,
+                paidCents = 0L,
+                balanceCents = 1_000L,
+                status = "pending",
                 createdAt = "2026-01-%02dT10:00:00".format((index % 28) + 1)
             ))
         }
