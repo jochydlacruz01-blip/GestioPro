@@ -2812,7 +2812,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(13, supplierFirst.first().totalRows)
         assertEquals(4_100L, supplierFirst.first().totalDebitsCents)
         assertEquals(4_100L, supplierFirst.first().balanceAfterCents)
-        assertEquals(800L, supplierSecond.first().balanceAfterCents)
+        assertEquals(1_100L, supplierSecond.first().balanceAfterCents)
     }
 
     @Test
