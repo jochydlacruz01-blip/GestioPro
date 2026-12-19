@@ -2542,7 +2542,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true), defaultSaleEntryMode = businessProfile.defaultSaleEntryMode { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2689,7 +2689,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             }
                         }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao()), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
