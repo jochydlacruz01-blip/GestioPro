@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
+import androidx.room.withTransaction
 import android.app.KeyguardManager
 import android.content.Intent
 import android.provider.Settings
@@ -620,25 +621,26 @@ catch (error: Exception) {
                     try {
                         withContext(Dispatchers.IO) {
                             val (startDate, endDate) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
-                            val dao = database.gestionProDao()
-                            // Re-read both totals for the exact date range being exported.
-                            // UI state may still contain the previous range while its reload is running.
-                            val freshReport = dao.periodReport(startDate, endDate)
-                            val freshProfit = dao.periodProfit(startDate, endDate)
-                            context.contentResolver.openOutputStream(uri)?.use { output ->
-                                writePeriodReportPdf(
-                                    outputStream = output,
-                                    selectedStartDate = selectedStartDate,
-                                    selectedEndDate = selectedEndDate,
-                                    report = freshReport,
-                                    profit = freshProfit,
-                                    currencyCode = BusinessCurrency.code,
-                                    money = { cents -> money(cents) },
-                                    transactionPage = { pageSize, offset ->
-                                        dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
-                                    }
-                                )
-                            } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                            database.withTransaction {
+                                val dao = database.gestionProDao()
+                                // Summary, profit and every detail page share one SQLite read snapshot.
+                                val freshReport = dao.periodReport(startDate, endDate)
+                                val freshProfit = dao.periodProfit(startDate, endDate)
+                                context.contentResolver.openOutputStream(uri)?.use { output ->
+                                    writePeriodReportPdf(
+                                        outputStream = output,
+                                        selectedStartDate = selectedStartDate,
+                                        selectedEndDate = selectedEndDate,
+                                        report = freshReport,
+                                        profit = freshProfit,
+                                        currencyCode = BusinessCurrency.code,
+                                        money = { cents -> money(cents) },
+                                        transactionPage = { pageSize, offset ->
+                                            dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
+                                        }
+                                    )
+                                } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                            }
                         }
                         message = "Reporte PDF con resumen y detalle completo exportado correctamente."
                         failure = null
@@ -667,26 +669,28 @@ catch (error: Exception) {
                     try {
                         withContext(Dispatchers.IO) {
                             val (start, end) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
-                            val dao = database.gestionProDao()
-                            // Re-read summary and detail for one identical date range.
-                            val freshReport = dao.periodReport(start, end)
-                            val freshProfit = dao.periodProfit(start, end)
-                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
-                                var offset = 0
-                                var headerWritten = false
-                                while (true) {
-                                    val page = dao.periodTransactionsPage(start, end, 500, offset)
-                                    if (page.isEmpty()) {
-                                        if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
-                                        break
+                            database.withTransaction {
+                                val dao = database.gestionProDao()
+                                // Summary, profit and every detail page share one SQLite read snapshot.
+                                val freshReport = dao.periodReport(start, end)
+                                val freshProfit = dao.periodProfit(start, end)
+                                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
+                                    var offset = 0
+                                    var headerWritten = false
+                                    while (true) {
+                                        val page = dao.periodTransactionsPage(start, end, 500, offset)
+                                        if (page.isEmpty()) {
+                                            if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
+                                            break
+                                        }
+                                        writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
+                                        headerWritten = true
+                                        offset = Math.addExact(offset, page.size)
+                                        if (page.size < 500) break
                                     }
-                                    writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
-                                    headerWritten = true
-                                    offset = Math.addExact(offset, page.size)
-                                    if (page.size < 500) break
-                                }
-                            } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                                } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                            }
                         }
                         message = "Reporte CSV con resumen y detalle de operaciones exportado correctamente."
                         failure = null
@@ -709,26 +713,41 @@ catch (error: Exception) {
             transferScope.launch {
                 transferBusy = true
                 try {
-                    val rows = withContext(Dispatchers.IO) {
+                    val movementCount = withContext(Dispatchers.IO) {
                         val startDate = LocalDate.parse(start)
                         val endDate = LocalDate.parse(end)
                         require(!endDate.isBefore(startDate) && !endDate.isAfter(LocalDate.now())) {
                             "El rango del auxiliar de inventario no es válido."
                         }
-                        val freshRows = database.gestionProDao().inventoryMovementsReport(
-                            startDate.toString() + "T00:00:00",
-                            endDate.plusDays(1).toString() + "T00:00:00"
-                        )
-                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(inventoryMovementsCsv(freshRows, BusinessCurrency.code))
-                        } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
-                        freshRows
+                        val startInclusive = startDate.toString() + "T00:00:00"
+                        val endExclusive = endDate.plusDays(1).toString() + "T00:00:00"
+                        database.withTransaction {
+                            val dao = database.gestionProDao()
+                            val count = dao.inventoryMovementsReportCount(startInclusive, endExclusive, null)
+                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                                var offset = 0
+                                var headerWritten = false
+                                while (true) {
+                                    val page = dao.inventoryMovementsReportPage(
+                                        startInclusive, endExclusive, null, 500, offset
+                                    )
+                                    if (page.isEmpty()) {
+                                        if (!headerWritten) writer.write(inventoryMovementsCsv(emptyList(), BusinessCurrency.code))
+                                        break
+                                    }
+                                    writer.write(inventoryMovementsCsv(page, BusinessCurrency.code, includeHeader = !headerWritten))
+                                    headerWritten = true
+                                    offset = Math.addExact(offset, page.size)
+                                    if (page.size < 500) break
+                                }
+                            } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
+                            count
+                        }
                     }
-                    inventoryReportRows = rows
-                    message = if (rows.isEmpty()) {
+                    message = if (movementCount == 0) {
                         "El auxiliar de inventario se generó; no hay movimientos en el rango seleccionado."
                     } else {
-                        "Auxiliar de inventario exportado correctamente (" + rows.size + " movimientos)."
+                        "Auxiliar de inventario exportado correctamente (" + movementCount + " movimientos)."
                     }
                     failure = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
