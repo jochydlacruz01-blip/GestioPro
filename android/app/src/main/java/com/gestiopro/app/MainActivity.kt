@@ -8351,9 +8351,13 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
     if (showServiceEditor) {
         AlertDialog(
             onDismissRequest = { showServiceEditor = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE),
             title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
             text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(serviceName, { serviceName = it }, label = { Text("Nombre del servicio") }, singleLine = true)
                     Box {
                         OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
@@ -8370,7 +8374,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF)), onClick = {
                     scope.launch {
                         try {
                             val cleanName = serviceName.trim()
@@ -8399,22 +8403,26 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                     }
                 }) { Text("Guardar") }
             },
-            dismissButton = { TextButton(onClick = { showServiceEditor = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showServiceEditor = false }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFB9C9E8))) { Text("Cancelar") } }
         )
     }
 
     if (showCategoryEditor) {
         AlertDialog(
             onDismissRequest = { showCategoryEditor = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE),
             title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(categoryName, { categoryName = it }, label = { Text("Nombre de categoría") }, singleLine = true)
                     OutlinedTextField(categoryDescription, { categoryDescription = it }, label = { Text("Descripción (opcional)") }, minLines = 2)
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF)), onClick = {
                     scope.launch {
                         try {
                             val cleanName = categoryName.trim()
@@ -8437,7 +8445,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                     }
                 }) { Text("Guardar") }
             },
-            dismissButton = { TextButton(onClick = { showCategoryEditor = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showCategoryEditor = false }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFB9C9E8))) { Text("Cancelar") } }
         )
     }
 }
