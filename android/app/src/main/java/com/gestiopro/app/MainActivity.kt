@@ -1757,7 +1757,9 @@ catch (error: Exception) {
                                 Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
                                 Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
                                 Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
-        Triple("Servicios", Icons.Filled.Build, Section.SERVICES),
+                                Triple("Servicios", Icons.Filled.Build, Section.SERVICES),
+                                Triple("Agenda", Icons.Filled.EventAvailable, Section.AGENDA),
+                                Triple("Producción propia", Icons.Filled.Factory, Section.PRODUCTION),
                                 Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
                                 Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
                                 Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
@@ -1775,7 +1777,14 @@ catch (error: Exception) {
                                 shortcutScreenWidth >= 1100 -> 4
                                 else -> 3
                             }
-                            val availableShortcuts = shortcuts.filter { it.third != Section.SERVICES || moduleFeatureSettings?.servicesEnabled == true }
+                            val availableShortcuts = shortcuts.filter { shortcut ->
+                                when (shortcut.third) {
+                                    Section.SERVICES -> moduleFeatureSettings?.servicesEnabled == true
+                                    Section.AGENDA -> moduleFeatureSettings?.agendaEnabled == true
+                                    Section.PRODUCTION -> businessProfile.productionModuleEnabled
+                                    else -> true
+                                }
+                            }
                             val visibleShortcuts = if (showAllShortcuts) availableShortcuts else availableShortcuts.take(4)
                             visibleShortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
