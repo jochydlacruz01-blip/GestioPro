@@ -53,7 +53,8 @@ fun PrimordiaSynSettingsCenter(
     onPresetChange: (ModuleFeatureSettingsEntity, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var saveError by rememberSaveable { mutableStateOf<String?>(null) }
+    var moduleSaveError by rememberSaveable { mutableStateOf<String?>(null) }
+    var preferenceSaveError by rememberSaveable { mutableStateOf<String?>(null) }
 
     Box(
         modifier = modifier.fillMaxWidth(),
@@ -127,12 +128,12 @@ fun PrimordiaSynSettingsCenter(
                 description = "Muestra u oculta el área de producción. Desactivarla no elimina recetas ni registros.",
                 checked = profile.productionModuleEnabled,
                 onCheckedChange = {
-                    saveError = onProfileChange(profile.copy(productionModuleEnabled = it))
+                    moduleSaveError = onProfileChange(profile.copy(productionModuleEnabled = it))
                 }
             )
-            if (saveError != null) {
+            if (moduleSaveError != null) {
                 Text(
-                    text = saveError.orEmpty(),
+                    text = moduleSaveError.orEmpty(),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -214,19 +215,19 @@ fun PrimordiaSynSettingsCenter(
         ) {
             Text("Modalidad predeterminada de Ventas", color = Color.White, style = MaterialTheme.typography.bodyLarge)
             SettingsModeOption("Buscar en catálogo", "Al abrir una venta nueva, comienza buscando productos por nombre o SKU.", profile.defaultSaleEntryMode == "CATALOG") {
-                saveError = onProfileChange(profile.copy(defaultSaleEntryMode = "CATALOG"))
+                preferenceSaveError = onProfileChange(profile.copy(defaultSaleEntryMode = "CATALOG"))
             }
             SettingsModeOption("Escanear código de barras", "Al abrir una venta nueva, inicia con el lector. El catálogo seguirá disponible.", profile.defaultSaleEntryMode == "BARCODE") {
-                saveError = onProfileChange(profile.copy(defaultSaleEntryMode = "BARCODE"))
+                preferenceSaveError = onProfileChange(profile.copy(defaultSaleEntryMode = "BARCODE"))
             }
             Text("Modalidad predeterminada de Compras", color = Color.White, style = MaterialTheme.typography.bodyLarge)
             SettingsModeOption("Entrada manual", "Al abrir una compra nueva, permite buscar y añadir productos manualmente.", profile.defaultPurchaseEntryMode == "MANUAL") {
-                saveError = onProfileChange(profile.copy(defaultPurchaseEntryMode = "MANUAL"))
+                preferenceSaveError = onProfileChange(profile.copy(defaultPurchaseEntryMode = "MANUAL"))
             }
             SettingsModeOption("Escanear códigos de barras", "Al abrir una compra nueva, inicia con el lector de códigos. La entrada manual seguirá disponible.", profile.defaultPurchaseEntryMode == "BARCODE") {
-                saveError = onProfileChange(profile.copy(defaultPurchaseEntryMode = "BARCODE"))
+                preferenceSaveError = onProfileChange(profile.copy(defaultPurchaseEntryMode = "BARCODE"))
             }
-            if (saveError != null) Text(saveError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (preferenceSaveError != null) Text(preferenceSaveError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             SettingsInfoRow(
                 title = "Ventas y compras",
                 description = "Estas preferencias solo eligen cómo comienza cada formulario nuevo. Puedes cambiar de modalidad dentro de la operación."
@@ -239,15 +240,23 @@ fun PrimordiaSynSettingsCenter(
 
         SettingsGroup(
             title = "SEGURIDAD DE TUS DATOS",
-            description = "La personalización no debe cambiar la contabilidad."
+            description = "Protección del dispositivo, cifrado local y conservación de los respaldos."
         ) {
             SettingsInfoRow(
+                title = "Bloqueo de la aplicación",
+                description = "PrimordiaSyn exige un bloqueo seguro configurado en Android. Al iniciar la aplicación solicita autenticación biométrica o la credencial segura del dispositivo."
+            )
+            SettingsInfoRow(
+                title = "Cifrado de la información",
+                description = "La base de datos local utiliza SQLCipher y su clave queda protegida por Android Keystore. Los respaldos exportados se cifran con la contraseña que estableces."
+            )
+            SettingsInfoRow(
                 title = "Datos y respaldos",
-                description = "No borra operaciones ni modifica saldos. Las preferencias de Servicios, Agenda, su modalidad y Producción propia se conservan en los respaldos."
+                description = "Los respaldos pueden conservar la base de datos, las fotografías de productos, el perfil del negocio y las preferencias de Servicios, Agenda y Producción. Personalizar módulos no elimina operaciones ni modifica saldos."
             )
             SettingsInfoRow(
                 title = "Acceso a módulos",
-                description = "Un módulo oculto debe seguir protegido aunque se intente abrir desde otra ruta."
+                description = "Ocultar Servicios, Agenda o Producción no borra sus registros. El acceso también se comprueba en las rutas de la aplicación; los módulos esenciales permanecen disponibles."
             )
         }
 
