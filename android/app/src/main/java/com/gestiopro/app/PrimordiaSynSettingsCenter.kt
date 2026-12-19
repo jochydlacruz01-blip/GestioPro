@@ -261,8 +261,8 @@ fun PrimordiaSynSettingsCenter(
         }
 
         SettingsGroup(
-            title = "CUENTA Y LICENCIA DEMO",
-            description = "Identidad y activación de la versión Demo mediante Firebase."
+            title = "CUENTA Y LICENCIA",
+            description = "Identidad y activación de tu licencia mediante Firebase."
         ) {
             FirebaseDemoLicenseCard()
         }
