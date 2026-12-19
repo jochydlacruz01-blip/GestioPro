@@ -2788,8 +2788,8 @@ class GestionProDaoInstrumentedTest {
         assertEquals(31, (firstSales + secondSales).map { it.id }.distinct().size)
         assertEquals(31, (firstPurchases + secondPurchases).map { it.id }.distinct().size)
 
-        val start = "2026-01-01T00:00:00"
-        val end = "2026-02-01T00:00:00"
+        val start = "1900-01-01T00:00:00"
+        val end = "9999-12-31T23:59:59"
         val pageOne = dao.inventoryMovementsReportPage(start, end, null, 1, 0)
         val pageTwo = dao.inventoryMovementsReportPage(start, end, null, 1, 1)
         assertEquals(dao.inventoryMovementsReport(start, end).size, dao.inventoryMovementsReportCount(start, end, null))
