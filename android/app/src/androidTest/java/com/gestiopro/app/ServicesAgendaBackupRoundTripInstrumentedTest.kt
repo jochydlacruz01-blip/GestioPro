@@ -312,4 +312,37 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         assertEquals(timestamp, persisted.updatedAt)
     }
 
+    @Test
+    fun everySupportedAgendaModePersistsWithCompatibleModuleFlags() = runBlocking {
+        val configurations = listOf(
+            Triple(true, true, "GENERAL"),
+            Triple(true, true, "SERVICES"),
+            Triple(true, true, "BOTH"),
+            Triple(false, true, "GENERAL"),
+            Triple(true, false, "GENERAL"),
+            Triple(false, false, "GENERAL")
+        )
+
+        configurations.forEachIndexed { index, (servicesEnabled, agendaEnabled, agendaMode) ->
+            val timestamp = "agenda-mode-$index"
+            GestionProDatabase.getInstance(context).gestionProDao().saveModuleFeatureSettings(
+                ModuleFeatureSettingsEntity(
+                    servicesEnabled = servicesEnabled,
+                    agendaEnabled = agendaEnabled,
+                    agendaMode = agendaMode,
+                    updatedAt = timestamp
+                )
+            )
+
+            GestionProDatabase.closeInstance()
+
+            val persisted = GestionProDatabase.getInstance(context).gestionProDao().moduleFeatureSettings()
+            assertNotNull(persisted)
+            assertEquals(servicesEnabled, persisted!!.servicesEnabled)
+            assertEquals(agendaEnabled, persisted.agendaEnabled)
+            assertEquals(agendaMode, persisted.agendaMode)
+            assertEquals(timestamp, persisted.updatedAt)
+        }
+    }
+
 }
