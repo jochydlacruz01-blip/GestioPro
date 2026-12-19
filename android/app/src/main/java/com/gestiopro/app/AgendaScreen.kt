@@ -74,6 +74,12 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
         disabledContentColor = Color(0xFF7893AE),
         disabledContainerColor = Color(0xFF102849).copy(alpha = 0.45f)
     )
+    val agendaPrimaryButtonColors = ButtonDefaults.buttonColors(
+        containerColor = Color(0xFF087FA8),
+        contentColor = Color.White,
+        disabledContainerColor = Color(0xFF087FA8).copy(alpha = 0.42f),
+        disabledContentColor = Color(0xFFB9C9E8)
+    )
     val agendaFieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = Color.White,
         unfocusedTextColor = Color.White,
@@ -215,7 +221,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la cita." }
                         }
                     } catch (e: Exception) { error = e.message ?: "Revisa los datos." }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Guardar cita") }
+                }, modifier = Modifier.fillMaxWidth(), colors = agendaPrimaryButtonColors) { Text("Guardar cita", fontWeight = FontWeight.SemiBold) }
                 notice?.let { Text(it, color = Color(0xFF25E69A), fontSize = 12.sp) }
                 error?.let { Text(it, color = Color(0xFFFF526D), fontSize = 12.sp) }
             }
@@ -260,7 +266,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la anotación." }
                         }
                     } catch (e: Exception) { error = e.message ?: "Revisa los datos de la anotación." }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Guardar anotación") }
+                }, modifier = Modifier.fillMaxWidth(), colors = agendaPrimaryButtonColors) { Text("Guardar anotación", fontWeight = FontWeight.SemiBold) }
             }
         }
         AgendaSectionHeader(
@@ -337,7 +343,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                                 onChanged()
                             } catch (e: Exception) { error = e.message ?: "No se pudieron guardar las notas." }
                         }
-                    }, modifier = Modifier.fillMaxWidth(), enabled = a.status == "pending" || a.status == "confirmed") { Text("Guardar notas") }
+                    }, modifier = Modifier.fillMaxWidth(), enabled = a.status == "pending" || a.status == "confirmed", shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.65f)), colors = agendaActionButtonColors) { Text("Guardar notas") }
                     if (a.status == "pending" || a.status == "confirmed") {
                         OutlinedButton(
                             onClick = {
@@ -349,14 +355,17 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                                 editNotes = a.notes
                                 error = null
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.65f)),
+                            colors = agendaActionButtonColors
                         ) { Text("Editar cita") }
                     }
                     if (a.status != "completed" && a.status != "cancelled") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo confirmar la cita." } } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
-                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Cita marcada como realizada. Para cobrar, agrega el servicio desde Ventas."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo completar la cita." } } }, modifier = Modifier.weight(1f)) { Text("Realizado") }
-                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "cancelled", LocalDateTime.now().toString()) }; notice = "Cita cancelada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo cancelar la cita." } } }) { Text("Cancelar") }
+                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo confirmar la cita." } } }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(11.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.65f)), colors = agendaActionButtonColors) { Text("Confirmar") }
+                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "completed", LocalDateTime.now().toString()) }; notice = "Cita marcada como realizada. Para cobrar, agrega el servicio desde Ventas."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo completar la cita." } } }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(11.dp), border = BorderStroke(1.dp, Color(0xFF25E69A).copy(alpha = 0.65f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF8BE6C2), containerColor = Color(0xFF102849))) { Text("Realizado") }
+                            OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "cancelled", LocalDateTime.now().toString()) }; notice = "Cita cancelada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo cancelar la cita." } } }, shape = RoundedCornerShape(11.dp), border = BorderStroke(1.dp, Color(0xFFFF718D).copy(alpha = 0.72f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF9AAD), containerColor = Color(0xFF102849))) { Text("Cancelar") }
                         }
                     }
                 }
