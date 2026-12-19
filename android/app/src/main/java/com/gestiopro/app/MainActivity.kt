@@ -3045,9 +3045,9 @@ catch (error: Exception) {
                                 },
                                 onProfileChange = { updated ->
                                     try {
+                                        val productionChanged = updated.productionModuleEnabled != businessProfile.productionModuleEnabled
                                         updated.save(context)
                                         businessProfile = updated
-                                        val productionChanged = updated.productionModuleEnabled != businessProfile.productionModuleEnabled
                                         message = if (productionChanged) {
                                             if (updated.productionModuleEnabled) "Producción propia activada." else "Producción propia ocultada. Tus recetas y registros se conservan."
                                         } else {
