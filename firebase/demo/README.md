@@ -33,7 +33,7 @@ Use an authorized Firebase Admin environment (for example, a secured workstation
 ```sh
 cd functions
 npm install
-node scripts/issue-license.js 30 30
+npm run issue-license -- 30 30
 ```
 
 The first argument is the license duration in days; the second is how long the unused code remains redeemable. The raw code is printed once. Deliver it securely to the intended user and do not commit it, log it, or store it in source control.
