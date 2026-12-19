@@ -27,6 +27,33 @@ import org.junit.Test
 class ReportExportTest {
 
     @Test
+    fun inventoryCsvCanBeWrittenInPagesWithExactlyOneHeader() {
+        fun row(id: String) = InventoryMovementReportRow(
+            movementId = id,
+            productId = "product-1",
+            productName = "Producto",
+            sku = "SKU-1",
+            movementType = "ADJUSTMENT",
+            direction = "IN",
+            quantityMilliUnits = 1_000L,
+            balanceBeforeMilliUnits = 0L,
+            balanceAfterMilliUnits = 1_000L,
+            reference = "Carga",
+            sourceId = null,
+            createdAt = "2026-12-19T10:00:00",
+            costBeforeCents = null,
+            costAfterCents = null
+        )
+        val firstPage = inventoryMovementsCsv(listOf(row("movement-1")), "DOP")
+        val secondPage = inventoryMovementsCsv(listOf(row("movement-2")), "DOP", includeHeader = false)
+        val combined = firstPage + secondPage
+        assertEquals(1, Regex("Fecha,Producto,SKU").findAll(combined).count())
+        assertTrue(combined.contains("movement-1").not())
+        assertTrue(combined.contains("Producto"))
+        assertEquals(2, Regex("Carga").findAll(combined).count())
+    }
+
+    @Test
     fun saleInvoiceMessageIncludesDiscountDeliveryPaymentBalanceDateAndReference() {
         val message = saleInvoiceMessage(
             businessName = "Negocio QA",
