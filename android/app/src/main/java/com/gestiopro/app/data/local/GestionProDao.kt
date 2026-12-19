@@ -2455,6 +2455,32 @@ LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun supplierAccountStatementPage(supplierId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
 
+    /** Returns only reversal IDs; never loads every customer payment into the statement UI. */
+    @Query("""
+        SELECT reversalOfPaymentId AS paymentId
+        FROM customer_opening_balance_payments
+        WHERE customerId = :customerId AND reversalOfPaymentId IS NOT NULL
+        UNION
+        SELECT SUBSTR(pay.externalReference, 10) AS paymentId
+        FROM payments pay
+        INNER JOIN sales s ON s.id = pay.saleId
+        WHERE s.customerId = :customerId AND pay.externalReference LIKE 'REVERSAL:%'
+    """)
+    abstract suspend fun customerReversedPaymentIds(customerId: String): List<String>
+
+    /** Returns only reversal IDs; never loads every supplier payment into the statement UI. */
+    @Query("""
+        SELECT reversalOfPaymentId AS paymentId
+        FROM supplier_opening_balance_payments
+        WHERE supplierId = :supplierId AND reversalOfPaymentId IS NOT NULL
+        UNION
+        SELECT SUBSTR(pay.externalReference, 10) AS paymentId
+        FROM supplier_payments pay
+        INNER JOIN purchases p ON p.id = pay.purchaseId
+        WHERE p.supplierId = :supplierId AND pay.externalReference LIKE 'REVERSAL:%'
+    """)
+    abstract suspend fun supplierReversedPaymentIds(supplierId: String): List<String>
+
     @Query("""
         SELECT c.id AS id, c.name AS name, c.openingBalanceCents AS openingBalanceCents,
                COALESCE(SUM(pay.amountCents), 0) AS paidCents,
