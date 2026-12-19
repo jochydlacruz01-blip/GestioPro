@@ -727,6 +727,19 @@ abstract class GestionProDao {
         check(updateCustomerOpeningBalance(customerId, amountCents, businessDate) == 1) {
             "No se pudo actualizar el saldo inicial del cliente."
         }
+        if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
+            insertOpeningBalanceAdjustment(OpeningBalanceAdjustmentEntity(
+                id = UUID.randomUUID().toString(),
+                accountType = "CUSTOMER",
+                accountId = customerId,
+                previousAmountCents = previous.openingBalanceCents,
+                newAmountCents = amountCents,
+                previousBusinessDate = previous.openingBalanceAt,
+                newBusinessDate = businessDate,
+                reason = "Modificación del saldo inicial desde la ficha del cliente",
+                changedAt = java.time.LocalDateTime.now().toString()
+            ))
+        }
     }
 
     @Query("UPDATE customers SET active = :active WHERE id = :customerId")
@@ -761,6 +774,19 @@ abstract class GestionProDao {
         check(changed == 1) { "No se encontró el proveedor para actualizar." }
         check(updateSupplierOpeningBalance(supplierId, amountCents, businessDate) == 1) {
             "No se pudo actualizar el saldo inicial del proveedor."
+        }
+        if (previous.openingBalanceCents != amountCents || previous.openingBalanceAt != businessDate) {
+            insertOpeningBalanceAdjustment(OpeningBalanceAdjustmentEntity(
+                id = UUID.randomUUID().toString(),
+                accountType = "SUPPLIER",
+                accountId = supplierId,
+                previousAmountCents = previous.openingBalanceCents,
+                newAmountCents = amountCents,
+                previousBusinessDate = previous.openingBalanceAt,
+                newBusinessDate = businessDate,
+                reason = "Modificación del saldo inicial desde la ficha del proveedor",
+                changedAt = java.time.LocalDateTime.now().toString()
+            ))
         }
     }
 
@@ -2223,6 +2249,19 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM suppliers WHERE id = :supplierId LIMIT 1")
     abstract suspend fun findSupplier(supplierId: String): SupplierEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertOpeningBalanceAdjustment(adjustment: OpeningBalanceAdjustmentEntity)
+
+    @Query("""
+        SELECT * FROM opening_balance_adjustments
+        WHERE accountType = :accountType AND accountId = :accountId
+        ORDER BY changedAt DESC, id DESC
+    """)
+    abstract suspend fun openingBalanceAdjustmentHistory(
+        accountType: String,
+        accountId: String
+    ): List<OpeningBalanceAdjustmentEntity>
 
     @Query("SELECT * FROM products WHERE id = :productId LIMIT 1")
     abstract suspend fun findProduct(productId: String): ProductEntity?
