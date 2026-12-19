@@ -8060,10 +8060,10 @@ private fun DialogField(
             focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
             focusedIndicatorColor = Color(0xFF08DFFF),
-            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
             cursorColor = Color(0xFF08DFFF),
-            focusedContainerColor = Navy.copy(alpha = 0.30f),
-            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+            focusedContainerColor = Color(0xFF123B50),
+            unfocusedContainerColor = Color(0xFF0B2940)
         )
     )
 }
@@ -8084,10 +8084,10 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
             focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
             focusedIndicatorColor = Color(0xFF08DFFF),
-            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
             cursorColor = Color(0xFF08DFFF),
-            focusedContainerColor = Navy.copy(alpha = 0.30f),
-            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+            focusedContainerColor = Color(0xFF123B50),
+            unfocusedContainerColor = Color(0xFF0B2940)
         )
     )
 }
@@ -9004,10 +9004,10 @@ private fun ReportDateInput(
             focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
             focusedIndicatorColor = Color(0xFF08DFFF),
-            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
             cursorColor = Color(0xFF08DFFF),
-            focusedContainerColor = Navy.copy(alpha = 0.30f),
-            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+            focusedContainerColor = Color(0xFF123B50),
+            unfocusedContainerColor = Color(0xFF0B2940)
         )
     )
 }
