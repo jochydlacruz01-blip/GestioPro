@@ -1,0 +1,21 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // A signed-in user can read only their own Demo entitlement.
+    // Entitlements and one-time activation codes are server-managed.
+    match /demoEntitlements/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /demoLicenseCodes/{codeHash} {
+      allow read, write: if false;
+    }
+
+    // Default deny: no client access to any other collection.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
