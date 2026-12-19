@@ -2121,7 +2121,7 @@ catch (e: Exception) {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF))) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         onClick = { expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue)
@@ -2974,7 +2974,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(
-                                                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = maxWidth),
                                                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                                                 shape = RoundedCornerShape(14.dp),
                                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFA86B).copy(alpha = 0.62f)),
@@ -7018,8 +7018,8 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Sumar stock") })
-            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Restar stock") })
+            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Sumar stock") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Restar stock") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
         }
         Field(if (increase) "Unidades que vas a sumar *" else "Unidades que vas a restar *", amount, { amount = it }, KeyboardType.Decimal)
         Field("Motivo (ej. conteo, daño o pérdida) *", reason, { reason = it })
@@ -7966,7 +7966,7 @@ private fun CollapsibleEditorCard(
                 onClick = { onExpandedChange(true) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
             ) { Text("Abrir formulario", fontWeight = FontWeight.Bold) }
         }
     }
