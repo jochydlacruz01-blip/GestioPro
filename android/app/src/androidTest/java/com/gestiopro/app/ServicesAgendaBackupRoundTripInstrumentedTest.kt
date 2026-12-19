@@ -285,4 +285,31 @@ class ServicesAgendaBackupRoundTripInstrumentedTest {
         assertEquals("GENERAL", restoredFlags.agendaMode)
         assertEquals(timestamp, restoredFlags.updatedAt)
     }
+
+    @Test
+    fun modulePreferencesPersistAfterRoomDatabaseIsClosedAndReopened() = runBlocking {
+        val timestamp = LocalDateTime.now().toString()
+        val firstDao = GestionProDatabase.getInstance(context).gestionProDao()
+        firstDao.saveModuleFeatureSettings(
+            ModuleFeatureSettingsEntity(
+                servicesEnabled = true,
+                agendaEnabled = true,
+                agendaMode = "SERVICES",
+                updatedAt = timestamp
+            )
+        )
+
+        GestionProDatabase.closeInstance()
+
+        val reopenedDao = GestionProDatabase.getInstance(context).gestionProDao()
+        val persisted = reopenedDao.moduleFeatureSettings()
+
+        assertNotNull(persisted)
+        assertEquals("default", persisted!!.id)
+        assertEquals(true, persisted.servicesEnabled)
+        assertEquals(true, persisted.agendaEnabled)
+        assertEquals("SERVICES", persisted.agendaMode)
+        assertEquals(timestamp, persisted.updatedAt)
+    }
+
 }
