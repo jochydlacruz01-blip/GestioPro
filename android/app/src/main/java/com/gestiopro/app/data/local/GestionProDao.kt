@@ -2154,6 +2154,8 @@ abstract class GestionProDao {
     """)
     abstract suspend fun customerAccountStatement(customerId: String): List<AccountStatementPageRow>
 
+    // Paged ledger queries return a carry-forward balance so the UI never needs to load
+    // the complete account history merely to calculate the running balance.
     @Query("""
         WITH ledger AS (
             SELECT * FROM (
