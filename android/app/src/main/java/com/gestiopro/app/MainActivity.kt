@@ -1444,6 +1444,7 @@ catch (error: Exception) {
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
                                             }
+                                        }
                                         if (actionReceivablesDueInThreeDays > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
