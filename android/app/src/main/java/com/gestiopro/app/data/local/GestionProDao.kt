@@ -841,6 +841,16 @@ abstract class GestionProDao {
                 throw IllegalArgumentException("La fecha debe tener un formato válido (AAAA-MM-DD).")
             }
 
+    private fun requireCreditDueDate(dueAt: String?, createdAt: String, balanceCents: Long, operation: String) {
+        if (balanceCents <= 0L) return
+        val dueDate = dueAt?.let { runCatching { parseBusinessDate(it) }.getOrNull() }
+            ?: throw IllegalArgumentException("Indica la fecha de vencimiento de la $operation a crédito.")
+        val operationDate = parseBusinessDate(createdAt)
+        require(!dueDate.isBefore(operationDate)) {
+            "La fecha de vencimiento de la $operation no puede ser anterior a la fecha de registro."
+        }
+    }
+
     private suspend fun requireOpenPeriod(date: String) {
         val localDate = parseBusinessDate(date)
         require(closedPeriodCountForDate(localDate.toString()) == 0) {
@@ -3221,6 +3231,7 @@ abstract class GestionProDao {
             require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
                 "El pago inicial debe estar entre cero y el total de la venta."
             }
+            requireCreditDueDate(sale.dueAt, sale.createdAt, sale.totalCents - initialPaymentCents, "venta")
             require(sale.customerId != null || initialPaymentCents == sale.totalCents) {
                 "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
             }
@@ -3268,6 +3279,7 @@ abstract class GestionProDao {
         require(sale.id == idempotencyKey) {
             "La clave de idempotencia debe coincidir con el identificador único de la venta."
         }
+        requireCreditDueDate(sale.dueAt, sale.createdAt, sale.totalCents - initialPaymentCents, "venta")
         val existing = findSale(idempotencyKey)
         if (existing != null) {
             val sameHeader = existing.id == sale.id &&
@@ -3343,6 +3355,7 @@ abstract class GestionProDao {
             require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
                 "El abono inicial debe estar entre cero y el total de la compra."
             }
+            requireCreditDueDate(purchase.dueAt, purchase.createdAt, purchase.totalCents - initialPaymentCents, "compra")
             stage = "CREATE_PURCHASE_AND_UPDATE_INVENTORY"
             // This nested @Transaction runs inside this method's Room transaction.
             // It validates lines, updates stock/cost, and inserts purchase + movement rows.
