@@ -5273,6 +5273,13 @@ class GestionProDaoInstrumentedTest {
                 additionalBarcodes = listOf("7501234567890")
             )
             persistentDao.registerProductBarcode(product.id, "7501234567891", product.updatedAt)
+            persistentDao.insertCustomer(CustomerEntity(
+                id = "backup-audit-customer", name = "Cliente de respaldo", document = null,
+                phone = "", address = "", createdAt = product.updatedAt
+            ))
+            persistentDao.updateCustomerWithOpeningBalance(
+                "backup-audit-customer", "Cliente de respaldo", null, "", "", 12_500L, "2026-12-14"
+            )
 
             val backup = ByteArrayOutputStream()
             DatabaseTransfer.export(context, backup, password)
@@ -5307,6 +5314,9 @@ class GestionProDaoInstrumentedTest {
             }
             assertEquals(7_000L, restoredDao.findProduct(product.id)?.stockMilliUnits)
             assertEquals(1, restoredDao.allProducts().count { it.id == product.id })
+            val restoredAdjustments = restoredDao.openingBalanceAdjustmentHistory("CUSTOMER", "backup-audit-customer")
+            assertEquals(1, restoredAdjustments.size)
+            assertEquals(12_500L, restoredAdjustments.single().newAmountCents)
         } finally {
             GestionProDatabase.closeInstance()
             context.deleteDatabase("gestiopro-local.db")
