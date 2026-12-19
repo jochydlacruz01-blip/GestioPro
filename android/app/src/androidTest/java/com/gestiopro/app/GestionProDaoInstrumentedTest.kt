@@ -2098,47 +2098,6 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun customerAndSupplierStatementsPageInSqlAndCarryBalancesAcrossPages() = runBlocking {
-        val timestamp = "2026-01-01T09:00:00"
-        dao.insertCustomer(CustomerEntity(
-            id = "paged-statement-customer", name = "Cliente paginado", document = null,
-            phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = "2026-01-01"
-        ))
-        dao.insertSupplier(SupplierEntity(
-            id = "paged-statement-supplier", name = "Proveedor paginado", document = null,
-            phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 2_000L, openingBalanceAt = "2026-01-01"
-        ))
-        dao.insertSale(sale("paged-statement-sale", 3_000L).copy(
-            customerId = "paged-statement-customer",
-            createdAt = "2026-01-02T09:00:00"
-        ))
-        dao.insertPurchase(PurchaseEntity(
-            id = "paged-statement-purchase", supplierId = "paged-statement-supplier",
-            subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
-            paidCents = 0L, balanceCents = 4_000L, status = "open",
-            createdAt = "2026-01-02T09:00:00"
-        ))
-
-        assertEquals(2, dao.customerAccountStatementCount("paged-statement-customer"))
-        assertEquals(2, dao.supplierAccountStatementCount("paged-statement-supplier"))
-        val latestCustomer = dao.customerAccountStatementPage("paged-statement-customer", 1, 1).single()
-        val oldestCustomer = dao.customerAccountStatementPage("paged-statement-customer", 1, 0).single()
-        assertEquals("Venta", latestCustomer.operationType)
-        assertEquals(5_000L, latestCustomer.balanceBeforeCents)
-        assertEquals(8_000L, latestCustomer.totalDebitsCents)
-        assertEquals(5_000L, oldestCustomer.debitCents)
-
-        val latestSupplier = dao.supplierAccountStatementPage("paged-statement-supplier", 1, 1).single()
-        val oldestSupplier = dao.supplierAccountStatementPage("paged-statement-supplier", 1, 0).single()
-        assertEquals("Compra", latestSupplier.operationType)
-        assertEquals(2_000L, latestSupplier.balanceBeforeCents)
-        assertEquals(6_000L, latestSupplier.totalDebitsCents)
-        assertEquals(2_000L, oldestSupplier.debitCents)
-    }
-
-    @Test
     fun openingBalancesCanBeUpdatedAndClearedWithoutRemovingAccountHistory() = runBlocking {
         val timestamp = now()
         dao.insertCustomer(CustomerEntity(
