@@ -5505,8 +5505,8 @@ private fun BarcodeScanButton(
 @Composable
 private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var purchaseEntryMode by rememberSaveable(isSale) { mutableStateOf(defaultPurchaseEntryMode) }
-    var saleEntryMode by rememberSaveable(isSale) { mutableStateOf(defaultSaleEntryMode) }
+    var purchaseEntryMode by rememberSaveable(isSale, defaultPurchaseEntryMode) { mutableStateOf(defaultPurchaseEntryMode) }
+    var saleEntryMode by rememberSaveable(isSale, defaultSaleEntryMode) { mutableStateOf(defaultSaleEntryMode) }
     var showRecentProducts by rememberSaveable { mutableStateOf(false) }
     var saleOptionsExpanded by rememberSaveable { mutableStateOf(false) }
     var partyId by rememberSaveable { mutableStateOf("") }
