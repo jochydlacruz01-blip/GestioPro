@@ -84,8 +84,8 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.room:room-testing:2.7.0")
     androidTestImplementation("androidx.work:work-testing:2.10.1")
-    // WorkManager exposes ListenableFuture in its test query API.
-    androidTestImplementation("com.google.guava:listenablefuture:1.0")
+    // Guava provides Futures helpers for WorkManager instrumentation queries.
+    androidTestImplementation("com.google.guava:guava:33.4.8-android")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.01.00"))
     androidTestImplementation("androidx.compose.runtime:runtime-saveable")
 }
