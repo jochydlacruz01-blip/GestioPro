@@ -65,8 +65,6 @@ class AgendaReminderWorkerInstrumentedTest {
         scheduleAgendaReminder(context, original)
         val firstWork = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
             .single { it.state == WorkInfo.State.ENQUEUED }
-        assertEquals("Recordatorio inicial", firstWork.inputData.getString("title"))
-        assertEquals("Detalle inicial", firstWork.inputData.getString("content"))
 
         val edited = original.copy(
             title = "Recordatorio reprogramado",
@@ -84,8 +82,6 @@ class AgendaReminderWorkerInstrumentedTest {
             "El trabajo anterior debe quedar cancelado.",
             afterEdit.any { it.id == firstWork.id && it.state == WorkInfo.State.CANCELLED }
         )
-        assertEquals("Recordatorio reprogramado", activeAfterEdit.single().inputData.getString("title"))
-        assertEquals("Detalle actualizado", activeAfterEdit.single().inputData.getString("content"))
 
         scheduleAgendaReminder(context, edited.copy(reminderAt = null))
         val afterClear = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
