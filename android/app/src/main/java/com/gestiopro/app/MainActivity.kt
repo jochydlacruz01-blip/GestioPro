@@ -4626,13 +4626,13 @@ private fun AccountStatementPanel(
     supplierId: String? = null,
     onChanged: () -> Unit
 ) {
-    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
+    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementPageRow>()) }
     var statementPageIndex by rememberSaveable(title, customerId, supplierId) { mutableIntStateOf(0) }
     var statementTotalCount by remember(title, customerId, supplierId) { mutableIntStateOf(0) }
     var reversedPaymentIds by remember(title, customerId, supplierId) { mutableStateOf(emptySet<String>()) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
-    var pendingReversal by remember { mutableStateOf<AccountStatementRow?>(null) }
+    var pendingReversal by remember { mutableStateOf<AccountStatementPageRow?>(null) }
     var reversalReason by rememberSaveable(title, customerId, supplierId) { mutableStateOf("") }
     var reversalError by remember { mutableStateOf<String?>(null) }
     var reversing by remember { mutableStateOf(false) }
@@ -4663,7 +4663,7 @@ private fun AccountStatementPanel(
                         dao.allSupplierPaymentsForSupplier(supplierId)
                             .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
                     Triple(page, reversed, count)
-                } else Triple(emptyList<AccountStatementRow>(), emptySet(), 0)
+                } else Triple(emptyList<AccountStatementPageRow>(), emptySet<String>(), 0)
             }
             rows = result.first
             reversedPaymentIds = result.second
