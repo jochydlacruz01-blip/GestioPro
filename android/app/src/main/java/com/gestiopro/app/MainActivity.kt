@@ -4687,13 +4687,13 @@ catch (error: Exception) {
         if (openingAdjustments.isNotEmpty()) {
             PanelCard(
                 "Trazabilidad del saldo inicial",
-                openingAdjustments.joinToString("\\n\\n") { adjustment ->
+                openingAdjustments.joinToString("\n\n") { adjustment ->
                     adjustment.changedAt.replace('T', ' ') +
-                        "\\nAnterior: " + money(adjustment.previousAmountCents) +
+                        "\nAnterior: " + money(adjustment.previousAmountCents) +
                         " · Nuevo: " + money(adjustment.newAmountCents) +
-                        "\\nFecha anterior: " + (adjustment.previousBusinessDate ?: "Sin fecha") +
+                        "\nFecha anterior: " + (adjustment.previousBusinessDate ?: "Sin fecha") +
                         " · Fecha nueva: " + (adjustment.newBusinessDate ?: "Sin fecha") +
-                        "\\nMotivo: " + adjustment.reason
+                        "\nMotivo: " + adjustment.reason
                 }
             )
         }
