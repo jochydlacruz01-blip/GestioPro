@@ -2029,7 +2029,7 @@ catch (error: Exception) {
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB45C).copy(alpha = 0.42f))
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF173A5A), Color(0xFF142344), Color(0xFF261C46)))).padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -2540,7 +2540,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF45D6A4).copy(alpha = 0.42f))
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF173A5A), Color(0xFF142344), Color(0xFF261C46)))).padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -6558,7 +6558,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.26f))
                                 ) {
                                     Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF123D62), Color(0xFF111D3C), Color(0xFF172B4B)))).padding(horizontal = 12.dp, vertical = 10.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -6731,7 +6731,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.42f))
                                 ) {
                                     Column(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF3A3020), Color(0xFF172744), Color(0xFF111D3C)))).padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(7.dp)
                                     ) {
                                         Text("RESUMEN DE LA VENTA", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
@@ -8288,8 +8288,8 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
         if (visibleServices.isEmpty()) PanelCard("Todavía no hay servicios", "Crea tu catálogo personalizado y organiza los servicios por categorías.")
         visibleServices.forEach { service ->
             val categoryLabel = categories.firstOrNull { it.id == service.categoryId }?.name ?: service.category
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6C65B7).copy(alpha = 0.5f))) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.Transparent), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.58f)), elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF30224F), Color(0xFF172744), Color(0xFF103343)))).padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(service.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
