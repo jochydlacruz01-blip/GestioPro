@@ -7969,13 +7969,13 @@ private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composabl
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Panel),
             border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            elevation = CardDefaults.cardElevation(defaultElevation = 7.dp, pressedElevation = 10.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
                     .background(
                         androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF103B55), Panel, Color(0xFF241B45).copy(alpha = 0.72f))
+                            listOf(Color(0xFF14506A), Color(0xFF102947), Color(0xFF171B43), Color(0xFF30204F).copy(alpha = 0.88f))
                         )
                     )
                     .padding(16.dp),
@@ -8568,13 +8568,13 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, show
                     onClick = { onSelect(destination) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp),
                     shape = RoundedCornerShape(13.dp),
-                    color = if (active) Color(0xFF123D62) else Color(0xFF0A1A35),
+                    color = if (active) Color(0xFF164A70) else Color(0xFF0A1A35),
                     border = androidx.compose.foundation.BorderStroke(
                         if (active) 1.5.dp else 1.dp,
-                        if (active) sectionAccentColor(destination).copy(alpha = 0.98f)
-                        else Color(0xFF4776A8).copy(alpha = 0.48f)
+                        if (active) sectionAccentColor(destination).copy(alpha = 1f)
+                        else Color(0xFF4776A8).copy(alpha = 0.58f)
                     ),
-                    shadowElevation = if (active) 9.dp else 2.dp
+                    shadowElevation = if (active) 13.dp else 3.dp
                 ) {
                     Row(
                         Modifier.fillMaxWidth().background(
