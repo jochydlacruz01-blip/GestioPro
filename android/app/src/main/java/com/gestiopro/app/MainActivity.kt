@@ -4268,7 +4268,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                             label = { Text("Motivo de anulación") },
                             minLines = 2,
                             modifier = Modifier.fillMaxWidth()
-                        )
+                        , colors = primordiaInputColors())
                     }
                 },
                 confirmButton = {
@@ -4345,7 +4345,7 @@ catch (error: Exception) {
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                        )
+                        , colors = primordiaInputColors())
                         OutlinedTextField(
                             value = backupPasswordConfirm,
                             onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
@@ -4353,7 +4353,7 @@ catch (error: Exception) {
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                        )
+                        , colors = primordiaInputColors())
                         if (backupPassword.isNotEmpty() && backupPassword.length != 6) Text("El PIN debe tener exactamente 6 caracteres.", color = Red, fontSize = 12.sp)
                         if (backupPasswordConfirm.isNotEmpty() && backupPassword != backupPasswordConfirm) Text("Las contraseñas no coinciden.", color = Red, fontSize = 12.sp)
                     }
@@ -4396,7 +4396,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                        )
+                        , colors = primordiaInputColors())
                     }
                 },
                 confirmButton = {
@@ -4751,7 +4751,7 @@ catch (error: Exception) {
                         label = { Text("Motivo obligatorio") },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !reversing
-                    )
+                    , colors = primordiaInputColors())
                     reversalError?.let { Text(it, color = Red, fontSize = 12.sp) }
                 }
             },
@@ -5989,7 +5989,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         }
                                     },
                                     shape = RoundedCornerShape(14.dp)
-                                )
+                                , colors = primordiaInputColors())
                                 Text(
                                     "${filteredProducts.size} producto(s) disponibles · toca uno para preparar la venta",
                                     color = Muted,
@@ -6135,7 +6135,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                     }
                                                 },
                                                 shape = RoundedCornerShape(14.dp)
-                                            )
+                                            , colors = primordiaInputColors())
                                             Text(
                                                 "${filteredProducts.size} producto(s)",
                                                 color = Blue,
@@ -6300,7 +6300,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                         }
                                                     },
                                                     shape = RoundedCornerShape(14.dp)
-                                                )
+                                                , colors = primordiaInputColors())
                                                 Text("${filteredServices.size} servicio(s)", color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                                 if (filteredServices.isEmpty()) {
                                                     Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), contentAlignment = Alignment.Center) {
@@ -6600,7 +6600,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                     label = { Text("Precio de este servicio (${BusinessCurrency.symbol()})") },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                     shape = RoundedCornerShape(10.dp)
-                                                )
+                                                , colors = primordiaInputColors())
                                             } else {
                                                 Text(
                                                     quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
@@ -7300,7 +7300,7 @@ private fun ProductEditor(
                     Icon(Icons.Filled.QrCodeScanner, contentDescription = "Escanear código de barras")
                 }
             }
-        )
+        , colors = primordiaInputColors())
         Text(
             "Este SKU se genera automáticamente y puedes editarlo. Si el producto tiene un código de barras impreso, escanéalo aquí para usarlo como SKU; también puedes añadir otros códigos abajo.",
             color = Muted,
@@ -7315,7 +7315,7 @@ private fun ProductEditor(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
-        )
+        , colors = primordiaInputColors())
         OutlinedButton(
             onClick = {
                 formError = null
@@ -7392,7 +7392,7 @@ private fun ProductEditor(
             placeholder = { Text("Características, tamaño, color, presentación…") },
             minLines = 3,
             modifier = Modifier.fillMaxWidth()
-        )
+        , colors = primordiaInputColors())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = {
                 onExternalPickerStarted()
@@ -8037,6 +8037,19 @@ private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composabl
 }
 
 @Composable
+private fun primordiaInputColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+    focusedLabelColor = Color(0xFF08DFFF),
+    unfocusedLabelColor = Color(0xFF9FB4D2),
+    focusedBorderColor = Color(0xFF08DFFF),
+    unfocusedBorderColor = Color(0xFF39758A).copy(alpha = 0.78f),
+    cursorColor = Color(0xFF08DFFF),
+    focusedContainerColor = Color(0xFF123B50),
+    unfocusedContainerColor = Color(0xFF0B2940)
+)
+
+@Composable
 private fun DialogField(
     value: String,
     change: (String) -> Unit,
@@ -8278,7 +8291,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                         Icon(Icons.Filled.Category, null); Spacer(Modifier.width(5.dp)); Text("Categorías")
                     }
                 }
-                if (categories.none { it.active }) Text("Crea primero una categoría para comenzar a registrar servicios.", color = Gold, fontSize = 12.sp)
+              , colors = primordiaInputColors()  if (categories.none { it.active }) Text("Crea primero una categoría para comenzar a registrar servicios.", color = Gold, fontSize = 12.sp)
             }
         }
         if (notice != null) Text(notice!!, color = Green, fontSize = 13.sp)
@@ -8362,20 +8375,20 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             containerColor = Color(0xFF101D3A),
             titleContentColor = Color.White,
             textContentColor = Color(0xFFC2D5EE),
-            title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
+            title = { Text(if (edit, colors = primordiaInputColors()ingService == null) "Crear servicio" else "Editar servicio") },
             text = {
                 Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(serviceName, { serviceName = it }, label = { Text("Nombre del servicio") }, singleLine = true)
                     Box {
                         OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
-                        DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                        DropdownMenu(expanded = categoryMen, colors = primordiaInputColors()uExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
                             categories.filter { it.active }.forEach { category ->
-                                DropdownMenuItem(text = { Text(category.name) }, onClick = { selectedCategoryId = category.id; categoryMenuExpanded = false })
+                                DropdownMenuItem(text = { Text(c, colors = primordiaInputColors()ategory.name) }, onClick = { selectedCategoryId = category.id; categoryMenuExpanded = false })
                             }
                         }
                     }
-                    OutlinedTextField(serviceDescription, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
-                    OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceDescri, colors = primordiaInputColors()ption, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = , colors = primordiaInputColors()KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
@@ -8420,10 +8433,10 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             shape = RoundedCornerShape(22.dp),
             containerColor = Color(0xFF101D3A),
             titleContentColor = Color.White,
-            textContentColor = Color(0xFFC2D5EE),
+            textContentColor , colors = primordiaInputColors()= Color(0xFFC2D5EE),
             title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
             text = {
-                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+   , colors = primordiaInputColors()             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     OutlinedTextField(categoryName, { categoryName = it }, label = { Text("Nombre de categoría") }, singleLine = true)
                     OutlinedTextField(categoryDescription, { categoryDescription = it }, label = { Text("Descripción (opcional)") }, minLines = 2)
                 }
