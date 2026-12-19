@@ -137,19 +137,19 @@ fun ProductionModuleEditor(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF081A35)),
-            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.72f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp, pressedElevation = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth()
                     .background(
                         Brush.linearGradient(
                             listOf(
-                                Color(0xFF08DFFF).copy(alpha = 0.25f),
-                                Color(0xFF123B61),
-                                Color(0xFF171A3C),
-                                Color(0xFF071329)
+                                Color(0xFF08DFFF).copy(alpha = 0.34f),
+                                Color(0xFF15506A),
+                                Color(0xFF14264B),
+                                Color(0xFF281D4B)
                             )
                         )
                     )
@@ -270,10 +270,10 @@ fun ProductionModuleEditor(
         }
         Text(if (recipeMode) "Por receta: descuenta automáticamente ingredientes del inventario y suma los costos adicionales al lote." else "Producción rápida: registra la cantidad y el costo total del lote. No descuenta ingredientes del inventario.", style = MaterialTheme.typography.bodySmall)
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
-            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.82f)),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.92f)),
+            shape = RoundedCornerShape(22.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
