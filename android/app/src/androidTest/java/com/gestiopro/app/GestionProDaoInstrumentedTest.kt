@@ -7026,6 +7026,104 @@ class GestionProDaoInstrumentedTest {
         assertEquals(5_000L, dao.serviceById("mixed-sale-service")?.priceCents)
     }
 
+    @Test
+    fun receivableAndPayableAgingRestoreAmountsForReturnsRecordedAfterHistoricalCutoff() = runBlocking {
+        val today = LocalDate.now()
+        val yesterdayAt = today.minusDays(1).toString() + "T10:00:00"
+        val todayAt = today.toString() + "T10:00:00"
+        val cutoff = today.minusDays(1).toString()
+
+        // Customer invoice: a credit return today must not rewrite yesterday's receivable.
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-later-return-customer", name = "Cliente corte devolución",
+            document = null, phone = "", address = "", createdAt = yesterdayAt
+        ))
+        val saleId = "aging-later-return-sale"
+        dao.createSaleWithLines(
+            sale(saleId, 10_000L).copy(
+                customerId = "aging-later-return-customer",
+                createdAt = yesterdayAt,
+                dueAt = today.plusDays(30).toString()
+            ),
+            listOf(saleLine(saleId))
+        )
+        assertTrue(dao.registerPayment(
+            saleId, 5_000L, yesterdayAt, "Abono anterior al corte",
+            externalReference = "aging-later-return-sale-payment"
+        ) is PaymentValidation.Accepted)
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                id = "aging-later-return-sale-return", saleId = saleId,
+                amountCents = 2_000L, settlement = "credit",
+                reason = "Devolución posterior al corte", createdAt = todayAt
+            ),
+            listOf(SaleReturnLineEntity(
+                id = "aging-later-return-sale-return-line",
+                returnId = "aging-later-return-sale-return",
+                saleLineId = "line-$saleId", productId = "product-1",
+                quantityMilliUnits = 200L, amountCents = 2_000L,
+                costCents = 1_000L, condition = "restock"
+            ))
+        )
+
+        val receivableAsOfYesterday = dao.receivablesAging(cutoff)
+            .single { it.saleId == saleId }
+        assertEquals("La devolución posterior no debe reducir la deuda histórica.", 5_000L,
+            receivableAsOfYesterday.balanceCents)
+
+        // Supplier invoice: a credit return today must not rewrite yesterday's payable.
+        val supplierProduct = product(stock = 0L).copy(
+            id = "aging-later-return-product",
+            sku = "AGING-LATER-RETURN",
+            name = "Producto para devolución posterior",
+            updatedAt = todayAt
+        )
+        dao.createProductWithOpeningStock(supplierProduct)
+        dao.insertSupplier(SupplierEntity(
+            id = "aging-later-return-supplier", name = "Proveedor corte devolución",
+            document = null, phone = "", address = "", createdAt = yesterdayAt
+        ))
+        val purchaseId = "aging-later-return-purchase"
+        val purchaseLineId = "aging-later-return-purchase-line"
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                id = purchaseId, supplierId = "aging-later-return-supplier",
+                subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
+                paidCents = 0L, balanceCents = 10_000L, status = "open",
+                createdAt = yesterdayAt, dueAt = today.plusDays(30).toString()
+            ),
+            listOf(PurchaseLineEntity(
+                id = purchaseLineId, purchaseId = purchaseId,
+                productId = supplierProduct.id, description = supplierProduct.name,
+                quantityMilliUnits = 1_000L, unitCostCents = 10_000L,
+                lineTotalCents = 10_000L
+            ))
+        )
+        assertTrue(dao.registerSupplierPayment(
+            purchaseId, 5_000L, yesterdayAt, "Abono anterior al corte",
+            externalReference = "aging-later-return-purchase-payment"
+        ) is PaymentValidation.Accepted)
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                id = "aging-later-return-purchase-return", purchaseId = purchaseId,
+                amountCents = 2_000L, settlement = "credit",
+                reason = "Devolución posterior al corte", createdAt = todayAt
+            ),
+            listOf(PurchaseReturnLineEntity(
+                id = "aging-later-return-purchase-return-line",
+                returnId = "aging-later-return-purchase-return",
+                purchaseLineId = purchaseLineId, productId = supplierProduct.id,
+                quantityMilliUnits = 200L, amountCents = 2_000L
+            ))
+        )
+
+        val payableAsOfYesterday = dao.payablesAging(cutoff)
+            .single { it.purchaseId == purchaseId }
+        assertEquals("La devolución posterior no debe reducir la deuda histórica.", 5_000L,
+            payableAsOfYesterday.balanceCents)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
