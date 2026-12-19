@@ -204,13 +204,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             }
         }
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF15385A), Color(0xFF111D3C), Color(0xFF201A43)))).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Nueva anotación o compromiso", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(noteContent, { noteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
@@ -254,13 +254,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
         )
         businessNotes.forEach { note ->
             Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF15385A), Color(0xFF111D3C), Color(0xFF201A43)))).padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(note.title, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(note.content, color = Color(0xFFAFC7E8), fontSize = 13.sp)
                     note.reminderAt?.let { Text("Recordatorio: " + it.replace('T', ' '), color = Color(0xFF16D9FF), fontSize = 12.sp) }
@@ -293,13 +293,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             var editedNotes by remember(a.id, a.notes) { mutableStateOf(a.notes) }
             val customerName = customers.firstOrNull { it.id == a.customerId }?.name ?: "Sin cliente"
             Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF15385A), Color(0xFF111D3C), Color(0xFF201A43)))).padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(a.title, color = Color.White, fontWeight = FontWeight.Bold)
                     val serviceName = services.firstOrNull { it.id == a.serviceId }?.name
                     Text(listOfNotNull(customerName, serviceName, a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min").joinToString(" · "), color = Color(0xFFAFC7E8), fontSize = 12.sp)
