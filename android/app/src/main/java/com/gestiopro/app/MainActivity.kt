@@ -4630,6 +4630,7 @@ private fun AccountStatementPanel(
     var totalRows by remember(title, customerId, supplierId) { mutableIntStateOf(0) }
     var totalDebits by remember(title, customerId, supplierId) { mutableLongStateOf(0L) }
     var totalCredits by remember(title, customerId, supplierId) { mutableLongStateOf(0L) }
+    var openingAdjustments by remember(title, customerId, supplierId) { mutableStateOf(emptyList<OpeningBalanceAdjustmentEntity>()) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
     var pendingReversal by remember { mutableStateOf<AccountStatementRow?>(null) }
@@ -4660,6 +4661,13 @@ private fun AccountStatementPanel(
             totalRows = result.third?.totalRows ?: 0
             totalDebits = result.third?.totalDebitsCents ?: 0L
             totalCredits = result.third?.totalCreditsCents ?: 0L
+            openingAdjustments = withContext(Dispatchers.IO) {
+                when {
+                    customerId != null -> dao.openingBalanceAdjustmentHistory("CUSTOMER", customerId)
+                    supplierId != null -> dao.openingBalanceAdjustmentHistory("SUPPLIER", supplierId)
+                    else -> emptyList()
+                }
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             loadError = error.message ?: "No se pudo cargar el estado de cuenta."
@@ -4675,6 +4683,20 @@ catch (error: Exception) {
                 "\nSaldo acumulado: " + money(finalBalance) +
                 "\nLos saldos iniciales y sus abonos se muestran por separado de las facturas."
         )
+
+        if (openingAdjustments.isNotEmpty()) {
+            PanelCard(
+                "Trazabilidad del saldo inicial",
+                openingAdjustments.joinToString("\\n\\n") { adjustment ->
+                    adjustment.changedAt.replace('T', ' ') +
+                        "\\nAnterior: " + money(adjustment.previousAmountCents) +
+                        " · Nuevo: " + money(adjustment.newAmountCents) +
+                        "\\nFecha anterior: " + (adjustment.previousBusinessDate ?: "Sin fecha") +
+                        " · Fecha nueva: " + (adjustment.newBusinessDate ?: "Sin fecha") +
+                        "\\nMotivo: " + adjustment.reason
+                }
+            )
+        }
         when {
             loading -> PanelCard("Cargando historial", "Consultando los movimientos de la cuenta…")
             loadError != null -> PanelCard("No se pudo cargar", loadError!!)
