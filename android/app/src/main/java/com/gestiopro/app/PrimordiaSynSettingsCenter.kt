@@ -395,7 +395,7 @@ private fun SettingsModeOption(
                 if (selected) Color(0xFF123D62) else Color(0xFF071226),
                 RoundedCornerShape(13.dp)
             )
-            .clickable(onClick = onClick)
+            .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -429,7 +429,7 @@ private fun SettingsPresetOption(
                 if (selected) Color(0xFF123D62) else Color(0xFF071226),
                 RoundedCornerShape(14.dp)
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(13.dp),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         verticalAlignment = Alignment.CenterVertically

@@ -192,7 +192,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                     }
     
                 }
-                OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha y hora") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, supportingText = { Text("Formato de 24 horas; ejemplo: 2026-12-19 14:30.") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)

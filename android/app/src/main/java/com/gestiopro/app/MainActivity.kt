@@ -2105,9 +2105,9 @@ catch (e: Exception) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                FilterChip(selected = customerStatusFilter == "ACTIVE", onClick = { customerStatusFilter = "ACTIVE" }, label = { Text("Activos (${customers.count { it.active }})") })
-                                FilterChip(selected = customerStatusFilter == "ARCHIVED", onClick = { customerStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${customers.count { !it.active }})") })
-                                FilterChip(selected = customerStatusFilter == "ALL", onClick = { customerStatusFilter = "ALL" }, label = { Text("Todos (${customers.size})") })
+                                FilterChip(selected = customerStatusFilter == "ACTIVE", onClick = { customerStatusFilter = "ACTIVE" }, label = { Text("Activos (${customers.count { it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = customerStatusFilter == "ARCHIVED", onClick = { customerStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${customers.count { !it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = customerStatusFilter == "ALL", onClick = { customerStatusFilter = "ALL" }, label = { Text("Todos (${customers.size})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
                             }
                         }
                         item { Text("Mostrando ${visibleCustomers.size} de ${customers.size} clientes", color = Color.White, fontWeight = FontWeight.Bold) }
@@ -2422,17 +2422,23 @@ catch (e: Exception) {
                                 FilterChip(
                                     selected = productStatusFilter == "ACTIVE",
                                     onClick = { productStatusFilter = "ACTIVE" },
-                                    label = { Text("Activos (" + products.count { it.active } + ")") }
+                                    label = { Text("Activos (" + products.count { it.active } + ")") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted)
                                 )
                                 FilterChip(
                                     selected = productStatusFilter == "ARCHIVED",
                                     onClick = { productStatusFilter = "ARCHIVED" },
-                                    label = { Text("Archivados (" + products.count { !it.active } + ")") }
+                                    label = { Text("Archivados (" + products.count { !it.active } + ")") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted)
                                 )
                                 FilterChip(
                                     selected = productStatusFilter == "ALL",
                                     onClick = { productStatusFilter = "ALL" },
-                                    label = { Text("Todos (" + products.size + ")") }
+                                    label = { Text("Todos (" + products.size + ")") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted)
                                 )
                             }
                         }
@@ -2610,9 +2616,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                FilterChip(selected = supplierStatusFilter == "ACTIVE", onClick = { supplierStatusFilter = "ACTIVE" }, label = { Text("Activos (${suppliers.count { it.active }})") })
-                                FilterChip(selected = supplierStatusFilter == "ARCHIVED", onClick = { supplierStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${suppliers.count { !it.active }})") })
-                                FilterChip(selected = supplierStatusFilter == "ALL", onClick = { supplierStatusFilter = "ALL" }, label = { Text("Todos (${suppliers.size})") })
+                                FilterChip(selected = supplierStatusFilter == "ACTIVE", onClick = { supplierStatusFilter = "ACTIVE" }, label = { Text("Activos (${suppliers.count { it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = supplierStatusFilter == "ARCHIVED", onClick = { supplierStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${suppliers.count { !it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = supplierStatusFilter == "ALL", onClick = { supplierStatusFilter = "ALL" }, label = { Text("Todos (${suppliers.size})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
                             }
                         }
                         item { Text("Mostrando ${visibleSuppliers.size} de ${suppliers.size} proveedores", color = Color.White, fontWeight = FontWeight.Bold) }
@@ -2974,7 +2980,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         productionBatches.forEach { batch ->
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(
-                                                modifier = Modifier.fillMaxWidth().widthIn(max = maxWidth),
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
                                                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                                                 shape = RoundedCornerShape(14.dp),
                                                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFA86B).copy(alpha = 0.62f)),
@@ -4810,7 +4816,7 @@ private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click:
     val accent = if (selected) Blue else Color(0xFF5579A8)
     Surface(
         onClick = click,
-        modifier = modifier.heightIn(min = 42.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(13.dp),
         color = Color.Transparent,
         border = androidx.compose.foundation.BorderStroke(
