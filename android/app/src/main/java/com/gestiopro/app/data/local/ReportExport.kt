@@ -120,10 +120,16 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, 
 }
 
 /** CSV export for audited stock movements; quantities remain numeric cells. */
-fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>, currencyCode: String = "DOP"): String {
+fun inventoryMovementsCsv(
+    rows: List<InventoryMovementReportRow>,
+    currencyCode: String = "DOP",
+    includeHeader: Boolean = true
+): String {
     fun quantity(milliUnits: Long) = BigDecimal.valueOf(milliUnits, 3).stripTrailingZeros().toPlainString()
     return buildString {
-        appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (${currencyCode}),Costo posterior (${currencyCode})")
+        if (includeHeader) {
+            appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (${currencyCode}),Costo posterior (${currencyCode})")
+        }
         rows.forEach { row ->
             appendCsvLine(listOf(
                 row.createdAt, row.productName, row.sku, row.movementType, row.direction,
