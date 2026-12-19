@@ -194,7 +194,7 @@ fun PrimordiaSynSettingsCenter(
 
         SettingsGroup(
             title = "FORMAS DE TRABAJAR",
-            description = "Configura la forma de organizar las citas sin mezclar la agenda con los movimientos financieros."
+            description = "Define cómo comienzan las ventas y compras nuevas y cómo organizar las citas, sin bloquear otras modalidades."
         ) {
             Text("Modalidad predeterminada de Ventas", color = Color.White, style = MaterialTheme.typography.bodyLarge)
             SettingsModeOption("Buscar en catálogo", "Al abrir una venta nueva, comienza buscando productos por nombre o SKU.", profile.defaultSaleEntryMode == "CATALOG") {

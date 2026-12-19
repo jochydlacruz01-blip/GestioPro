@@ -2941,10 +2941,11 @@ catch (error: Exception) {
                                     try {
                                         updated.save(context)
                                         businessProfile = updated
-                                        message = if (updated.productionModuleEnabled) {
-                                            "Producción propia activada."
+                                        val productionChanged = updated.productionModuleEnabled != businessProfile.productionModuleEnabled
+                                        message = if (productionChanged) {
+                                            if (updated.productionModuleEnabled) "Producción propia activada." else "Producción propia ocultada. Tus recetas y registros se conservan."
                                         } else {
-                                            "Producción propia ocultada. Tus recetas y registros se conservan."
+                                            "Preferencia del Centro de Control guardada correctamente."
                                         }
                                         failure = null
                                         null

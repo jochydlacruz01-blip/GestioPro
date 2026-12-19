@@ -88,4 +88,32 @@ class BusinessProfileCurrencyInstrumentedTest {
         assertEquals(false, BusinessProfile.load(context).productionModuleEnabled)
     }
 
+
+    @Test
+    fun defaultEntryPreferencesPersistWhenBusinessProfileIsReloaded() {
+        BusinessProfile(defaultSaleEntryMode = "BARCODE", defaultPurchaseEntryMode = "BARCODE").save(context)
+        val reloaded = BusinessProfile.load(context)
+        assertEquals("BARCODE", reloaded.defaultSaleEntryMode)
+        assertEquals("BARCODE", reloaded.defaultPurchaseEntryMode)
+    }
+
+    @Test
+    fun backupAndRestorePreserveDefaultEntryPreferences() {
+        BusinessProfile(defaultSaleEntryMode = "BARCODE", defaultPurchaseEntryMode = "BARCODE").save(context)
+        val backup = BusinessProfile.exportForBackup(context)
+        BusinessProfile(defaultSaleEntryMode = "CATALOG", defaultPurchaseEntryMode = "MANUAL").save(context)
+        BusinessProfile.restoreFromBackup(context, backup)
+        val restored = BusinessProfile.load(context)
+        assertEquals("BARCODE", restored.defaultSaleEntryMode)
+        assertEquals("BARCODE", restored.defaultPurchaseEntryMode)
+    }
+
+    @Test
+    fun legacyBackupDefaultsEntryPreferencesToCatalogAndManual() {
+        BusinessProfile.restoreFromBackup(context, """{"businessName":"Negocio anterior"}""")
+        val restored = BusinessProfile.load(context)
+        assertEquals("CATALOG", restored.defaultSaleEntryMode)
+        assertEquals("MANUAL", restored.defaultPurchaseEntryMode)
+    }
+
 }
