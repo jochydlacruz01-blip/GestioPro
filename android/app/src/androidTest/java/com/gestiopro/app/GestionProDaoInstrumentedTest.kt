@@ -8263,6 +8263,33 @@ class GestionProDaoInstrumentedTest {
         }.isFailure)
         assertEquals("completed", dao.appointmentById(appointmentId)?.status)
     }
+ 
+    @Test
+    fun appointmentDetailsCanBeEditedOnlyBeforeCompletionAndPreserveFinancialLinks() = runBlocking {
+        val timestamp = now()
+        val id = "appointment-edit-guard"
+        dao.insertAppointment(AppointmentEntity(
+            id = id, customerId = null, serviceId = null, title = "Cita inicial",
+            scheduledAt = timestamp, durationMinutes = 30, agreedPriceCents = 1500L,
+            status = "pending", notes = "Nota inicial", createdAt = timestamp, updatedAt = timestamp
+        ))
+        assertEquals(1, dao.updateAppointmentDetails(
+            id, "Cita corregida", "2026-12-20T11:30:00", 45, 2500L,
+            "Nota corregida", "2026-12-19T12:00:00"
+        ))
+        val edited = dao.appointmentById(id)!!
+        assertEquals("Cita corregida", edited.title)
+        assertEquals("2026-12-20T11:30:00", edited.scheduledAt)
+        assertEquals(45, edited.durationMinutes)
+        assertEquals(2500L, edited.agreedPriceCents)
+        assertEquals("Nota corregida", edited.notes)
+        dao.updateAppointmentStatus(id, "completed", "2026-12-20T12:00:00")
+        assertTrue("Una cita realizada conserva su historial y no puede reescribirse.", runCatching {
+            dao.updateAppointmentDetails(id, "Cambio indebido", "2026-12-21T10:00:00", 30, 1000L, "", "2026-12-20T12:01:00")
+        }.isFailure)
+        assertEquals("Cita corregida", dao.appointmentById(id)?.title)
+    }
+
 }
 
 /**
