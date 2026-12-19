@@ -5606,7 +5606,8 @@ class GestionProDaoInstrumentedTest {
                 paidCents = 0L,
                 balanceCents = 10_000L,
                 status = "open",
-                createdAt = timestamp
+                createdAt = timestamp,
+                dueAt = LocalDate.now().plusDays(30).toString()
             ),
             listOf(PurchaseLineEntity(
                 id = "line-$purchaseId",
@@ -6516,7 +6517,8 @@ class GestionProDaoInstrumentedTest {
                 PurchaseEntity(
                     id = purchaseId, supplierId = null, subtotalCents = 10_000L,
                     discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-                    balanceCents = 10_000L, status = "open", createdAt = timestamp
+                    balanceCents = 10_000L, status = "open", createdAt = timestamp,
+                    dueAt = LocalDate.now().plusDays(30).toString()
                 ),
                 listOf(PurchaseLineEntity(
                     id = "purchase-atomic-line", purchaseId = purchaseId,
@@ -6981,7 +6983,8 @@ class GestionProDaoInstrumentedTest {
         paidCents = 0L,
         balanceCents = total,
         status = "open",
-        createdAt = now()
+        createdAt = now(),
+        dueAt = LocalDate.now().plusDays(30).toString()
     )
 
     private fun saleLine(saleId: String) = SaleLineEntity(
@@ -7752,7 +7755,8 @@ class GestionProDaoInstrumentedTest {
             paidCents = 0L,
             balanceCents = 11_000L,
             status = "open",
-            createdAt = timestamp
+            createdAt = timestamp,
+            dueAt = LocalDate.now().plusDays(30).toString()
         )
         val serviceLine = SaleServiceLineEntity(
             id = "discounted-service-ledger-line", saleId = saleId,
@@ -7865,7 +7869,8 @@ class GestionProDaoInstrumentedTest {
             paidCents = 0L,
             balanceCents = 18_000L,
             status = "open",
-            createdAt = timestamp
+            createdAt = timestamp,
+            dueAt = LocalDate.now().plusDays(30).toString()
         )
 
         dao.createSaleWithInitialPayment(
