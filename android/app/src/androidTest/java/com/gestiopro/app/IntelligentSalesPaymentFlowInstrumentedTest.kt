@@ -59,7 +59,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             id = "sale-pos-1", customerId = "customer-1",
             subtotalCents = 22_000L, discountCents = 5_000L,
             totalCents = 20_000L, paidCents = 0L, balanceCents = 20_000L,
-            status = "open", createdAt = createdAt, deliveryCents = 3_000L
+            status = "open", createdAt = createdAt,
+            dueAt = LocalDate.now().plusDays(30).toString(), deliveryCents = 3_000L
         )
         val line = SaleLineEntity(
             id = "sale-line-1", saleId = sale.id, productId = "product-1",
@@ -123,7 +124,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             id = "sale-idem-key", customerId = "customer-idem",
             subtotalCents = 10_000L, discountCents = 0L,
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
-            status = "open", createdAt = createdAt
+            status = "open", createdAt = createdAt,
+            dueAt = LocalDate.now().plusDays(30).toString()
         )
         val line = SaleLineEntity(
             id = "line-idem-1", saleId = sale.id, productId = "product-idem",
@@ -166,7 +168,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             id = "sale-conflict-key", customerId = "customer-conflict",
             subtotalCents = 3_000L, discountCents = 0L,
             totalCents = 3_000L, paidCents = 0L, balanceCents = 3_000L,
-            status = "open", createdAt = createdAt
+            status = "open", createdAt = createdAt,
+            dueAt = LocalDate.now().plusDays(30).toString()
         )
         val line = SaleLineEntity(
             id = "line-conflict-1", saleId = sale.id, productId = "product-conflict",
@@ -209,7 +212,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             id = "sale-payment-conflict", customerId = "customer-payment-conflict",
             subtotalCents = 5_000L, discountCents = 0L,
             totalCents = 5_000L, paidCents = 0L, balanceCents = 5_000L,
-            status = "open", createdAt = createdAt
+            status = "open", createdAt = createdAt,
+            dueAt = LocalDate.now().plusDays(30).toString()
         )
         val line = SaleLineEntity(
             id = "line-payment-conflict", saleId = sale.id, productId = "product-payment-conflict",
