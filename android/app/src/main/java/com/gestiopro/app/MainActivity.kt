@@ -2907,6 +2907,36 @@ catch (error: Exception) {
                                         }
                                     }
                                 },
+                                onPresetChange = { updated, productionEnabled ->
+                                    val previousSettings = moduleFeatureSettings
+                                        ?: ModuleFeatureSettingsEntity(servicesEnabled = true, agendaEnabled = true, agendaMode = "BOTH", updatedAt = "")
+                                    transferScope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                database.gestionProDao().saveModuleFeatureSettings(updated)
+                                            }
+                                            val updatedProfile = businessProfile.copy(productionModuleEnabled = productionEnabled)
+                                            updatedProfile.save(context)
+                                            moduleFeatureSettings = updated
+                                            businessProfile = updatedProfile
+                                            message = "Perfil aplicado y guardado correctamente."
+                                            failure = null
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            val rollbackError = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    database.gestionProDao().saveModuleFeatureSettings(previousSettings)
+                                                }
+                                            }.exceptionOrNull()
+                                            failure = if (rollbackError == null) {
+                                                error.message ?: "No se pudo aplicar el perfil. Se restauró la configuración anterior."
+                                            } else {
+                                                "No se pudo aplicar el perfil y tampoco restaurar las preferencias anteriores: " + rollbackError.message
+                                            }
+                                        }
+                                    }
+                                },
                                 onProfileChange = { updated ->
                                     try {
                                         updated.save(context)

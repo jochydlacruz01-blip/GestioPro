@@ -50,6 +50,7 @@ fun PrimordiaSynSettingsCenter(
     moduleSettings: ModuleFeatureSettingsEntity,
     onProfileChange: (BusinessProfile) -> String?,
     onModuleSettingsChange: (ModuleFeatureSettingsEntity) -> Unit,
+    onPresetChange: (ModuleFeatureSettingsEntity, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -141,12 +142,11 @@ fun PrimordiaSynSettingsCenter(
                 description = "Ventas, compras e inventario. Mantiene disponibles clientes, proveedores y finanzas.",
                 selected = !moduleSettings.servicesEnabled && !moduleSettings.agendaEnabled && !profile.productionModuleEnabled
             ) {
-                onModuleSettingsChange(moduleSettings.copy(
+                onPresetChange(moduleSettings.copy(
                     servicesEnabled = false,
                     agendaEnabled = false,
                     updatedAt = LocalDateTime.now().toString()
-                ))
-                saveError = onProfileChange(profile.copy(productionModuleEnabled = false))
+                ), false)
             }
             SettingsPresetOption(
                 title = "Servicios",
@@ -154,25 +154,23 @@ fun PrimordiaSynSettingsCenter(
                 selected = moduleSettings.servicesEnabled && moduleSettings.agendaEnabled &&
                     moduleSettings.agendaMode == "SERVICES" && !profile.productionModuleEnabled
             ) {
-                onModuleSettingsChange(moduleSettings.copy(
+                onPresetChange(moduleSettings.copy(
                     servicesEnabled = true,
                     agendaEnabled = true,
                     agendaMode = "SERVICES",
                     updatedAt = LocalDateTime.now().toString()
-                ))
-                saveError = onProfileChange(profile.copy(productionModuleEnabled = false))
+                ), false)
             }
             SettingsPresetOption(
                 title = "Producción",
                 description = "Activa Producción propia y conserva accesibles las operaciones esenciales.",
                 selected = profile.productionModuleEnabled && !moduleSettings.servicesEnabled && !moduleSettings.agendaEnabled
             ) {
-                onModuleSettingsChange(moduleSettings.copy(
+                onPresetChange(moduleSettings.copy(
                     servicesEnabled = false,
                     agendaEnabled = false,
                     updatedAt = LocalDateTime.now().toString()
-                ))
-                saveError = onProfileChange(profile.copy(productionModuleEnabled = true))
+                ), true)
             }
             SettingsPresetOption(
                 title = "Negocio mixto",
@@ -180,13 +178,12 @@ fun PrimordiaSynSettingsCenter(
                 selected = profile.productionModuleEnabled && moduleSettings.servicesEnabled &&
                     moduleSettings.agendaEnabled && moduleSettings.agendaMode == "BOTH"
             ) {
-                onModuleSettingsChange(moduleSettings.copy(
+                onPresetChange(moduleSettings.copy(
                     servicesEnabled = true,
                     agendaEnabled = true,
                     agendaMode = "BOTH",
                     updatedAt = LocalDateTime.now().toString()
-                ))
-                saveError = onProfileChange(profile.copy(productionModuleEnabled = true))
+                ), true)
             }
             Text(
                 "Los perfiles no desactivan Ventas, Compras, Inventario, Clientes, Proveedores, Cuentas por cobrar/pagar, Gastos ni Reportes. Esos módulos sostienen operaciones relacionadas y sus historiales.",
