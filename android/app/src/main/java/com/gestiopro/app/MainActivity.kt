@@ -4803,10 +4803,39 @@ catch (failure: Exception) {
 
 @Composable
 private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click: () -> Unit) {
-    if (selected) Button(onClick = click, modifier = modifier, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    } else TextButton(onClick = click, modifier = modifier, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 11.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    val accent = if (selected) Blue else Color(0xFF5579A8)
+    Surface(
+        onClick = click,
+        modifier = modifier.heightIn(min = 42.dp),
+        shape = RoundedCornerShape(13.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = accent.copy(alpha = if (selected) 0.96f else 0.38f)
+        ),
+        shadowElevation = if (selected) 7.dp else 1.dp
+    ) {
+        Box(
+            Modifier.fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        if (selected) listOf(Blue.copy(alpha = 0.34f), Color(0xFF12375A), Color(0xFF171B43))
+                        else listOf(Color(0xFF102849), Color(0xFF0A1730))
+                    )
+                )
+                .padding(horizontal = 9.dp, vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label,
+                color = if (selected) Color.White else Color(0xFFB9C9E8),
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -7968,14 +7997,14 @@ private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composabl
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 7.dp, pressedElevation = 10.dp)
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 9.dp, pressedElevation = 12.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
                     .background(
                         androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF14506A), Color(0xFF102947), Color(0xFF171B43), Color(0xFF30204F).copy(alpha = 0.88f))
+                            listOf(accent.copy(alpha = 0.22f), Color(0xFF14506A), Color(0xFF102947), Color(0xFF171B43), Color(0xFF30204F).copy(alpha = 0.94f))
                         )
                     )
                     .padding(16.dp),
@@ -8854,12 +8883,12 @@ private fun Metric(
         shape = RoundedCornerShape(if (compact) 17.dp else 22.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
         border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp, pressedElevation = 10.dp)
     ) {
         Column(
             Modifier.fillMaxWidth().background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(accent.copy(alpha = 0.30f), Color(0xFF10294B), Color(0xFF17143B), Color(0xFF050D22))
+                    listOf(accent.copy(alpha = 0.36f), Color(0xFF12375A), Color(0xFF171B43), Color(0xFF30204F))
                 )
             ).padding(if (compact) 10.dp else 15.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
@@ -9167,13 +9196,13 @@ private fun PanelCard(title: String, detail: String) {
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF07172F)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.92f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.22f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.30f))
+                        listOf(accent.copy(alpha = 0.30f), Color(0xFF12375A), Color(0xFF171B43), Color(0xFF30204F))
                     )
                 ),
             ) {

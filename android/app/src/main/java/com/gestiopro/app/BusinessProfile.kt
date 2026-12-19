@@ -202,17 +202,12 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
             email, { email = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(19.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.82f)),
-            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 9.dp)
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF07172F)),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.72f)),
+            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 7.dp)
         ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Color(0xFF15506A), Color(0xFF142849), Color(0xFF201B46))))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("MONEDA DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleMedium)
                 Text("Se aplicará a precios, ventas, compras, caja, saldos, reportes y recibos.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
                 Box {
