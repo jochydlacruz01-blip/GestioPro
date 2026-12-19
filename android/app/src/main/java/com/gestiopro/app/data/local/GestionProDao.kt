@@ -2217,7 +2217,7 @@ abstract class GestionProDao {
         )
         SELECT COUNT(*) FROM ledger
     """)
-    abstract suspend fun customerAccountStatementCount(customerId: String)
+    abstract suspend fun customerAccountStatementCount(customerId: String): Int
 
     @Query("""
         WITH ledger AS (
@@ -2839,7 +2839,7 @@ abstract class GestionProDao {
         )
         SELECT COUNT(*) FROM ledger
     """)
-    abstract suspend fun supplierAccountStatementCount(supplierId: String)
+    abstract suspend fun supplierAccountStatementCount(supplierId: String): Int
 
     @Query("""
         WITH ledger AS (
