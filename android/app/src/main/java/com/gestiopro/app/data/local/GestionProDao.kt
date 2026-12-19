@@ -4097,6 +4097,45 @@ abstract class GestionProDao {
     @Query("UPDATE appointments SET notes = :notes, updatedAt = :updatedAt WHERE id = :appointmentId")
     abstract suspend fun updateAppointmentNotes(appointmentId: String, notes: String, updatedAt: String): Int
 
+    @Query("""
+        UPDATE appointments SET title = :title, scheduledAt = :scheduledAt,
+            durationMinutes = :durationMinutes, agreedPriceCents = :agreedPriceCents,
+            notes = :notes, updatedAt = :updatedAt
+        WHERE id = :appointmentId AND status IN ('pending', 'confirmed')
+    """)
+    protected abstract suspend fun persistAppointmentDetails(
+        appointmentId: String, title: String, scheduledAt: String,
+        durationMinutes: Int, agreedPriceCents: Long, notes: String, updatedAt: String
+    ): Int
+
+    /** Edits operational details without allowing completed/cancelled history to be rewritten. */
+    @Transaction
+    open suspend fun updateAppointmentDetails(
+        appointmentId: String, title: String, scheduledAt: String,
+        durationMinutes: Int, agreedPriceCents: Long, notes: String, updatedAt: String
+    ): Int {
+        require(title.isNotBlank()) { "El motivo o título de la cita es obligatorio." }
+        require(runCatching { java.time.LocalDateTime.parse(scheduledAt) }.isSuccess) {
+            "La fecha y hora de la cita no son válidas."
+        }
+        require(durationMinutes in 1..1440) { "La duración debe estar entre 1 y 1440 minutos." }
+        require(agreedPriceCents >= 0L) { "El precio acordado no puede ser negativo." }
+        require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        val current = appointmentById(appointmentId)
+            ?: throw IllegalArgumentException("La cita no existe.")
+        require(current.status == "pending" || current.status == "confirmed") {
+            "Las citas realizadas o canceladas no se pueden modificar."
+        }
+        require(serviceChargeForAppointment(appointmentId) == null &&
+            saleServiceLineForAppointment(appointmentId) == null) {
+            "La cita ya tiene un registro financiero vinculado y no se puede modificar."
+        }
+        return persistAppointmentDetails(
+            appointmentId, title.trim(), scheduledAt, durationMinutes,
+            agreedPriceCents, notes, updatedAt
+        )
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertServiceCharge(charge: ServiceChargeEntity)
 
