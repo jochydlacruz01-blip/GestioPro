@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gestiopro.app.data.local.ProductEntity
@@ -44,7 +45,7 @@ internal fun IntelligentSalesProductCard(
 ) {
     val positiveMargin = product.priceCents >= product.costCents
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onAdd),
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onAdd),
         shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         border = BorderStroke(1.dp, Color(0xFF27DFFF).copy(alpha = 0.38f)),
@@ -83,7 +84,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "SKU · ${product.sku.ifBlank { "Sin código" }}",
                     color = Color(0xFFAFC7E8),
-                    fontSize = 9.sp,
+                    fontSize = 10.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -99,11 +100,11 @@ internal fun IntelligentSalesProductCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Stock $formattedStock", color = Color(0xFF25E69A), fontSize = 10.sp, maxLines = 1)
+                    Text("Stock $formattedStock", color = Color(0xFF25E69A), fontSize = 11.sp, maxLines = 1)
                     Text(
                         "Margen $formattedMargin",
                         color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
@@ -113,15 +114,15 @@ internal fun IntelligentSalesProductCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Existencia", color = Color(0xFFAFC7E8), fontSize = 10.sp)
-                    Text(formattedStock, color = Color(0xFF25E69A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Existencia", color = Color(0xFFAFC7E8), fontSize = 11.sp)
+                    Text(formattedStock, color = Color(0xFF25E69A), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Margen", color = Color(0xFF91B9C0), fontSize = 10.sp)
-                    Text(formattedMargin, color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(formattedMargin, color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Row(
@@ -144,7 +145,7 @@ internal fun IntelligentSalesProductCard(
                 Text(
                     "PREPARAR VENTA",
                     color = Color(0xFFE8F7FF),
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
             }
