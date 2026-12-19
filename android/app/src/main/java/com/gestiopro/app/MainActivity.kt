@@ -4571,6 +4571,7 @@ private fun AccountStatementPanel(
     onChanged: () -> Unit
 ) {
     var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
+    var statementPageIndex by rememberSaveable(title, customerId, supplierId) { mutableIntStateOf(0) }
     var reversedPaymentIds by remember(title, customerId, supplierId) { mutableStateOf(emptySet<String>()) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
@@ -4580,6 +4581,7 @@ private fun AccountStatementPanel(
     var reversing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(customerId, supplierId, refreshKey) {
+        statementPageIndex = 0
         loading = true
         loadError = null
         try {
@@ -4629,7 +4631,14 @@ catch (error: Exception) {
                     runningBalance = Math.addExact(runningBalance, Math.subtractExact(row.debitCents, row.creditCents))
                     row to runningBalance
                 }
-                withBalances.takeLast(50).asReversed().forEach { (row, balance) ->
+                HistoryPaginationBar(
+                    pageIndex = statementPageIndex,
+                    total = withBalances.size,
+                    pageSize = LEDGER_PAGE_SIZE,
+                    onPrevious = { statementPageIndex = (statementPageIndex - 1).coerceAtLeast(0) },
+                    onNext = { statementPageIndex++ }
+                )
+                historyPage(withBalances.asReversed(), statementPageIndex).forEach { (row, balance) ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         PanelCard(
                             row.operationType + " · " + row.occurredAt.replace('T', ' '),
@@ -4647,10 +4656,6 @@ catch (error: Exception) {
                             }) { Text("Revertir abono / pago", color = Red, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
                     }
-                }
-                if (rows.size > 50) {
-                    Text("Se muestran los 50 movimientos más recientes de " + rows.size +
-                        "; los totales y el saldo incluyen el historial completo.", color = Muted, fontSize = 12.sp)
                 }
             }
         }
