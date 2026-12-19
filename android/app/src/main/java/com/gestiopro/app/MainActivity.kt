@@ -1342,7 +1342,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir inventario", tint = Gold)
                                             }
                                         }
-                                        }
                                         if (actionReceivablesOverdue > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
@@ -1360,7 +1359,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Red)
                                             }
                                         }
-                                        }
                                         if (actionPayablesOverdue > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
@@ -1377,7 +1375,6 @@ catch (error: Exception) {
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Red)
                                             }
-                                        }
                                         }
                                         if (actionReceivablesDueToday > 0) {
                                             Row(
@@ -1397,7 +1394,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
                                             }
                                         }
-                                        }
                                         if (actionPayablesDueToday > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
@@ -1414,7 +1410,6 @@ catch (error: Exception) {
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
                                             }
-                                        }
                                         }
                                         if (actionReceivablesDueTomorrow > 0) {
                                             Row(
@@ -1433,7 +1428,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
                                             }
                                         }
-                                        }
                                         if (actionPayablesDueTomorrow > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
@@ -1450,7 +1444,6 @@ catch (error: Exception) {
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
                                             }
-                                        }
                                         if (actionReceivablesDueInThreeDays > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
@@ -1467,7 +1460,6 @@ catch (error: Exception) {
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Blue)
                                             }
-                                        }
                                         }
                                         if (actionPayablesDueInThreeDays > 0) {
                                             Row(
