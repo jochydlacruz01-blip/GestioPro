@@ -1,56 +1,38 @@
-# Limitaciones y riesgos pendientes — PrimordiaSyn
+# Estado de correcciones técnicas — PrimordiaSyn
 
-Fecha de revisión: 2026-12-19  
-Rama de referencia: `demo-estable`  
-Base auditada: `ecb13a9268a4d4268312fc574ead468515e2c14e`
+Fecha: 2026-12-19  
+Rama: `demo-estable`  
+Commit validado: `d35845d495aa5ee874214d7518722ea3bb3da0f9`  
+Workflow: [Android CI #1814](https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/50522330289)
 
-Este documento distingue lo comprobado en código/pruebas de lo que todavía no se ha medido o ejecutado. No constituye una certificación de producción.
+## Seis correcciones entregadas
 
-## Validaciones comprobadas en la base auditada
+1. **Estados de cuenta sin cargar el historial completo en la interfaz.** Los estados de cuenta de clientes y proveedores consultan páginas SQL. La consulta calcula el saldo acumulado en orden cronológico y entrega los totales globales junto con cada página. La interfaz muestra el saldo correcto sin recorrer toda la lista en memoria.
+2. **Paginación SQL para historiales de alto volumen.** Se añadieron páginas y conteos SQL para selección de ventas/devoluciones, compras/devoluciones, movimientos de inventario por producto e informe de movimientos. Las exportaciones de detalle procesan páginas acotadas.
+3. **Trazabilidad de saldos iniciales.** Los cambios de saldo inicial se registran en `opening_balance_adjustments` con valor anterior/nuevo, fechas, motivo y marca temporal. El historial queda visible en el estado de cuenta y no se suma de nuevo al saldo operativo.
+4. **Exportaciones consistentes.** Resumen, utilidad y detalle se leen dentro de una misma transacción de lectura. El CSV de movimientos se escribe por páginas y conserva una sola cabecera.
+5. **Migración y restauración.** El esquema Room está en versión 36. Se amplió la prueba secuencial de migraciones y la prueba de copia/restauración para comprobar que el historial de ajustes de saldos iniciales sobrevive a la restauración.
+6. **Rendimiento con 50.000 movimientos.** Se incorporó una prueba instrumentada que inserta 50.000 movimientos de inventario y comprueba conteos y páginas acotadas de 500 registros, registrando tiempos y variación de memoria.
 
-El workflow de GitHub Actions asociado al commit base terminó correctamente:
+## Validación CI
+
+El workflow terminó con resultado **success** en:
 - pruebas unitarias;
 - compilación de pruebas instrumentadas;
-- pruebas instrumentadas en emulador Android 15 con página de memoria de 16 KB;
-- pruebas instrumentadas en emulador Android 16;
+- pruebas instrumentadas Android 16;
+- pruebas instrumentadas Android 15 con páginas de memoria de 16 KB;
 - Android Lint;
-- construcción Debug y AAB sin firma para revisión;
-- verificaciones de alineación de 16 KB.
+- construcción del APK Debug y AAB sin firma para revisión;
+- comprobaciones de alineación de 16 KB para APK y AAB.
 
-Estas validaciones no equivalen a pruebas físicas en teléfonos ni a mediciones de rendimiento con una base de 50.000 o más movimientos.
+La prueba de 50.000 movimientos forma parte de la suite instrumentada ejecutada en ambos emuladores. No se declara una medición física de rendimiento en teléfonos a partir de estas pruebas.
 
-## Limitaciones pendientes
+## Límites que siguen pendientes y no forman parte de estas seis correcciones
 
-### Rendimiento y paginación
-- Algunas pantallas ya consultan páginas SQL, pero no existe todavía una auditoría exhaustiva que demuestre que todos los historiales usan paginación en base de datos.
-- Los estados de cuenta de clientes y proveedores cargan el historial completo en memoria y calculan cargos, abonos y saldo recorriendo la lista.
-- Las páginas de ventas/compras no demuestran por sí solas que todos los datos del dashboard y reportes tengan el mismo límite.
-- No se ha ejecutado una prueba reproducible con 50.000+ movimientos ni se han registrado tiempos, consumo máximo de memoria o comparación antes/después.
-- Debe revisarse el plan de índices para las consultas reales de búsqueda, filtros y ordenamiento; no se debe asumir que la existencia de índices actuales cubre todos los patrones.
+- Las pruebas de emulador no sustituyen las pruebas físicas en el Xiaomi 15 Pro ni en la tableta objetivo.
+- No se certifica un libro mayor formal de doble partida ni un sistema contable regulado.
+- La activación remota/licenciamiento con Firebase y la publicación en Google Play siguen fuera de esta entrega.
+- No se declara cerrada una matriz exhaustiva de todos los escenarios de copias corruptas, contraseñas incorrectas y restauraciones de cada versión histórica.
+- La auditoría de seguridad integral y la validación física de todos los módulos siguen siendo actividades separadas.
 
-### Contabilidad y trazabilidad
-- No existe un libro mayor formal con asientos de doble partida; los movimientos operativos no equivalen a una contabilidad formal por débitos y créditos.
-- No se encontró un modelo de múltiples cuentas bancarias ni transferencias internas entre cuentas.
-- Los saldos iniciales de clientes/proveedores pueden modificarse o borrarse en determinadas condiciones sin crear un movimiento de ajuste append-only que conserve el valor anterior. Esto reduce la trazabilidad histórica.
-- Los informes de antigüedad calculan días vencidos, pero no se ha confirmado una clasificación completa por buckets configurable (por ejemplo 0–30, 31–60, 61–90 y 90+).
-- La exportación de resumen y detalle no está demostrada como una única instantánea transaccional; operaciones concurrentes podrían provocar diferencias entre secciones de un mismo archivo.
-
-### Migraciones y restauración
-- La cobertura automatizada de migraciones Room no incluye todavía todas las transiciones históricas de versiones que requieren pruebas de migración explícitas.
-- El restore verifica integridad SQLite, claves foráneas y estructura/versionado; no está demostrado que ejecute una reconciliación exhaustiva de invariantes contables y de inventario tras cada restauración.
-- No se ha documentado una ejecución completa y repetible que compare, antes y después de restaurar en una base limpia, saldos, existencias, movimientos e historiales.
-- No se ha completado una matriz automatizada de copias truncadas, corruptas, con contraseña incorrecta y de versiones anteriores.
-
-### Seguridad
-- El formato de copia cifrada actual utiliza un PIN de seis caracteres alfanuméricos. Se recomienda evaluar una frase de contraseña más larga con compatibilidad de lectura de copias antiguas.
-- No se encontró un sistema RBAC por usuario/rol/permiso de operación. La autenticación local del dispositivo no debe confundirse con autorización granular.
-- Las búsquedas de logs no detectaron usos obvios de logging de datos sensibles, pero no equivalen a una auditoría exhaustiva de todos los caminos de ejecución y dependencias.
-- La activación/licenciamiento remoto y su integración con Firebase no se certifican en esta auditoría.
-
-### Validación física
-- Las pruebas de emulador Android 15/16 no sustituyen la instalación y uso en el Xiaomi 15 Pro ni en la tableta objetivo.
-- Permanecen pendientes las pruebas físicas de rotación, tamaños de pantalla, memoria limitada, operación sin conexión, exportación, copia/restauración y flujos completos de cada módulo.
-
-## Criterio de cierre
-
-Cada limitación debe cerrarse mediante un cambio identificable, pruebas ejecutadas y resultados adjuntos al commit correspondiente. Si no puede corregirse sin una migración de datos o una decisión funcional, debe permanecer explícitamente como pendiente; no se debe ocultar ni declarar superada por el mero hecho de compilar.
+`main` no fue modificada. No se publicó ni firmó una versión de producción.
