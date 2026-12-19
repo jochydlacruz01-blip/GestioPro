@@ -2766,6 +2766,62 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun performanceBaselineHandlesFiftyThousandStockMovementsWithBoundedPages() = runBlocking {
+        val productId = "performance-50k-product"
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(id = productId))
+        val runtime = Runtime.getRuntime()
+        System.gc()
+        val memoryBefore = runtime.totalMemory() - runtime.freeMemory()
+        val insertStarted = System.nanoTime()
+        repeat(50) { batch ->
+            val rows = (0 until 1_000).map { offset ->
+                val index = batch * 1_000 + offset
+                StockMovementEntity(
+                    id = "performance-stock-movement-$index",
+                    productId = productId,
+                    movementType = "ADJUSTMENT",
+                    direction = "IN",
+                    quantityMilliUnits = 1L,
+                    balanceBeforeMilliUnits = index.toLong(),
+                    balanceAfterMilliUnits = index.toLong() + 1L,
+                    reference = "Carga de rendimiento",
+                    sourceId = null,
+                    createdAt = "2026-01-01T00:00:00"
+                )
+            }
+            dao.insertStockMovements(rows)
+        }
+        val insertMillis = (System.nanoTime() - insertStarted) / 1_000_000L
+
+        System.gc()
+        val queryMemoryBefore = runtime.totalMemory() - runtime.freeMemory()
+        val pageStarted = System.nanoTime()
+        val firstPage = dao.stockMovementsForProductPage(productId, 500, 0)
+        val secondPage = dao.stockMovementsForProductPage(productId, 500, 500)
+        val pageMillis = (System.nanoTime() - pageStarted) / 1_000_000L
+        val queryMemoryAfter = runtime.totalMemory() - runtime.freeMemory()
+
+        val reportStarted = System.nanoTime()
+        val reportCount = dao.inventoryMovementsReportCount(
+            "2025-12-31T00:00:00", "2026-01-02T00:00:00", productId
+        )
+        val reportPage = dao.inventoryMovementsReportPage(
+            "2025-12-31T00:00:00", "2026-01-02T00:00:00", productId, 500, 0
+        )
+        val reportMillis = (System.nanoTime() - reportStarted) / 1_000_000L
+
+        assertEquals(50_000, dao.stockMovementsForProductCount(productId))
+        assertEquals(50_000, reportCount)
+        assertEquals(500, firstPage.size)
+        assertEquals(500, secondPage.size)
+        assertEquals(500, reportPage.size)
+        println(
+            "PERF_50K stockInsertMs=$insertMillis productPage500Ms=$pageMillis " +
+                "inventoryReportPage500Ms=$reportMillis pageQueryHeapDeltaBytes=${queryMemoryAfter - queryMemoryBefore}"
+        )
+    }
+
+    @Test
     fun returnSelectionAndInventoryReportQueriesExposeStableSqlPagesAndCounts() = runBlocking {
         repeat(31) { index ->
             dao.insertSale(sale("return-page-sale-$index", 1_000L).copy(
