@@ -9028,19 +9028,40 @@ private fun ReportDateQuickRanges(
     onSelect: (LocalDate, LocalDate) -> Unit
 ) {
     val today = LocalDate.now()
+    val quickRangeShape = RoundedCornerShape(12.dp)
+    val quickRangeColor = Color(0xFF0B2440)
+    val quickRangeAccent = Color(0xFF35D4F4)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextButton(onClick = { onSelect(today, today) }) {
-            Text("Hoy", maxLines = 1, softWrap = false)
+        Surface(
+            onClick = { onSelect(today, today) },
+            shape = quickRangeShape,
+            color = quickRangeColor,
+            contentColor = quickRangeAccent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, quickRangeAccent.copy(alpha = 0.48f))
+        ) {
+            Text("Hoy", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
         }
-        TextButton(onClick = { onSelect(today.minusDays(6), today) }) {
-            Text("7 días", maxLines = 1, softWrap = false)
+        Surface(
+            onClick = { onSelect(today.minusDays(6), today) },
+            shape = quickRangeShape,
+            color = quickRangeColor,
+            contentColor = quickRangeAccent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, quickRangeAccent.copy(alpha = 0.48f))
+        ) {
+            Text("7 días", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
         }
-        TextButton(onClick = { onSelect(today.withDayOfMonth(1), today) }) {
-            Text("Este mes", maxLines = 1, softWrap = false)
+        Surface(
+            onClick = { onSelect(today.withDayOfMonth(1), today) },
+            shape = quickRangeShape,
+            color = quickRangeColor,
+            contentColor = quickRangeAccent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, quickRangeAccent.copy(alpha = 0.48f))
+        ) {
+            Text("Este mes", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
         }
     }
 }
