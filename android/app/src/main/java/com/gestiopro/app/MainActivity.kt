@@ -942,6 +942,8 @@ catch (error: Exception) {
             val end = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
             if (start == null || end == null || end.isBefore(start) || end.isAfter(LocalDate.now())) {
                 inventoryReportRows = emptyList()
+                inventoryReportTotal = 0
+                inventoryReportPage = 0
                 receivablesAgingRows = emptyList()
                 payablesAgingRows = emptyList()
                 reportAuxiliariesLoading = false
