@@ -7192,6 +7192,50 @@ class GestionProDaoInstrumentedTest {
             profit.grossProfitCents)
     }
 
+    @Test
+    fun receivablesAgingSubtractsCashRefundFromPaidAmountWithoutChangingDebt() = runBlocking {
+        val timestamp = now()
+        dao.createProductWithOpeningStock(product(stock = 1_000L))
+        dao.insertCustomer(CustomerEntity(
+            id = "cash-refund-aging-customer", name = "Cliente reembolso efectivo",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        val saleId = "cash-refund-aging-sale"
+        dao.createSaleWithLines(
+            sale(saleId, 10_000L).copy(
+                customerId = "cash-refund-aging-customer",
+                createdAt = timestamp,
+                dueAt = LocalDate.now().plusDays(30).toString()
+            ),
+            listOf(saleLine(saleId))
+        )
+        assertTrue(dao.registerPayment(
+            saleId, 6_000L, timestamp, "Cobro parcial",
+            externalReference = "cash-refund-aging-payment"
+        ) is PaymentValidation.Accepted)
+        dao.createSaleReturn(
+            SaleReturnEntity(
+                id = "cash-refund-aging-return", saleId = saleId,
+                amountCents = 2_000L, settlement = "refund",
+                reason = "Reembolso parcial", paymentMethod = "Efectivo",
+                createdAt = timestamp
+            ),
+            listOf(SaleReturnLineEntity(
+                id = "cash-refund-aging-return-line",
+                returnId = "cash-refund-aging-return",
+                saleLineId = "line-$saleId", productId = "product-1",
+                quantityMilliUnits = 200L, amountCents = 2_000L,
+                costCents = 1_000L, condition = "restock"
+            ))
+        )
+
+        val row = dao.receivablesAging(LocalDate.now().toString())
+            .single { it.saleId == saleId }
+        assertEquals(8_000L, row.totalCents)
+        assertEquals(4_000L, row.paidCents)
+        assertEquals(4_000L, row.balanceCents)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
