@@ -62,6 +62,11 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
     var editDuration by remember { mutableStateOf("60") }
     var editPrice by remember { mutableStateOf("0.00") }
     var editNotes by remember { mutableStateOf("") }
+    var editingBusinessNote by remember { mutableStateOf<BusinessNoteEntity?>(null) }
+    var deletingBusinessNote by remember { mutableStateOf<BusinessNoteEntity?>(null) }
+    var editNoteTitle by remember { mutableStateOf("") }
+    var editNoteContent by remember { mutableStateOf("") }
+    var editNoteReminderAt by remember { mutableStateOf("") }
     val context = LocalContext.current
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -237,9 +242,9 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             }
         }
         AgendaSectionHeader(
-            title = "Citas y reuniones",
-            subtitle = "Seguimiento de compromisos programados",
-            count = appointments.size,
+            title = "Compromisos y recordatorios",
+            subtitle = "Notas, seguimientos y avisos del negocio",
+            count = businessNotes.size,
             accent = Color(0xFF16D9FF)
         )
         businessNotes.forEach { note ->
@@ -254,13 +259,29 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                     Text(note.title, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(note.content, color = Color(0xFFAFC7E8), fontSize = 13.sp)
                     note.reminderAt?.let { Text("Recordatorio: " + it.replace('T', ' '), color = Color(0xFF16D9FF), fontSize = 12.sp) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                editingBusinessNote = note
+                                editNoteTitle = note.title
+                                editNoteContent = note.content
+                                editNoteReminderAt = note.reminderAt?.let { LocalDateTime.parse(it).format(formatter) }.orEmpty()
+                                error = null
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Editar") }
+                        OutlinedButton(
+                            onClick = { deletingBusinessNote = note },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Eliminar") }
+                    }
                 }
             }
         }
         AgendaSectionHeader(
-            title = "Compromisos y recordatorios",
-            subtitle = "Notas y avisos del negocio",
-            count = businessNotes.size,
+            title = "Citas y reuniones",
+            subtitle = "Seguimiento de compromisos programados",
+            count = appointments.size,
             accent = Color(0xFFB68CFF)
         )
         appointments.forEach { a ->
@@ -313,6 +334,86 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 }
             }
         }
+    }
+    if (editingBusinessNote != null) {
+        AlertDialog(
+            onDismissRequest = { editingBusinessNote = null },
+            containerColor = Color(0xFF0D1B36),
+            title = { Text("Editar compromiso", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Actualiza el título, detalle o recordatorio. Deja la fecha vacía para quitar el aviso programado.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
+                    OutlinedTextField(editNoteTitle, { editNoteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(editNoteContent, { editNoteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+                    OutlinedTextField(editNoteReminderAt, { editNoteReminderAt = it.take(16) }, label = { Text("Recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = editingBusinessNote ?: return@TextButton
+                    try {
+                        val normalizedReminder = editNoteReminderAt.trim().takeIf { it.isNotBlank() }
+                            ?.let { LocalDateTime.parse(it, formatter).toString() }
+                        require(normalizedReminder == null || LocalDateTime.parse(normalizedReminder).isAfter(LocalDateTime.now())) {
+                            "La fecha del recordatorio debe ser futura."
+                        }
+                        scope.launch {
+                            try {
+                                val updatedAt = LocalDateTime.now().toString()
+                                withContext(Dispatchers.IO) {
+                                    dao.updateBusinessNote(target.id, editNoteTitle.trim(), editNoteContent.trim(), normalizedReminder, updatedAt)
+                                }
+                                scheduleAgendaReminder(context, target.copy(
+                                    title = editNoteTitle.trim(),
+                                    content = editNoteContent.trim(),
+                                    reminderAt = normalizedReminder,
+                                    updatedAt = updatedAt
+                                ))
+                                editingBusinessNote = null
+                                notice = "Compromiso actualizado. El recordatorio anterior fue reemplazado o cancelado."
+                                error = null
+                                onChanged()
+                            } catch (e: Exception) {
+                                error = e.message ?: "No se pudo actualizar el compromiso."
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Revisa los datos del compromiso."
+                    }
+                }) { Text("Guardar cambios", color = Color(0xFF16D9FF)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingBusinessNote = null }) { Text("Cancelar", color = Color(0xFFAFC7E8)) }
+            }
+        )
+    }
+    if (deletingBusinessNote != null) {
+        AlertDialog(
+            onDismissRequest = { deletingBusinessNote = null },
+            containerColor = Color(0xFF0D1B36),
+            title = { Text("Eliminar compromiso", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text("Se eliminará esta anotación y se cancelará su recordatorio pendiente.", color = Color(0xFFAFC7E8)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = deletingBusinessNote ?: return@TextButton
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { dao.deleteBusinessNote(target.id) }
+                            androidx.work.WorkManager.getInstance(context).cancelUniqueWork("agenda-note-${target.id}")
+                            deletingBusinessNote = null
+                            notice = "Compromiso eliminado y recordatorio cancelado."
+                            error = null
+                            onChanged()
+                        } catch (e: Exception) {
+                            error = e.message ?: "No se pudo eliminar el compromiso."
+                        }
+                    }
+                }) { Text("Eliminar", color = Color(0xFFFF526D)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingBusinessNote = null }) { Text("Conservar", color = Color(0xFFAFC7E8)) }
+            }
+        )
     }
     if (editingAppointment != null) {
         AlertDialog(

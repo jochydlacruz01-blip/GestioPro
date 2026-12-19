@@ -24,9 +24,16 @@ import java.util.concurrent.TimeUnit
 private const val AGENDA_REMINDER_CHANNEL = "primordiasyn_agenda_reminders"
 
 internal fun scheduleAgendaReminder(context: Context, note: BusinessNoteEntity) {
-    val reminderText = note.reminderAt ?: return
-    val reminderAt = runCatching { LocalDateTime.parse(reminderText) }.getOrNull() ?: return
     val workName = "agenda-note-${note.id}"
+    val reminderText = note.reminderAt
+    if (reminderText == null) {
+        WorkManager.getInstance(context).cancelUniqueWork(workName)
+        return
+    }
+    val reminderAt = runCatching { LocalDateTime.parse(reminderText) }.getOrNull() ?: run {
+        WorkManager.getInstance(context).cancelUniqueWork(workName)
+        return
+    }
     if (!reminderAt.isAfter(LocalDateTime.now())) {
         WorkManager.getInstance(context).cancelUniqueWork(workName)
         return
@@ -42,11 +49,11 @@ internal fun scheduleAgendaReminder(context: Context, note: BusinessNoteEntity) 
                 .build()
         )
         .build()
-    WorkManager.getInstance(context).enqueueUniqueWork(workName, ExistingWorkPolicy.KEEP, request)
+    WorkManager.getInstance(context).enqueueUniqueWork(workName, ExistingWorkPolicy.REPLACE, request)
 }
 
 internal fun scheduleAgendaReminders(context: Context, notes: List<BusinessNoteEntity>) {
-    notes.forEach { note -> if (note.reminderAt != null) scheduleAgendaReminder(context, note) }
+    notes.forEach { note -> scheduleAgendaReminder(context, note) }
 }
 
 class AgendaReminderWorker(

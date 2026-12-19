@@ -4294,6 +4294,44 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBusinessNote(note: BusinessNoteEntity)
 
+    @Query("""
+        UPDATE business_notes
+        SET title = :title, content = :content, reminderAt = :reminderAt, updatedAt = :updatedAt
+        WHERE id = :noteId
+    """)
+    protected abstract suspend fun persistBusinessNote(
+        noteId: String, title: String, content: String, reminderAt: String?, updatedAt: String
+    ): Int
+
+    @Transaction
+    open suspend fun updateBusinessNote(
+        noteId: String, title: String, content: String, reminderAt: String?, updatedAt: String
+    ): Int {
+        require(noteId.isNotBlank()) { "La anotación no es válida." }
+        require(title.isNotBlank()) { "El título de la anotación es obligatorio." }
+        require(content.isNotBlank()) { "El detalle de la anotación es obligatorio." }
+        require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        if (reminderAt != null) {
+            val reminder = runCatching { java.time.LocalDateTime.parse(reminderAt) }.getOrNull()
+                ?: throw IllegalArgumentException("La fecha del recordatorio no es válida.")
+            require(reminder.isAfter(java.time.LocalDateTime.now())) {
+                "La fecha del recordatorio debe ser futura."
+            }
+        }
+        require(allBusinessNotes().any { it.id == noteId }) { "La anotación no existe." }
+        return persistBusinessNote(noteId, title.trim(), content.trim(), reminderAt, updatedAt)
+    }
+
+    @Query("DELETE FROM business_notes WHERE id = :noteId")
+    protected abstract suspend fun persistDeleteBusinessNote(noteId: String): Int
+
+    @Transaction
+    open suspend fun deleteBusinessNote(noteId: String): Int {
+        require(noteId.isNotBlank()) { "La anotación no es válida." }
+        require(allBusinessNotes().any { it.id == noteId }) { "La anotación no existe." }
+        return persistDeleteBusinessNote(noteId)
+    }
+
     @Query("SELECT * FROM business_notes ORDER BY COALESCE(reminderAt, createdAt) ASC, id ASC")
     abstract suspend fun allBusinessNotes(): List<BusinessNoteEntity>
 
