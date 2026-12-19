@@ -4646,13 +4646,11 @@ private fun AccountStatementPanel(
             val result = withContext(Dispatchers.IO) {
                 if (customerId != null) {
                     val page = dao.customerAccountStatementPage(customerId, LEDGER_PAGE_SIZE, statementPageIndex * LEDGER_PAGE_SIZE)
-                    val reversed = dao.customerOpeningBalancePaymentHistory(customerId).mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allPaymentsForCustomer(customerId).mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
+                    val reversed = dao.customerReversedPaymentIds(customerId).toSet()
                     Triple(page, reversed, page.firstOrNull())
                 } else if (supplierId != null) {
                     val page = dao.supplierAccountStatementPage(supplierId, LEDGER_PAGE_SIZE, statementPageIndex * LEDGER_PAGE_SIZE)
-                    val reversed = dao.supplierOpeningBalancePaymentHistory(supplierId).mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allSupplierPaymentsForSupplier(supplierId).mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
+                    val reversed = dao.supplierReversedPaymentIds(supplierId).toSet()
                     Triple(page, reversed, page.firstOrNull())
                 } else Triple(emptyList<AccountStatementPageRow>(), emptySet(), null)
             }
