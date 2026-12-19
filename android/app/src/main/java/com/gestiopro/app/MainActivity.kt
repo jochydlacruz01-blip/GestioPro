@@ -1326,16 +1326,27 @@ catch (error: Exception) {
                                         }
                                     )
                             }
-                            val actionReceivablesDueToday = dashboardReceivablesAging.count { receivable ->
-                                receivable.balanceCents > 0L && receivable.dueDate?.take(10) == actionToday
+                            val actionReceivablesOverdue = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.overdueDays > 0
                             }
+                            val actionReceivablesDueToday = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.overdueDays == 0 && receivable.dueDate?.take(10) == actionToday
+                            }
+                            val actionPayablesOverdue = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.overdueDays > 0
+                            }
+                            val actionPayablesDueToday = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.overdueDays == 0 && payable.dueDate?.take(10) == actionToday
+                            }
+                            val actionTotalCount = actionLowStockCount + actionReceivablesOverdue +
+                                actionReceivablesDueToday + actionPayablesOverdue + actionPayablesDueToday
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                                 border = androidx.compose.foundation.BorderStroke(
                                     1.dp,
-                                    (if (actionLowStockCount + actionReceivablesDueToday > 0) Gold else Green).copy(alpha = 0.55f)
+                                    (if (actionTotalCount > 0) Gold else Green).copy(alpha = 0.55f)
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                             ) {
@@ -1369,7 +1380,7 @@ catch (error: Exception) {
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    if (actionLowStockCount == 0 && actionReceivablesDueToday == 0) {
+                                    if (actionTotalCount == 0) {
                                         Row(
                                             Modifier.fillMaxWidth().background(Color(0xFF123D35), RoundedCornerShape(13.dp)).padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1395,6 +1406,57 @@ catch (error: Exception) {
                                                     Text("Incluye agotados y productos bajo el punto de reposición", color = Muted, fontSize = 10.sp)
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir inventario", tint = Gold)
+                                            }
+                                        }
+                                        if (actionReceivablesOverdue > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF48262C))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Warning, contentDescription = null, tint = Red)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesOverdue cuentas por cobrar vencidas", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Revisa los saldos atrasados de tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Red)
+                                            }
+                                        }
+                                        if (actionPayablesOverdue > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF48262C))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Warning, contentDescription = null, tint = Red)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesOverdue cuentas por pagar vencidas", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Revisa las obligaciones atrasadas con proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Red)
+                                            }
+                                        }
+                                        if (actionPayablesDueToday > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueToday cuentas por pagar vencen hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Consulta los pagos pendientes a proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
                                             }
                                         }
                                         if (actionReceivablesDueToday > 0) {
