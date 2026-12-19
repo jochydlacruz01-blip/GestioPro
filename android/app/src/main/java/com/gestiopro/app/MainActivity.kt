@@ -353,6 +353,8 @@ private fun GestionProApp(
     var salesHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var purchasesHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var inventoryHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var inventoryReportPage by rememberSaveable { mutableIntStateOf(0) }
+    var inventoryReportTotal by remember { mutableIntStateOf(0) }
     var productionHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
@@ -930,7 +932,11 @@ catch (error: Exception) {
         }
     }
 
-    LaunchedEffect(refresh, reportStartDate, reportEndDate, section) {
+    LaunchedEffect(reportStartDate, reportEndDate) {
+        inventoryReportPage = 0
+    }
+
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, section, inventoryReportPage) {
         if (section == Section.REPORTS) {
             val start = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
             val end = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
@@ -944,16 +950,20 @@ catch (error: Exception) {
                 try {
                     val dao = database.gestionProDao()
                     val loaded = withContext(Dispatchers.IO) {
+                        val startInclusive = start.toString() + "T00:00:00"
+                        val endExclusive = end.plusDays(1).toString() + "T00:00:00"
+                        val inventoryPage = dao.inventoryMovementsReportPage(
+                            startInclusive, endExclusive, null, 100, inventoryReportPage * 100
+                        )
+                        val inventoryCount = dao.inventoryMovementsReportCount(startInclusive, endExclusive, null)
                         Triple(
-                            dao.inventoryMovementsReport(
-                                start.toString() + "T00:00:00",
-                                end.plusDays(1).toString() + "T00:00:00"
-                            ),
+                            inventoryPage to inventoryCount,
                             dao.receivablesAging(LocalDate.now().toString()),
                             dao.payablesAging(LocalDate.now().toString())
                         )
                     }
-                    inventoryReportRows = loaded.first
+                    inventoryReportRows = loaded.first.first
+                    inventoryReportTotal = loaded.first.second
                     receivablesAgingRows = loaded.second
                     payablesAgingRows = loaded.third
                     failure = null
@@ -3817,10 +3827,11 @@ catch (error: Exception) {
                             val incoming = inventoryReportRows.filter { it.direction == "IN" }.sumOf { it.quantityMilliUnits }
                             val outgoing = inventoryReportRows.filter { it.direction == "OUT" }.sumOf { it.quantityMilliUnits }
                             PanelCard(
-                                "Resumen de inventario",
-                                "Entradas: " + quantity(incoming) + "\nSalidas: " + quantity(outgoing) +
-                                    "\nAjustes de costo sin cambio de unidades: " +
-                                    inventoryReportRows.count { it.direction == "NONE" }
+                                "Resumen de inventario · página " + (inventoryReportPage + 1),
+                                "Entradas en esta página: " + quantity(incoming) + "\nSalidas en esta página: " + quantity(outgoing) +
+                                    "\nAjustes de costo en esta página: " +
+                                    inventoryReportRows.count { it.direction == "NONE" } +
+                                    "\nMovimientos del período: " + inventoryReportTotal
                             )
                         }
                         if (!reportAuxiliariesLoading && inventoryReportRows.isEmpty()) item {
@@ -3846,6 +3857,29 @@ catch (error: Exception) {
                                     "\nExistencia: ${quantity(movement.balanceBeforeMilliUnits)} → ${quantity(movement.balanceAfterMilliUnits)}" +
                                     "\n${movement.reference}"
                             )
+                        }
+                        if (inventoryReportTotal > 100) item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { inventoryReportPage = (inventoryReportPage - 1).coerceAtLeast(0) },
+                                    enabled = inventoryReportPage > 0,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Anterior") }
+                                Text(
+                                    "Página ${inventoryReportPage + 1} de ${(inventoryReportTotal + 99) / 100}",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                                OutlinedButton(
+                                    onClick = { inventoryReportPage++ },
+                                    enabled = (inventoryReportPage + 1) * 100 < inventoryReportTotal,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Siguiente") }
+                            }
                         }
                         item {
                             ReportSectionHeader("Auxiliar de cuentas por cobrar (CxC)")
