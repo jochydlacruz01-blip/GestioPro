@@ -42,7 +42,7 @@ internal fun scheduleAgendaReminder(context: Context, note: BusinessNoteEntity) 
                 .build()
         )
         .build()
-    WorkManager.getInstance(context).enqueueUniqueWork(workName, ExistingWorkPolicy.REPLACE, request)
+    WorkManager.getInstance(context).enqueueUniqueWork(workName, ExistingWorkPolicy.KEEP, request)
 }
 
 internal fun scheduleAgendaReminders(context: Context, notes: List<BusinessNoteEntity>) {
