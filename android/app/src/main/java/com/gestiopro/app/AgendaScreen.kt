@@ -1,5 +1,13 @@
 package com.gestiopro.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -48,6 +56,22 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
     var serviceMenu by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var editingAppointment by remember { mutableStateOf<AppointmentEntity?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editDateTime by remember { mutableStateOf("") }
+    var editDuration by remember { mutableStateOf("60") }
+    var editPrice by remember { mutableStateOf("0.00") }
+    var editNotes by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notice = if (granted) {
+            "Recordatorio guardado. Las notificaciones están habilitadas."
+        } else {
+            "Recordatorio guardado, pero Android bloqueó las notificaciones. Puedes habilitarlas en Ajustes de la aplicación."
+        }
+    }
     val showServicePicker = servicesEnabled && agendaMode != "GENERAL"
 
     LaunchedEffect(refreshKey, showServicePicker) {
@@ -63,6 +87,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             customers = result.second
             services = if (showServicePicker) result.third.first.filter { it.active } else result.third.first
             businessNotes = result.third.second
+            scheduleAgendaReminders(context, businessNotes)
         } catch (e: Exception) { error = e.message ?: "No se pudo cargar la agenda." }
     }
 
@@ -190,8 +215,18 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) { dao.insertBusinessNote(note) }
+                                scheduleAgendaReminder(context, note)
                                 noteTitle = ""; noteContent = ""; noteReminderAt = ""
-                                notice = "Anotación guardada. No se ha generado ninguna venta ni movimiento de caja."
+                                notice = if (reminder != null) {
+                                    "Anotación guardada y recordatorio programado."
+                                } else {
+                                    "Anotación guardada. No se ha generado ninguna venta ni movimiento de caja."
+                                }
+                                if (reminder != null && Build.VERSION.SDK_INT >= 33 &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                                 error = null
                                 onChanged()
                             } catch (e: Exception) { error = e.message ?: "No se pudo guardar la anotación." }
@@ -253,6 +288,20 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                             } catch (e: Exception) { error = e.message ?: "No se pudieron guardar las notas." }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Guardar notas") }
+                    if (a.status == "pending" || a.status == "confirmed") {
+                        OutlinedButton(
+                            onClick = {
+                                editingAppointment = a
+                                editTitle = a.title
+                                editDateTime = LocalDateTime.parse(a.scheduledAt).format(formatter)
+                                editDuration = a.durationMinutes.toString()
+                                editPrice = BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString()
+                                editNotes = a.notes
+                                error = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Editar cita") }
+                    }
                     if (a.status != "completed" && a.status != "cancelled") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { scope.launch { try { withContext(Dispatchers.IO) { dao.updateAppointmentStatus(a.id, "confirmed", LocalDateTime.now().toString()) }; notice = "Cita confirmada."; error = null; onChanged() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (e: Exception) { error = e.message ?: "No se pudo confirmar la cita." } } }, modifier = Modifier.weight(1f)) { Text("Confirmar") }
@@ -264,6 +313,58 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             }
         }
     }
+    if (editingAppointment != null) {
+        AlertDialog(
+            onDismissRequest = { editingAppointment = null },
+            containerColor = Color(0xFF0D1B36),
+            title = { Text("Editar cita", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Puedes corregir la información mientras la cita esté pendiente o confirmada. Las citas realizadas o canceladas conservan su historial.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
+                    OutlinedTextField(editTitle, { editTitle = it.take(160) }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(editDateTime, { editDateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(editPrice, { editPrice = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    OutlinedTextField(editNotes, { editNotes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = editingAppointment ?: return@TextButton
+                    try {
+                        val normalizedTitle = editTitle.trim()
+                        require(normalizedTitle.isNotBlank()) { "El motivo o título es obligatorio." }
+                        val scheduled = LocalDateTime.parse(editDateTime.trim(), formatter).toString()
+                        val minutes = editDuration.toIntOrNull() ?: 0
+                        require(minutes in 1..1440) { "La duración debe estar entre 1 y 1440 minutos." }
+                        val cents = BigDecimal(editPrice.ifBlank { "0" }).setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
+                        require(cents >= 0L) { "El precio no puede ser negativo." }
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    dao.updateAppointmentDetails(target.id, normalizedTitle, scheduled, minutes, cents, editNotes.trim(), LocalDateTime.now().toString())
+                                }
+                                editingAppointment = null
+                                notice = "Cita actualizada correctamente."
+                                error = null
+                                onChanged()
+                            } catch (e: Exception) {
+                                error = e.message ?: "No se pudo actualizar la cita."
+                            }
+                        }
+                    } catch (e: Exception) {
+                        error = e.message ?: "Revisa los datos de la cita."
+                    }
+                }) { Text("Guardar cambios", color = Color(0xFF16D9FF)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingAppointment = null }) { Text("Cancelar", color = Color(0xFFAFC7E8)) }
+            }
+        )
+    }
+
 }
 
 
