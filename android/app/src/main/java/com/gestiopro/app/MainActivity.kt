@@ -93,6 +93,14 @@ private val Muted = Color(0xFFAFC7E8)
 private val Green = Color(0xFF25E69A)
 private val Red = Color(0xFFFF526D)
 private const val HISTORY_PAGE_SIZE = 25
+private const val LEDGER_PAGE_SIZE = 50
+
+internal fun <T> historyPage(items: List<T>, pageIndex: Int, pageSize: Int = LEDGER_PAGE_SIZE): List<T> {
+    require(pageIndex >= 0) { "El número de página no puede ser negativo." }
+    require(pageSize > 0) { "El tamaño de página debe ser mayor que cero." }
+    val offset = Math.multiplyExact(pageIndex, pageSize)
+    return items.drop(offset).take(pageSize)
+}
 
 internal fun findProductByBarcode(products: List<ProductEntity>, scannedCode: String): ProductEntity? {
     val normalizedCode = scannedCode.trim()
@@ -347,6 +355,8 @@ private fun GestionProApp(
     var productionHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var bankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var cashMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
     var reportAuxiliariesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -940,6 +950,8 @@ catch (error: Exception) {
 
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+        bankMovementPageIndex = 0
+        cashMovementPageIndex = 0
         val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
         val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
         if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
@@ -3482,12 +3494,21 @@ catch (failure: Exception) {
                         if (bankHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
                             else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                            items(bankTransactions.take(50), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                            items(historyPage(bankTransactions, bankMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
                             )
                         }
+                        }
+                        if (bankHistoryExpanded && bankTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = bankMovementPageIndex,
+                                total = bankTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { bankMovementPageIndex = (bankMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { bankMovementPageIndex++ }
+                            )
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3498,15 +3519,24 @@ catch (failure: Exception) {
                         if (cashHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
                             else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
-                            items(cashTransactions.takeLast(50).asReversed(), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                            items(historyPage(cashTransactions.asReversed(), cashMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents)}"
                             )
                         }
                         }
+                        if (cashHistoryExpanded && cashTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = cashMovementPageIndex,
+                                total = cashTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { cashMovementPageIndex = (cashMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { cashMovementPageIndex++ }
+                            )
+                        }
                         if (cashHistoryExpanded) item {
-                            Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                            Text("Consulta todo el historial del rango seleccionado con Anterior y Siguiente. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
@@ -8979,9 +9009,10 @@ private fun HistoryPaginationBar(
     pageIndex: Int,
     total: Int,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    pageSize: Int = HISTORY_PAGE_SIZE
 ) {
-    val pageCount = maxOf(1, (total + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)
+    val pageCount = maxOf(1, (total + pageSize - 1) / pageSize)
     Card(
         modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5538CFFF), RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
@@ -9007,7 +9038,7 @@ private fun HistoryPaginationBar(
                 ) { Text("Anterior", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
                 TextButton(
                     onClick = onNext,
-                    enabled = (pageIndex + 1) * HISTORY_PAGE_SIZE < total,
+                    enabled = (pageIndex + 1) * pageSize < total,
                     colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) { Text("Siguiente", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
