@@ -942,8 +942,6 @@ catch (error: Exception) {
             val end = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
             if (start == null || end == null || end.isBefore(start) || end.isAfter(LocalDate.now())) {
                 inventoryReportRows = emptyList()
-                inventoryReportTotal = 0
-                inventoryReportPage = 0
                 receivablesAgingRows = emptyList()
                 payablesAgingRows = emptyList()
                 reportAuxiliariesLoading = false
@@ -4626,62 +4624,50 @@ private fun AccountStatementPanel(
     supplierId: String? = null,
     onChanged: () -> Unit
 ) {
-    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementPageRow>()) }
+    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
     var statementPageIndex by rememberSaveable(title, customerId, supplierId) { mutableIntStateOf(0) }
-    var statementTotalCount by remember(title, customerId, supplierId) { mutableIntStateOf(0) }
     var reversedPaymentIds by remember(title, customerId, supplierId) { mutableStateOf(emptySet<String>()) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
-    var pendingReversal by remember { mutableStateOf<AccountStatementPageRow?>(null) }
+    var pendingReversal by remember { mutableStateOf<AccountStatementRow?>(null) }
     var reversalReason by rememberSaveable(title, customerId, supplierId) { mutableStateOf("") }
     var reversalError by remember { mutableStateOf<String?>(null) }
     var reversing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(customerId, supplierId, refreshKey) {
         statementPageIndex = 0
-    }
-    LaunchedEffect(customerId, supplierId, refreshKey, statementPageIndex) {
         loading = true
         loadError = null
         try {
             val result = withContext(Dispatchers.IO) {
                 if (customerId != null) {
-                    val count = dao.customerAccountStatementCount(customerId)
-                    val offset = (count - ((statementPageIndex + 1) * LEDGER_PAGE_SIZE)).coerceAtLeast(0)
-                    val page = dao.customerAccountStatementPage(customerId, LEDGER_PAGE_SIZE, offset)
-                    val reversed = dao.customerOpeningBalancePaymentHistory(customerId)
-                        .mapNotNull { it.reversalOfPaymentId }.toSet() +
+                    dao.customerAccountStatement(customerId) to (
+                        dao.customerOpeningBalancePaymentHistory(customerId)
+                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
                         dao.allPaymentsForCustomer(customerId)
                             .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
-                    Triple(page, reversed, count)
+                    )
                 } else if (supplierId != null) {
-                    val count = dao.supplierAccountStatementCount(supplierId)
-                    val offset = (count - ((statementPageIndex + 1) * LEDGER_PAGE_SIZE)).coerceAtLeast(0)
-                    val page = dao.supplierAccountStatementPage(supplierId, LEDGER_PAGE_SIZE, offset)
-                    val reversed = dao.supplierOpeningBalancePaymentHistory(supplierId)
-                        .mapNotNull { it.reversalOfPaymentId }.toSet() +
+                    dao.supplierAccountStatement(supplierId) to (
+                        dao.supplierOpeningBalancePaymentHistory(supplierId)
+                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
                         dao.allSupplierPaymentsForSupplier(supplierId)
                             .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
-                    Triple(page, reversed, count)
-                } else Triple(emptyList<AccountStatementPageRow>(), emptySet<String>(), 0)
+                    )
+                } else emptyList<AccountStatementRow>() to emptySet()
             }
             rows = result.first
             reversedPaymentIds = result.second
-            statementTotalCount = result.third
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-        catch (error: Exception) {
+catch (error: Exception) {
             loadError = error.message ?: "No se pudo cargar el estado de cuenta."
         } finally {
             loading = false
         }
     }
-    val totalDebits = rows.firstOrNull()?.totalDebitsCents ?: 0L
-    val totalCredits = rows.firstOrNull()?.totalCreditsCents ?: 0L
-    val finalBalance = rows.lastOrNull()?.let { row ->
-        var balance = row.balanceBeforeCents
-        rows.forEach { balance = Math.addExact(balance, Math.subtractExact(it.debitCents, it.creditCents)) }
-        balance
-    } ?: 0L
+    val totalDebits = rows.sumOf { it.debitCents }
+    val totalCredits = rows.sumOf { it.creditCents }
+    val finalBalance = rows.sumOf { it.debitCents - it.creditCents }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         PanelCard(
             "Estado de cuenta · " + title,
@@ -4694,19 +4680,19 @@ private fun AccountStatementPanel(
             loadError != null -> PanelCard("No se pudo cargar", loadError!!)
             rows.isEmpty() -> PanelCard("Sin movimientos", "Todavía no hay ventas/compras, abonos/pagos ni devoluciones a crédito para esta cuenta.")
             else -> {
-                var runningBalance = rows.firstOrNull()?.balanceBeforeCents ?: 0L
+                var runningBalance = 0L
                 val withBalances = rows.map { row ->
                     runningBalance = Math.addExact(runningBalance, Math.subtractExact(row.debitCents, row.creditCents))
                     row to runningBalance
                 }
                 HistoryPaginationBar(
                     pageIndex = statementPageIndex,
-                    total = statementTotalCount,
+                    total = withBalances.size,
                     pageSize = LEDGER_PAGE_SIZE,
                     onPrevious = { statementPageIndex = (statementPageIndex - 1).coerceAtLeast(0) },
                     onNext = { statementPageIndex++ }
                 )
-                withBalances.asReversed().forEach { (row, balance) ->
+                historyPage(withBalances.asReversed(), statementPageIndex).forEach { (row, balance) ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         PanelCard(
                             row.operationType + " · " + row.occurredAt.replace('T', ' '),
