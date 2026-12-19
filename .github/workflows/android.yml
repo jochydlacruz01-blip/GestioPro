@@ -310,8 +310,7 @@ jobs:
           script: |
             set -eu
             adb wait-for-device
-            for attempt in $(seq 1 120); do booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"; if [ "$booted" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1 && adb shell service check activity 2>/dev/null | grep -q found; then break; fi; sleep 2; done
-            if [ "$booted" != "1" ] || ! adb shell cmd package list packages >/dev/null 2>&1 || ! adb shell service check activity 2>/dev/null | grep -q found; then echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; fi
+            adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
             adb shell getprop ro.build.version.sdk
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             cd android && gradle :app:connectedDebugAndroidTest
