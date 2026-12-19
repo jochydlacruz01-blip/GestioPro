@@ -88,10 +88,19 @@ data class AccountStatementRow(
     val referenceId: String,
     val description: String,
     val debitCents: Long,
+    val creditCents: Long
+)
+
+data class AccountStatementPageRow(
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val description: String,
+    val debitCents: Long,
     val creditCents: Long,
-    val balanceBeforeCents: Long = 0L,
-    val totalDebitsCents: Long = 0L,
-    val totalCreditsCents: Long = 0L
+    val balanceBeforeCents: Long,
+    val totalDebitsCents: Long,
+    val totalCreditsCents: Long
 )
 
 data class OpeningBalanceAccountRow(
@@ -2143,7 +2152,7 @@ abstract class GestionProDao {
                  END,
                  referenceId
     """)
-    abstract suspend fun customerAccountStatement(customerId: String): List<AccountStatementRow>
+    abstract suspend fun customerAccountStatement(customerId: String): List<AccountStatementPageRow>
 
     @Query("""
         WITH ledger AS (
