@@ -7124,6 +7124,74 @@ class GestionProDaoInstrumentedTest {
             payableAsOfYesterday.balanceCents)
     }
 
+    @Test
+    fun customerStatementOrdersInvoiceBeforeSameTimestampReceipt() = runBlocking {
+        val timestamp = now()
+        dao.insertCustomer(CustomerEntity(
+            id = "same-time-statement-customer", name = "Cliente mismo instante",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("same-time-statement-sale", 10_000L).copy(
+            customerId = "same-time-statement-customer", createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            "same-time-statement-sale", 3_000L, timestamp, "Abono en la misma hora",
+            externalReference = "same-time-statement-payment"
+        ) is PaymentValidation.Accepted)
+
+        val rows = dao.customerAccountStatement("same-time-statement-customer")
+        assertEquals(listOf("Venta", "Abono"), rows.map { it.operationType })
+        var runningBalance = 0L
+        val balances = rows.map { row ->
+            runningBalance = Math.addExact(runningBalance, row.debitCents - row.creditCents)
+            runningBalance
+        }
+        assertEquals(listOf(10_000L, 7_000L), balances)
+    }
+
+    @Test
+    fun periodProfitDoesNotUseOverflowingSqliteIntegerMultiplication() = runBlocking {
+        val timestamp = now()
+        val quantity = 4_240_176_541L
+        val unitAmount = 5_584_097_581L
+        val exactLineTotal = com.gestiopro.app.domain.calculateLineTotalCents(quantity, unitAmount)
+        val largeProduct = product(stock = quantity).copy(
+            id = "large-cost-product",
+            sku = "LARGE-COST-001",
+            name = "Producto de importe extremo",
+            costCents = unitAmount,
+            priceCents = unitAmount,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(largeProduct)
+        val saleId = "large-cost-sale"
+        dao.createSaleWithLines(
+            sale(saleId, exactLineTotal).copy(
+                createdAt = timestamp,
+                subtotalCents = exactLineTotal,
+                totalCents = exactLineTotal
+            ),
+            listOf(SaleLineEntity(
+                id = "large-cost-sale-line",
+                saleId = saleId,
+                productId = largeProduct.id,
+                description = largeProduct.name,
+                quantityMilliUnits = quantity,
+                unitPriceCents = unitAmount,
+                lineTotalCents = exactLineTotal,
+                unitCostCents = unitAmount,
+                costSnapshotKnown = true
+            ))
+        )
+
+        val profit = dao.periodProfit(
+            LocalDate.now().toString(),
+            LocalDate.now().plusDays(1).toString()
+        )
+        assertEquals("El costo histórico debe conservar la precisión exacta en centavos.", 0L,
+            profit.grossProfitCents)
+    }
+
     private fun product(stock: Long) = ProductEntity(
         id = "product-1",
         sku = "SKU-1",
