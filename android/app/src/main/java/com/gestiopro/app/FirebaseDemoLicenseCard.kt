@@ -118,13 +118,13 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1B35)),
-        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.42f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.66f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Color(0xFF102B4A), Color(0xFF101A35), Color(0xFF211B42))))
+                .background(Brush.linearGradient(listOf(Color(0xFF15506A), Color(0xFF142849), Color(0xFF171D40), Color(0xFF2B1E4D))))
                 .padding(15.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {

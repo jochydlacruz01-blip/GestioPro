@@ -46,16 +46,17 @@ fun MarketExchangeInfoCard(modifier: Modifier = Modifier) {
                     Intent(Intent.ACTION_VIEW, Uri.parse(BANCO_CENTRAL_MARKET_URL))
                 )
             },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.48f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF102D4B), Color(0xFF15244A), Color(0xFF25204B))
+                        listOf(Color(0xFF15506A), Color(0xFF142B50), Color(0xFF1D2048), Color(0xFF30204F))
                     )
                 )
                 .padding(horizontal = 15.dp, vertical = 13.dp),
