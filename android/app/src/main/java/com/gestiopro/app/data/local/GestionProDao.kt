@@ -82,6 +82,13 @@ data class BankMovementRow(
     val impactCents: Long,
     val balanceAfterCents: Long
 )
+data class AccountStatementPageRow(
+    val occurredAt: String, val operationType: String, val referenceId: String,
+    val description: String, val debitCents: Long, val creditCents: Long,
+    val balanceAfterCents: Long, val totalRows: Int,
+    val totalDebitsCents: Long, val totalCreditsCents: Long
+)
+
 data class AccountStatementRow(
     val occurredAt: String,
     val operationType: String,
@@ -89,19 +96,6 @@ data class AccountStatementRow(
     val description: String,
     val debitCents: Long,
     val creditCents: Long
-)
-
-data class AccountStatementPageRow(
-    val occurredAt: String,
-    val operationType: String,
-    val referenceId: String,
-    val description: String,
-    val debitCents: Long,
-    val creditCents: Long,
-    val balanceAfterCents: Long,
-    val totalRows: Int,
-    val totalDebitsCents: Long,
-    val totalCreditsCents: Long
 )
 
 data class OpeningBalanceAccountRow(
@@ -2233,306 +2227,6 @@ abstract class GestionProDao {
     """)
     abstract suspend fun supplierAccountStatement(supplierId: String): List<AccountStatementRow>
 
-    /** Returns one SQL-paged customer ledger slice with its true chronological running balance and whole-ledger totals. */
-    @Query("""
-SELECT statement.*,
-        SUM(statement.debitCents - statement.creditCents) OVER (
-            ORDER BY statement.occurredAt, CASE statement.operationType
- WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
- WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
- WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
- WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, statement.referenceId
-            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-        ) AS balanceAfterCents,
-        COUNT(*) OVER () AS totalRows,
-        SUM(statement.debitCents) OVER () AS totalDebitsCents,
-        SUM(statement.creditCents) OVER () AS totalCreditsCents
-    FROM (
-        SELECT * FROM (
-                    SELECT COALESCE(c.openingBalanceAt, c.createdAt) AS occurredAt,
-                           'Saldo inicial' AS operationType, c.id AS referenceId,
-                           'Saldo pendiente al iniciar el registro' AS description,
-                           c.openingBalanceCents AS debitCents, 0 AS creditCents
-                    FROM customers c
-                    WHERE c.id = :customerId AND c.openingBalanceCents > 0
-                    UNION ALL
-                    SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END,
-                           pay.id, pay.note,
-                           CASE WHEN pay.reversalOfPaymentId IS NULL THEN 0 ELSE -pay.amountCents END,
-                           CASE WHEN pay.reversalOfPaymentId IS NULL THEN pay.amountCents ELSE 0 END
-                    FROM customer_opening_balance_payments pay
-                    WHERE pay.customerId = :customerId
-                    UNION ALL
-                    SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
-                           'Factura de venta' AS description,
-                           (s.subtotalCents - s.discountCents + s.deliveryCents) AS debitCents, 0 AS creditCents
-                    FROM sales s
-                    WHERE s.customerId = :customerId
-                      AND (s.status != 'cancelled' OR EXISTS (
-                          SELECT 1 FROM stock_movements sm
-                          WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
-                      ))
-                    UNION ALL
-                    SELECT pay.paidAt,
-                           CASE WHEN pay.amountCents < 0 THEN 'Reversión de abono' ELSE 'Abono' END,
-                           pay.id, pay.note,
-                           CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
-                           CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
-                    FROM payments pay
-                    INNER JOIN sales s ON s.id = pay.saleId
-                    WHERE s.customerId = :customerId
-                    UNION ALL
-                    SELECT sc.performedAt, 'Servicio realizado', sc.id, sc.description, sc.amountCents, 0
-                    FROM service_charges sc
-                    WHERE sc.customerId = :customerId AND sc.status != 'voided'
-                      AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
-                    UNION ALL
-                    SELECT pay.paidAt, 'Cobro de servicio', pay.id, pay.note, 0, pay.amountCents
-                    FROM service_payments pay
-                    INNER JOIN service_charges sc ON sc.id = pay.chargeId
-                    WHERE sc.customerId = :customerId
-                      AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
-                    UNION ALL
-                    SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id,
-                           COALESCE(pay.reversalReason, 'Reversión'), pay.amountCents, 0
-                    FROM service_payments pay
-                    INNER JOIN service_charges sc ON sc.id = pay.chargeId
-                    WHERE sc.customerId = :customerId
-                      AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id) AND pay.reversedAt IS NOT NULL
-                    UNION ALL
-                    SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
-                    FROM sales_returns ret
-                    INNER JOIN sales s ON s.id = ret.saleId
-                    WHERE s.customerId = :customerId AND ret.settlement = 'credit'
-                    UNION ALL
-                    SELECT cancel.cancelledAt, 'Anulación de venta', s.id, 'Anulación de factura',
-                           0, (s.subtotalCents - s.discountCents + s.deliveryCents)
-                    FROM (
-                        SELECT sourceId, MIN(createdAt) AS cancelledAt
-                        FROM stock_movements WHERE movementType = 'SALE_CANCEL'
-                        GROUP BY sourceId
-                    ) cancel
-                    INNER JOIN sales s ON s.id = cancel.sourceId
-                    WHERE s.customerId = :customerId
-                )
-                ORDER BY occurredAt,
-                         CASE operationType
-                             WHEN 'Saldo inicial' THEN 0
-                             WHEN 'Venta' THEN 1
-                             WHEN 'Servicio realizado' THEN 1
-                             WHEN 'Compra' THEN 1
-                             WHEN 'Abono saldo inicial' THEN 2
-                             WHEN 'Abono' THEN 2
-                             WHEN 'Pago' THEN 2
-                             WHEN 'Cobro de servicio' THEN 2
-                             WHEN 'Devolución a crédito' THEN 3
-                             WHEN 'Anulación de venta' THEN 4
-                             WHEN 'Anulación de compra' THEN 4
-                             WHEN 'Reversión de abono saldo inicial' THEN 5
-                             WHEN 'Reversión de abono' THEN 5
-                             WHEN 'Reversión de pago' THEN 5
-                             WHEN 'Reversión de cobro de servicio' THEN 5
-                             ELSE 6
-                         END,
-                         referenceId
-            """)
-            abstract suspend fun customerAccountStatement(customerId: String): List<AccountStatementRow>
-        
-            /**
-             * Complete chronological supplier ledger. Purchases increase the payable;
-             * supplier payments, credit returns and purchase cancellations reduce it.
-             * Cash refunds are intentionally excluded because they do not settle payables.
-             */
-            @Query("""
-                SELECT * FROM (
-                    SELECT COALESCE(s.openingBalanceAt, s.createdAt) AS occurredAt,
-                           'Saldo inicial' AS operationType, s.id AS referenceId,
-                           'Saldo pendiente al iniciar el registro' AS description,
-                           s.openingBalanceCents AS debitCents, 0 AS creditCents
-                    FROM suppliers s
-                    WHERE s.id = :supplierId AND s.openingBalanceCents > 0
-                    UNION ALL
-                    SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END,
-                           pay.id, pay.note,
-                           CASE WHEN pay.reversalOfPaymentId IS NULL THEN 0 ELSE -pay.amountCents END,
-                           CASE WHEN pay.reversalOfPaymentId IS NULL THEN pay.amountCents ELSE 0 END
-                    FROM supplier_opening_balance_payments pay
-                    WHERE pay.supplierId = :supplierId
-                    UNION ALL
-                    SELECT p.createdAt AS occurredAt, 'Compra' AS operationType, p.id AS referenceId,
-                           'Factura de compra' AS description,
-                           (p.subtotalCents - p.discountCents) AS debitCents, 0 AS creditCents
-                    FROM purchases p
-                    WHERE p.supplierId = :supplierId
-                      AND (p.status != 'cancelled' OR EXISTS (
-                          SELECT 1 FROM stock_movements sm
-                          WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
-                      ))
-                    UNION ALL
-                    SELECT pay.paidAt,
-                           CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago' ELSE 'Pago' END,
-                           pay.id, pay.note,
-                           CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
-                           CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
-                    FROM supplier_payments pay
-                    INNER JOIN purchases p ON p.id = pay.purchaseId
-                    WHERE p.supplierId = :supplierId
-                    UNION ALL
-                    SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
-                    FROM purchase_returns ret
-                    INNER JOIN purchases p ON p.id = ret.purchaseId
-                    WHERE p.supplierId = :supplierId AND ret.settlement = 'credit'
-                    UNION ALL
-                    SELECT cancel.cancelledAt, 'Anulación de compra', p.id, 'Anulación de factura',
-                           0, (p.subtotalCents - p.discountCents)
-                    FROM (
-                        SELECT sourceId, MIN(createdAt) AS cancelledAt
-                        FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
-                        GROUP BY sourceId
-                    ) cancel
-                    INNER JOIN purchases p ON p.id = cancel.sourceId
-                    WHERE p.supplierId = :supplierId
-                )
-                ORDER BY occurredAt,
-                         CASE operationType
-                             WHEN 'Saldo inicial' THEN 0
-                             WHEN 'Venta' THEN 1
-                             WHEN 'Servicio realizado' THEN 1
-                             WHEN 'Compra' THEN 1
-                             WHEN 'Abono saldo inicial' THEN 2
-                             WHEN 'Abono' THEN 2
-                             WHEN 'Pago' THEN 2
-                             WHEN 'Cobro de servicio' THEN 2
-                             WHEN 'Devolución a crédito' THEN 3
-                             WHEN 'Anulación de venta' THEN 4
-                             WHEN 'Anulación de compra' THEN 4
-                             WHEN 'Reversión de abono saldo inicial' THEN 5
-                             WHEN 'Reversión de abono' THEN 5
-                             WHEN 'Reversión de pago' THEN 5
-                             WHEN 'Reversión de cobro de servicio' THEN 5
-                             ELSE 6
-                         END,
-                         referenceId
-    ) AS statement
-    ORDER BY statement.occurredAt DESC, CASE statement.operationType
- WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
- WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
- WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
- WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, statement.referenceId DESC
-    LIMIT :limit OFFSET :offset
-    """)
-    abstract suspend fun customerAccountStatementPage(customerId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
-
-    /** Returns one SQL-paged supplier ledger slice with its true chronological running balance and whole-ledger totals. */
-    @Query("""
-SELECT statement.*,
-        SUM(statement.debitCents - statement.creditCents) OVER (
-            ORDER BY statement.occurredAt, CASE statement.operationType
- WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
- WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
- WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
- WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, statement.referenceId
-            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-        ) AS balanceAfterCents,
-        COUNT(*) OVER () AS totalRows,
-        SUM(statement.debitCents) OVER () AS totalDebitsCents,
-        SUM(statement.creditCents) OVER () AS totalCreditsCents
-    FROM (
-        SELECT * FROM (
-                    SELECT COALESCE(s.openingBalanceAt, s.createdAt) AS occurredAt,
-                           'Saldo inicial' AS operationType, s.id AS referenceId,
-                           'Saldo pendiente al iniciar el registro' AS description,
-                           s.openingBalanceCents AS debitCents, 0 AS creditCents
-                    FROM suppliers s
-                    WHERE s.id = :supplierId AND s.openingBalanceCents > 0
-                    UNION ALL
-                    SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END,
-                           pay.id, pay.note,
-                           CASE WHEN pay.reversalOfPaymentId IS NULL THEN 0 ELSE -pay.amountCents END,
-                           CASE WHEN pay.reversalOfPaymentId IS NULL THEN pay.amountCents ELSE 0 END
-                    FROM supplier_opening_balance_payments pay
-                    WHERE pay.supplierId = :supplierId
-                    UNION ALL
-                    SELECT p.createdAt AS occurredAt, 'Compra' AS operationType, p.id AS referenceId,
-                           'Factura de compra' AS description,
-                           (p.subtotalCents - p.discountCents) AS debitCents, 0 AS creditCents
-                    FROM purchases p
-                    WHERE p.supplierId = :supplierId
-                      AND (p.status != 'cancelled' OR EXISTS (
-                          SELECT 1 FROM stock_movements sm
-                          WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
-                      ))
-                    UNION ALL
-                    SELECT pay.paidAt,
-                           CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago' ELSE 'Pago' END,
-                           pay.id, pay.note,
-                           CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
-                           CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
-                    FROM supplier_payments pay
-                    INNER JOIN purchases p ON p.id = pay.purchaseId
-                    WHERE p.supplierId = :supplierId
-                    UNION ALL
-                    SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
-                    FROM purchase_returns ret
-                    INNER JOIN purchases p ON p.id = ret.purchaseId
-                    WHERE p.supplierId = :supplierId AND ret.settlement = 'credit'
-                    UNION ALL
-                    SELECT cancel.cancelledAt, 'Anulación de compra', p.id, 'Anulación de factura',
-                           0, (p.subtotalCents - p.discountCents)
-                    FROM (
-                        SELECT sourceId, MIN(createdAt) AS cancelledAt
-                        FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
-                        GROUP BY sourceId
-                    ) cancel
-                    INNER JOIN purchases p ON p.id = cancel.sourceId
-                    WHERE p.supplierId = :supplierId
-                )
-                ORDER BY occurredAt,
-                         CASE operationType
-                             WHEN 'Saldo inicial' THEN 0
-                             WHEN 'Venta' THEN 1
-                             WHEN 'Servicio realizado' THEN 1
-                             WHEN 'Compra' THEN 1
-                             WHEN 'Abono saldo inicial' THEN 2
-                             WHEN 'Abono' THEN 2
-                             WHEN 'Pago' THEN 2
-                             WHEN 'Cobro de servicio' THEN 2
-                             WHEN 'Devolución a crédito' THEN 3
-                             WHEN 'Anulación de venta' THEN 4
-                             WHEN 'Anulación de compra' THEN 4
-                             WHEN 'Reversión de abono saldo inicial' THEN 5
-                             WHEN 'Reversión de abono' THEN 5
-                             WHEN 'Reversión de pago' THEN 5
-                             WHEN 'Reversión de cobro de servicio' THEN 5
-                             ELSE 6
-                         END,
-                         referenceId
-            """)
-            abstract suspend fun supplierAccountStatement(supplierId: String): List<AccountStatementRow>
-        
-            @Query("""
-                SELECT c.id AS id, c.name AS name, c.openingBalanceCents AS openingBalanceCents,
-                       COALESCE(SUM(pay.amountCents), 0) AS paidCents,
-                       c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) AS balanceCents
-                FROM customers c
-                LEFT JOIN customer_opening_balance_payments pay ON pay.customerId = c.id
-                GROUP BY c.id
-                HAVING c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) > 0
-                ORDER BY c.name COLLATE NOCASE
-    ) AS statement
-    ORDER BY statement.occurredAt DESC, CASE statement.operationType
- WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
- WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
- WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
- WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, statement.referenceId DESC
-    LIMIT :limit OFFSET :offset
-    """)
-    abstract suspend fun supplierAccountStatementPage(supplierId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
-
     @Query("""
         SELECT c.id AS id, c.name AS name, c.openingBalanceCents AS openingBalanceCents,
                COALESCE(SUM(pay.amountCents), 0) AS paidCents,
@@ -2543,6 +2237,222 @@ SELECT statement.*,
         HAVING c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) > 0
         ORDER BY c.name COLLATE NOCASE
     """)
+    /** SQL-paged customer ledger with chronological running balance and full-ledger totals. */
+    @Query("""
+WITH ledger AS (
+SELECT * FROM (
+            SELECT COALESCE(c.openingBalanceAt, c.createdAt) AS occurredAt,
+                   'Saldo inicial' AS operationType, c.id AS referenceId,
+                   'Saldo pendiente al iniciar el registro' AS description,
+                   c.openingBalanceCents AS debitCents, 0 AS creditCents
+            FROM customers c
+            WHERE c.id = :customerId AND c.openingBalanceCents > 0
+            UNION ALL
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END,
+                   pay.id, pay.note,
+                   CASE WHEN pay.reversalOfPaymentId IS NULL THEN 0 ELSE -pay.amountCents END,
+                   CASE WHEN pay.reversalOfPaymentId IS NULL THEN pay.amountCents ELSE 0 END
+            FROM customer_opening_balance_payments pay
+            WHERE pay.customerId = :customerId
+            UNION ALL
+            SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
+                   'Factura de venta' AS description,
+                   (s.subtotalCents - s.discountCents + s.deliveryCents) AS debitCents, 0 AS creditCents
+            FROM sales s
+            WHERE s.customerId = :customerId
+              AND (s.status != 'cancelled' OR EXISTS (
+                  SELECT 1 FROM stock_movements sm
+                  WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
+              ))
+            UNION ALL
+            SELECT pay.paidAt,
+                   CASE WHEN pay.amountCents < 0 THEN 'Reversión de abono' ELSE 'Abono' END,
+                   pay.id, pay.note,
+                   CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
+                   CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
+            FROM payments pay
+            INNER JOIN sales s ON s.id = pay.saleId
+            WHERE s.customerId = :customerId
+            UNION ALL
+            SELECT sc.performedAt, 'Servicio realizado', sc.id, sc.description, sc.amountCents, 0
+            FROM service_charges sc
+            WHERE sc.customerId = :customerId AND sc.status != 'voided'
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
+            UNION ALL
+            SELECT pay.paidAt, 'Cobro de servicio', pay.id, pay.note, 0, pay.amountCents
+            FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            WHERE sc.customerId = :customerId
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
+            UNION ALL
+            SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id,
+                   COALESCE(pay.reversalReason, 'Reversión'), pay.amountCents, 0
+            FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            WHERE sc.customerId = :customerId
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id) AND pay.reversedAt IS NOT NULL
+            UNION ALL
+            SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
+            FROM sales_returns ret
+            INNER JOIN sales s ON s.id = ret.saleId
+            WHERE s.customerId = :customerId AND ret.settlement = 'credit'
+            UNION ALL
+            SELECT cancel.cancelledAt, 'Anulación de venta', s.id, 'Anulación de factura',
+                   0, (s.subtotalCents - s.discountCents + s.deliveryCents)
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS cancelledAt
+                FROM stock_movements WHERE movementType = 'SALE_CANCEL'
+                GROUP BY sourceId
+            ) cancel
+            INNER JOIN sales s ON s.id = cancel.sourceId
+            WHERE s.customerId = :customerId
+        )
+        ORDER BY occurredAt,
+                 CASE operationType
+                     WHEN 'Saldo inicial' THEN 0
+                     WHEN 'Venta' THEN 1
+                     WHEN 'Servicio realizado' THEN 1
+                     WHEN 'Compra' THEN 1
+                     WHEN 'Abono saldo inicial' THEN 2
+                     WHEN 'Abono' THEN 2
+                     WHEN 'Pago' THEN 2
+                     WHEN 'Cobro de servicio' THEN 2
+                     WHEN 'Devolución a crédito' THEN 3
+                     WHEN 'Anulación de venta' THEN 4
+                     WHEN 'Anulación de compra' THEN 4
+                     WHEN 'Reversión de abono saldo inicial' THEN 5
+                     WHEN 'Reversión de abono' THEN 5
+                     WHEN 'Reversión de pago' THEN 5
+                     WHEN 'Reversión de cobro de servicio' THEN 5
+                     ELSE 6
+                 END,
+                 referenceId
+),
+balances AS (
+    SELECT ledger.*,
+           SUM(debitCents - creditCents) OVER (ORDER BY occurredAt, CASE operationType
+ WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
+ WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
+ WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
+ WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balanceAfterCents,
+           COUNT(*) OVER () AS totalRows,
+           SUM(debitCents) OVER () AS totalDebitsCents,
+           SUM(creditCents) OVER () AS totalCreditsCents
+    FROM ledger
+)
+SELECT occurredAt, operationType, referenceId, description, debitCents, creditCents,
+       balanceAfterCents, totalRows, totalDebitsCents, totalCreditsCents
+FROM balances
+ORDER BY occurredAt DESC, CASE operationType
+ WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
+ WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
+ WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
+ WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId DESC
+LIMIT :limit OFFSET :offset
+    """)
+    abstract suspend fun customerAccountStatementPage(customerId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
+
+    /** SQL-paged supplier ledger with chronological running balance and full-ledger totals. */
+    @Query("""
+WITH ledger AS (
+SELECT * FROM (
+            SELECT COALESCE(s.openingBalanceAt, s.createdAt) AS occurredAt,
+                   'Saldo inicial' AS operationType, s.id AS referenceId,
+                   'Saldo pendiente al iniciar el registro' AS description,
+                   s.openingBalanceCents AS debitCents, 0 AS creditCents
+            FROM suppliers s
+            WHERE s.id = :supplierId AND s.openingBalanceCents > 0
+            UNION ALL
+            SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial' ELSE 'Reversión de abono saldo inicial' END,
+                   pay.id, pay.note,
+                   CASE WHEN pay.reversalOfPaymentId IS NULL THEN 0 ELSE -pay.amountCents END,
+                   CASE WHEN pay.reversalOfPaymentId IS NULL THEN pay.amountCents ELSE 0 END
+            FROM supplier_opening_balance_payments pay
+            WHERE pay.supplierId = :supplierId
+            UNION ALL
+            SELECT p.createdAt AS occurredAt, 'Compra' AS operationType, p.id AS referenceId,
+                   'Factura de compra' AS description,
+                   (p.subtotalCents - p.discountCents) AS debitCents, 0 AS creditCents
+            FROM purchases p
+            WHERE p.supplierId = :supplierId
+              AND (p.status != 'cancelled' OR EXISTS (
+                  SELECT 1 FROM stock_movements sm
+                  WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
+              ))
+            UNION ALL
+            SELECT pay.paidAt,
+                   CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago' ELSE 'Pago' END,
+                   pay.id, pay.note,
+                   CASE WHEN pay.amountCents < 0 THEN -pay.amountCents ELSE 0 END,
+                   CASE WHEN pay.amountCents > 0 THEN pay.amountCents ELSE 0 END
+            FROM supplier_payments pay
+            INNER JOIN purchases p ON p.id = pay.purchaseId
+            WHERE p.supplierId = :supplierId
+            UNION ALL
+            SELECT ret.createdAt, 'Devolución a crédito', ret.id, ret.reason, 0, ret.amountCents
+            FROM purchase_returns ret
+            INNER JOIN purchases p ON p.id = ret.purchaseId
+            WHERE p.supplierId = :supplierId AND ret.settlement = 'credit'
+            UNION ALL
+            SELECT cancel.cancelledAt, 'Anulación de compra', p.id, 'Anulación de factura',
+                   0, (p.subtotalCents - p.discountCents)
+            FROM (
+                SELECT sourceId, MIN(createdAt) AS cancelledAt
+                FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
+                GROUP BY sourceId
+            ) cancel
+            INNER JOIN purchases p ON p.id = cancel.sourceId
+            WHERE p.supplierId = :supplierId
+        )
+        ORDER BY occurredAt,
+                 CASE operationType
+                     WHEN 'Saldo inicial' THEN 0
+                     WHEN 'Venta' THEN 1
+                     WHEN 'Servicio realizado' THEN 1
+                     WHEN 'Compra' THEN 1
+                     WHEN 'Abono saldo inicial' THEN 2
+                     WHEN 'Abono' THEN 2
+                     WHEN 'Pago' THEN 2
+                     WHEN 'Cobro de servicio' THEN 2
+                     WHEN 'Devolución a crédito' THEN 3
+                     WHEN 'Anulación de venta' THEN 4
+                     WHEN 'Anulación de compra' THEN 4
+                     WHEN 'Reversión de abono saldo inicial' THEN 5
+                     WHEN 'Reversión de abono' THEN 5
+                     WHEN 'Reversión de pago' THEN 5
+                     WHEN 'Reversión de cobro de servicio' THEN 5
+                     ELSE 6
+                 END,
+                 referenceId
+),
+balances AS (
+    SELECT ledger.*,
+           SUM(debitCents - creditCents) OVER (ORDER BY occurredAt, CASE operationType
+ WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
+ WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
+ WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
+ WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balanceAfterCents,
+           COUNT(*) OVER () AS totalRows,
+           SUM(debitCents) OVER () AS totalDebitsCents,
+           SUM(creditCents) OVER () AS totalCreditsCents
+    FROM ledger
+)
+SELECT occurredAt, operationType, referenceId, description, debitCents, creditCents,
+       balanceAfterCents, totalRows, totalDebitsCents, totalCreditsCents
+FROM balances
+ORDER BY occurredAt DESC, CASE operationType
+ WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
+ WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
+ WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
+ WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId DESC
+LIMIT :limit OFFSET :offset
+    """)
+    abstract suspend fun supplierAccountStatementPage(supplierId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
+
     abstract suspend fun openCustomerOpeningBalances(): List<OpeningBalanceAccountRow>
 
     @Query("""
