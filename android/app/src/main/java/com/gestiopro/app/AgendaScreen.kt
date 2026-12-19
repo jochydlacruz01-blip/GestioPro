@@ -132,13 +132,18 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             Text("Para utilizar la modalidad de servicios, activa primero el módulo Servicios desde el Centro de Control o cambia Agenda a modalidad independiente.", color = Color(0xFFFFC15A), fontSize = 13.sp)
         }
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B36)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF102849)),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, Color(0xFF557FB5).copy(alpha = 0.42f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.58f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF124361), Color(0xFF102849), Color(0xFF201A45))))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
                 Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 Box {
