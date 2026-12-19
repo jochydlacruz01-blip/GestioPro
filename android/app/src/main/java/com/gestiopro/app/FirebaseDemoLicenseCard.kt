@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +55,7 @@ import kotlin.coroutines.resumeWithException
 @Composable
 fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = remember(context) { context.findActivity() }
     val configured = remember(context) {
         FirebaseApp.getApps(context).any { it.name == FirebaseApp.DEFAULT_APP_NAME }
@@ -157,7 +159,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                                 try {
                                     FirebaseGoogleAuthenticator(credentialManager, auth).signIn(
                                         activity,
-                                        context.getString(clientIdResource)
+                                        resources.getString(clientIdResource)
                                     )
                                     isError = false
                                     feedback = "Cuenta de Google conectada con Firebase."
