@@ -17,6 +17,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -364,7 +366,18 @@ private fun SettingsToggle(
             Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge)
             Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = Color(0xFF087FA8),
+                checkedBorderColor = Color(0xFF08DFFF),
+                uncheckedThumbColor = Color(0xFFB9C9E8),
+                uncheckedTrackColor = Color(0xFF17294B),
+                uncheckedBorderColor = Color(0xFF52749F)
+            )
+        )
     }
 }
 
@@ -387,7 +400,14 @@ private fun SettingsModeOption(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        androidx.compose.material3.RadioButton(selected = selected, onClick = onClick)
+        androidx.compose.material3.RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = Color(0xFF08DFFF),
+                unselectedColor = Color(0xFF8098B8)
+            )
+        )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium)
             Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
@@ -414,7 +434,14 @@ private fun SettingsPresetOption(
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        androidx.compose.material3.RadioButton(selected = selected, onClick = onClick)
+        androidx.compose.material3.RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = Color(0xFF08DFFF),
+                unselectedColor = Color(0xFF8098B8)
+            )
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)

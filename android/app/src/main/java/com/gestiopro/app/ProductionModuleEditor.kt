@@ -523,8 +523,16 @@ fun ProductionModuleEditor(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = products.any { it.active } && !saving
-                ) { Text(if (saving) "Registrando..." else "Registrar producción", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    enabled = products.any { it.active } && !saving,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f)),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF087FA8),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF087FA8).copy(alpha = 0.42f),
+                        disabledContentColor = Color(0xFFB9C9E8)
+                    )
+                ) { Text(if (saving) "Registrando..." else "Registrar producción", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold) }
             }
         }
         }

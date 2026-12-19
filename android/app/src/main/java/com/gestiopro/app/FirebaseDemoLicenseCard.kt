@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -174,7 +175,9 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                     },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8))
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8), contentColor = Color.White)
                 ) {
                     if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
                     else Text("Continuar con Google", color = Color.White, fontWeight = FontWeight.Bold)
@@ -203,7 +206,19 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Código de activación") },
                     singleLine = true,
-                    enabled = !busy
+                    enabled = !busy,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF08DFFF),
+                        unfocusedBorderColor = Color(0xFF496486),
+                        focusedLabelColor = Color(0xFF08DFFF),
+                        unfocusedLabelColor = Color(0xFFB9C9E8),
+                        cursorColor = Color(0xFF08DFFF),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = Color(0xFF0A1730),
+                        unfocusedContainerColor = Color(0xFF0A1730)
+                    )
                 )
                 Button(
                     onClick = {
@@ -237,7 +252,9 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                     },
                     enabled = !busy && licenseCode.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087F72))
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFF35E6B0).copy(alpha = 0.58f)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087F72), contentColor = Color.White)
                 ) {
                     if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
                     else Text("Activar licencia", color = Color.White, fontWeight = FontWeight.Bold)
@@ -250,7 +267,8 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                         feedback = "Sesión cerrada."
                     },
                     enabled = !busy,
-                    modifier = Modifier.align(Alignment.End)
+                    modifier = Modifier.align(Alignment.End),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF8EDFFF))
                 ) {
                     Text("Cerrar sesión", color = Color(0xFF8EDFFF))
                 }
