@@ -2975,8 +2975,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(
                                                 modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                                                colors = CardDefaults.cardColors(containerColor = Panel),
-                                                shape = RoundedCornerShape(14.dp)
+                                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFA86B).copy(alpha = 0.62f)),
+                                                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                                             ) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
@@ -3068,8 +3070,10 @@ catch (error: Exception) {
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto archivado"
                                             Card(
                                                 modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                                                colors = CardDefaults.cardColors(containerColor = Panel),
-                                                shape = RoundedCornerShape(14.dp)
+                                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFA86B).copy(alpha = 0.62f)),
+                                                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                                             ) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
@@ -6217,10 +6221,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 }
                                 AlertDialog(
                                     onDismissRequest = { appointmentServiceSelection = null },
-                                    containerColor = Navy,
+                                    shape = RoundedCornerShape(22.dp),
+                                    containerColor = Color(0xFF101D3A),
+                                    titleContentColor = Color.White,
+                                    textContentColor = Color(0xFFC2D5EE),
                                     title = { Text("Vincular una cita realizada", color = Color.White) },
                                     text = {
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
                                                 "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
                                                 color = Muted, fontSize = 13.sp
@@ -9132,9 +9139,10 @@ private fun HistoryPaginationBar(
 ) {
     val pageCount = maxOf(1, (total + pageSize - 1) / pageSize)
     Card(
-        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5538CFFF), RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x8838CFFF), RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth()
