@@ -233,6 +233,27 @@ data class SupplierOpeningBalancePaymentEntity(
     val reversalOfPaymentId: String? = null
 )
 
+/**
+ * Immutable audit record for every edit to a customer's or supplier's opening balance.
+ * Account type is CUSTOMER or SUPPLIER; accountId is intentionally retained even if
+ * the related account is later deactivated.
+ */
+@Entity(
+    tableName = "opening_balance_adjustments",
+    indices = [Index(value = ["accountType", "accountId", "changedAt"])]
+)
+data class OpeningBalanceAdjustmentEntity(
+    @PrimaryKey val id: String,
+    val accountType: String,
+    val accountId: String,
+    val previousAmountCents: Long,
+    val newAmountCents: Long,
+    val previousBusinessDate: String?,
+    val newBusinessDate: String?,
+    val reason: String,
+    val changedAt: String
+)
+
 @Entity(
     tableName = "stock_movements",
     foreignKeys = [ForeignKey(
