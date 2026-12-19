@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      QA_KEYSTORE_PATH: ${{ runner.temp }}/primordiasyn-qa.jks
+      QA_KEYSTORE_PATH: ${{ github.workspace }}/.qa-signing/primordiasyn-qa.jks
       QA_KEYSTORE_PASSWORD: ${{ secrets.QA_KEYSTORE_PASSWORD }}
       QA_KEY_ALIAS: ${{ secrets.QA_KEY_ALIAS }}
       QA_KEY_PASSWORD: ${{ secrets.QA_KEY_PASSWORD }}
@@ -101,6 +101,7 @@ jobs:
             echo "::warning::Stable QA signing is not configured. APKs from this run will use the temporary runner debug key and cannot be assumed upgrade-compatible."
             exit 0
           fi
+          mkdir -p "$(dirname "$QA_KEYSTORE_PATH")"
           printf "%s" "$QA_KEYSTORE_BASE64" | base64 --decode > "$QA_KEYSTORE_PATH"
           test -s "$QA_KEYSTORE_PATH"
           echo "Stable QA keystore prepared outside the repository workspace."
