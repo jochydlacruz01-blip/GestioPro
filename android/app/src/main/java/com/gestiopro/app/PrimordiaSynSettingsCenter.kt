@@ -85,7 +85,12 @@ fun PrimordiaSynSettingsCenter(
                 description = "Activa el catálogo de servicios para organizar y facturar servicios desde Ventas. Desactivarlo conserva su historial.",
                 checked = moduleSettings.servicesEnabled,
                 onCheckedChange = {
-                    onModuleSettingsChange(moduleSettings.copy(servicesEnabled = it, updatedAt = LocalDateTime.now().toString()))
+                    val nextAgendaMode = if (!it && moduleSettings.agendaMode == "SERVICES") "GENERAL" else moduleSettings.agendaMode
+                    onModuleSettingsChange(moduleSettings.copy(
+                        servicesEnabled = it,
+                        agendaMode = nextAgendaMode,
+                        updatedAt = LocalDateTime.now().toString()
+                    ))
                 }
             )
             SettingsToggle(
@@ -101,8 +106,15 @@ fun PrimordiaSynSettingsCenter(
                 SettingsModeOption("Agenda independiente", "Citas, reuniones y compromisos sin depender del catálogo de servicios.", moduleSettings.agendaMode == "GENERAL") {
                     onModuleSettingsChange(moduleSettings.copy(agendaMode = "GENERAL", updatedAt = LocalDateTime.now().toString()))
                 }
-                SettingsModeOption("Agenda de servicios", "Organiza citas vinculadas a los servicios de tu negocio.", moduleSettings.agendaMode == "SERVICES") {
-                    onModuleSettingsChange(moduleSettings.copy(agendaMode = "SERVICES", updatedAt = LocalDateTime.now().toString()))
+                if (moduleSettings.servicesEnabled) {
+                    SettingsModeOption("Agenda de servicios", "Organiza citas vinculadas a los servicios de tu negocio.", moduleSettings.agendaMode == "SERVICES") {
+                        onModuleSettingsChange(moduleSettings.copy(agendaMode = "SERVICES", updatedAt = LocalDateTime.now().toString()))
+                    }
+                } else {
+                    SettingsInfoRow(
+                        title = "Agenda de servicios no disponible",
+                        description = "Activa primero el módulo Servicios para poder vincular citas con el catálogo de servicios."
+                    )
                 }
                 SettingsModeOption("Ambas modalidades", "Combina citas de servicios con reuniones, pendientes y compromisos generales.", moduleSettings.agendaMode == "BOTH") {
                     onModuleSettingsChange(moduleSettings.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString()))
