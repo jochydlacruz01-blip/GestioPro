@@ -8288,6 +8288,10 @@ class GestionProDaoInstrumentedTest {
             dao.updateAppointmentDetails(id, "Cambio indebido", "2026-12-21T10:00:00", 30, 1000L, "", "2026-12-20T12:01:00")
         }.isFailure)
         assertEquals("Cita corregida", dao.appointmentById(id)?.title)
+        assertTrue("Las notas de una cita realizada tampoco deben reescribirse.", runCatching {
+            dao.updateAppointmentNotes(id, "Cambio posterior", "2026-12-20T12:02:00")
+        }.isFailure)
+        assertEquals("Nota corregida", dao.appointmentById(id)?.notes)
     }
 
 }
