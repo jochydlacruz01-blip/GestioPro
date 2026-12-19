@@ -196,9 +196,24 @@ fun PrimordiaSynSettingsCenter(
             title = "FORMAS DE TRABAJAR",
             description = "Configura la forma de organizar las citas sin mezclar la agenda con los movimientos financieros."
         ) {
+            Text("Modalidad predeterminada de Ventas", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            SettingsModeOption("Buscar en catálogo", "Al abrir una venta nueva, comienza buscando productos por nombre o SKU.", profile.defaultSaleEntryMode == "CATALOG") {
+                saveError = onProfileChange(profile.copy(defaultSaleEntryMode = "CATALOG"))
+            }
+            SettingsModeOption("Escanear código de barras", "Al abrir una venta nueva, inicia con el lector. El catálogo seguirá disponible.", profile.defaultSaleEntryMode == "BARCODE") {
+                saveError = onProfileChange(profile.copy(defaultSaleEntryMode = "BARCODE"))
+            }
+            Text("Modalidad predeterminada de Compras", color = Color.White, style = MaterialTheme.typography.bodyLarge)
+            SettingsModeOption("Entrada manual", "Al abrir una compra nueva, permite buscar y añadir productos manualmente.", profile.defaultPurchaseEntryMode == "MANUAL") {
+                saveError = onProfileChange(profile.copy(defaultPurchaseEntryMode = "MANUAL"))
+            }
+            SettingsModeOption("Escanear códigos de barras", "Al abrir una compra nueva, inicia con el lector de códigos. La entrada manual seguirá disponible.", profile.defaultPurchaseEntryMode == "BARCODE") {
+                saveError = onProfileChange(profile.copy(defaultPurchaseEntryMode = "BARCODE"))
+            }
+            if (saveError != null) Text(saveError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             SettingsInfoRow(
                 title = "Ventas y compras",
-                description = "Las modalidades manuales y mixtas siguen dentro de Ventas y Compras. No se añade un interruptor que pueda ocultar una forma de operar."
+                description = "Estas preferencias solo eligen cómo comienza cada formulario nuevo. Puedes cambiar de modalidad dentro de la operación."
             )
             SettingsInfoRow(
                 title = "Búsqueda e inventario",

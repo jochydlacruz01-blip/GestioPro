@@ -42,10 +42,14 @@ data class BusinessProfile(
     val email: String = "",
     val taxId: String = "",
     val currencyCode: String = "DOP",
-    val productionModuleEnabled: Boolean = false
+    val productionModuleEnabled: Boolean = false,
+    val defaultSaleEntryMode: String = "CATALOG",
+    val defaultPurchaseEntryMode: String = "MANUAL"
 ) {
     fun save(context: Context) {
         require(currencyCode in setOf("DOP", "USD")) { "Selecciona una moneda válida." }
+        require(defaultSaleEntryMode in setOf("CATALOG", "BARCODE")) { "Selecciona una modalidad de venta válida." }
+        require(defaultPurchaseEntryMode in setOf("MANUAL", "BARCODE")) { "Selecciona una modalidad de compra válida." }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
             .putString("businessName", businessName.trim())
             .putString("ownerName", ownerName.trim())
@@ -56,6 +60,8 @@ data class BusinessProfile(
             .putString("taxId", taxId.trim())
             .putString("currencyCode", currencyCode)
             .putBoolean("productionModuleEnabled", productionModuleEnabled)
+            .putString("defaultSaleEntryMode", defaultSaleEntryMode)
+            .putString("defaultPurchaseEntryMode", defaultPurchaseEntryMode)
 
             .commit()
             .also { check(it) { "No se pudieron guardar los datos del negocio." } }
@@ -78,6 +84,8 @@ data class BusinessProfile(
                 .put("taxId", profile.taxId)
                 .put("currencyCode", profile.currencyCode)
                 .put("productionModuleEnabled", profile.productionModuleEnabled)
+                .put("defaultSaleEntryMode", profile.defaultSaleEntryMode)
+                .put("defaultPurchaseEntryMode", profile.defaultPurchaseEntryMode)
                 .toString()
                 .also { require(it.length <= 32_768) { "Los datos del negocio superan el tamaño permitido para el respaldo." } }
         }
@@ -94,7 +102,9 @@ data class BusinessProfile(
                 email = json.optString("email"),
                 taxId = json.optString("taxId"),
                 currencyCode = json.optString("currencyCode", "DOP").takeIf { it in setOf("DOP", "USD") } ?: "DOP",
-                productionModuleEnabled = json.optBoolean("productionModuleEnabled", false)
+                productionModuleEnabled = json.optBoolean("productionModuleEnabled", false),
+                defaultSaleEntryMode = json.optString("defaultSaleEntryMode", "CATALOG").takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
+                defaultPurchaseEntryMode = json.optString("defaultPurchaseEntryMode", "MANUAL").takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
             )
             listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
                 .forEach { require(it.length <= 2_048) { "Un dato del negocio supera el tamaño permitido." } }
@@ -121,7 +131,9 @@ data class BusinessProfile(
                 email = preferences.getString("email", "").orEmpty(),
                 taxId = preferences.getString("taxId", "").orEmpty(),
                 currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { it in setOf("DOP", "USD") } ?: "DOP",
-                productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false)
+                productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false),
+                defaultSaleEntryMode = preferences.getString("defaultSaleEntryMode", "CATALOG").orEmpty().takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
+                defaultPurchaseEntryMode = preferences.getString("defaultPurchaseEntryMode", "MANUAL").orEmpty().takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
             )
         }
     }
