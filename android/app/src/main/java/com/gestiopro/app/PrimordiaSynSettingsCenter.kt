@@ -40,9 +40,9 @@ import com.gestiopro.app.data.local.ModuleFeatureSettingsEntity
 import java.time.LocalDateTime
 
 /**
- * Centro de personalización visual. It deliberately changes only the existing
- * business-profile production flag; operational workflows remain untouched
- * until their current navigation and validation paths have been mapped.
+ * Centro de Control de preferencias existentes del negocio.
+ * Gestiona visibilidad de módulos y modalidades predeterminadas sin modificar
+ * registros, reglas operativas, cálculos ni navegación funcional.
  */
 @Composable
 fun PrimordiaSynSettingsCenter(
