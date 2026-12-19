@@ -159,6 +159,13 @@ fun PrimordiaSynSettingsCenter(
                 description = "Un módulo oculto debe seguir protegido aunque se intente abrir desde otra ruta."
             )
         }
+
+        SettingsGroup(
+            title = "CUENTA Y LICENCIA DEMO",
+            description = "Identidad y activación de la versión Demo mediante Firebase."
+        ) {
+            FirebaseDemoLicenseCard()
+        }
         }
     }
 }
