@@ -59,7 +59,7 @@ class ReportPdfExportInstrumentedTest {
             }
 
             assertTrue("El archivo PDF debe contener bytes.", file.length() > 100L)
-            assertEquals("El paginador debe solicitar ambas páginas y confirmar el final.", listOf(0, 6, 7), requestedOffsets)
+            assertEquals("El paginador debe solicitar las dos páginas con datos; la última página parcial confirma el final sin una consulta vacía adicional.", listOf(0, 6), requestedOffsets)
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->
                     assertEquals("Debe incluir resumen y dos páginas de detalle.", 3, renderer.pageCount)
