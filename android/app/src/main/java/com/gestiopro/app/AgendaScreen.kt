@@ -68,6 +68,17 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
     var editNoteContent by remember { mutableStateOf("") }
     var editNoteReminderAt by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val agendaFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedLabelColor = Color(0xFF08DFFF),
+        unfocusedLabelColor = Color(0xFF9FB4D2),
+        focusedBorderColor = Color(0xFF08DFFF),
+        unfocusedBorderColor = Color(0xFF39758A).copy(alpha = 0.78f),
+        cursorColor = Color(0xFF08DFFF),
+        focusedContainerColor = Color(0xFF123B50),
+        unfocusedContainerColor = Color(0xFF0B2940)
+    )
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -145,7 +156,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
-                OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 Box {
                     OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(customer?.name ?: "Seleccionar cliente (opcional)") }
                     DropdownMenu(customerMenu, { customerMenu = false }) {
@@ -169,11 +180,11 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                     }
     
                 }
-                OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+                OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true)
-                    OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                    OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
                 }
                 Button(onClick = {
                     try {
@@ -212,9 +223,9 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
         ) {
             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF15385A), Color(0xFF111D3C), Color(0xFF201A43)))).padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Nueva anotación o compromiso", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
-                OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(noteContent, { noteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
-                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Fecha de recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                OutlinedTextField(noteContent, { noteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
+                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Fecha de recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 Button(onClick = {
                     try {
                         require(noteTitle.isNotBlank()) { "Escribe el título de la anotación." }
@@ -304,7 +315,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                     val serviceName = services.firstOrNull { it.id == a.serviceId }?.name
                     Text(listOfNotNull(customerName, serviceName, a.scheduledAt.replace('T', ' ') + " · " + a.durationMinutes + " min").joinToString(" · "), color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     Text("Precio acordado: " + BigDecimal.valueOf(a.agreedPriceCents, 2).toPlainString() + " · " + appointmentStatusLabel(a.status), color = Color(0xFF16D9FF), fontSize = 12.sp)
-                    OutlinedTextField(editedNotes, { editedNotes = it.take(2000) }, label = { Text("Notas / recordatorio") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3, enabled = a.status == "pending" || a.status == "confirmed")
+                    OutlinedTextField(editedNotes, { editedNotes = it.take(2000) }, label = { Text("Notas / recordatorio") }, modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3, enabled = a.status == "pending" || a.status == "confirmed", colors = agendaFieldColors)
                     OutlinedButton(onClick = {
                         scope.launch {
                             try {
@@ -348,9 +359,9 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Actualiza el título, detalle o recordatorio. Deja la fecha vacía para quitar el aviso programado.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
-                    OutlinedTextField(editNoteTitle, { editNoteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(editNoteContent, { editNoteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
-                    OutlinedTextField(editNoteReminderAt, { editNoteReminderAt = it.take(16) }, label = { Text("Recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(editNoteTitle, { editNoteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                    OutlinedTextField(editNoteContent, { editNoteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
+                    OutlinedTextField(editNoteReminderAt, { editNoteReminderAt = it.take(16) }, label = { Text("Recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 }
             },
             confirmButton = {
@@ -433,13 +444,13 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Puedes corregir la información mientras la cita esté pendiente o confirmada. Las citas realizadas o canceladas conservan su historial.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
-                    OutlinedTextField(editTitle, { editTitle = it.take(160) }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                    OutlinedTextField(editDateTime, { editDateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(editTitle, { editTitle = it.take(160) }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                    OutlinedTextField(editDateTime, { editDateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(editPrice, { editPrice = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                        OutlinedTextField(editPrice, { editPrice = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
                     }
-                    OutlinedTextField(editNotes, { editNotes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4)
+                    OutlinedTextField(editNotes, { editNotes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
                 }
             },
             confirmButton = {
