@@ -133,6 +133,69 @@ fun PrimordiaSynSettingsCenter(
         }
 
         SettingsGroup(
+            title = "PERFILES PRECONFIGURADOS",
+            description = "Aplica una configuración inicial según el tipo de negocio. Puedes ajustar cada módulo después."
+        ) {
+            SettingsPresetOption(
+                title = "Comercio",
+                description = "Ventas, compras e inventario. Mantiene disponibles clientes, proveedores y finanzas.",
+                selected = !moduleSettings.servicesEnabled && !moduleSettings.agendaEnabled && !profile.productionModuleEnabled
+            ) {
+                onModuleSettingsChange(moduleSettings.copy(
+                    servicesEnabled = false,
+                    agendaEnabled = false,
+                    updatedAt = LocalDateTime.now().toString()
+                ))
+                saveError = onProfileChange(profile.copy(productionModuleEnabled = false))
+            }
+            SettingsPresetOption(
+                title = "Servicios",
+                description = "Activa el catálogo de servicios y la agenda vinculada a citas de servicios.",
+                selected = moduleSettings.servicesEnabled && moduleSettings.agendaEnabled &&
+                    moduleSettings.agendaMode == "SERVICES" && !profile.productionModuleEnabled
+            ) {
+                onModuleSettingsChange(moduleSettings.copy(
+                    servicesEnabled = true,
+                    agendaEnabled = true,
+                    agendaMode = "SERVICES",
+                    updatedAt = LocalDateTime.now().toString()
+                ))
+                saveError = onProfileChange(profile.copy(productionModuleEnabled = false))
+            }
+            SettingsPresetOption(
+                title = "Producción",
+                description = "Activa Producción propia y conserva accesibles las operaciones esenciales.",
+                selected = profile.productionModuleEnabled && !moduleSettings.servicesEnabled && !moduleSettings.agendaEnabled
+            ) {
+                onModuleSettingsChange(moduleSettings.copy(
+                    servicesEnabled = false,
+                    agendaEnabled = false,
+                    updatedAt = LocalDateTime.now().toString()
+                ))
+                saveError = onProfileChange(profile.copy(productionModuleEnabled = true))
+            }
+            SettingsPresetOption(
+                title = "Negocio mixto",
+                description = "Combina producción, servicios y agenda en ambas modalidades.",
+                selected = profile.productionModuleEnabled && moduleSettings.servicesEnabled &&
+                    moduleSettings.agendaEnabled && moduleSettings.agendaMode == "BOTH"
+            ) {
+                onModuleSettingsChange(moduleSettings.copy(
+                    servicesEnabled = true,
+                    agendaEnabled = true,
+                    agendaMode = "BOTH",
+                    updatedAt = LocalDateTime.now().toString()
+                ))
+                saveError = onProfileChange(profile.copy(productionModuleEnabled = true))
+            }
+            Text(
+                "Los perfiles no desactivan Ventas, Compras, Inventario, Clientes, Proveedores, Cuentas por cobrar/pagar, Gastos ni Reportes. Esos módulos sostienen operaciones relacionadas y sus historiales.",
+                color = Color(0xFFFFD28A),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        SettingsGroup(
             title = "FORMAS DE TRABAJAR",
             description = "Configura la forma de organizar las citas sin mezclar la agenda con los movimientos financieros."
         ) {
@@ -290,6 +353,36 @@ private fun SettingsModeOption(
         androidx.compose.material3.RadioButton(selected = selected, onClick = onClick)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun SettingsPresetOption(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) Color(0xFF123D62) else Color(0xFF071226),
+                RoundedCornerShape(14.dp)
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.material3.RadioButton(selected = selected, onClick = onClick)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.bodyLarge)
             Text(description, color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
         }
     }
