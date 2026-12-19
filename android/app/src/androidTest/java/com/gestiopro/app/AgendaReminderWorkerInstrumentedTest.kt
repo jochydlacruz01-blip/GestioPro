@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.google.common.util.concurrent.Futures
 import com.gestiopro.app.data.local.BusinessNoteEntity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -17,7 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDateTime
 import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class AgendaReminderWorkerInstrumentedTest {
@@ -63,11 +63,9 @@ class AgendaReminderWorkerInstrumentedTest {
         )
 
         scheduleAgendaReminder(context, original)
-        val firstWork = manager.getWorkInfosForUniqueWork(uniqueName).get(5, TimeUnit.SECONDS)
+        val firstWork = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
             .single { it.state == WorkInfo.State.ENQUEUED }
-        assertEquals("Recordatorio inicial", firstWork.outputData.getString("title").orEmpty().ifBlank {
-            firstWork.tags.firstOrNull { it.startsWith("agenda-note-") }.orEmpty()
-        }.let { firstWork.inputData.getString("title") })
+        assertEquals("Recordatorio inicial", firstWork.inputData.getString("title"))
         assertEquals("Detalle inicial", firstWork.inputData.getString("content"))
 
         val edited = original.copy(
@@ -78,7 +76,7 @@ class AgendaReminderWorkerInstrumentedTest {
         )
         scheduleAgendaReminder(context, edited)
 
-        val afterEdit = manager.getWorkInfosForUniqueWork(uniqueName).get(5, TimeUnit.SECONDS)
+        val afterEdit = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
         val activeAfterEdit = afterEdit.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
         assertEquals("Debe existir un único trabajo activo tras reprogramar.", 1, activeAfterEdit.size)
         assertNotEquals("REPLACE debe sustituir el UUID del trabajo anterior.", firstWork.id, activeAfterEdit.single().id)
@@ -90,7 +88,7 @@ class AgendaReminderWorkerInstrumentedTest {
         assertEquals("Detalle actualizado", activeAfterEdit.single().inputData.getString("content"))
 
         scheduleAgendaReminder(context, edited.copy(reminderAt = null))
-        val afterClear = manager.getWorkInfosForUniqueWork(uniqueName).get(5, TimeUnit.SECONDS)
+        val afterClear = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
         assertFalse(
             "Quitar la fecha debe cancelar todos los trabajos pendientes del compromiso.",
             afterClear.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
