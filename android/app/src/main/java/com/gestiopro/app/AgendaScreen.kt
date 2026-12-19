@@ -68,6 +68,12 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
     var editNoteContent by remember { mutableStateOf("") }
     var editNoteReminderAt by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val agendaActionButtonColors = ButtonDefaults.outlinedButtonColors(
+        contentColor = Color(0xFF16D9FF),
+        containerColor = Color(0xFF102849),
+        disabledContentColor = Color(0xFF7893AE),
+        disabledContainerColor = Color(0xFF102849).copy(alpha = 0.45f)
+    )
     val agendaFieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = Color.White,
         unfocusedTextColor = Color.White,
@@ -158,7 +164,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 Box {
-                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(customer?.name ?: "Seleccionar cliente (opcional)") }
+                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.72f)), colors = agendaActionButtonColors) { Text(customer?.name ?: "Seleccionar cliente (opcional)") }
                     DropdownMenu(customerMenu, { customerMenu = false }) {
                         DropdownMenuItem(text = { Text("Sin cliente") }, onClick = { customer = null; customerMenu = false })
                         customers.filter { it.active }.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { customer = c; customerMenu = false }) }
@@ -166,7 +172,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 }
                 if (showServicePicker) {
                     Box {
-                        OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(service?.name ?: "Seleccionar servicio (opcional)") }
+                        OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.72f)), colors = agendaActionButtonColors) { Text(service?.name ?: "Seleccionar servicio (opcional)") }
                         DropdownMenu(serviceMenu, { serviceMenu = false }) {
                             DropdownMenuItem(text = { Text("Sin servicio") }, onClick = { service = null; serviceMenu = false })
                             services.forEach { s -> DropdownMenuItem(text = { Text(s.name) }, onClick = {
@@ -284,11 +290,17 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                                 editNoteReminderAt = note.reminderAt?.let { LocalDateTime.parse(it).format(formatter) }.orEmpty()
                                 error = null
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.65f)),
+                            colors = agendaActionButtonColors
                         ) { Text("Editar") }
                         OutlinedButton(
                             onClick = { deletingBusinessNote = note },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, Color(0xFFFF718D).copy(alpha = 0.72f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF9AAD), containerColor = Color(0xFF102849))
                         ) { Text("Eliminar") }
                     }
                 }
