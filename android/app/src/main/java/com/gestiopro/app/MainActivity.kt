@@ -420,6 +420,8 @@ private fun GestionProApp(
                 )
                 loaded.agendaMode !in setOf("GENERAL", "SERVICES", "BOTH") ->
                     loaded.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString())
+                !loaded.servicesEnabled && loaded.agendaMode != "GENERAL" ->
+                    loaded.copy(agendaMode = "GENERAL", updatedAt = LocalDateTime.now().toString())
                 else -> loaded
             }
             if (loaded == null || normalized != loaded) {
