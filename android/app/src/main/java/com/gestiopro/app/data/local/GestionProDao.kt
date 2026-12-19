@@ -865,12 +865,12 @@ abstract class GestionProDao {
               AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
 ), 0)
-          - COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000) FROM sale_lines sl
+          - COALESCE((SELECT SUM((sl.quantityMilliUnits / 1000) * sl.unitCostCents + (sl.quantityMilliUnits % 1000) * (sl.unitCostCents / 1000) + ((sl.quantityMilliUnits % 1000) * (sl.unitCostCents % 1000) + 500) / 1000) FROM sale_lines sl
             INNER JOIN sales s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
-          - COALESCE((SELECT SUM((ssl.quantityMilliUnits * ssl.unitCostCents + 500) / 1000)
+          - COALESCE((SELECT SUM((ssl.quantityMilliUnits / 1000) * ssl.unitCostCents + (ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents / 1000) + ((ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents % 1000) + 500) / 1000)
             FROM sale_service_lines ssl INNER JOIN sales s ON s.id = ssl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND ssl.unitCostCents IS NOT NULL
@@ -891,12 +891,12 @@ abstract class GestionProDao {
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sales s ON s.id = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
-          + COALESCE((SELECT SUM((sl.quantityMilliUnits * sl.unitCostCents + 500) / 1000)
+          + COALESCE((SELECT SUM((sl.quantityMilliUnits / 1000) * sl.unitCostCents + (sl.quantityMilliUnits % 1000) * (sl.unitCostCents / 1000) + ((sl.quantityMilliUnits % 1000) * (sl.unitCostCents % 1000) + 500) / 1000)
               FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
-          + COALESCE((SELECT SUM((ssl.quantityMilliUnits * ssl.unitCostCents + 500) / 1000)
+          + COALESCE((SELECT SUM((ssl.quantityMilliUnits / 1000) * ssl.unitCostCents + (ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents / 1000) + ((ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents % 1000) + 500) / 1000)
               FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_service_lines ssl ON ssl.saleId = sm.sourceId
@@ -2093,7 +2093,26 @@ abstract class GestionProDao {
             INNER JOIN sales s ON s.id = cancel.sourceId
             WHERE s.customerId = :customerId
         )
-        ORDER BY occurredAt, operationType, referenceId
+        ORDER BY occurredAt,
+                 CASE operationType
+                     WHEN 'Saldo inicial' THEN 0
+                     WHEN 'Venta' THEN 1
+                     WHEN 'Servicio realizado' THEN 1
+                     WHEN 'Compra' THEN 1
+                     WHEN 'Abono saldo inicial' THEN 2
+                     WHEN 'Abono' THEN 2
+                     WHEN 'Pago' THEN 2
+                     WHEN 'Cobro de servicio' THEN 2
+                     WHEN 'Devolución a crédito' THEN 3
+                     WHEN 'Anulación de venta' THEN 4
+                     WHEN 'Anulación de compra' THEN 4
+                     WHEN 'Reversión de abono saldo inicial' THEN 5
+                     WHEN 'Reversión de abono' THEN 5
+                     WHEN 'Reversión de pago' THEN 5
+                     WHEN 'Reversión de cobro de servicio' THEN 5
+                     ELSE 6
+                 END,
+                 referenceId
     """)
     abstract suspend fun customerAccountStatement(customerId: String): List<AccountStatementRow>
 
@@ -2152,7 +2171,26 @@ abstract class GestionProDao {
             INNER JOIN purchases p ON p.id = cancel.sourceId
             WHERE p.supplierId = :supplierId
         )
-        ORDER BY occurredAt, operationType, referenceId
+        ORDER BY occurredAt,
+                 CASE operationType
+                     WHEN 'Saldo inicial' THEN 0
+                     WHEN 'Venta' THEN 1
+                     WHEN 'Servicio realizado' THEN 1
+                     WHEN 'Compra' THEN 1
+                     WHEN 'Abono saldo inicial' THEN 2
+                     WHEN 'Abono' THEN 2
+                     WHEN 'Pago' THEN 2
+                     WHEN 'Cobro de servicio' THEN 2
+                     WHEN 'Devolución a crédito' THEN 3
+                     WHEN 'Anulación de venta' THEN 4
+                     WHEN 'Anulación de compra' THEN 4
+                     WHEN 'Reversión de abono saldo inicial' THEN 5
+                     WHEN 'Reversión de abono' THEN 5
+                     WHEN 'Reversión de pago' THEN 5
+                     WHEN 'Reversión de cobro de servicio' THEN 5
+                     ELSE 6
+                 END,
+                 referenceId
     """)
     abstract suspend fun supplierAccountStatement(supplierId: String): List<AccountStatementRow>
 
@@ -2274,13 +2312,24 @@ abstract class GestionProDao {
             SELECT s.id AS saleId, s.customerId AS customerId,
                    COALESCE(c.name, 'Venta directa') AS customerName,
                    s.createdAt AS saleDate, s.dueAt AS dueDate,
-                    s.totalCents AS totalCents,
-                    COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                    (s.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                        WHERE ret.saleId = s.id
+                          AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) AS totalCents,
+                    (COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
                         WHERE pay.saleId = s.id
-                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS paidCents,
-                    s.totalCents - COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+                     - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                        WHERE ret.saleId = s.id AND ret.settlement = 'refund'
+                          AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0)) AS paidCents,
+                    (s.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                        WHERE ret.saleId = s.id
+                          AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0))
+                    - (COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
                         WHERE pay.saleId = s.id
-                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) AS balanceCents,
+                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+                       - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                          WHERE ret.saleId = s.id AND ret.settlement = 'refund'
+                            AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0)) AS balanceCents,
                     CASE WHEN s.dueAt IS NOT NULL AND substr(s.dueAt, 1, 10) < :today
                          THEN CAST(julianday(:today) - julianday(substr(s.dueAt, 1, 10)) AS INTEGER)
                          ELSE 0 END AS overdueDays,
@@ -2288,9 +2337,15 @@ abstract class GestionProDao {
              FROM sales s
              LEFT JOIN customers c ON c.id = s.customerId
              WHERE s.createdAt < date(:today, '+1 day') || 'T00:00:00'
-               AND s.totalCents > COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
-                   WHERE pay.saleId = s.id
-                     AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+               AND (s.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                   WHERE ret.saleId = s.id
+                     AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0))
+                   > (COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
+                       WHERE pay.saleId = s.id
+                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
+                      - COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
+                         WHERE ret.saleId = s.id AND ret.settlement = 'refund'
+                           AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0))
                AND s.status != 'cancelled'
 
             UNION ALL
@@ -2334,13 +2389,18 @@ abstract class GestionProDao {
             SELECT p.id AS purchaseId, p.supplierId AS supplierId,
                    COALESCE(s.name, 'Proveedor no asignado') AS supplierName,
                    p.createdAt AS purchaseDate, p.dueAt AS dueDate,
-                   p.totalCents AS totalCents,
+                   (p.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                       WHERE ret.purchaseId = p.id
+                         AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) AS totalCents,
                    (COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                        WHERE pay.purchaseId = p.id
                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
                        WHERE ret.purchaseId = p.id AND ret.settlement = 'refund'
                          AND ret.createdAt < date(:today, '+1 day') || 'T00:00:00'), 0)) AS paidCents,
-                   p.totalCents - (COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
+                   (p.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                       WHERE ret.purchaseId = p.id
+                         AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0))
+                   - (COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                        WHERE pay.purchaseId = p.id
                          AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0) - COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
                        WHERE ret.purchaseId = p.id AND ret.settlement = 'refund'
@@ -2352,7 +2412,9 @@ abstract class GestionProDao {
             FROM purchases p
             LEFT JOIN suppliers s ON s.id = p.supplierId
             WHERE p.status != 'cancelled'
-              AND p.totalCents > (
+              AND (p.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
+                  WHERE ret.purchaseId = p.id
+                    AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) > (
                   COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                       WHERE pay.purchaseId = p.id
                         AND pay.paidAt < date(:today, '+1 day') || 'T00:00:00'), 0)
