@@ -15,6 +15,12 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+val qaStorePath = System.getenv("QA_KEYSTORE_PATH")
+val qaStorePassword = System.getenv("QA_KEYSTORE_PASSWORD")
+val qaKeyAlias = System.getenv("QA_KEY_ALIAS")
+val qaKeyPassword = System.getenv("QA_KEY_PASSWORD")
+val hasQaSigning = !qaStorePath.isNullOrBlank() && !qaStorePassword.isNullOrBlank() && !qaKeyAlias.isNullOrBlank() && !qaKeyPassword.isNullOrBlank()
+
 android {
     namespace = "com.gestiopro.app"
     compileSdk = 36
@@ -23,15 +29,28 @@ android {
         applicationId = "com.gestiopro.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // GitHub run numbers increase on every CI build, allowing Android to update in place.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    if (hasQaSigning) {
+        signingConfigs {
+            create("qa") {
+                storeFile = file(qaStorePath!!)
+                storePassword = qaStorePassword
+                keyAlias = qaKeyAlias
+                keyPassword = qaKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("debug") {
-            // A physical test build must install beside production, never over its data.
+            // Keep QA isolated from production while allowing repeat installs with one signing key.
             applicationIdSuffix = ".sandbox"
+            if (hasQaSigning) signingConfig = signingConfigs.getByName("qa")
         }
     }
 
