@@ -49,8 +49,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(34, migrations.size)
-        for (version in 1 until 35) {
+        assertEquals(35, migrations.size)
+        for (version in 1 until 36) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -2128,6 +2128,15 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(dao.customerAccountStatement("opening-customer").isEmpty())
         assertTrue(dao.supplierAccountStatement("opening-supplier").isEmpty())
+
+        val customerAdjustments = dao.openingBalanceAdjustmentHistory("CUSTOMER", "opening-customer")
+        val supplierAdjustments = dao.openingBalanceAdjustmentHistory("SUPPLIER", "opening-supplier")
+        assertEquals(2, customerAdjustments.size)
+        assertEquals(2, supplierAdjustments.size)
+        assertEquals(12_500L, customerAdjustments.last().newAmountCents)
+        assertEquals(0L, customerAdjustments.first().newAmountCents)
+        assertEquals(8_750L, supplierAdjustments.last().newAmountCents)
+        assertEquals(0L, supplierAdjustments.first().newAmountCents)
     }
 
     @Test
