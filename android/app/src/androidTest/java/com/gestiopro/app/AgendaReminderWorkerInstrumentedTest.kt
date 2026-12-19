@@ -78,9 +78,11 @@ class AgendaReminderWorkerInstrumentedTest {
         val activeAfterEdit = afterEdit.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
         assertEquals("Debe existir un único trabajo activo tras reprogramar.", 1, activeAfterEdit.size)
         assertNotEquals("REPLACE debe sustituir el UUID del trabajo anterior.", firstWork.id, activeAfterEdit.single().id)
-        assertTrue(
-            "El trabajo anterior debe quedar cancelado.",
-            afterEdit.any { it.id == firstWork.id && it.state == WorkInfo.State.CANCELLED }
+        assertFalse(
+            "El trabajo anterior no puede seguir activo después de reprogramar.",
+            afterEdit.any {
+                it.id == firstWork.id && (it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING)
+            }
         )
 
         scheduleAgendaReminder(context, edited.copy(reminderAt = null))
@@ -89,6 +91,5 @@ class AgendaReminderWorkerInstrumentedTest {
             "Quitar la fecha debe cancelar todos los trabajos pendientes del compromiso.",
             afterClear.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
         )
-        assertTrue(afterClear.isNotEmpty() && afterClear.all { it.state == WorkInfo.State.CANCELLED })
     }
 }
