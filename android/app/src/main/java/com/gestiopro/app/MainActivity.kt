@@ -6193,6 +6193,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
+                }
                 Surface(
                         modifier = Modifier.fillMaxWidth().background(
                             Brush.linearGradient(
