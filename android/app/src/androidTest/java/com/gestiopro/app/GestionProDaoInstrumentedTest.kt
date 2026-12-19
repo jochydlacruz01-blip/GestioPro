@@ -8267,28 +8267,30 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun businessNotesCanBeEditedAndDeletedWithReminderLifecycleFields() = runBlocking {
         val timestamp = now()
+        val firstReminder = LocalDateTime.now().plusDays(1).withSecond(0).withNano(0).toString()
+        val nextReminder = LocalDateTime.now().plusDays(2).withSecond(0).withNano(0).toString()
         val id = "business-note-edit-delete"
         dao.insertBusinessNote(BusinessNoteEntity(
             id = id, customerId = null, appointmentId = null,
             title = "Seguimiento inicial", content = "Detalle inicial",
-            reminderAt = "2026-12-20T10:00:00", createdAt = timestamp, updatedAt = timestamp
+            reminderAt = firstReminder, createdAt = timestamp, updatedAt = timestamp
         ))
         assertEquals(1, dao.updateBusinessNote(
             id, "Seguimiento actualizado", "Detalle actualizado",
-            "2026-12-21T11:30:00", "2026-12-19T13:00:00"
+            nextReminder, now()
         ))
         val edited = dao.allBusinessNotes().single { it.id == id }
         assertEquals("Seguimiento actualizado", edited.title)
         assertEquals("Detalle actualizado", edited.content)
-        assertEquals("2026-12-21T11:30:00", edited.reminderAt)
+        assertEquals(nextReminder, edited.reminderAt)
 
         assertTrue("No se aceptan recordatorios pasados.", runCatching {
-            dao.updateBusinessNote(id, "Seguimiento", "Detalle", "2020-01-01T10:00:00", "2026-12-19T13:01:00")
+            dao.updateBusinessNote(id, "Seguimiento", "Detalle", "2000-01-01T10:00:00", now())
         }.isFailure)
         assertEquals("Seguimiento actualizado", dao.allBusinessNotes().single { it.id == id }.title)
 
         assertEquals(1, dao.updateBusinessNote(
-            id, "Sin recordatorio", "Detalle conservado", null, "2026-12-19T13:02:00"
+            id, "Sin recordatorio", "Detalle conservado", null, now()
         ))
         assertEquals(null, dao.allBusinessNotes().single { it.id == id }.reminderAt)
         assertEquals(1, dao.deleteBusinessNote(id))
