@@ -2766,6 +2766,56 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun customerAndSupplierStatementsUseSqlPagesAndPreserveRunningBalances() = runBlocking {
+        val customerId = "statement-page-customer"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId, name = "Cliente paginado", document = null,
+            phone = "", address = "", createdAt = "2026-01-01T08:00:00",
+            openingBalanceCents = 1_000L, openingBalanceAt = "2026-01-01T08:00:00"
+        ))
+        repeat(25) { index ->
+            val day = index + 2
+            dao.insertSale(sale("statement-sale-$index", 200L).copy(
+                customerId = customerId,
+                createdAt = "2026-01-%02dT09:00:00".format(day)
+            ))
+        }
+        val customerFirst = dao.customerAccountStatementPage(customerId, 10, 0)
+        val customerSecond = dao.customerAccountStatementPage(customerId, 10, 10)
+        assertEquals(10, customerFirst.size)
+        assertEquals(10, customerSecond.size)
+        assertEquals(26, customerFirst.first().totalRows)
+        assertEquals(6_000L, customerFirst.first().totalDebitsCents)
+        assertEquals(0L, customerFirst.first().totalCreditsCents)
+        assertEquals(6_000L, customerFirst.first().balanceAfterCents)
+        assertEquals(4_000L, customerSecond.first().balanceAfterCents)
+
+        val supplierId = "statement-page-supplier"
+        dao.insertSupplier(SupplierEntity(
+            id = supplierId, name = "Proveedor paginado", document = null,
+            phone = "", address = "", createdAt = "2026-01-01T08:00:00",
+            openingBalanceCents = 500L, openingBalanceAt = "2026-01-01T08:00:00"
+        ))
+        repeat(12) { index ->
+            val day = index + 2
+            dao.insertPurchase(PurchaseEntity(
+                id = "statement-purchase-$index", supplierId = supplierId,
+                subtotalCents = 300L, discountCents = 0L, totalCents = 300L,
+                paidCents = 0L, balanceCents = 300L, status = "open",
+                createdAt = "2026-02-%02dT09:00:00".format(day)
+            ))
+        }
+        val supplierFirst = dao.supplierAccountStatementPage(supplierId, 10, 0)
+        val supplierSecond = dao.supplierAccountStatementPage(supplierId, 10, 10)
+        assertEquals(10, supplierFirst.size)
+        assertEquals(3, supplierSecond.size)
+        assertEquals(13, supplierFirst.first().totalRows)
+        assertEquals(4_100L, supplierFirst.first().totalDebitsCents)
+        assertEquals(4_100L, supplierFirst.first().balanceAfterCents)
+        assertEquals(800L, supplierSecond.first().balanceAfterCents)
+    }
+
+    @Test
     fun performanceBaselineHandlesFiftyThousandStockMovementsWithBoundedPages() = runBlocking {
         val productId = "performance-50k-product"
         dao.createProductWithOpeningStock(product(stock = 0L).copy(id = productId))
