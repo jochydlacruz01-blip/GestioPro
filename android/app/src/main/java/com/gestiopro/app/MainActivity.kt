@@ -1312,7 +1312,113 @@ catch (error: Exception) {
                 if (failure != null) item { Text("Error: " + failure, color = Red, modifier = Modifier.fillMaxWidth(), maxLines = 5, softWrap = true, overflow = TextOverflow.Ellipsis) }
                 when (section) {
                     Section.HOME -> {
-                        item { MarketExchangeInfoCard() }
+                        item {
+                            val actionToday = LocalDate.now().toString()
+                            val actionDemandByProduct = productDemand.associate { it.productId to it.soldMilliUnits }
+                            val actionLowStockCount = products.count { product ->
+                                product.active && (
+                                    isOutOfStock(product.stockMilliUnits) ||
+                                        run {
+                                            val sold = actionDemandByProduct[product.id] ?: 0L
+                                            sold > 0L && isBelowReorderPoint(
+                                                sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays
+                                            )
+                                        }
+                                    )
+                            }
+                            val actionReceivablesDueToday = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.dueDate?.take(10) == actionToday
+                            }
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    (if (actionLowStockCount + actionReceivablesDueToday > 0) Gold else Green).copy(alpha = 0.55f)
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().background(
+                                        androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF10294A), Color(0xFF101B3A), Color(0xFF171638))
+                                        )
+                                    ).padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.NotificationsActive,
+                                            contentDescription = null,
+                                            tint = if (actionLowStockCount + actionReceivablesDueToday > 0) Gold else Green,
+                                            modifier = Modifier.size(23.dp)
+                                        )
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Centro de acción", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("Lo que requiere tu atención hoy", color = Muted, fontSize = 11.sp)
+                                        }
+                                        Text(
+                                            if (actionLowStockCount + actionReceivablesDueToday > 0) "PENDIENTE" else "AL DÍA",
+                                            color = if (actionLowStockCount + actionReceivablesDueToday > 0) Gold else Green,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (actionLowStockCount == 0 && actionReceivablesDueToday == 0) {
+                                        Row(
+                                            Modifier.fillMaxWidth().background(Color(0xFF123D35), RoundedCornerShape(13.dp)).padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Green)
+                                            Text("Todo al día en tu negocio", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        }
+                                    } else {
+                                        if (actionLowStockCount > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PRODUCTS }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Inventory2, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionLowStockCount productos necesitan reposición", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Incluye agotados y productos bajo el punto de reposición", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir inventario", tint = Gold)
+                                            }
+                                        }
+                                        if (actionReceivablesDueToday > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueToday facturas por cobrar vencen hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Consulta los saldos pendientes de tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
