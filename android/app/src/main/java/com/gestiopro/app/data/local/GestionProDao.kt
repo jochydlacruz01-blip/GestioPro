@@ -83,10 +83,16 @@ data class BankMovementRow(
     val balanceAfterCents: Long
 )
 data class AccountStatementPageRow(
-    val occurredAt: String, val operationType: String, val referenceId: String,
-    val description: String, val debitCents: Long, val creditCents: Long,
-    val balanceAfterCents: Long, val totalRows: Int,
-    val totalDebitsCents: Long, val totalCreditsCents: Long
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val description: String,
+    val debitCents: Long,
+    val creditCents: Long,
+    val balanceAfterCents: Long,
+    val totalRows: Int,
+    val totalDebitsCents: Long,
+    val totalCreditsCents: Long
 )
 
 data class AccountStatementRow(
@@ -2227,16 +2233,6 @@ abstract class GestionProDao {
     """)
     abstract suspend fun supplierAccountStatement(supplierId: String): List<AccountStatementRow>
 
-    @Query("""
-        SELECT c.id AS id, c.name AS name, c.openingBalanceCents AS openingBalanceCents,
-               COALESCE(SUM(pay.amountCents), 0) AS paidCents,
-               c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) AS balanceCents
-        FROM customers c
-        LEFT JOIN customer_opening_balance_payments pay ON pay.customerId = c.id
-        GROUP BY c.id
-        HAVING c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) > 0
-        ORDER BY c.name COLLATE NOCASE
-    """)
     /** SQL-paged customer ledger with chronological running balance and full-ledger totals. */
     @Query("""
 WITH ledger AS (
@@ -2330,12 +2326,15 @@ SELECT * FROM (
 ),
 balances AS (
     SELECT ledger.*,
-           SUM(debitCents - creditCents) OVER (ORDER BY occurredAt, CASE operationType
+           SUM(debitCents - creditCents) OVER (
+               ORDER BY occurredAt, CASE operationType
  WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
  WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
  WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
  WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balanceAfterCents,
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS balanceAfterCents,
            COUNT(*) OVER () AS totalRows,
            SUM(debitCents) OVER () AS totalDebitsCents,
            SUM(creditCents) OVER () AS totalCreditsCents
@@ -2429,12 +2428,15 @@ SELECT * FROM (
 ),
 balances AS (
     SELECT ledger.*,
-           SUM(debitCents - creditCents) OVER (ORDER BY occurredAt, CASE operationType
+           SUM(debitCents - creditCents) OVER (
+               ORDER BY occurredAt, CASE operationType
  WHEN 'Saldo inicial' THEN 0 WHEN 'Venta' THEN 1 WHEN 'Servicio realizado' THEN 1 WHEN 'Compra' THEN 1
  WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
  WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
  WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS balanceAfterCents,
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS balanceAfterCents,
            COUNT(*) OVER () AS totalRows,
            SUM(debitCents) OVER () AS totalDebitsCents,
            SUM(creditCents) OVER () AS totalCreditsCents
@@ -2453,6 +2455,16 @@ LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun supplierAccountStatementPage(supplierId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
 
+    @Query("""
+        SELECT c.id AS id, c.name AS name, c.openingBalanceCents AS openingBalanceCents,
+               COALESCE(SUM(pay.amountCents), 0) AS paidCents,
+               c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) AS balanceCents
+        FROM customers c
+        LEFT JOIN customer_opening_balance_payments pay ON pay.customerId = c.id
+        GROUP BY c.id
+        HAVING c.openingBalanceCents - COALESCE(SUM(pay.amountCents), 0) > 0
+        ORDER BY c.name COLLATE NOCASE
+    """)
     abstract suspend fun openCustomerOpeningBalances(): List<OpeningBalanceAccountRow>
 
     @Query("""
