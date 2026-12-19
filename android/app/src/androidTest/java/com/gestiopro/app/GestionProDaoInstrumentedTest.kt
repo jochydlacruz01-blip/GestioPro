@@ -1910,7 +1910,7 @@ class GestionProDaoInstrumentedTest {
         dao.insertSale(sale("aging-current", 4_000L).copy(
             customerId = "aging-customer", dueAt = today.plusDays(2).toString()
         ))
-        dao.insertSale(sale("aging-no-due-date", 3_000L).copy(customerId = "aging-customer"))
+        dao.insertSale(sale("aging-no-due-date", 3_000L).copy(customerId = "aging-customer", dueAt = null))
         val aging = dao.receivablesAging(today.toString())
         val overdue = aging.single { it.saleId == "aging-overdue" }
         assertEquals("Cliente con mora", overdue.customerName)
@@ -5631,6 +5631,69 @@ class GestionProDaoInstrumentedTest {
         val summary = dao.dashboardSummary(LocalDate.now().toString())
         assertEquals(10_000L, summary.receivablesCents)
         assertEquals(10_000L, summary.payablesCents)
+    }
+
+    @Test
+    fun creditSalesAndPurchasesRequireDueDatesBeforeChangingInventoryOrBalances() = runBlocking {
+        val timestamp = now()
+        val dueDate = LocalDate.now().plusDays(15).toString()
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.insertCustomer(CustomerEntity(
+            id = "credit-due-customer", name = "Cliente crédito", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+
+        val missingSaleDate = sale("credit-sale-without-due-date", 10_000L).copy(
+            customerId = "credit-due-customer", createdAt = timestamp, dueAt = null
+        )
+        val rejectedSale = runCatching {
+            dao.createSaleWithInitialPayment(
+                missingSaleDate, listOf(saleLine(missingSaleDate.id)),
+                initialPaymentCents = 5_000L, paidAt = timestamp
+            )
+        }
+        assertTrue("Una venta con saldo pendiente debe exigir vencimiento.", rejectedSale.isFailure)
+        assertEquals(null, dao.saleById(missingSaleDate.id))
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        val validSale = missingSaleDate.copy(id = "credit-sale-with-due-date", dueAt = dueDate)
+        dao.createSaleWithInitialPayment(
+            validSale, listOf(saleLine(validSale.id)),
+            initialPaymentCents = 5_000L, paidAt = timestamp
+        )
+        assertEquals(dueDate, dao.saleById(validSale.id)?.dueAt)
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        val purchaseId = "credit-purchase-without-due-date"
+        val purchaseLine = PurchaseLineEntity(
+            id = "line-$purchaseId", purchaseId = purchaseId, productId = "product-1",
+            description = "Producto de prueba", quantityMilliUnits = 1_000L,
+            unitCostCents = 10_000L, lineTotalCents = 10_000L
+        )
+        val missingPurchaseDate = PurchaseEntity(
+            id = purchaseId, supplierId = null, subtotalCents = 10_000L,
+            discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
+            balanceCents = 10_000L, status = "open", createdAt = timestamp, dueAt = null
+        )
+        val rejectedPurchase = runCatching {
+            dao.createPurchaseWithInitialPayment(
+                missingPurchaseDate, listOf(purchaseLine),
+                initialPaymentCents = 5_000L, paidAt = timestamp
+            )
+        }
+        assertTrue("Una compra con saldo pendiente debe exigir vencimiento.", rejectedPurchase.isFailure)
+        assertEquals(null, dao.purchaseById(purchaseId))
+        assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
+
+        val validPurchaseId = "credit-purchase-with-due-date"
+        val validPurchase = missingPurchaseDate.copy(id = validPurchaseId, dueAt = dueDate)
+        val validPurchaseLine = purchaseLine.copy(id = "line-$validPurchaseId", purchaseId = validPurchaseId)
+        dao.createPurchaseWithInitialPayment(
+            validPurchase, listOf(validPurchaseLine),
+            initialPaymentCents = 5_000L, paidAt = timestamp
+        )
+        assertEquals(dueDate, dao.purchaseById(validPurchaseId)?.dueAt)
+        assertEquals(2_000L, dao.findProduct("product-1")!!.stockMilliUnits)
     }
 
     @Test
