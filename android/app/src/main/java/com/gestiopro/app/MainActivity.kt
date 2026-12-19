@@ -4624,9 +4624,12 @@ private fun AccountStatementPanel(
     supplierId: String? = null,
     onChanged: () -> Unit
 ) {
-    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
+    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementPageRow>()) }
     var statementPageIndex by rememberSaveable(title, customerId, supplierId) { mutableIntStateOf(0) }
     var reversedPaymentIds by remember(title, customerId, supplierId) { mutableStateOf(emptySet<String>()) }
+    var totalRows by remember(title, customerId, supplierId) { mutableIntStateOf(0) }
+    var totalDebits by remember(title, customerId, supplierId) { mutableLongStateOf(0L) }
+    var totalCredits by remember(title, customerId, supplierId) { mutableLongStateOf(0L) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
     var pendingReversal by remember { mutableStateOf<AccountStatementRow?>(null) }
@@ -4634,30 +4637,29 @@ private fun AccountStatementPanel(
     var reversalError by remember { mutableStateOf<String?>(null) }
     var reversing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(customerId, supplierId, refreshKey) {
-        statementPageIndex = 0
+    LaunchedEffect(customerId, supplierId, refreshKey) { statementPageIndex = 0 }
+    LaunchedEffect(customerId, supplierId, refreshKey, statementPageIndex) {
         loading = true
         loadError = null
         try {
             val result = withContext(Dispatchers.IO) {
                 if (customerId != null) {
-                    dao.customerAccountStatement(customerId) to (
-                        dao.customerOpeningBalancePaymentHistory(customerId)
-                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allPaymentsForCustomer(customerId)
-                            .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
-                    )
+                    val page = dao.customerAccountStatementPage(customerId, LEDGER_PAGE_SIZE, statementPageIndex * LEDGER_PAGE_SIZE)
+                    val reversed = dao.customerOpeningBalancePaymentHistory(customerId).mapNotNull { it.reversalOfPaymentId }.toSet() +
+                        dao.allPaymentsForCustomer(customerId).mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
+                    Triple(page, reversed, page.firstOrNull())
                 } else if (supplierId != null) {
-                    dao.supplierAccountStatement(supplierId) to (
-                        dao.supplierOpeningBalancePaymentHistory(supplierId)
-                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allSupplierPaymentsForSupplier(supplierId)
-                            .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
-                    )
-                } else emptyList<AccountStatementRow>() to emptySet()
+                    val page = dao.supplierAccountStatementPage(supplierId, LEDGER_PAGE_SIZE, statementPageIndex * LEDGER_PAGE_SIZE)
+                    val reversed = dao.supplierOpeningBalancePaymentHistory(supplierId).mapNotNull { it.reversalOfPaymentId }.toSet() +
+                        dao.allSupplierPaymentsForSupplier(supplierId).mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
+                    Triple(page, reversed, page.firstOrNull())
+                } else Triple(emptyList<AccountStatementPageRow>(), emptySet(), null)
             }
             rows = result.first
             reversedPaymentIds = result.second
+            totalRows = result.third?.totalRows ?: 0
+            totalDebits = result.third?.totalDebitsCents ?: 0L
+            totalCredits = result.third?.totalCreditsCents ?: 0L
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             loadError = error.message ?: "No se pudo cargar el estado de cuenta."
@@ -4665,9 +4667,7 @@ catch (error: Exception) {
             loading = false
         }
     }
-    val totalDebits = rows.sumOf { it.debitCents }
-    val totalCredits = rows.sumOf { it.creditCents }
-    val finalBalance = rows.sumOf { it.debitCents - it.creditCents }
+    val finalBalance = totalDebits - totalCredits
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         PanelCard(
             "Estado de cuenta · " + title,
@@ -4680,31 +4680,26 @@ catch (error: Exception) {
             loadError != null -> PanelCard("No se pudo cargar", loadError!!)
             rows.isEmpty() -> PanelCard("Sin movimientos", "Todavía no hay ventas/compras, abonos/pagos ni devoluciones a crédito para esta cuenta.")
             else -> {
-                var runningBalance = 0L
-                val withBalances = rows.map { row ->
-                    runningBalance = Math.addExact(runningBalance, Math.subtractExact(row.debitCents, row.creditCents))
-                    row to runningBalance
-                }
                 HistoryPaginationBar(
                     pageIndex = statementPageIndex,
-                    total = withBalances.size,
+                    total = totalRows,
                     pageSize = LEDGER_PAGE_SIZE,
                     onPrevious = { statementPageIndex = (statementPageIndex - 1).coerceAtLeast(0) },
                     onNext = { statementPageIndex++ }
                 )
-                historyPage(withBalances.asReversed(), statementPageIndex).forEach { (row, balance) ->
+                rows.forEach { row ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         PanelCard(
                             row.operationType + " · " + row.occurredAt.replace('T', ' '),
                             (row.description.ifBlank { row.referenceId }) +
                                 "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
-                                "\nSaldo: " + money(balance)
+                                "\nSaldo: " + money(row.balanceAfterCents)
                         )
                         if ((row.operationType == "Abono saldo inicial" || row.operationType == "Abono" ||
                                 (supplierId != null && row.operationType == "Pago")) &&
                             !reversedPaymentIds.contains(row.referenceId)) {
                             TextButton(onClick = {
-                                pendingReversal = row
+                                pendingReversal = AccountStatementRow(row.occurredAt, row.operationType, row.referenceId, row.description, row.debitCents, row.creditCents)
                                 reversalReason = ""
                                 reversalError = null
                             }) { Text("Revertir abono / pago", color = Red, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
