@@ -8221,6 +8221,17 @@ private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, 
 @Composable
 private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val serviceFieldColors = androidx.compose.material3.TextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedLabelColor = Color(0xFF08DFFF),
+        unfocusedLabelColor = Color(0xFFB9C9E8),
+        focusedIndicatorColor = Color(0xFF08DFFF),
+        unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
+        cursorColor = Color(0xFF08DFFF),
+        focusedContainerColor = Color(0xFF123B50),
+        unfocusedContainerColor = Color(0xFF0B2940)
+    )
     var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
     var categories by remember { mutableStateOf(emptyList<ServiceCategoryEntity>()) }
     var includeArchived by rememberSaveable { mutableStateOf(false) }
@@ -8283,7 +8294,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
         }
         if (notice != null) Text(notice!!, color = Green, fontSize = 13.sp)
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp)
-        OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar servicio o categoría") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
+        OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Buscar servicio o categoría") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("${services.size} servicios", color = Color.White, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -8335,7 +8346,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
         HorizontalDivider(color = Blue.copy(alpha = 0.25f))
         Text("Categorías del negocio", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         categories.forEach { category ->
-            Row(Modifier.fillMaxWidth().background(Color(0xFF101B35), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(14.dp)).border(1.dp, Color(0xFF08DFFF).copy(alpha = 0.28f), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(category.name, color = Color.White, fontWeight = FontWeight.SemiBold)
                     if (category.description.isNotBlank()) Text(category.description, color = Muted, fontSize = 12.sp)
@@ -8365,7 +8376,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
             text = {
                 Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(serviceName, { serviceName = it }, label = { Text("Nombre del servicio") }, singleLine = true)
+                    OutlinedTextField(serviceName, { serviceName = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre del servicio") }, singleLine = true)
                     Box {
                         OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
                         DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
@@ -8374,10 +8385,10 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                             }
                         }
                     }
-                    OutlinedTextField(serviceDescription, { serviceDescription = it }, label = { Text("Descripción") }, minLines = 2)
-                    OutlinedTextField(servicePrice, { servicePrice = it }, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceCost, { serviceCost = it }, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(serviceDescription, { serviceDescription = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
             confirmButton = {
@@ -8424,8 +8435,8 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
             text = {
                 Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(categoryName, { categoryName = it }, label = { Text("Nombre de categoría") }, singleLine = true)
-                    OutlinedTextField(categoryDescription, { categoryDescription = it }, label = { Text("Descripción (opcional)") }, minLines = 2)
+                    OutlinedTextField(categoryName, { categoryName = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre de categoría") }, singleLine = true)
+                    OutlinedTextField(categoryDescription, { categoryDescription = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción (opcional)") }, minLines = 2)
                 }
             },
             confirmButton = {
