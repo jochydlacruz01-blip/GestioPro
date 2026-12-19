@@ -370,8 +370,8 @@ class ReportExportTest {
         assertTrue(csv.contains("Flujo neto de caja,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Utilidad bruta estimada,\"diciembre, \"\"2026\"\"\",350.00"))
         assertTrue(csv.contains("Resultado después de gastos registrados,\"diciembre, \"\"2026\"\"\",300.00"))
-        assertTrue(csv.contains("Saldo por cobrar al cierre del período,250.50"))
-        assertTrue(csv.contains("Saldo por pagar al cierre del período,150.00"))
+        assertTrue(csv.contains("Saldo por cobrar al cierre del período,\\\"diciembre, \\\"\\\"2026\\\"\\\"\\\",250.50"))
+        assertTrue(csv.contains("Saldo por pagar al cierre del período,\\\"diciembre, \\\"\\\"2026\\\"\\\"\\\",150.00"))
         assertTrue(csv.contains("Saldo inicial de caja,\"2026-12-01\",1000.00"))
         assertTrue(csv.contains("Efectivo disponible,\"2026-12-01\",1638.00"))
         assertTrue(csv.contains("no incluye impuestos ni costos no registrados"))
@@ -450,8 +450,8 @@ class ReportExportTest {
 
         assertTrue(csv.contains("Flujo neto de caja,\"2026-12\",-23.00"))
         assertTrue(csv.contains("Utilidad bruta estimada,\"2026-12\",\"NO DISPONIBLE\""))
-        assertTrue(csv.contains("Saldo por cobrar al cierre del período,7.00"))
-        assertTrue(csv.contains("Saldo por pagar al cierre del período,9.00"))
+        assertTrue(csv.contains("Saldo por cobrar al cierre del período,\\\"2026-12\\\",7.00"))
+        assertTrue(csv.contains("Saldo por pagar al cierre del período,\\\"2026-12\\\",9.00"))
     }
     @Test
     fun transactionCsvPreservesCompletePurchaseItemBreakdown() {
