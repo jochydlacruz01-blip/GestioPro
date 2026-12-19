@@ -7691,6 +7691,54 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyEightThroughThirtySixPreservesLegacySchemaAndCreatesOpeningBalanceAudit() {
+        val helper = MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "migration-28-36-${java.util.UUID.randomUUID()}.db"
+        val migrated = helper.createDatabase(databaseName, 28)
+        try {
+            val migrations = GestionProDatabase.registeredMigrations()
+                .associateBy { it.startVersion to it.endVersion }
+            for (version in 28 until 36) {
+                val migration = migrations[version to (version + 1)]
+                    ?: throw AssertionError("Falta migración $version a ${version + 1}")
+                migration.migrate(migrated)
+            }
+            val tableExists = migrated.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'opening_balance_adjustments'"
+            ).use { it.moveToFirst() }
+            assertTrue("La migración 35→36 debe crear el libro de ajustes.", tableExists)
+            migrated.execSQL("""
+                INSERT INTO opening_balance_adjustments(
+                    id, accountType, accountId, previousAmountCents, newAmountCents,
+                    previousBusinessDate, newBusinessDate, reason, changedAt
+                ) VALUES(
+                    'migration-audit-row', 'CUSTOMER', 'legacy-customer', 1000, 1500,
+                    '2026-01-01', '2026-01-02', 'Prueba de migración', '2026-01-02T10:00:00'
+                )
+            """.trimIndent())
+            migrated.query(
+                "SELECT previousAmountCents, newAmountCents FROM opening_balance_adjustments WHERE id = 'migration-audit-row'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1_000L, cursor.getLong(0))
+                assertEquals(1_500L, cursor.getLong(1))
+            }
+            val indexExists = migrated.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_opening_balance_adjustments_accountType_accountId_changedAt'"
+            ).use { it.moveToFirst() }
+            assertTrue("El índice de consulta del historial debe existir.", indexExists)
+        } finally {
+            migrated.close()
+            InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migrationTwentyEightToTwentyNineCreatesServicesAgendaNotesAndIndependentFlags() {
         val helper = MigrationTestHelper(
             InstrumentationRegistry.getInstrumentation(),
