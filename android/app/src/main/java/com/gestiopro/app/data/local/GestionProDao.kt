@@ -2700,6 +2700,12 @@ abstract class GestionProDao {
     @Query("SELECT * FROM sales WHERE status != 'cancelled' ORDER BY createdAt DESC, id DESC")
     abstract suspend fun salesForReturnSelection(): List<SaleEntity>
 
+    @Query("SELECT * FROM sales WHERE status != 'cancelled' ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun salesForReturnSelectionPage(limit: Int, offset: Int): List<SaleEntity>
+
+    @Query("SELECT COUNT(*) FROM sales WHERE status != 'cancelled'")
+    abstract suspend fun salesForReturnSelectionCount(): Int
+
     @Query("SELECT COALESCE(SUM(balanceCents), 0) FROM sales WHERE status != 'cancelled'")
     abstract suspend fun totalReceivablesCents(): Long
 
@@ -2714,6 +2720,12 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM purchases WHERE status != 'cancelled' ORDER BY createdAt DESC, id DESC")
     abstract suspend fun purchasesForReturnSelection(): List<PurchaseEntity>
+
+    @Query("SELECT * FROM purchases WHERE status != 'cancelled' ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun purchasesForReturnSelectionPage(limit: Int, offset: Int): List<PurchaseEntity>
+
+    @Query("SELECT COUNT(*) FROM purchases WHERE status != 'cancelled'")
+    abstract suspend fun purchasesForReturnSelectionCount(): Int
 
     @Query("UPDATE sales SET paidCents = :paidCents, balanceCents = :balanceCents, status = :status WHERE id = :saleId")
     abstract suspend fun updateSalePayment(saleId: String, paidCents: Long, balanceCents: Long, status: String): Int
@@ -3819,6 +3831,12 @@ abstract class GestionProDao {
     @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC, rowid DESC")
     abstract suspend fun stockMovementsForProduct(productId: String): List<StockMovementEntity>
 
+    @Query("SELECT * FROM stock_movements WHERE productId = :productId ORDER BY createdAt DESC, rowid DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun stockMovementsForProductPage(productId: String, limit: Int, offset: Int): List<StockMovementEntity>
+
+    @Query("SELECT COUNT(*) FROM stock_movements WHERE productId = :productId")
+    abstract suspend fun stockMovementsForProductCount(productId: String): Int
+
     @Query("SELECT * FROM stock_movements WHERE sourceId = :sourceId AND movementType = :movementType ORDER BY productId, createdAt, id")
     abstract suspend fun cancellationMovements(sourceId: String, movementType: String): List<StockMovementEntity>
 
@@ -3850,6 +3868,40 @@ abstract class GestionProDao {
         endExclusive: String,
         productId: String? = null
     ): List<InventoryMovementReportRow>
+
+    @Query("""
+        SELECT sm.id AS movementId, sm.productId AS productId, p.name AS productName,
+               p.sku AS sku, sm.movementType AS movementType, sm.direction AS direction,
+               sm.quantityMilliUnits AS quantityMilliUnits,
+               sm.balanceBeforeMilliUnits AS balanceBeforeMilliUnits,
+               sm.balanceAfterMilliUnits AS balanceAfterMilliUnits,
+               sm.reference AS reference, sm.sourceId AS sourceId, sm.createdAt AS createdAt,
+               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents
+        FROM stock_movements sm
+        INNER JOIN products p ON p.id = sm.productId
+        WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+          AND (:productId IS NULL OR sm.productId = :productId)
+        ORDER BY sm.createdAt ASC, sm.rowid ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    abstract suspend fun inventoryMovementsReportPage(
+        startInclusive: String,
+        endExclusive: String,
+        productId: String?,
+        limit: Int,
+        offset: Int
+    ): List<InventoryMovementReportRow>
+
+    @Query("""
+        SELECT COUNT(*) FROM stock_movements sm
+        WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+          AND (:productId IS NULL OR sm.productId = :productId)
+    """)
+    abstract suspend fun inventoryMovementsReportCount(
+        startInclusive: String,
+        endExclusive: String,
+        productId: String?
+    ): Int
 
     @Query("""
         SELECT COUNT(*) FROM stock_movements
