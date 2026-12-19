@@ -109,7 +109,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                 refreshEntitlement(current.uid)
             } catch (error: Exception) {
                 isError = true
-                feedback = error.message ?: "No se pudo consultar la licencia Demo."
+                feedback = error.message ?: "No se pudo consultar el estado de la licencia."
             }
         }
     }
@@ -129,7 +129,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Cuenta y licencia Demo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("Cuenta y licencia", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
                     "Acceso mediante Google y activación individual gestionada por Firebase. Independiente de Google Play.",
                     color = Color(0xFFBED0E9),
@@ -139,7 +139,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
 
             if (!configured || auth == null) {
                 Text(
-                    "Firebase aún no está configurado en este APK. Falta incorporar la configuración privada de la app Demo para el paquete ${context.packageName}.",
+                    "Firebase aún no está configurado en esta instalación. Falta incorporar la configuración privada para el paquete ${context.packageName}.",
                     color = Color(0xFFFFD18A),
                     fontSize = 12.sp
                 )
@@ -187,13 +187,13 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                 )
                 when (entitlementStatus) {
                     "ACTIVE" -> {
-                        Text("Licencia Demo activa", color = Color(0xFF75E6B0), fontWeight = FontWeight.Bold)
+                        Text("Licencia activa", color = Color(0xFF75E6B0), fontWeight = FontWeight.Bold)
                         if (entitlementExpiry != null) {
                             Text("Válida hasta: ${entitlementExpiry}", color = Color.White, fontSize = 12.sp)
                         }
                     }
-                    "EXPIRED" -> Text("La licencia Demo ha vencido.", color = Color(0xFFFFB27A))
-                    "NOT_ACTIVATED" -> Text("Esta cuenta todavía no tiene una licencia Demo activa.", color = Color(0xFFFFD18A))
+                    "EXPIRED" -> Text("La licencia ha vencido.", color = Color(0xFFFFB27A))
+                    "NOT_ACTIVATED" -> Text("Esta cuenta todavía no tiene una licencia activa.", color = Color(0xFFFFD18A))
                     else -> Text("Consultando el estado de la licencia…", color = Color(0xFFBED0E9), fontSize = 12.sp)
                 }
 
@@ -225,7 +225,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                                 feedback = if (data?.get("alreadyActivated") == true) {
                                     "La licencia de esta cuenta ya estaba activada."
                                 } else {
-                                    "Licencia Demo activada correctamente."
+                                    "Licencia activada correctamente."
                                 }
                             } catch (error: Exception) {
                                 isError = true
@@ -240,7 +240,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087F72))
                 ) {
                     if (busy) CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
-                    else Text("Activar licencia Demo", color = Color.White, fontWeight = FontWeight.Bold)
+                    else Text("Activar licencia", color = Color.White, fontWeight = FontWeight.Bold)
                 }
                 TextButton(
                     onClick = {
