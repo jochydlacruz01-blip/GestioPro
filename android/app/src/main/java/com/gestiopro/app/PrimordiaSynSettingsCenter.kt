@@ -289,14 +289,14 @@ private fun SettingsGroup(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1730)),
         border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = if (expanded) 0.48f else 0.28f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (expanded) 4.dp else 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (expanded) 8.dp else 4.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFF102849), Color(0xFF0A1730), Color(0xFF10132C))
+                        listOf(Color(0xFF15506A), Color(0xFF102849), Color(0xFF111A38), Color(0xFF281D4B))
                     )
                 )
                 .padding(16.dp),
