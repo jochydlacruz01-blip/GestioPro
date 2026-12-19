@@ -210,6 +210,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                         require(noteTitle.isNotBlank()) { "Escribe el título de la anotación." }
                         require(noteContent.isNotBlank()) { "Escribe el detalle o seguimiento." }
                         val reminder = noteReminderAt.trim().takeIf { it.isNotBlank() }?.let { LocalDateTime.parse(it, formatter).toString() }
+                        require(reminder == null || LocalDateTime.parse(reminder).isAfter(LocalDateTime.now())) { "La fecha del recordatorio debe ser futura." }
                         val now = LocalDateTime.now().toString()
                         val note = BusinessNoteEntity(UUID.randomUUID().toString(), null, null, noteTitle.trim(), noteContent.trim(), reminder, now, now)
                         scope.launch {
