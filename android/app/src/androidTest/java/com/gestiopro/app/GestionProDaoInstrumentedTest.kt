@@ -2757,6 +2757,39 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun returnSelectionAndInventoryReportQueriesExposeStableSqlPagesAndCounts() = runBlocking {
+        repeat(31) { index ->
+            dao.insertSale(sale("return-page-sale-$index", 1_000L).copy(
+                createdAt = "2026-01-%02dT10:00:00".format((index % 28) + 1)
+            ))
+            dao.insertPurchase(purchase("return-page-purchase-$index", 1_000L).copy(
+                createdAt = "2026-01-%02dT10:00:00".format((index % 28) + 1)
+            ))
+        }
+        dao.createProductWithOpeningStock(product(stock = 31_000L))
+        val firstSales = dao.salesForReturnSelectionPage(25, 0)
+        val secondSales = dao.salesForReturnSelectionPage(25, 25)
+        val firstPurchases = dao.purchasesForReturnSelectionPage(25, 0)
+        val secondPurchases = dao.purchasesForReturnSelectionPage(25, 25)
+        assertEquals(31, dao.salesForReturnSelectionCount())
+        assertEquals(31, dao.purchasesForReturnSelectionCount())
+        assertEquals(25, firstSales.size)
+        assertEquals(6, secondSales.size)
+        assertEquals(25, firstPurchases.size)
+        assertEquals(6, secondPurchases.size)
+        assertEquals(31, (firstSales + secondSales).map { it.id }.distinct().size)
+        assertEquals(31, (firstPurchases + secondPurchases).map { it.id }.distinct().size)
+
+        val start = "2026-01-01T00:00:00"
+        val end = "2026-02-01T00:00:00"
+        val pageOne = dao.inventoryMovementsReportPage(start, end, null, 1, 0)
+        val pageTwo = dao.inventoryMovementsReportPage(start, end, null, 1, 1)
+        assertEquals(dao.inventoryMovementsReport(start, end).size, dao.inventoryMovementsReportCount(start, end, null))
+        assertTrue(pageOne.size <= 1)
+        assertTrue(pageTwo.size <= 1)
+    }
+
+    @Test
     fun customerRefundIsIncludedInTheReturnMonthCashAndSalesReports() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         val saleDate = LocalDate.now().minusDays(2)
