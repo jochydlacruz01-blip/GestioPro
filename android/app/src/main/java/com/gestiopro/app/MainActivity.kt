@@ -999,9 +999,13 @@ catch (error: Exception) {
         try {
             val dao = database.gestionProDao()
             val result = withContext(Dispatchers.IO) {
-                val rows = if (section == Section.RETURNS) dao.salesForReturnSelection()
-                    else dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
-                rows to dao.salesCount()
+                val rows = if (section == Section.RETURNS) {
+                    dao.salesForReturnSelectionPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
+                } else {
+                    dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
+                }
+                val count = if (section == Section.RETURNS) dao.salesForReturnSelectionCount() else dao.salesCount()
+                rows to count
             }
             sales = result.first
             salesTotal = result.second
@@ -1015,9 +1019,13 @@ catch (error: Exception) {
         try {
             val dao = database.gestionProDao()
             val result = withContext(Dispatchers.IO) {
-                val rows = if (section == Section.PURCHASE_RETURNS) dao.purchasesForReturnSelection()
-                    else dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
-                rows to dao.purchasesCount()
+                val rows = if (section == Section.PURCHASE_RETURNS) {
+                    dao.purchasesForReturnSelectionPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
+                } else {
+                    dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
+                }
+                val count = if (section == Section.PURCHASE_RETURNS) dao.purchasesForReturnSelectionCount() else dao.purchasesCount()
+                rows to count
             }
             purchases = result.first
             purchasesTotal = result.second
