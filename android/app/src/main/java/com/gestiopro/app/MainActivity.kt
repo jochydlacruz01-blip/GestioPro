@@ -1312,6 +1312,7 @@ catch (error: Exception) {
                 if (failure != null) item { Text("Error: " + failure, color = Red, modifier = Modifier.fillMaxWidth(), maxLines = 5, softWrap = true, overflow = TextOverflow.Ellipsis) }
                 when (section) {
                     Section.HOME -> {
+                        item { MarketExchangeInfoCard() }
                         item {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
