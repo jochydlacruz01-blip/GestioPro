@@ -85,7 +85,7 @@ fun PrimordiaSynSettingsCenter(
                 description = "Activa el catálogo de servicios para organizar y facturar servicios desde Ventas. Desactivarlo conserva su historial.",
                 checked = moduleSettings.servicesEnabled,
                 onCheckedChange = {
-                    val nextAgendaMode = if (!it && moduleSettings.agendaMode == "SERVICES") "GENERAL" else moduleSettings.agendaMode
+                    val nextAgendaMode = if (!it) "GENERAL" else moduleSettings.agendaMode
                     onModuleSettingsChange(moduleSettings.copy(
                         servicesEnabled = it,
                         agendaMode = nextAgendaMode,
@@ -116,8 +116,10 @@ fun PrimordiaSynSettingsCenter(
                         description = "Activa primero el módulo Servicios para poder vincular citas con el catálogo de servicios."
                     )
                 }
-                SettingsModeOption("Ambas modalidades", "Combina citas de servicios con reuniones, pendientes y compromisos generales.", moduleSettings.agendaMode == "BOTH") {
-                    onModuleSettingsChange(moduleSettings.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString()))
+                if (moduleSettings.servicesEnabled) {
+                    SettingsModeOption("Ambas modalidades", "Combina citas de servicios con reuniones, pendientes y compromisos generales.", moduleSettings.agendaMode == "BOTH") {
+                        onModuleSettingsChange(moduleSettings.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString()))
+                    }
                 }
             }
             SettingsToggle(
@@ -157,6 +159,7 @@ fun PrimordiaSynSettingsCenter(
                 onPresetChange(moduleSettings.copy(
                     servicesEnabled = false,
                     agendaEnabled = false,
+                    agendaMode = "GENERAL",
                     updatedAt = LocalDateTime.now().toString()
                 ), false)
             }
@@ -181,6 +184,7 @@ fun PrimordiaSynSettingsCenter(
                 onPresetChange(moduleSettings.copy(
                     servicesEnabled = false,
                     agendaEnabled = false,
+                    agendaMode = "GENERAL",
                     updatedAt = LocalDateTime.now().toString()
                 ), true)
             }
