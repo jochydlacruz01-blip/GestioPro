@@ -1785,7 +1785,8 @@ catch (error: Exception) {
                                     else -> true
                                 }
                             }
-                            val visibleShortcuts = if (showAllShortcuts) availableShortcuts else availableShortcuts.take(4)
+                            val initialShortcutCount = if (moduleFeatureSettings?.agendaEnabled == true || businessProfile.productionModuleEnabled) 6 else 4
+                            val visibleShortcuts = if (showAllShortcuts) availableShortcuts else availableShortcuts.take(initialShortcutCount)
                             visibleShortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.forEach { (label, symbol, destination) ->
