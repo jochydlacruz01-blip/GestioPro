@@ -4094,8 +4094,19 @@ abstract class GestionProDao {
         return persistAppointmentStatus(appointmentId, status, updatedAt)
     }
 
-    @Query("UPDATE appointments SET notes = :notes, updatedAt = :updatedAt WHERE id = :appointmentId")
-    abstract suspend fun updateAppointmentNotes(appointmentId: String, notes: String, updatedAt: String): Int
+    @Query("UPDATE appointments SET notes = :notes, updatedAt = :updatedAt WHERE id = :appointmentId AND status IN ('pending', 'confirmed')")
+    protected abstract suspend fun persistAppointmentNotes(appointmentId: String, notes: String, updatedAt: String): Int
+
+    @Transaction
+    open suspend fun updateAppointmentNotes(appointmentId: String, notes: String, updatedAt: String): Int {
+        require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        val current = appointmentById(appointmentId)
+            ?: throw IllegalArgumentException("La cita no existe.")
+        require(current.status == "pending" || current.status == "confirmed") {
+            "Las notas de una cita realizada o cancelada no se pueden modificar."
+        }
+        return persistAppointmentNotes(appointmentId, notes, updatedAt)
+    }
 
     @Query("""
         UPDATE appointments SET title = :title, scheduledAt = :scheduledAt,
