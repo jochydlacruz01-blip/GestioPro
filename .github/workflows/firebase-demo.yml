@@ -28,8 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: firebase/demo/functions/package.json
       - name: Install dependencies
         run: npm install --ignore-scripts
       - name: Static syntax checks
