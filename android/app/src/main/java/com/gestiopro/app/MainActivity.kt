@@ -6093,61 +6093,106 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     color = Muted, fontSize = 11.sp
                                 )
                             }
-                            if (isSale || purchaseEntryMode == "MANUAL") {
-                                Field(if (isSale) "Cantidad a vender (editable)" else "Cantidad recibida", qtyText, { qtyText = it }, KeyboardType.Decimal)
-                            }
-                            val linePreview = if (isSale) runCatching {
-                                com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
-                            }.getOrNull() else null
-                            if (isSale) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
-                                            qtyText = quantity((current - 1000L).coerceAtLeast(1000L))
-                                        },
-                                        enabled = selected != null, modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) { Text("− 1 unidad") }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
-                                            qtyText = quantity(Math.addExact(current, 1000L))
-                                        },
-                                        enabled = selected != null, modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) { Text("+ 1 unidad") }
-                                }
-                                Field("Precio por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
-                                if (linePreview != null && selected != null) {
-                                    Text("Importe de esta línea: ${money(linePreview)}", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                }
-                            } else if (purchaseEntryMode == "MANUAL") {
-                                Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
-                            }
-                            if (isSale || purchaseEntryMode == "MANUAL") {
-                            Button(
-                                enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(),
-                                onClick = {
-                                    try {
-                                        val qty = milli(qtyText)
-                                        val price = cents(priceText)
-                                        cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
-                                        // Keep the selected item and its price ready for another quantity entry.
-                                        // This avoids reselecting the same product after every manual purchase line.
-                                        qtyText = "1"
-                                        error = null
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                    catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
-                                },
+                            Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color(0xFF0A1D35),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF42CFFF).copy(alpha = 0.28f)),
+                                shadowElevation = 5.dp
                             ) {
-                                Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            if (isSale) "CONFIGURAR ARTÍCULO" else "ENTRADA DE COMPRA",
+                                            color = Color(0xFF8FCBFF),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
+                                        )
+                                        Text(
+                                            if (isSale) "VENTA" else "COMPRA",
+                                            color = Color(0xFF08DFFF),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (isSale || purchaseEntryMode == "MANUAL") {
+                                        Field(if (isSale) "Cantidad a vender (editable)" else "Cantidad recibida", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                                    }
+                                    val linePreview = if (isSale) runCatching {
+                                        com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
+                                    }.getOrNull() else null
+                                    if (isSale) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
+                                                    qtyText = quantity((current - 1000L).coerceAtLeast(1000L))
+                                                },
+                                                enabled = selected != null, modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) { Text("− 1 unidad") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
+                                                    qtyText = quantity(Math.addExact(current, 1000L))
+                                                },
+                                                enabled = selected != null, modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) { Text("+ 1 unidad") }
+                                        }
+                                        Field("Precio por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
+                                        if (linePreview != null && selected != null) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = Color(0xFF102D43),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.38f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("Importe de esta línea", color = Color(0xFFB9D5E8), fontSize = 12.sp)
+                                                    Text(money(linePreview), color = Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                                }
+                                            }
+                                        }
+                                    } else if (purchaseEntryMode == "MANUAL") {
+                                        Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                                    }
+                                    if (isSale || purchaseEntryMode == "MANUAL") {
+                                        Button(
+                                            enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(),
+                                            onClick = {
+                                                try {
+                                                    val qty = milli(qtyText)
+                                                    val price = cents(priceText)
+                                                    cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
+                                                    // Keep the selected item and its price ready for another quantity entry.
+                                                    // This avoids reselecting the same product after every manual purchase line.
+                                                    qtyText = "1"
+                                                    error = null
+                                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                                        ) {
+                                            Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                    }
+                                }
                             }
-                            }
-                }
                 Surface(
                         modifier = Modifier.fillMaxWidth().background(
                             Brush.linearGradient(
