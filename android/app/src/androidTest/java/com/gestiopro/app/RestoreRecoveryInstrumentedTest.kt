@@ -610,7 +610,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(35, cursor.getInt(0))
+                    assertEquals(36, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()
