@@ -1342,39 +1342,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir inventario", tint = Gold)
                                             }
                                         }
-                                        if (actionReceivablesDueInThreeDays > 0) {
-                                            Row(
-                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                                    .background(Color(0xFF24364A))
-                                                    .clickable { section = Section.RECEIVABLES }
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("$actionReceivablesDueInThreeDays cuentas por cobrar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text("Aviso preventivo para dar seguimiento a tus clientes", color = Muted, fontSize = 10.sp)
-                                                }
-                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Blue)
-                                            }
-                                        }
-                                        if (actionReceivablesDueTomorrow > 0) {
-                                            Row(
-                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                                    .background(Color(0xFF3A2B22))
-                                                    .clickable { section = Section.RECEIVABLES }
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("$actionReceivablesDueTomorrow cuentas por cobrar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text("Prepara el seguimiento del cobro", color = Muted, fontSize = 10.sp)
-                                                }
-                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
-                                            }
                                         }
                                         if (actionReceivablesOverdue > 0) {
                                             Row(
@@ -1393,39 +1360,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Red)
                                             }
                                         }
-                                        if (actionPayablesDueInThreeDays > 0) {
-                                            Row(
-                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                                    .background(Color(0xFF24364A))
-                                                    .clickable { section = Section.PAYABLES }
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("$actionPayablesDueInThreeDays cuentas por pagar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text("Aviso preventivo para organizar pagos a proveedores", color = Muted, fontSize = 10.sp)
-                                                }
-                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Blue)
-                                            }
-                                        }
-                                        if (actionPayablesDueTomorrow > 0) {
-                                            Row(
-                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                                    .background(Color(0xFF3A2B22))
-                                                    .clickable { section = Section.PAYABLES }
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("$actionPayablesDueTomorrow cuentas por pagar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text("Prepara los pagos pendientes", color = Muted, fontSize = 10.sp)
-                                                }
-                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
-                                            }
                                         }
                                         if (actionPayablesOverdue > 0) {
                                             Row(
@@ -1444,22 +1378,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Red)
                                             }
                                         }
-                                        if (actionPayablesDueToday > 0) {
-                                            Row(
-                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                                                    .background(Color(0xFF3A2B22))
-                                                    .clickable { section = Section.PAYABLES }
-                                                    .padding(12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
-                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    Text("$actionPayablesDueToday cuentas por pagar vencen hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                                    Text("Consulta los pagos pendientes a proveedores", color = Muted, fontSize = 10.sp)
-                                                }
-                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
-                                            }
                                         }
                                         if (actionReceivablesDueToday > 0) {
                                             Row(
@@ -1477,6 +1395,95 @@ catch (error: Exception) {
                                                     Text("Consulta los saldos pendientes de tus clientes", color = Muted, fontSize = 10.sp)
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
+                                            }
+                                        }
+                                        }
+                                        if (actionPayablesDueToday > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueToday cuentas por pagar vencen hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Consulta los pagos pendientes a proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
+                                            }
+                                        }
+                                        }
+                                        if (actionReceivablesDueTomorrow > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueTomorrow cuentas por cobrar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Prepara el seguimiento del cobro", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
+                                            }
+                                        }
+                                        }
+                                        if (actionPayablesDueTomorrow > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueTomorrow cuentas por pagar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Prepara los pagos pendientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
+                                            }
+                                        }
+                                        if (actionReceivablesDueInThreeDays > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF24364A))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueInThreeDays cuentas por cobrar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Aviso preventivo para dar seguimiento a tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Blue)
+                                            }
+                                        }
+                                        }
+                                        if (actionPayablesDueInThreeDays > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF24364A))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueInThreeDays cuentas por pagar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Aviso preventivo para organizar pagos a proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Blue)
                                             }
                                         }
                                     }
