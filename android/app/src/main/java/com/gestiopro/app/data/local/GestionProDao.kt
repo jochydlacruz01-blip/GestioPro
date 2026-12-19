@@ -2355,7 +2355,7 @@ abstract class GestionProDao {
         customerId: String,
         limit: Int,
         offset: Int
-    ): List<AccountStatementRow>
+    ): List<AccountStatementPageRow>
 
     @Query("""
         WITH ledger AS (
@@ -2959,7 +2959,7 @@ abstract class GestionProDao {
         supplierId: String,
         limit: Int,
         offset: Int
-    ): List<AccountStatementRow>
+    ): List<AccountStatementPageRow>
 
     @Query("""
         WITH ledger AS (
