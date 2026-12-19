@@ -1342,13 +1342,19 @@ catch (error: Exception) {
                             }
                             val actionTotalCount = actionLowStockCount + actionReceivablesOverdue +
                                 actionReceivablesDueToday + actionPayablesOverdue + actionPayablesDueToday
+                            val actionHasOverdue = actionReceivablesOverdue + actionPayablesOverdue > 0
+                            val actionStatusColor = when {
+                                actionHasOverdue -> Red
+                                actionTotalCount > 0 -> Gold
+                                else -> Green
+                            }
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                                 border = androidx.compose.foundation.BorderStroke(
                                     1.dp,
-                                    (if (actionTotalCount > 0) Gold else Green).copy(alpha = 0.55f)
+                                    actionStatusColor.copy(alpha = 0.55f)
                                 ),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                             ) {
@@ -1368,7 +1374,7 @@ catch (error: Exception) {
                                         Icon(
                                             Icons.Filled.NotificationsActive,
                                             contentDescription = null,
-                                            tint = if (actionLowStockCount + actionReceivablesDueToday > 0) Gold else Green,
+                                            tint = actionStatusColor,
                                             modifier = Modifier.size(23.dp)
                                         )
                                         Column(Modifier.weight(1f)) {
@@ -1376,8 +1382,12 @@ catch (error: Exception) {
                                             Text("Lo que requiere tu atención hoy", color = Muted, fontSize = 11.sp)
                                         }
                                         Text(
-                                            if (actionLowStockCount + actionReceivablesDueToday > 0) "PENDIENTE" else "AL DÍA",
-                                            color = if (actionLowStockCount + actionReceivablesDueToday > 0) Gold else Green,
+                                            when {
+                                                actionHasOverdue -> "VENCIDO"
+                                                actionTotalCount > 0 -> "PENDIENTE"
+                                                else -> "AL DÍA"
+                                            },
+                                            color = actionStatusColor,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
