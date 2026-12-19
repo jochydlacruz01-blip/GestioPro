@@ -1231,14 +1231,27 @@ catch (error: Exception) {
                             val actionReceivablesDueToday = dashboardReceivablesAging.count { receivable ->
                                 receivable.balanceCents > 0L && receivable.overdueDays == 0 && receivable.dueDate?.take(10) == actionToday
                             }
+                            val actionReceivablesDueTomorrow = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.dueDate?.take(10) == LocalDate.now().plusDays(1).toString()
+                            }
+                            val actionReceivablesDueInThreeDays = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.dueDate?.take(10) == LocalDate.now().plusDays(3).toString()
+                            }
                             val actionPayablesOverdue = dashboardPayablesAging.count { payable ->
                                 payable.balanceCents > 0L && payable.overdueDays > 0
                             }
                             val actionPayablesDueToday = dashboardPayablesAging.count { payable ->
                                 payable.balanceCents > 0L && payable.overdueDays == 0 && payable.dueDate?.take(10) == actionToday
                             }
+                            val actionPayablesDueTomorrow = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.dueDate?.take(10) == LocalDate.now().plusDays(1).toString()
+                            }
+                            val actionPayablesDueInThreeDays = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.dueDate?.take(10) == LocalDate.now().plusDays(3).toString()
+                            }
                             val actionTotalCount = actionLowStockCount + actionReceivablesOverdue +
-                                actionReceivablesDueToday + actionPayablesOverdue + actionPayablesDueToday
+                                actionReceivablesDueToday + actionReceivablesDueTomorrow + actionReceivablesDueInThreeDays +
+                                actionPayablesOverdue + actionPayablesDueToday + actionPayablesDueTomorrow + actionPayablesDueInThreeDays
                             val actionHasOverdue = actionReceivablesOverdue + actionPayablesOverdue > 0
                             val actionStatusColor = when {
                                 actionHasOverdue -> Red
@@ -1317,6 +1330,40 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir inventario", tint = Gold)
                                             }
                                         }
+                                        if (actionReceivablesDueInThreeDays > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF24364A))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueInThreeDays cuentas por cobrar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Aviso preventivo para dar seguimiento a tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Blue)
+                                            }
+                                        }
+                                        if (actionReceivablesDueTomorrow > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueTomorrow cuentas por cobrar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Prepara el seguimiento del cobro", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
+                                            }
+                                        }
                                         if (actionReceivablesOverdue > 0) {
                                             Row(
                                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
@@ -1332,6 +1379,40 @@ catch (error: Exception) {
                                                     Text("Revisa los saldos atrasados de tus clientes", color = Muted, fontSize = 10.sp)
                                                 }
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Red)
+                                            }
+                                        }
+                                        if (actionPayablesDueInThreeDays > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF24364A))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueInThreeDays cuentas por pagar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Aviso preventivo para organizar pagos a proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Blue)
+                                            }
+                                        }
+                                        if (actionPayablesDueTomorrow > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueTomorrow cuentas por pagar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Prepara los pagos pendientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
                                             }
                                         }
                                         if (actionPayablesOverdue > 0) {
@@ -6624,7 +6705,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
                                         PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it }, label = "Método del abono")
                                     }
-                                    Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
+                                    Field("Vencimiento obligatorio (AAAA-MM-DD)", due, { due = it })
+                                    Text("Obligatorio para toda venta o compra a crédito que deje saldo pendiente.", color = Muted, fontSize = 11.sp)
                                 } else {
                                     Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
                                     Box {
@@ -6637,10 +6719,18 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
+                            val creditDueDateError = if (creditMode && !occasionalSale) {
+                                when {
+                                    due.isBlank() -> "La fecha de vencimiento es obligatoria para registrar a crédito."
+                                    runCatching { LocalDate.parse(due) }.isFailure -> "Fecha de vencimiento inválida; usa AAAA-MM-DD."
+                                    else -> null
+                                }
+                            } else null
+                            if (creditDueDateError != null) Text(creditDueDateError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null, onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null, onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
@@ -6664,7 +6754,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         else "Selecciona un proveedor registrado para comprar a crédito."
                                     }
                                     uiStage = "VALIDATE_DUE_DATE"
-                                    require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                                    require((occasionalSale || !creditMode) || due.isNotBlank()) { "Indica la fecha de vencimiento para registrar a crédito." }
+                                     require((occasionalSale || !creditMode) || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
                                     uiStage = "PREPARE_PAYMENT"
                                     val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                                     uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
