@@ -8899,7 +8899,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -8911,7 +8911,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
