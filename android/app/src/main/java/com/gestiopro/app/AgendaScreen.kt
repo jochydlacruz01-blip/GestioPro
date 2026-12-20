@@ -178,18 +178,18 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 Text("Nueva cita", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(title, { title = it }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 Box {
-                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.72f)), colors = agendaActionButtonColors) { Text(customer?.name ?: "Seleccionar cliente (opcional)") }
+                    OutlinedButton(onClick = { customerMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.72f)), colors = agendaActionButtonColors) { Text(customer?.name ?: "Seleccionar cliente (opcional)", maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     DropdownMenu(customerMenu, { customerMenu = false }) {
                         DropdownMenuItem(text = { Text("Sin cliente") }, onClick = { customer = null; customerMenu = false })
-                        customers.filter { it.active }.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { customer = c; customerMenu = false }) }
+                        customers.filter { it.active }.forEach { c -> DropdownMenuItem(text = { Text(c.name, maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = { customer = c; customerMenu = false }) }
                     }
                 }
                 if (showServicePicker) {
                     Box {
-                        OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.72f)), colors = agendaActionButtonColors) { Text(service?.name ?: "Seleccionar servicio (opcional)") }
+                        OutlinedButton(onClick = { serviceMenu = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.72f)), colors = agendaActionButtonColors) { Text(service?.name ?: "Seleccionar servicio (opcional)", maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         DropdownMenu(serviceMenu, { serviceMenu = false }) {
                             DropdownMenuItem(text = { Text("Sin servicio") }, onClick = { service = null; serviceMenu = false })
-                            services.forEach { s -> DropdownMenuItem(text = { Text(s.name) }, onClick = {
+                            services.forEach { s -> DropdownMenuItem(text = { Text(s.name, maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, onClick = {
                                 service = s
                                 if (title.isBlank()) title = s.name
                                 if (price.isBlank()) price = BigDecimal.valueOf(s.priceCents, 2).toPlainString()
@@ -252,7 +252,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 Text("Nueva anotación o compromiso", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 OutlinedTextField(noteContent, { noteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
-                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Fecha de recordatorio (opcional)") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Recordatorio (opcional)") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 Button(onClick = {
                     try {
                         require(noteTitle.isNotBlank()) { "Escribe el título de la anotación." }
@@ -481,7 +481,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Puedes corregir la información mientras la cita esté pendiente o confirmada. Las citas realizadas o canceladas conservan su historial.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     OutlinedTextField(editTitle, { editTitle = it.take(160) }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
-                    OutlinedTextField(editDateTime, { editDateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                    OutlinedTextField(editDateTime, { editDateTime = it.take(16) }, label = { Text("Fecha y hora") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                     if (LocalConfiguration.current.screenWidthDp < 380) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)

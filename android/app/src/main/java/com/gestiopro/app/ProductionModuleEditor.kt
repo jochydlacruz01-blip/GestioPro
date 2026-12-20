@@ -323,7 +323,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = quickCost,
                         onValueChange = { quickCost = it; error = null },
-                        label = { Text("Costo total de este lote (${BusinessCurrency.symbol()})") },
+                        label = { Text("Costo total de este lote (${BusinessCurrency.symbol()})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = { Text("Incluye ingredientes, envases y otros costos de fabricación. No registres esos mismos importes otra vez como gastos.") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
@@ -356,7 +356,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = ingredientQuantity,
                         onValueChange = { ingredientQuantity = it; error = null },
-                        label = { Text("Cantidad de ingrediente utilizada") },
+                        label = { Text("Cantidad de ingrediente utilizada", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -430,7 +430,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
-                        label = { Text("Otros costos del lote (${BusinessCurrency.symbol()}), opcional") },
+                        label = { Text("Otros costos del lote (${BusinessCurrency.symbol()}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = {
                             Text(
                                 additionalCostError ?: "Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.",

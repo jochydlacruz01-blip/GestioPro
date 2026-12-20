@@ -2075,7 +2075,8 @@ catch (e: Exception) {
                             OutlinedTextField(
                                 value = customerFilter,
                                 onValueChange = { customerFilter = it },
-                                label = { Text("Buscar por nombre, documento o teléfono") },
+                                label = { Text("Buscar cliente") },
+                                placeholder = { Text("Nombre, documento o teléfono") },
                                 singleLine = true,
                                 trailingIcon = {
                                     if (customerFilter.isNotBlank()) {
@@ -2586,7 +2587,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             OutlinedTextField(
                                 value = supplierFilter,
                                 onValueChange = { supplierFilter = it },
-                                label = { Text("Buscar por nombre, documento o teléfono") },
+                                label = { Text("Buscar proveedor") },
+                                placeholder = { Text("Nombre, documento o teléfono") },
                                 singleLine = true,
                                 trailingIcon = {
                                     if (supplierFilter.isNotBlank()) {
@@ -6624,7 +6626,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                     },
                                                     modifier = Modifier.fillMaxWidth(),
                                                     singleLine = true,
-                                                    label = { Text("Precio de este servicio (${BusinessCurrency.symbol()})") },
+                                                    label = { Text("Precio del servicio (${BusinessCurrency.symbol()})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                                     shape = RoundedCornerShape(10.dp)
                                                 )
@@ -7295,7 +7297,7 @@ private fun ProductEditor(
         OutlinedTextField(
             value = sku,
             onValueChange = { sku = it.take(100); formError = null },
-            label = { Text("SKU interno automático (editable) *") },
+            label = { Text("SKU interno automático (editable) *", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text("Se genera automáticamente; puedes cambiarlo") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -7348,7 +7350,7 @@ private fun ProductEditor(
         OutlinedTextField(
             value = newBarcode,
             onValueChange = { newBarcode = it.take(100); formError = null },
-            label = { Text("Otro código de barras del mismo producto") },
+            label = { Text("Otro código de barras del mismo producto", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text("Código adicional de la misma presentación") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -8155,7 +8157,7 @@ private fun DialogField(
         onValueChange = change,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        label = { Text(label) },
+        label = { Text(label, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
         singleLine = singleLine,
         minLines = minLines,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
@@ -8180,7 +8182,7 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
         onValueChange = change,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        label = { Text(label) },
+        label = { Text(label, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
         colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -8511,7 +8513,7 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                     }
                     OutlinedTextField(serviceDescription, { serviceDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
                     OutlinedTextField(servicePrice, { servicePrice = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceCost, { serviceCost = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                     OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },

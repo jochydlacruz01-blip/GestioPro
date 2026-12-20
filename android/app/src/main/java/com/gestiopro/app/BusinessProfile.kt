@@ -191,15 +191,15 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
             isError = validationError != null
         )
         OutlinedTextField(
-            ownerName, { ownerName = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Nombre del propietario (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            ownerName, { ownerName = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Propietario (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            phone, { phone = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            phone, { phone = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Teléfono") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("WhatsApp (con código de país)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("WhatsApp") }, supportingText = { Text("Incluye el código de país.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            address, { address = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
+            address, { address = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
-            email, { email = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            email, { email = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Correo electrónico") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(19.dp),
