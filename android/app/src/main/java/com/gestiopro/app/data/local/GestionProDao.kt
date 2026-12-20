@@ -178,6 +178,22 @@ data class DashboardSummary(
 @Dao
 abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertCashBankTransfer(transfer: CashBankTransferEntity)
+
+    @Transaction
+    open suspend fun recordCashBankTransfer(transfer: CashBankTransferEntity) {
+        require(transfer.direction == "CASH_TO_BANK" || transfer.direction == "BANK_TO_CASH") {
+            "Tipo de transferencia interna no válido."
+        }
+        require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
+        require(transfer.occurredAt.isNotBlank()) { "La fecha del movimiento es obligatoria." }
+        insertCashBankTransfer(transfer)
+    }
+
+    @Query("SELECT * FROM cash_bank_transfers WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt, id")
+    abstract suspend fun cashBankTransfersBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProductionBatch(batch: ProductionBatchEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -202,6 +218,7 @@ abstract class GestionProDao {
             (SELECT COUNT(*) FROM period_closings) +
             (SELECT COUNT(*) FROM cash_opening_balances) +
             (SELECT COUNT(*) FROM bank_opening_balances) +
+            (SELECT COUNT(*) FROM cash_bank_transfers) +
             (SELECT COUNT(*) FROM expenses) +
             (SELECT COUNT(*) FROM production_batches) +
             (SELECT COUNT(*) FROM production_consumptions) +
@@ -1395,6 +1412,11 @@ abstract class GestionProDao {
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents ELSE amountCents END)
+                FROM cash_bank_transfers
+                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                    WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
+                  AND occurredAt < :endExclusive), 0)
           ) AS cashAvailableCents
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
@@ -1439,6 +1461,10 @@ abstract class GestionProDao {
             WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND refundCompletedAt < :endExclusive AND settlement = 'refund'
               AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
+          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents ELSE -amountCents END
+            FROM cash_bank_transfers
+            WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+              AND occurredAt < :endExclusive
         )
         SELECT
           COALESCE((SELECT amountCents FROM opening), 0) AS openingBalanceCents,
@@ -1559,6 +1585,17 @@ abstract class GestionProDao {
             AND LOWER(TRIM(ret.paymentMethod)) IN ('transferencia', 'transfer')
             AND ret.refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND ret.refundCompletedAt < :endExclusive
+
+          UNION ALL
+          SELECT transfer.occurredAt,
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de caja a banco' ELSE 'Retiro de banco a caja' END,
+                 transfer.id, 'Transferencia interna',
+                 COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' ELSE ' · Retiro de efectivo' END,
+                 transfer.amountCents,
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents ELSE -transfer.amountCents END
+          FROM cash_bank_transfers transfer
+          WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
+            AND transfer.occurredAt < :endExclusive
         ), balances AS (
           SELECT currentMovement.*,
                  COALESCE((SELECT amountCents FROM opening), 0)
@@ -1882,6 +1919,16 @@ abstract class GestionProDao {
                    -e.amountCents, CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END, 0, 'anulado'
             FROM expenses e
             WHERE e.voidedAt >= :startInclusive AND e.voidedAt < :endExclusive
+
+            UNION ALL
+
+            SELECT transfer.occurredAt,
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' ELSE 'Retiro de banco a caja' END,
+                   transfer.id, 'Transferencia interna', COALESCE(transfer.note, ''), transfer.amountCents,
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents ELSE transfer.amountCents END,
+                   0, 'registrado'
+            FROM cash_bank_transfers transfer
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
         )
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset

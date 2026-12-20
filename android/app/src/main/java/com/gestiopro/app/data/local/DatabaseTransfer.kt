@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 36
+    private const val SUPPORTED_SCHEMA_VERSION = 37
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -486,6 +486,7 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 31) requiredTables += setOf("service_charges", "service_payments")
             if (backupSchemaVersion >= 32) requiredTables += "sale_service_lines"
             if (backupSchemaVersion >= 36) requiredTables += "opening_balance_adjustments"
+            if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
@@ -543,6 +544,13 @@ object DatabaseTransfer {
                         "opening_balance_adjustments" to setOf(
                             "accountType", "accountId", "previousAmountCents", "newAmountCents",
                             "previousBusinessDate", "newBusinessDate", "reason", "changedAt"
+                        )
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 37) {
+                    mapOf(
+                        "cash_bank_transfers" to setOf(
+                            "id", "direction", "amountCents", "occurredAt", "note", "createdAt"
                         )
                     )
                 } else emptyMap())

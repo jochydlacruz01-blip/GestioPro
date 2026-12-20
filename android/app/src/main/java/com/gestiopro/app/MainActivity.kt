@@ -3533,6 +3533,21 @@ catch (failure: Exception) {
                             }
                         }
                         item {
+                            CashBankTransferEditor { operationId, direction, amount, note ->
+                                val occurredAt = LocalDateTime.now().toString()
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().recordCashBankTransfer(
+                                        CashBankTransferEntity(operationId, direction, cents(amount), occurredAt, note, occurredAt)
+                                    )
+                                }
+                                message = if (direction == "CASH_TO_BANK")
+                                    "Depósito registrado. Se redujo caja y aumentó banco por el mismo importe."
+                                else
+                                    "Retiro registrado. Se redujo banco y aumentó caja por el mismo importe."
+                                refresh++
+                            }
+                        }
+                        item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Movimientos bancarios · Transferencias", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
@@ -7772,6 +7787,73 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar abono", fontWeight = FontWeight.Bold) }
     }
 }
+@Composable
+private fun CashBankTransferEditor(
+    save: suspend (String, String, String, String) -> Unit
+) {
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var direction by rememberSaveable { mutableStateOf("CASH_TO_BANK") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    CollapsibleEditorCard(
+        "Depósito y retiro entre caja y banco",
+        "Registra transferencias internas. El importe sale de una cuenta y entra en la otra; no se contabiliza como venta, ingreso, gasto ni utilidad.",
+        expanded,
+        { expanded = it }
+    ) {
+        Text("Tipo de movimiento", color = Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { direction = "CASH_TO_BANK" },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "CASH_TO_BANK") Green else Muted),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (direction == "CASH_TO_BANK") Green else Muted.copy(alpha = 0.35f))
+            ) { Text("Depositar en banco", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            OutlinedButton(
+                onClick = { direction = "BANK_TO_CASH" },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_CASH") Gold else Muted),
+                border = androidx.compose.foundation.BorderStroke(1.dp, if (direction == "BANK_TO_CASH") Gold else Muted.copy(alpha = 0.35f))
+            ) { Text("Retirar a caja", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        }
+        Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+        Field("Nota o referencia (opcional)", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+        Button(
+            enabled = !busy && amount.isNotBlank() && runCatching { cents(amount) > 0L }.getOrDefault(false),
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(operationId, direction, amount, note)
+                        operationId = UUID.randomUUID().toString()
+                        amount = ""
+                        note = ""
+                        expanded = false
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el movimiento interno."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) {
+            Text(if (busy) "Registrando…" else if (direction == "CASH_TO_BANK") "Registrar depósito" else "Registrar retiro", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
 @Composable
 private fun CashOpeningBalanceEditor(
     history: List<CashOpeningBalanceEntity>,
