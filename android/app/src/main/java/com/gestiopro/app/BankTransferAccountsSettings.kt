@@ -230,3 +230,44 @@ fun BankTransferAccountsSettings() {
         }
     }
 }
+
+
+@Composable
+fun BankTransferAccountsPaymentInfo() {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val accounts = remember(context) { BankTransferAccountStore.load(context) }
+    var expanded by remember { mutableStateOf(false) }
+    if (accounts.isNotEmpty()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(15.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF0B203A)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.45f))
+        ) {
+            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("DATOS PARA REALIZAR LA TRANSFERENCIA", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold)
+                Text("Comparte estos datos con el cliente para que pueda completar el pago.", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (expanded) "Ocultar cuentas" else "Mostrar cuentas bancarias")
+                }
+                if (expanded) {
+                    accounts.forEach { account ->
+                        Column(
+                            Modifier.fillMaxWidth().background(Color(0xFF102744), RoundedCornerShape(12.dp)).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(account.bank, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Titular: ${account.holder}", color = Color.White)
+                            Text("Tipo: ${account.type} · Moneda: ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                            Text("Cuenta: ${account.number}", color = Color.White)
+                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Copiar número de cuenta")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
