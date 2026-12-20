@@ -5964,12 +5964,12 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         onClick = { saleEntryMode = "CATALOG" }, modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (saleEntryMode == "CATALOG") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (saleEntryMode == "CATALOG") Blue else Muted)
-                                    ) { Text("Buscar producto", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                    ) { Text("Buscar producto", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                                     OutlinedButton(
                                         onClick = { saleEntryMode = "BARCODE" }, modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (saleEntryMode == "BARCODE") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (saleEntryMode == "BARCODE") Blue else Muted)
-                                    ) { Text("Escanear código", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                    ) { Text("Escanear código", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                                 }
                                 if (saleEntryMode == "BARCODE") {
                                     BarcodeScanButton(
@@ -6119,7 +6119,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         onClick = { purchaseEntryMode = "BARCODE" }, modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (purchaseEntryMode == "BARCODE") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (purchaseEntryMode == "BARCODE") Blue else Muted)
-                                    ) { Text("Con código de barras", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
+                                    ) { Text("Con código de barras", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                                 }
                                 Text(if (purchaseEntryMode == "MANUAL") "Añade productos indicando cantidad y costo." else "Selecciona un producto y escanea cada unidad recibida.", color = Muted, fontSize = 11.sp)
                             }
