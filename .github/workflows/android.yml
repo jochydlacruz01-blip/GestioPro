@@ -249,6 +249,16 @@ jobs:
         with:
           gradle-version: "8.13"
           cache-read-only: false
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Free disk space for Android system image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -259,7 +269,7 @@ jobs:
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 600
-          emulator-options: -memory 4096 -partition-size 2048 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
+          emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
@@ -291,6 +301,16 @@ jobs:
         with:
           gradle-version: "8.13"
           cache-read-only: false
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Free disk space for Android system image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Execute instrumented tests on Android 15 16 KB emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -301,7 +321,7 @@ jobs:
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 900
-          emulator-options: -memory 4096 -partition-size 2048 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
+          emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
