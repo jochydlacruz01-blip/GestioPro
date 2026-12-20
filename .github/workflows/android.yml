@@ -53,11 +53,11 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/36.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/37.json"
           test -s "$schema"
           grep -q '"refundStatus"' "$schema"
           grep -q '"refundCompletedAt"' "$schema"
-          echo "Room schema v36 exported with opening-balance audit and refund lifecycle fields: $schema"
+          echo "Room schema v37 exported with internal cash-bank transfers and prior financial fields: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
