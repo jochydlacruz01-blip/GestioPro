@@ -3536,7 +3536,7 @@ catch (failure: Exception) {
                             CashBankTransferEditor { operationId, direction, amount, note ->
                                 val occurredAt = LocalDateTime.now().toString()
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().insertCashBankTransfer(
+                                    database.gestionProDao().recordCashBankTransfer(
                                         CashBankTransferEntity(operationId, direction, cents(amount), occurredAt, note, occurredAt)
                                     )
                                 }
