@@ -8103,7 +8103,7 @@ private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composabl
         contentAlignment = Alignment.TopCenter
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxWidth().widthIn(max = maxWidth),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Panel),
             border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
