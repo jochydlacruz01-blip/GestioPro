@@ -2143,7 +2143,7 @@ catch (e: Exception) {
 catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
-                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         enabled = c.phone.isNotBlank() && products.any { it.active },
                                         onClick = {
@@ -2505,7 +2505,7 @@ catch (error: Exception) {
 catch (error: Exception) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
-                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                         TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
