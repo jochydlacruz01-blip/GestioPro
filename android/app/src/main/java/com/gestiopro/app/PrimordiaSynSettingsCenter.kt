@@ -241,6 +241,13 @@ fun PrimordiaSynSettingsCenter(
         }
 
         SettingsGroup(
+            title = "CUENTAS BANCARIAS",
+            description = "Administra las cuentas que tus clientes utilizarán para pagar por transferencia. Esta configuración es independiente de los movimientos y saldos bancarios."
+        ) {
+            BankTransferAccountsSettings()
+        }
+
+        SettingsGroup(
             title = "SEGURIDAD DE TUS DATOS",
             description = "Protección del dispositivo, cifrado local y conservación de los respaldos."
         ) {
