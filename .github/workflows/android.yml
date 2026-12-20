@@ -303,7 +303,7 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
-          disable-linux-hw-accel: false
+          disable-linux-hw-accel: true
           script: |
             set -eu
             adb wait-for-device
