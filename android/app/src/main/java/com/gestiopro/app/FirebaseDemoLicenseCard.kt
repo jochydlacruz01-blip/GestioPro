@@ -93,7 +93,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
             .awaitFirebaseTask()
         val status = snapshot.getString("status")
         val expiry = snapshot.getTimestamp("expiresAt")?.toDate()
-        val active = status == "ACTIVE" && expiry != null && expiry.after(Date())
+        val active = isDemoEntitlementActive(status, expiry?.time)
         entitlementStatus = if (active) "ACTIVE" else status ?: "NOT_ACTIVATED"
         entitlementExpiry = if (active && expiry != null) {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(expiry)
