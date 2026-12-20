@@ -2721,8 +2721,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
                                 SaleReturnHistoryInline(sale.id, database.gestionProDao())
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = {
+                                TextButton(
+                                    onClick = {
                                         transferScope.launch {
                                             try {
                                                 val dao = database.gestionProDao()
@@ -2765,10 +2765,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
                                         }
-                                    }) { Text("Enviar factura por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Enviar factura por WhatsApp", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (sale.status != "cancelled") {
-                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { saleCancelTarget = sale }, modifier = Modifier.fillMaxWidth(), enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
