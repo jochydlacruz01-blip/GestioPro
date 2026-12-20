@@ -9,12 +9,13 @@ This Firebase project area is deliberately separate from the Google Play subscri
 - Atomic redemption: a code can be consumed by one Firebase UID only.
 - Server-managed entitlement records with an explicit activation time and expiry.
 - Firestore rules that allow a signed-in user to read only their own entitlement and deny all client writes to license and entitlement data.
-- Android Google Credential Manager sign-in and a settings card that submits activation codes and reads the signed-in user's entitlement.
+- Android Google Credential Manager sign-in, activation UI, and an application-wide gate that blocks business database initialization until the signed-in Firebase UID has a server-verified active entitlement.
+- Mandatory server-source entitlement revalidation whenever the app returns to the foreground; a failed or unavailable verification closes the gate.
 - Backend unit tests for code normalization, hashing, generation, and fail-closed entitlement-expiry decisions.
 
 ## Important release gate
 
-The Android settings card is **not yet an application-wide access gate**. The main activity does not yet require an active entitlement before opening the business database, and expiry is not yet rechecked as a mandatory startup/resume gate. Do not distribute this Demo build as license-protected until that integration and its Android tests are complete.
+The Android startup/resume gate is now implemented in the isolated Demo branch. `MainActivity` does not initialize or expose the business database until Firebase Auth identifies the user and Firestore returns that UID's entitlement from the server with status `ACTIVE` and a future expiry. Missing Firebase configuration, sign-out, expired/malformed entitlement, or a failed server read all fail closed. The license monitor remains mounted while the app is open and repeats the server read on each foreground return. This is client-side app gating; sensitive server data must still be protected by server-side authorization.
 
 The callable function currently defaults App Check enforcement to disabled so existing configured clients are not unexpectedly locked out. The function supports enabling enforcement with the Firebase Functions environment variable `ENFORCE_APP_CHECK=true`, but this must only be enabled after the Android App Check provider is integrated and the app is registered in Firebase Console. Use a Firebase Functions dotenv file (for example, `.env.<project-id>`, kept out of source control) to set the variable for deployment. Never commit App Check debug tokens or secrets.
 
@@ -45,10 +46,9 @@ The first argument is the license duration in days; the second is how long the u
 
 ## Remaining verification before release
 
-1. Complete the Android startup/resume access gate and fail closed when entitlement verification cannot complete.
-2. Integrate Firebase App Check on Android, register the app and provider in Firebase Console, then enable `ENFORCE_APP_CHECK=true`.
-3. Test Google sign-in, valid/invalid/reused/expired codes, UID ownership, expiry while backgrounded, offline behavior, sign-out, reinstall, and restore behavior.
-4. Confirm the exact Firebase project ID and Android package/OAuth configuration for the intended release application.
-5. Deploy rules and Functions only after explicit deployment authorization and successful tests.
+1. Integrate Firebase App Check on Android, register the app and provider in Firebase Console, then enable `ENFORCE_APP_CHECK=true`.
+2. Run Android CI and test Google sign-in, valid/invalid/reused/expired codes, UID ownership, expiry while backgrounded, offline behavior, sign-out, reinstall, and restore behavior.
+3. Confirm the exact Firebase project ID and Android package/OAuth configuration for the intended release application.
+4. Deploy rules and Functions only after explicit deployment authorization and successful tests.
 
 No Google Play Billing product, trial, purchase token, or Play verification endpoint is used by this Firebase Demo activation flow.
