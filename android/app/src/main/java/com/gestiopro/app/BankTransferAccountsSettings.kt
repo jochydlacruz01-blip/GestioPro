@@ -1,6 +1,7 @@
 package com.gestiopro.app
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,33 @@ private data class BankTransferAccount(
     val type: String,
     val currency: String
 )
+
+private fun shareBankAccountOnWhatsApp(context: Context, account: BankTransferAccount) {
+    val message = buildString {
+        appendLine("Datos para transferencia bancaria")
+        appendLine("Banco: ${account.bank}")
+        appendLine("Titular: ${account.holder}")
+        appendLine("Número de cuenta: ${account.number}")
+        appendLine("Tipo: ${account.type}")
+        append("Moneda: ${if (account.currency == "DOP") "RD$ (DOP)" else "US$ (USD)"}")
+    }
+    val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    try {
+        whatsappIntent.setPackage("com.whatsapp")
+        context.startActivity(whatsappIntent)
+    } catch (_: Exception) {
+        try {
+            whatsappIntent.setPackage("com.whatsapp.w4b")
+            context.startActivity(whatsappIntent)
+        } catch (_: Exception) {
+            whatsappIntent.setPackage(null)
+            context.startActivity(Intent.createChooser(whatsappIntent, "Compartir datos de cuenta"))
+        }
+    }
+}
 
 private object BankTransferAccountStore {
     private const val PREFS = "primordiasyn_transfer_accounts"
@@ -114,12 +142,12 @@ fun BankTransferAccountsSettings() {
         colors = CardDefaults.cardColors(containerColor = Color(0xFF091A32)),
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.55f))
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("CUENTAS PARA TRANSFERENCIAS", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold)
             Text(
                 "Guarda una o varias cuentas para que tus clientes puedan consultarlas. Los números permanecen ocultos hasta que pulses Mostrar cuenta.",
                 color = Color(0xFFB9C9E8),
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
             )
             OutlinedTextField(
                 value = bank, onValueChange = { bank = it; error = null },
@@ -199,28 +227,37 @@ fun BankTransferAccountsSettings() {
                             Text("${account.holder} · ${account.type} · ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                             if (index in expandedAccounts) {
                                 Text("Número: ${account.number}", color = Color.White)
-                                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) { Text("Copiar número de cuenta") }
+                                Button(
+                                    onClick = { shareBankAccountOnWhatsApp(context, account) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))
+                                ) { Text("Compartir cuenta por WhatsApp", color = Color.White) }
+                                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Copiar número (opcional)")
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = { expandedAccounts = if (index in expandedAccounts) expandedAccounts - index else expandedAccounts + index },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text(if (index in expandedAccounts) "Ocultar cuenta" else "Mostrar cuenta") }
-                                OutlinedButton(
-                                    onClick = { bank = account.bank; holder = account.holder; number = account.number; type = account.type; currency = account.currency; editingIndex = index; error = null },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Editar") }
-                                OutlinedButton(
-                                    onClick = {
-                                        val previous = accounts.toList()
-                                        accounts.removeAt(index)
-                                        runCatching { BankTransferAccountStore.save(context, accounts.toList()) }
-                                            .onFailure { accounts.clear(); accounts.addAll(previous); error = it.message }
-                                        expandedAccounts = expandedAccounts - index
-                                        if (editingIndex == index) editingIndex = null
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("Eliminar", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text(if (index in expandedAccounts) "Ocultar cuenta" else "Mostrar cuenta", maxLines = 1) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { bank = account.bank; holder = account.holder; number = account.number; type = account.type; currency = account.currency; editingIndex = index; error = null },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Editar", maxLines = 1) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val previous = accounts.toList()
+                                            accounts.removeAt(index)
+                                            runCatching { BankTransferAccountStore.save(context, accounts.toList()) }
+                                                .onFailure { accounts.clear(); accounts.addAll(previous); error = it.message }
+                                            expandedAccounts = expandedAccounts - index
+                                            if (editingIndex == index) editingIndex = null
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Eliminar", maxLines = 1) }
+                                }
                             }
                         }
                     }
@@ -262,8 +299,13 @@ fun BankTransferAccountsPaymentInfo() {
                             Text("Titular: ${account.holder}", color = Color.White)
                             Text("Tipo: ${account.type} · Moneda: ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                             Text("Cuenta: ${account.number}", color = Color.White)
+                            Button(
+                                onClick = { shareBankAccountOnWhatsApp(context, account) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))
+                            ) { Text("Compartir cuenta por WhatsApp", color = Color.White) }
                             OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Copiar número de cuenta")
+                                Text("Copiar número (opcional)")
                             }
                         }
                     }
