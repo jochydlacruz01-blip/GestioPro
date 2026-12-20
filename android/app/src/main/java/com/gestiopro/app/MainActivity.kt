@@ -1754,7 +1754,7 @@ catch (error: Exception) {
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Box(Modifier.size(7.dp).background(Gold, RoundedCornerShape(50)))
-                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     Text("Revisar", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
