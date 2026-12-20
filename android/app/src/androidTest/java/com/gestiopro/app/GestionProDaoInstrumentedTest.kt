@@ -49,7 +49,7 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(36, migrations.size)
+        assertEquals(37, migrations.size)
         for (version in 1 until 37) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
@@ -4735,7 +4735,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(36, cursor.getInt(0))
+                assertEquals(37, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
