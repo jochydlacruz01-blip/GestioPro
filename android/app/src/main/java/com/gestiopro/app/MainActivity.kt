@@ -2843,7 +2843,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
                                 PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
                                 if (purchase.status != "cancelled") {
-                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
@@ -3291,7 +3291,7 @@ catch (failure: Exception) {
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recordatorio del catálogo." }
                                     }
-                                ) { Text("Recordar catálogo por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                ) { Text("Recordar catálogo por WhatsApp", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
@@ -3313,7 +3313,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el mensaje de cobro." }
                                     }
-                                ) { Text("Solicitar pago del saldo por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                ) { Text("Solicitar pago del saldo por WhatsApp", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
@@ -3339,7 +3339,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el me
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recibo." }
                                         }
                                     }
-                                ) { Text("Enviar recibo del último abono", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                ) { Text("Enviar recibo del último abono", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                             }
                         }
                     }
