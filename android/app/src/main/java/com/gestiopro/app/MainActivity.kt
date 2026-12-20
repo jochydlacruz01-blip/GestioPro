@@ -6114,7 +6114,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (!isSale && productExpanded) {
                                 androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
                                     Surface(
-                                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.76f).coerceIn(260f, 620f).dp),
                                         shape = RoundedCornerShape(24.dp),
                                         color = Navy,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
@@ -6233,7 +6233,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     textContentColor = Color(0xFFC2D5EE),
                                     title = { Text("Vincular una cita realizada", color = Color.White) },
                                     text = {
-                                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
                                                 "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
                                                 color = Muted, fontSize = 13.sp
@@ -6313,7 +6313,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                         Text("No se encontraron servicios con ese criterio.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                                     }
                                                 } else {
-                                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(120f, 390f).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         items(filteredServices, key = { it.id }) { service ->
                                                             TextButton(
                                                                 onClick = {
