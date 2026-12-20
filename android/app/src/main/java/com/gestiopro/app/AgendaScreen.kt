@@ -252,7 +252,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 Text("Nueva anotación o compromiso", color = Color(0xFF16D9FF), fontWeight = FontWeight.Bold)
                 OutlinedTextField(noteTitle, { noteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 OutlinedTextField(noteContent, { noteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
-                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Fecha de recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                OutlinedTextField(noteReminderAt, { noteReminderAt = it.take(16) }, label = { Text("Fecha de recordatorio (opcional)") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 Button(onClick = {
                     try {
                         require(noteTitle.isNotBlank()) { "Escribe el título de la anotación." }
@@ -397,7 +397,7 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                     Text("Actualiza el título, detalle o recordatorio. Deja la fecha vacía para quitar el aviso programado.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     OutlinedTextField(editNoteTitle, { editNoteTitle = it.take(120) }, label = { Text("Título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                     OutlinedTextField(editNoteContent, { editNoteContent = it.take(3000) }, label = { Text("Detalle / seguimiento") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
-                    OutlinedTextField(editNoteReminderAt, { editNoteReminderAt = it.take(16) }, label = { Text("Recordatorio AAAA-MM-DD HH:MM (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                    OutlinedTextField(editNoteReminderAt, { editNoteReminderAt = it.take(16) }, label = { Text("Recordatorio (opcional)") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 }
             },
             confirmButton = {
