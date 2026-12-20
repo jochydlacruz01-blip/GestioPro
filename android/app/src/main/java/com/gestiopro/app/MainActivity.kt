@@ -311,7 +311,6 @@ private fun GestionProApp(
     var previousFeedbackSection by remember { mutableStateOf(section) }
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
     var showMoreMenu by remember { mutableStateOf(false) }
-    var actionCenterExpanded by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
@@ -1327,7 +1326,7 @@ catch (error: Exception) {
                                     verticalArrangement = Arrangement.spacedBy(11.dp)
                                 ) {
                                     Row(
-                                        Modifier.fillMaxWidth().clickable(enabled = actionTotalCount > 0) { actionCenterExpanded = !actionCenterExpanded },
+                                        Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
@@ -1351,17 +1350,8 @@ catch (error: Exception) {
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        if (actionTotalCount > 0) {
-                                            Icon(
-                                                if (actionCenterExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                                contentDescription = if (actionCenterExpanded) "Contraer avisos" else "Expandir avisos",
-                                                tint = actionStatusColor,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
                                     }
-                                    if (actionTotalCount == 0 || actionCenterExpanded) {
-                                        if (actionTotalCount == 0) {
+                                    if (actionTotalCount == 0) {
                                         Row(
                                             Modifier.fillMaxWidth().background(Color(0xFF123D35), RoundedCornerShape(13.dp)).padding(12.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1526,7 +1516,6 @@ catch (error: Exception) {
                                                 Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Blue)
                                             }
                                         }
-                                    }
                                     }
                                 }
                             }
