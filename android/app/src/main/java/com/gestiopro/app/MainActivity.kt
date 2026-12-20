@@ -8130,6 +8130,9 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     val accent = when (label) {
         "Nueva venta", "Ventas" -> Color(0xFF29C7F2)
         "Nueva compra", "Compras" -> Color(0xFFB18CFF)
+        "Servicios" -> Color(0xFFB18CFF)
+        "Agenda" -> Color(0xFF16D9FF)
+        "Producción propia" -> Color(0xFFFF8B62)
         "Reportes" -> Color(0xFF7898FF)
         "Clientes" -> Color(0xFFFFB45C)
         "Proveedores" -> Color(0xFF45D6A4)
