@@ -259,9 +259,9 @@ jobs:
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 600
-          emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
+          emulator-options: -memory 4096 -partition-size 2048 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
-          disable-linux-hw-accel: true
+          disable-linux-hw-accel: false
           script: |
             cd android && { set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
       - name: Upload Android 16 instrumentation diagnostics
@@ -301,9 +301,9 @@ jobs:
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 900
-          emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
+          emulator-options: -memory 4096 -partition-size 2048 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
-          disable-linux-hw-accel: true
+          disable-linux-hw-accel: false
           script: |
             set -eu
             adb wait-for-device
