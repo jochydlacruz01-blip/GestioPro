@@ -227,15 +227,15 @@ fun BankTransferAccountsSettings() {
                             Text("${account.holder} · ${account.type} · ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
                             if (index in expandedAccounts) {
                                 Text("Número: ${account.number}", color = Color.White)
-                                Button(
-                                    onClick = { shareBankAccountOnWhatsApp(context, account) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))
-                                ) { Text("Compartir cuenta por WhatsApp", color = Color.White) }
                                 OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Copiar número (opcional)")
                                 }
                             }
+                            Button(
+                                onClick = { shareBankAccountOnWhatsApp(context, account) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))
+                            ) { Text("Compartir cuenta por WhatsApp", color = Color.White) }
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
                                     onClick = { expandedAccounts = if (index in expandedAccounts) expandedAccounts - index else expandedAccounts + index },
