@@ -222,9 +222,9 @@ fun BankTransferAccountsSettings() {
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF102744))
                     ) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(account.bank, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("${account.holder} · ${account.type} · ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Text(account.bank, color = Color.White, fontWeight = FontWeight.Bold, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                            Text("${account.holder} · ${account.type} · ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
                             if (index in expandedAccounts) {
                                 Text("Número: ${account.number}", color = Color.White)
                                 Button(
@@ -236,7 +236,7 @@ fun BankTransferAccountsSettings() {
                                     Text("Copiar número (opcional)")
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
                                 OutlinedButton(
                                     onClick = { expandedAccounts = if (index in expandedAccounts) expandedAccounts - index else expandedAccounts + index },
                                     modifier = Modifier.fillMaxWidth()
