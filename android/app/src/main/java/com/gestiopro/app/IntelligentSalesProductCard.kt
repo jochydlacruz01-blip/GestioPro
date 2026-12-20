@@ -100,13 +100,28 @@ internal fun IntelligentSalesProductCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Stock $formattedStock", color = Color(0xFF25E69A), fontSize = 11.sp, maxLines = 1)
+                    Text("Stock", color = Color(0xFFAFC7E8), fontSize = 10.sp)
                     Text(
-                        "Margen $formattedMargin",
+                        formattedStock,
+                        color = Color(0xFF25E69A),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Margen", color = Color(0xFF91B9C0), fontSize = 10.sp)
+                    Text(
+                        formattedMargin,
                         color = if (positiveMargin) Color(0xFF9DE6B6) else Color(0xFFFF7185),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             } else {
