@@ -5137,9 +5137,9 @@ catch (e: Exception) {
                     settlementLabel + " · " + item.reason
                 )
                 if (item.settlement == "refund" && item.refundStatus == "pending") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Entregado en efectivo") }
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Entregado por transferencia") }
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = TextAlign.Center) }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = TextAlign.Center) }
                     }
                 }
             }
@@ -5406,9 +5406,9 @@ catch (e: Exception) {
                     else "Reembolso pendiente de recibir") + " · " + item.reason
                 )
                 if (item.settlement == "refund" && item.refundStatus == "pending") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Recibido en efectivo") }
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }) { Text("Recibido por transferencia") }
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = TextAlign.Center) }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = TextAlign.Center) }
                     }
                 }
             }
