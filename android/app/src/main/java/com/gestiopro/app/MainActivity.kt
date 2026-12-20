@@ -4355,7 +4355,7 @@ catch (error: Exception) {
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" },
-                title = { Text("Proteger copia de seguridad", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Proteger copia de seguridad", maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
@@ -4408,7 +4408,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showRestorePasswordDialog = false; restorePassword = "" },
-                title = { Text("Restaurar copia cifrada", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Restaurar copia cifrada", maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
