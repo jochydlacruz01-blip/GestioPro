@@ -195,7 +195,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
         OutlinedTextField(
             phone, { phone = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("WhatsApp con código de país (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("WhatsApp (con código de país)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
             address, { address = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
