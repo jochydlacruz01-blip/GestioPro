@@ -49,13 +49,100 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(35, migrations.size)
-        for (version in 1 until 36) {
+        assertEquals(36, migrations.size)
+        for (version in 1 until 37) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
             )
         }
+    }
+
+    @Test
+    fun migrationThirtySixToThirtySevenCreatesInternalTransferTableAndIndexIdempotently() {
+        val db = database.openHelper.writableDatabase
+        db.execSQL("DROP TABLE IF EXISTS cash_bank_transfers")
+
+        GestionProDatabase.MIGRATION_36_37.migrate(db)
+        db.execSQL("""
+            INSERT INTO cash_bank_transfers(id, direction, amountCents, occurredAt, note, createdAt)
+            VALUES('migration-transfer', 'CASH_TO_BANK', 12500, '2026-12-20T10:00:00', 'Depósito', '2026-12-20T10:00:00')
+        """.trimIndent())
+
+        GestionProDatabase.MIGRATION_36_37.migrate(db)
+        val count = db.query("SELECT COUNT(*) FROM cash_bank_transfers").use {
+            assertTrue(it.moveToFirst())
+            it.getInt(0)
+        }
+        val indexCount = db.query("""
+            SELECT COUNT(*) FROM sqlite_master
+            WHERE type = 'index' AND name = 'index_cash_bank_transfers_occurredAt'
+        """.trimIndent()).use {
+            assertTrue(it.moveToFirst())
+            it.getInt(0)
+        }
+        assertEquals(1, count)
+        assertEquals(1, indexCount)
+    }
+
+    @Test
+    fun internalCashBankTransfersReconcileBothBalancesWithoutCreatingIncomeOrExpense() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        val start = today.toString()
+        val end = today.plusDays(1).toString()
+        val startAt = start + "T00:00:00"
+        val endAt = end + "T00:00:00"
+
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "transfer-cash-opening", businessDate = today.minusDays(1).toString(),
+            amountCents = 100_000L, note = "Caja inicial", createdAt = timestamp
+        ))
+        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
+            id = "transfer-bank-opening", businessDate = today.minusDays(1).toString(),
+            amountCents = 200_000L, note = "Banco inicial", createdAt = timestamp
+        ))
+
+        dao.recordCashBankTransfer(CashBankTransferEntity(
+            id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
+            amountCents = 30_000L, occurredAt = timestamp, note = "Depósito de prueba", createdAt = timestamp
+        ))
+        val withdrawalAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
+        dao.recordCashBankTransfer(CashBankTransferEntity(
+            id = "cash-bank-withdrawal-test", direction = "BANK_TO_CASH",
+            amountCents = 10_000L, occurredAt = withdrawalAt, note = "Retiro de prueba", createdAt = withdrawalAt
+        ))
+
+        val report = dao.periodReport(start, end)
+        val bank = dao.bankBalanceAt(end)
+        val cashRows = dao.periodTransactionsPage(startAt, endAt, 100, 0)
+            .filter { it.operationType.contains("Depósito") || it.operationType.contains("Retiro") }
+        val bankRows = dao.bankMovementsBetween(startAt, endAt, 100, 0)
+
+        assertEquals(80_000L, report.cashAvailableCents)
+        assertEquals(220_000L, bank.availableCents)
+        assertEquals(300_000L, report.cashAvailableCents + bank.availableCents)
+        assertEquals(-20_000L, cashRows.sumOf { it.cashImpactCents })
+        assertEquals(20_000L, bankRows.sumOf { it.impactCents })
+        assertEquals(2, cashRows.size)
+        assertEquals(2, bankRows.size)
+        assertEquals(0L, report.cashCollectionsCents)
+        assertEquals(0L, report.cashSupplierPaymentsCents)
+        assertEquals(0L, report.cashExpensesCents)
+        assertTrue(bankRows.any { it.operationType == "Depósito de caja a banco" && it.impactCents == 30_000L })
+        assertTrue(bankRows.any { it.operationType == "Retiro de banco a caja" && it.impactCents == -10_000L })
+        assertTrue(runCatching {
+            dao.recordCashBankTransfer(CashBankTransferEntity(
+                id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
+                amountCents = 30_000L, occurredAt = timestamp, note = "Duplicado", createdAt = timestamp
+            ))
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.recordCashBankTransfer(CashBankTransferEntity(
+                id = "invalid-cash-bank-transfer", direction = "CASH_TO_BANK",
+                amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp
+            ))
+        }.isFailure)
     }
 
     @After
