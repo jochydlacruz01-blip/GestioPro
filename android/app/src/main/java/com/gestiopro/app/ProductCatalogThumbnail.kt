@@ -82,7 +82,7 @@ internal fun ProductCatalogThumbnail(
             Text(
                 "Sin fotografía",
                 color = Color(0xFF7893AC),
-                fontSize = 10.sp
+                fontSize = 11.sp
             )
         }
     }

@@ -548,7 +548,7 @@ private fun AgendaSectionHeader(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text(subtitle, color = Color(0xFFAFC7E8), fontSize = 11.sp)
+                Text(subtitle, color = Color(0xFFAFC7E8), fontSize = 12.sp)
             }
             Box(
                 modifier = Modifier
