@@ -161,13 +161,18 @@ fun BankTransferAccountsSettings() {
                         return@Button
                     }
                     val item = BankTransferAccount(bank.trim(), holder.trim(), normalizedNumber, type, currency)
+                    val previous = accounts.toList()
                     val index = editingIndex
                     if (index == null) accounts.add(item) else accounts[index] = item
                     runCatching { BankTransferAccountStore.save(context, accounts.toList()) }
                         .onSuccess {
                             bank = ""; holder = ""; number = ""; type = "Ahorro"; currency = "DOP"; editingIndex = null; error = null
                         }
-                        .onFailure { error = it.message ?: "No se pudo guardar la cuenta." }
+                        .onFailure {
+                            accounts.clear()
+                            accounts.addAll(previous)
+                            error = it.message ?: "No se pudo guardar la cuenta."
+                        }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8))
