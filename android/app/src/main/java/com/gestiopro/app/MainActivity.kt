@@ -8408,7 +8408,19 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             }
         }
         val visibleServices = services.filter { search.isBlank() || it.name.contains(search, true) || it.category.contains(search, true) || it.description.contains(search, true) }
-        if (visibleServices.isEmpty()) PanelCard("Todavía no hay servicios", "Crea tu catálogo personalizado y organiza los servicios por categorías.")
+        if (visibleServices.isEmpty()) {
+            val emptyTitle = when {
+                services.isEmpty() -> "Todavía no hay servicios"
+                search.isNotBlank() -> "Sin coincidencias"
+                else -> "No hay servicios visibles"
+            }
+            val emptyDescription = when {
+                services.isEmpty() -> "Crea tu catálogo personalizado y organiza los servicios por categorías."
+                search.isNotBlank() -> "No hay servicios que coincidan con «$search». Prueba con otro nombre o categoría."
+                else -> "Puede que los servicios estén archivados. Activa «Incluir archivados» para verlos."
+            }
+            PanelCard(emptyTitle, emptyDescription)
+        }
         visibleServices.forEach { service ->
             val categoryLabel = categories.firstOrNull { it.id == service.categoryId }?.name ?: service.category
             Card(colors = CardDefaults.cardColors(containerColor = Color.Transparent), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.58f)), elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)) {
