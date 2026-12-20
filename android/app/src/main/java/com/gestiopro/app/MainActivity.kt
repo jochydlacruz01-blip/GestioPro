@@ -8392,8 +8392,8 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             textContentColor = Color(0xFFC2D5EE),
             title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
             text = {
-                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(serviceName, { serviceName = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre del servicio") }, singleLine = true)
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(serviceName, { serviceName = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre del servicio") }, singleLine = true)
                     Box {
                         OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
                         DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
@@ -8402,10 +8402,10 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                             }
                         }
                     }
-                    OutlinedTextField(serviceDescription, { serviceDescription = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
-                    OutlinedTextField(servicePrice, { servicePrice = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceCost, { serviceCost = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(serviceDescription, { serviceDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
             confirmButton = {
@@ -8451,9 +8451,9 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             textContentColor = Color(0xFFC2D5EE),
             title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
             text = {
-                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(categoryName, { categoryName = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre de categoría") }, singleLine = true)
-                    OutlinedTextField(categoryDescription, { categoryDescription = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción (opcional)") }, minLines = 2)
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(categoryName, { categoryName = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre de categoría") }, singleLine = true)
+                    OutlinedTextField(categoryDescription, { categoryDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción (opcional)") }, minLines = 2)
                 }
             },
             confirmButton = {
