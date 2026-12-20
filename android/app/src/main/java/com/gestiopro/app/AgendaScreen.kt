@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
@@ -139,7 +140,9 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                         "SERVICES" -> "Agenda de servicios"
                         else -> "Agenda del negocio"
                     },
-                    color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold
+                    color = Color.White, fontSize = 23.sp, lineHeight = 28.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
                     when (agendaMode) {
@@ -194,9 +197,16 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                 }
                 OutlinedTextField(dateTime, { dateTime = it.take(16) }, label = { Text("Fecha y hora") }, placeholder = { Text("AAAA-MM-DD HH:MM") }, supportingText = { Text("Formato de 24 horas; ejemplo: 2026-12-19 14:30.") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                 OutlinedTextField(notes, { notes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
-                    OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                if (LocalConfiguration.current.screenWidthDp < 380) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                        OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                        OutlinedTextField(price, { price = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                    }
                 }
                 Button(onClick = {
                     try {
@@ -467,9 +477,16 @@ internal fun AgendaScreen(dao: GestionProDao, refreshKey: Int, agendaMode: Strin
                     Text("Puedes corregir la información mientras la cita esté pendiente o confirmada. Las citas realizadas o canceladas conservan su historial.", color = Color(0xFFAFC7E8), fontSize = 12.sp)
                     OutlinedTextField(editTitle, { editTitle = it.take(160) }, label = { Text("Motivo o título") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
                     OutlinedTextField(editDateTime, { editDateTime = it.take(16) }, label = { Text("Fecha/hora AAAA-MM-DD HH:MM") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
-                        OutlinedTextField(editPrice, { editPrice = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                    if (LocalConfiguration.current.screenWidthDp < 380) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Duración en minutos") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                            OutlinedTextField(editPrice, { editPrice = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = agendaFieldColors)
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(editDuration, { editDuration = it.filter(Char::isDigit).take(4) }, label = { Text("Minutos") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                            OutlinedTextField(editPrice, { editPrice = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, label = { Text("Precio") }, modifier = Modifier.weight(1f), singleLine = true, colors = agendaFieldColors)
+                        }
                     }
                     OutlinedTextField(editNotes, { editNotes = it.take(2000) }, label = { Text("Notas e indicaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, colors = agendaFieldColors)
                 }
