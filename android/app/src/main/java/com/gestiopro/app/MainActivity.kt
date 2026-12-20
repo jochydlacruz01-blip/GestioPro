@@ -6883,6 +6883,9 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
+                            if (isSale && initialPaymentMethod == "Transferencia") {
+                                BankTransferAccountsPaymentInfo()
+                            }
                             val creditDueDateError = if (creditMode && !occasionalSale) {
                                 when {
                                     due.isBlank() -> "La fecha de vencimiento es obligatoria para registrar a crédito."
