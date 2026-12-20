@@ -32,6 +32,7 @@ import java.io.File
         ExpenseEntity::class,
         CashOpeningBalanceEntity::class,
         BankOpeningBalanceEntity::class,
+        CashBankTransferEntity::class,
         ProductionBatchEntity::class,
         ProductionConsumptionEntity::class,
         ServiceCategoryEntity::class,
@@ -43,7 +44,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 36,
+    version = 37,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -801,6 +802,21 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS cash_bank_transfers (
+                    id TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL,
+                    occurredAt TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id)
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_occurredAt ON cash_bank_transfers(occurredAt)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -811,7 +827,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36
+            MIGRATION_35_36, MIGRATION_36_37
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
