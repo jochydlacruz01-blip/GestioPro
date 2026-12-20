@@ -5,9 +5,12 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Firebase config is supplied locally for the Demo app; CI remains buildable without
-// private/local project configuration until the repository secret is provisioned.
-if (file("google-services.json").isFile) {
+// Demo builds must never silently omit Firebase configuration.
+val firebaseGoogleServicesFile = file("google-services.json")
+if (System.getenv("CI") == "true" && !firebaseGoogleServicesFile.isFile) {
+    error("Firebase Demo configuration is required in CI; provide android/app/google-services.json securely.")
+}
+if (firebaseGoogleServicesFile.isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
 
