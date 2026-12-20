@@ -8683,9 +8683,18 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, show
                         ) {
                             Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(21.dp))
                         }
-                        Text(label, color = if (active) Color.White else Color(0xFFD7E5F6), fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(
+                            label,
+                            modifier = Modifier.weight(1f),
+                            color = if (active) Color.White else Color(0xFFD7E5F6),
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            softWrap = true,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
                         if (active) {
-                            Spacer(Modifier.weight(1f))
                             Box(Modifier.size(6.dp).background(sectionAccentColor(destination), androidx.compose.foundation.shape.CircleShape))
                         }
                     }
