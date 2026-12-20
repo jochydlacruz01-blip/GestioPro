@@ -9063,10 +9063,10 @@ private fun ReportDateQuickRanges(
     val quickRangeShape = RoundedCornerShape(12.dp)
     val quickRangeColor = Color(0xFF0B2440)
     val quickRangeAccent = Color(0xFF35D4F4)
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Surface(
             onClick = { onSelect(today, today) },
