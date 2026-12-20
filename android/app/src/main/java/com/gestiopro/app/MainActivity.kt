@@ -8386,12 +8386,16 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF17234A), Color(0xFF111A38), Color(0xFF24183F)))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Catálogo de servicios", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Administra los servicios de tu negocio, sus precios y categorías. Los servicios no descuentan inventario.", color = Muted, fontSize = 13.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { startNewService() }, enabled = categories.any { it.active }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B7BFF), contentColor = Color.White)) {
-                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(5.dp)); Text("Nuevo servicio")
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = { startNewService() }, enabled = categories.any { it.active }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B7BFF), contentColor = Color.White)) {
+                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(5.dp)); Text("Nuevo servicio", maxLines = 2, softWrap = true)
                     }
                     OutlinedButton(onClick = { editingCategory = null; categoryName = ""; categoryDescription = ""; showCategoryEditor = true }) {
-                        Icon(Icons.Filled.Category, null); Spacer(Modifier.width(5.dp)); Text("Categorías")
+                        Icon(Icons.Filled.Category, null); Spacer(Modifier.width(5.dp)); Text("Categorías", maxLines = 2, softWrap = true)
                     }
                 }
                 if (categories.none { it.active }) Text("Crea primero una categoría para comenzar a registrar servicios.", color = Gold, fontSize = 12.sp)
