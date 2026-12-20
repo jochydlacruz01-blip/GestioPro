@@ -2,12 +2,73 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { hashLicenseCode } = require("./license-code");
-const { isEntitlementActive } = require("./license-policy");
+const { isEntitlementActive, resolveFirstSignInTrial } = require("./license-policy");
 
 initializeApp();
 
 const db = getFirestore();
 const REGION = "us-central1";
+
+exports.startDemoTrial = onCall(
+  {
+    region: REGION,
+    enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true"
+  },
+  async (request) => {
+    if (!request.auth || !request.auth.uid) {
+      throw new HttpsError("unauthenticated", "Inicia sesión con Google para comenzar la prueba.");
+    }
+
+    const uid = request.auth.uid;
+    const entitlementRef = db.collection("demoEntitlements").doc(uid);
+
+    try {
+      return await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(entitlementRef);
+        const existing = snapshot.exists ? snapshot.data() : null;
+        const decision = resolveFirstSignInTrial(existing, Date.now());
+
+        if (decision.kind === "ACTIVE") {
+          return {
+            status: "ACTIVE",
+            expiresAt: Timestamp.fromMillis(decision.expiresAtMillis).toDate().toISOString(),
+            trialStarted: false
+          };
+        }
+
+        if (decision.kind === "BLOCKED") {
+          return {
+            status: existing && existing.status === "ACTIVE" ? "EXPIRED" : "INACTIVE",
+            trialStarted: false
+          };
+        }
+
+        const activatedAt = Timestamp.fromMillis(decision.activatedAtMillis);
+        const expiresAt = Timestamp.fromMillis(decision.expiresAtMillis);
+        transaction.set(entitlementRef, {
+          product: "primordiasyn_demo",
+          status: "ACTIVE",
+          activatedAt,
+          expiresAt,
+          durationDays: 30,
+          source: "FIRST_SIGN_IN_TRIAL",
+          updatedAt: FieldValue.serverTimestamp()
+        });
+
+        return {
+          status: "ACTIVE",
+          expiresAt: expiresAt.toDate().toISOString(),
+          trialStarted: true,
+          durationDays: 30
+        };
+      });
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      console.error("Demo trial initialization failed", error);
+      throw new HttpsError("internal", "No se pudo iniciar la prueba gratuita. Inténtalo más tarde.");
+    }
+  }
+);
 
 exports.activateDemoLicense = onCall(
   {
