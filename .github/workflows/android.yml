@@ -92,21 +92,20 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
       - name: Prepare stable QA signing key
-        if: always()
+        if: github.ref == 'refs/heads/demo-estable'
         env:
           QA_KEYSTORE_BASE64: ${{ secrets.QA_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           if [ -z "${QA_KEYSTORE_BASE64:-}" ] || [ -z "${QA_KEYSTORE_PASSWORD:-}" ] || [ -z "${QA_KEY_ALIAS:-}" ] || [ -z "${QA_KEY_PASSWORD:-}" ]; then
-            echo "::warning::Stable QA signing is not configured. APKs from this run will use the temporary runner debug key and cannot be assumed upgrade-compatible."
-            exit 0
+            echo "::error::Stable QA signing is required on demo-estable. Configure QA_KEYSTORE_BASE64, QA_KEYSTORE_PASSWORD, QA_KEY_ALIAS, and QA_KEY_PASSWORD in repository Actions secrets."
+            exit 1
           fi
           mkdir -p "$(dirname "$QA_KEYSTORE_PATH")"
           printf "%s" "$QA_KEYSTORE_BASE64" | base64 --decode > "$QA_KEYSTORE_PATH"
           test -s "$QA_KEYSTORE_PATH"
           echo "Stable QA keystore prepared outside the repository workspace."
       - name: Assemble debug APK
-        if: always()
         working-directory: android
         run: gradle :app:assembleDebug
       - name: Verify 16 KB ZIP and native ELF alignment
