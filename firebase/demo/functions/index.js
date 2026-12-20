@@ -2,6 +2,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { hashLicenseCode } = require("./license-code");
+const { isEntitlementActive } = require("./license-policy");
 
 initializeApp();
 
@@ -11,7 +12,8 @@ const REGION = "us-central1";
 exports.activateDemoLicense = onCall(
   {
     region: REGION,
-    enforceAppCheck: false
+    // Enable after the Android App Check provider is registered in Firebase.
+    enforceAppCheck: process.env.ENFORCE_APP_CHECK === "true"
   },
   async (request) => {
     if (!request.auth || !request.auth.uid) {
@@ -42,9 +44,15 @@ exports.activateDemoLicense = onCall(
         if (license.status === "REDEEMED") {
           if (license.redeemedBy === uid && entitlementSnapshot.exists) {
             const existing = entitlementSnapshot.data();
+            if (!isEntitlementActive(existing, Date.now())) {
+              throw new HttpsError(
+                "failed-precondition",
+                "La licencia de esta cuenta ya venció o dejó de estar activa."
+              );
+            }
             return {
-              status: existing.status,
-              expiresAt: existing.expiresAt ? existing.expiresAt.toDate().toISOString() : null,
+              status: "ACTIVE",
+              expiresAt: existing.expiresAt.toDate().toISOString(),
               alreadyActivated: true
             };
           }
@@ -56,8 +64,13 @@ exports.activateDemoLicense = onCall(
         }
 
         const now = Timestamp.now();
-        if (license.expiresAt && license.expiresAt.toMillis() <= now.toMillis()) {
-          throw new HttpsError("deadline-exceeded", "El código de activación ha vencido.");
+        if (license.expiresAt) {
+          if (typeof license.expiresAt.toMillis !== "function") {
+            throw new HttpsError("failed-precondition", "La fecha de validez del código no es válida.");
+          }
+          if (license.expiresAt.toMillis() <= now.toMillis()) {
+            throw new HttpsError("deadline-exceeded", "El código de activación ha vencido.");
+          }
         }
 
         const durationDays = Number(license.durationDays);
