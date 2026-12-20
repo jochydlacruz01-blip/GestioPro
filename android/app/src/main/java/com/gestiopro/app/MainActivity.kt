@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
             var database by databaseHolder
             var databaseLoadError by remember { mutableStateOf<String?>(null) }
             var databaseRetry by remember { mutableIntStateOf(0) }
+            var demoLicenseActive by remember { mutableStateOf(false) }
             var pendingRestoreNotice by remember { mutableStateOf<String?>(null) }
             var pendingRestoreNoticeIsError by remember { mutableStateOf(false) }
             androidx.compose.runtime.SideEffect {
@@ -171,8 +172,8 @@ class MainActivity : ComponentActivity() {
                 deviceSecureState = deviceSecure
                 databaseState = databaseHolder
             }
-            LaunchedEffect(unlocked.value, deviceSecure.value, databaseRetry, database == null) {
-                if (unlocked.value && deviceSecure.value) {
+            LaunchedEffect(unlocked.value, deviceSecure.value, demoLicenseActive, databaseRetry, database == null) {
+                if (unlocked.value && deviceSecure.value && demoLicenseActive) {
                     if (database == null) {
                         databaseLoadError = null
                         try {
@@ -191,7 +192,13 @@ catch (failure: Exception) {
                     databaseLoadError = null
                 }
             }
-            if (!deviceSecure.value) {
+            Box(Modifier.fillMaxSize()) {
+                FirebaseDemoLicenseCard(
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    showUi = deviceSecure.value && unlocked.value && !demoLicenseActive,
+                    onLicenseActiveChanged = { demoLicenseActive = it }
+                )
+                if (!deviceSecure.value) {
                 DeviceSecuritySetupScreen {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
@@ -202,6 +209,8 @@ catch (failure: Exception) {
                         deviceAuthLauncher.launch(Intent(this@MainActivity, DeviceAuthenticationActivity::class.java))
                     }
                 })
+            } else if (!demoLicenseActive) {
+                // The license card above is the only route forward until Firebase confirms ACTIVE.
             } else if (database != null) {
                 GestionProApp(
                     database = database!!,
@@ -250,6 +259,7 @@ catch (failure: Exception) {
                             )
                         }
                     }
+                }
                 }
             }
         }
