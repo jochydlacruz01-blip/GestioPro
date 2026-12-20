@@ -8,7 +8,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test",
-    "lint": "node --check index.js && node --check license-code.js && node --check scripts/issue-license.js",
+    "lint": "node --check index.js && node --check license-code.js && node --check license-policy.js && node --check scripts/issue-license.js",
     "issue-license": "node scripts/issue-license.js"
   },
   "dependencies": {
