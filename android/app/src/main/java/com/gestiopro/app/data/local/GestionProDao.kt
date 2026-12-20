@@ -178,12 +178,22 @@ data class DashboardSummary(
 @Dao
 abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCashBankTransfer(transfer: CashBankTransferEntity)
+
+    @Transaction
+    open suspend fun recordCashBankTransfer(transfer: CashBankTransferEntity) {
+        require(transfer.direction == "CASH_TO_BANK" || transfer.direction == "BANK_TO_CASH") {
+            "Tipo de transferencia interna no válido."
+        }
+        require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
+        require(transfer.occurredAt.isNotBlank()) { "La fecha del movimiento es obligatoria." }
+        insertCashBankTransfer(transfer)
+    }
 
     @Query("SELECT * FROM cash_bank_transfers WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt, id")
     abstract suspend fun cashBankTransfersBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProductionBatch(batch: ProductionBatchEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
