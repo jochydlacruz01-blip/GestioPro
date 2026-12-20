@@ -321,7 +321,7 @@ jobs:
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 900
-          emulator-options: -memory 4096 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
+          emulator-options: -memory 4096 -no-window -gpu angle_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
@@ -329,8 +329,17 @@ jobs:
             adb wait-for-device
             adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
             adb shell getprop ro.build.version.sdk
+            adb shell getconf PAGE_SIZE
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
-            cd android && gradle :app:connectedDebugAndroidTest
+            adb logcat -c || true
+            set +e
+            (cd android && gradle :app:connectedDebugAndroidTest)
+            test_status=$?
+            set -e
+            adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true
+            adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true
+            adb shell getprop > android-15-16kb-getprop.txt || true
+            exit "$test_status"
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -339,6 +348,9 @@ jobs:
           path: |
             android/app/build/reports/androidTests/connected/
             android/app/build/outputs/androidTest-results/connected/
+            android-15-16kb-logcat.txt
+            android-15-16kb-activity-services.txt
+            android-15-16kb-getprop.txt
           if-no-files-found: warn
           retention-days: 7
 
