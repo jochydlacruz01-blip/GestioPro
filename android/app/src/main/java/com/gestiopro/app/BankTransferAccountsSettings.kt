@@ -218,8 +218,9 @@ fun BankTransferAccountsSettings() {
                                             .onFailure { accounts.clear(); accounts.addAll(previous); error = it.message }
                                         expandedAccounts = expandedAccounts - index
                                         if (editingIndex == index) editingIndex = null
-                                    }
-                                ) { Text("Eliminar") }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Eliminar", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             }
                         }
                     }
