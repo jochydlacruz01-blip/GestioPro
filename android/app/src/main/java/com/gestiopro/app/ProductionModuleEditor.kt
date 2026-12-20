@@ -294,7 +294,7 @@ fun ProductionModuleEditor(
                 }
                 DropdownMenu(expanded = outputMenu, onDismissRequest = { outputMenu = false }) {
                     products.filter { it.active }.forEach { product ->
-                        DropdownMenuItem(text = { Text(product.name, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, onClick = {
+                        DropdownMenuItem(text = { Text(product.name, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }, onClick = {
                             if (ingredients.any { it.productId == product.id }) {
                                 error = "Este producto ya está agregado como ingrediente. Quítalo de la receta antes de seleccionarlo como producto terminado."
                             } else {
@@ -345,7 +345,7 @@ fun ProductionModuleEditor(
                     }
                     DropdownMenu(expanded = ingredientMenu, onDismissRequest = { ingredientMenu = false }) {
                         products.filter { it.active && it.id != outputProductId }.forEach { product ->
-                            DropdownMenuItem(text = { Text("${product.name} · Stock ${product.stockMilliUnits / 1000.0}", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }, onClick = {
+                            DropdownMenuItem(text = { Text("${product.name} · Stock ${product.stockMilliUnits / 1000.0}", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }, onClick = {
                                 ingredientProductId = product.id
                                 ingredientMenu = false
                             })
