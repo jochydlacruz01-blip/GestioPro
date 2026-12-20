@@ -78,6 +78,8 @@ fun FirebaseDemoLicenseCard(
     var busy by remember { mutableStateOf(false) }
     var entitlementStatus by remember { mutableStateOf<String?>(null) }
     var entitlementExpiry by remember { mutableStateOf<String?>(null) }
+    var entitlementIsTrial by remember { mutableStateOf(false) }
+    var entitlementRemainingDays by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var resumeRefresh by remember { mutableStateOf(0) }
@@ -114,7 +116,11 @@ fun FirebaseDemoLicenseCard(
         val status = snapshot.getString("status")
         val expiry = snapshot.getTimestamp("expiresAt")?.toDate()
         val active = isDemoEntitlementActive(status, expiry?.time)
-        entitlementStatus = if (active) "ACTIVE" else status ?: "NOT_ACTIVATED"
+        entitlementIsTrial = snapshot.getString("source") == "FIRST_SIGN_IN_TRIAL"
+        entitlementRemainingDays = if (active && expiry != null) {
+            (((expiry.time - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L).toInt()
+        } else 0
+        entitlementStatus = if (active && entitlementIsTrial) "TRIAL_ACTIVE" else if (active) "ACTIVE" else status ?: "NOT_ACTIVATED"
         entitlementExpiry = if (active && expiry != null) {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(expiry)
         } else null
@@ -126,9 +132,15 @@ fun FirebaseDemoLicenseCard(
         onLicenseActiveChanged(false)
         entitlementStatus = null
         entitlementExpiry = null
+        entitlementIsTrial = false
+        entitlementRemainingDays = 0
         val current = user
         if (configured && current != null) {
             try {
+                FirebaseFunctions.getInstance("us-central1")
+                    .getHttpsCallable("startDemoTrial")
+                    .call(emptyMap<String, Any>())
+                    .awaitFirebaseTask()
                 refreshEntitlement(current.uid)
             } catch (error: Exception) {
                 isError = true
@@ -157,7 +169,7 @@ fun FirebaseDemoLicenseCard(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Cuenta y licencia", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 Text(
-                    "Acceso mediante Google y activación individual gestionada por Firebase. Independiente de Google Play.",
+                    "Al registrarte, Firebase inicia una prueba gratuita de 30 días. Después necesitarás una licencia válida.",
                     color = Color(0xFFBED0E9),
                     fontSize = 12.sp
                 )
@@ -214,13 +226,20 @@ fun FirebaseDemoLicenseCard(
                     fontSize = 12.sp
                 )
                 when (entitlementStatus) {
+                    "TRIAL_ACTIVE" -> {
+                        Text("Prueba gratuita activa · 30 días", color = Color(0xFF75E6B0), fontWeight = FontWeight.Bold)
+                        Text("Días restantes: $entitlementRemainingDays", color = Color.White, fontSize = 13.sp)
+                        if (entitlementExpiry != null) {
+                            Text("La prueba vence: $entitlementExpiry", color = Color(0xFFBED0E9), fontSize = 12.sp)
+                        }
+                    }
                     "ACTIVE" -> {
                         Text("Licencia activa", color = Color(0xFF75E6B0), fontWeight = FontWeight.Bold)
                         if (entitlementExpiry != null) {
                             Text("Válida hasta: ${entitlementExpiry}", color = Color.White, fontSize = 12.sp)
                         }
                     }
-                    "EXPIRED" -> Text("La licencia ha vencido.", color = Color(0xFFFFB27A))
+                    "EXPIRED" -> Text("La prueba gratuita terminó. Para continuar, necesitarás una licencia válida.", color = Color(0xFFFFB27A))
                     "NOT_ACTIVATED" -> Text("Esta cuenta todavía no tiene una licencia activa.", color = Color(0xFFFFD18A))
                     else -> Text("Consultando el estado de la licencia…", color = Color(0xFFBED0E9), fontSize = 12.sp)
                 }
