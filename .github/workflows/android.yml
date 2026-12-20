@@ -279,7 +279,7 @@ jobs:
       - name: Preinstall Android Emulator with retry protection
         shell: bash
         run: |
-          set -euo
+          set -eu
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           if [ -z "${sdk_root}" ] || [ ! -d "${sdk_root}" ]; then
             echo "::error::Android SDK root is unavailable (ANDROID_SDK_ROOT/ANDROID_HOME)."
@@ -386,7 +386,7 @@ jobs:
       - name: Preinstall Android Emulator with retry protection
         shell: bash
         run: |
-          set -euo
+          set -eu
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
           if [ -z "${sdk_root}" ] || [ ! -d "${sdk_root}" ]; then
             echo "::error::Android SDK root is unavailable (ANDROID_SDK_ROOT/ANDROID_HOME)."
