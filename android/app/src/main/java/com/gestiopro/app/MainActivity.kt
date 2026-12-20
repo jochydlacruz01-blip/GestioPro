@@ -6160,7 +6160,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 }
                                             } else {
                                                 LazyColumn(
-                                                    modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(120f, 390f).dp),
                                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     items(filteredProducts, key = { it.id }) { product ->
@@ -6287,7 +6287,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 if (serviceExpanded) {
                                     androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
                                         Surface(
-                                            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                                            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.76f).coerceIn(260f, 620f).dp),
                                             shape = RoundedCornerShape(24.dp),
                                             color = Navy,
                                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
