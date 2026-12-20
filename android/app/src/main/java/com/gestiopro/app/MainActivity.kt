@@ -4348,6 +4348,7 @@ catch (error: Exception) {
                             value = backupPassword,
                             onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("PIN del respaldo (6 caracteres)") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -4356,6 +4357,7 @@ catch (error: Exception) {
                             value = backupPasswordConfirm,
                             onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("Confirmar contraseña") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -4399,6 +4401,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
                             label = { Text("Contraseña del respaldo") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -4748,7 +4751,7 @@ catch (error: Exception) {
             onDismissRequest = { if (!reversing) pendingReversal = null },
             title = { Text("Confirmar reversión", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Se registrará un movimiento compensatorio de ${money(row.creditCents)}. El original permanecerá en el historial y se restaurará el saldo pendiente.")
                     Text("El movimiento también corregirá la caja o el banco según el método del pago original.", color = Muted)
                     OutlinedTextField(
@@ -6114,7 +6117,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (!isSale && productExpanded) {
                                 androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
                                     Surface(
-                                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.76f).coerceIn(260f, 620f).dp),
                                         shape = RoundedCornerShape(24.dp),
                                         color = Navy,
                                         border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
@@ -6157,7 +6160,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                 }
                                             } else {
                                                 LazyColumn(
-                                                    modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(120f, 390f).dp),
                                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
                                                     items(filteredProducts, key = { it.id }) { product ->
@@ -6233,7 +6236,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     textContentColor = Color(0xFFC2D5EE),
                                     title = { Text("Vincular una cita realizada", color = Color.White) },
                                     text = {
-                                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
                                                 "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
                                                 color = Muted, fontSize = 13.sp
@@ -6284,7 +6287,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                 if (serviceExpanded) {
                                     androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
                                         Surface(
-                                            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
+                                            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.76f).coerceIn(260f, 620f).dp),
                                             shape = RoundedCornerShape(24.dp),
                                             color = Navy,
                                             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
@@ -6313,7 +6316,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                                         Text("No se encontraron servicios con ese criterio.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                                     }
                                                 } else {
-                                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(120f, 390f).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         items(filteredServices, key = { it.id }) { service ->
                                                             TextButton(
                                                                 onClick = {
@@ -6836,11 +6839,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Field("Abono inicial (${BusinessCurrency.symbol()})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Spacer(Modifier.height(5.dp))
                                     Text(
                                         "Opcional. Escribe 0 si toda la operación queda a crédito.",
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                                         color = Muted,
-                                        fontSize = 11.sp,
-                                        lineHeight = 15.sp
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
                                     )
                                     val paymentPreview = previewInitialPaymentCents(totalPreview, initialPayment) ?: 0L
                                     Row(
@@ -6951,7 +6956,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
                                     }
                                 } finally { busy = false } }
-                            }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${money(totalPreview)}" else "Guardar compra · ${money(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${money(totalPreview)}" else "Guardar compra · ${money(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }
                 }
                 }
             }
@@ -8117,6 +8122,9 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     val accent = when (label) {
         "Nueva venta", "Ventas" -> Color(0xFF29C7F2)
         "Nueva compra", "Compras" -> Color(0xFFB18CFF)
+        "Servicios" -> Color(0xFFB18CFF)
+        "Agenda" -> Color(0xFF16D9FF)
+        "Producción propia" -> Color(0xFFFF8B62)
         "Reportes" -> Color(0xFF7898FF)
         "Clientes" -> Color(0xFFFFB45C)
         "Proveedores" -> Color(0xFF45D6A4)
@@ -8387,8 +8395,8 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             textContentColor = Color(0xFFC2D5EE),
             title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
             text = {
-                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(serviceName, { serviceName = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre del servicio") }, singleLine = true)
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(serviceName, { serviceName = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre del servicio") }, singleLine = true)
                     Box {
                         OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
                         DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
@@ -8397,10 +8405,10 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
                             }
                         }
                     }
-                    OutlinedTextField(serviceDescription, { serviceDescription = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
-                    OutlinedTextField(servicePrice, { servicePrice = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceCost, { serviceCost = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
-                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(serviceDescription, { serviceDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                 }
             },
             confirmButton = {
@@ -8446,9 +8454,9 @@ private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged
             textContentColor = Color(0xFFC2D5EE),
             title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
             text = {
-                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(categoryName, { categoryName = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre de categoría") }, singleLine = true)
-                    OutlinedTextField(categoryDescription, { categoryDescription = it }, shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción (opcional)") }, minLines = 2)
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(categoryName, { categoryName = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre de categoría") }, singleLine = true)
+                    OutlinedTextField(categoryDescription, { categoryDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción (opcional)") }, minLines = 2)
                 }
             },
             confirmButton = {
@@ -8670,9 +8678,18 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, show
                         ) {
                             Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(21.dp))
                         }
-                        Text(label, color = if (active) Color.White else Color(0xFFD7E5F6), fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(
+                            label,
+                            modifier = Modifier.weight(1f),
+                            color = if (active) Color.White else Color(0xFFD7E5F6),
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            softWrap = true,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
                         if (active) {
-                            Spacer(Modifier.weight(1f))
                             Box(Modifier.size(6.dp).background(sectionAccentColor(destination), androidx.compose.foundation.shape.CircleShape))
                         }
                     }
@@ -8874,7 +8891,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -8886,7 +8903,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
