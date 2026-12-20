@@ -276,6 +276,27 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           sudo chmod 0666 /dev/kvm
           ls -l /dev/kvm
+      - name: Preinstall Android Emulator with retry protection
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager_bin="$(command -v sdkmanager)"
+          emulator_dir="${ANDROID_HOME}/emulator"
+          for attempt in 1 2 3; do
+            echo "Installing Android Emulator (attempt ${attempt}/3)."
+            if yes | "${sdkmanager_bin}" --licenses >/dev/null && "${sdkmanager_bin}" --install emulator --channel=0; then
+              if [ -x "${emulator_dir}/emulator" ]; then
+                "${emulator_dir}/emulator" -version
+                echo "Android Emulator package is ready; the test action will reuse it."
+                exit 0
+              fi
+            fi
+            echo "::warning::Android Emulator installation attempt ${attempt} failed; clearing incomplete SDK download state."
+            rm -rf "${ANDROID_HOME}/.temp" "${emulator_dir}"
+            sleep 10
+          done
+          echo "::error::Android Emulator could not be installed after three attempts."
+          exit 1
       - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -343,6 +364,27 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sudo chmod 0666 /dev/kvm
+      - name: Preinstall Android Emulator with retry protection
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager_bin="$(command -v sdkmanager)"
+          emulator_dir="${ANDROID_HOME}/emulator"
+          for attempt in 1 2 3; do
+            echo "Installing Android Emulator (attempt ${attempt}/3)."
+            if yes | "${sdkmanager_bin}" --licenses >/dev/null && "${sdkmanager_bin}" --install emulator --channel=0; then
+              if [ -x "${emulator_dir}/emulator" ]; then
+                "${emulator_dir}/emulator" -version
+                echo "Android Emulator package is ready; the test action will reuse it."
+                exit 0
+              fi
+            fi
+            echo "::warning::Android Emulator installation attempt ${attempt} failed; clearing incomplete SDK download state."
+            rm -rf "${ANDROID_HOME}/.temp" "${emulator_dir}"
+            sleep 10
+          done
+          echo "::error::Android Emulator could not be installed after three attempts."
+          exit 1
       - name: Execute instrumented tests on Android 15 16 KB emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
