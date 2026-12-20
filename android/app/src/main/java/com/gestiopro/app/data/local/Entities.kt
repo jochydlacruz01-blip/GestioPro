@@ -424,6 +424,17 @@ data class BankOpeningBalanceEntity(
     val createdAt: String
 )
 
+@Entity(tableName = "cash_bank_transfers", indices = [Index("occurredAt")])
+data class CashBankTransferEntity(
+    @PrimaryKey val id: String,
+    /** CASH_TO_BANK moves cash into the bank; BANK_TO_CASH moves bank funds into cash. */
+    val direction: String,
+    val amountCents: Long,
+    val occurredAt: String,
+    val note: String,
+    val createdAt: String
+)
+
 @Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
 data class ExpenseEntity(
     @PrimaryKey val id: String,
