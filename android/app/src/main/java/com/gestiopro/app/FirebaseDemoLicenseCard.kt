@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.credentials.CredentialManager
 import com.gestiopro.app.auth.FirebaseGoogleAuthenticator
 import com.google.firebase.FirebaseApp
@@ -54,7 +56,11 @@ import kotlin.coroutines.resumeWithException
 
 /** Firebase-only Demo identity and one-time license activation. */
 @Composable
-fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
+fun FirebaseDemoLicenseCard(
+    modifier: Modifier = Modifier,
+    showUi: Boolean = true,
+    onLicenseActiveChanged: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val activity = remember(context) { context.findActivity() }
@@ -74,6 +80,20 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
     var entitlementExpiry by remember { mutableStateOf<String?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+    var resumeRefresh by remember { mutableStateOf(0) }
+
+    DisposableEffect(activity) {
+        val owner = activity
+        if (owner == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) resumeRefresh++
+            }
+            owner.lifecycle.addObserver(observer)
+            onDispose { owner.lifecycle.removeObserver(observer) }
+        }
+    }
 
     DisposableEffect(auth) {
         if (auth == null) {
@@ -89,7 +109,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
         val snapshot = FirebaseFirestore.getInstance()
             .collection("demoEntitlements")
             .document(uid)
-            .get()
+            .get(com.google.firebase.firestore.Source.SERVER)
             .awaitFirebaseTask()
         val status = snapshot.getString("status")
         val expiry = snapshot.getTimestamp("expiresAt")?.toDate()
@@ -99,9 +119,11 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(expiry)
         } else null
         if (!active && status == "ACTIVE") entitlementStatus = "EXPIRED"
+        onLicenseActiveChanged(active)
     }
 
-    LaunchedEffect(user?.uid, configured) {
+    LaunchedEffect(user?.uid, configured, resumeRefresh) {
+        onLicenseActiveChanged(false)
         entitlementStatus = null
         entitlementExpiry = null
         val current = user
@@ -111,11 +133,14 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
             } catch (error: Exception) {
                 isError = true
                 feedback = error.message ?: "No se pudo consultar el estado de la licencia."
+                onLicenseActiveChanged(false)
             }
+        } else {
+            onLicenseActiveChanged(false)
         }
     }
 
-    Card(
+    if (showUi) Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1B35)),
@@ -262,6 +287,7 @@ fun FirebaseDemoLicenseCard(modifier: Modifier = Modifier) {
                 TextButton(
                     onClick = {
                         auth.signOut()
+                        onLicenseActiveChanged(false)
                         entitlementStatus = null
                         entitlementExpiry = null
                         feedback = "Sesión cerrada."
