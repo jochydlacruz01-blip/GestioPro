@@ -126,6 +126,10 @@ class GestionProDaoInstrumentedTest {
         assertEquals(20_000L, bankRows.sumOf { it.impactCents })
         assertEquals(2, cashRows.size)
         assertEquals(2, bankRows.size)
+        assertEquals(0L, report.salesCents)
+        assertEquals(0L, report.purchasesCents)
+        assertEquals(0L, report.expensesCents)
+        assertEquals(0L, report.refundsCents)
         assertEquals(0L, report.cashCollectionsCents)
         assertEquals(0L, report.cashSupplierPaymentsCents)
         assertEquals(0L, report.cashExpensesCents)
@@ -141,6 +145,12 @@ class GestionProDaoInstrumentedTest {
             dao.recordCashBankTransfer(CashBankTransferEntity(
                 id = "invalid-cash-bank-transfer", direction = "CASH_TO_BANK",
                 amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp
+            ))
+        }.isFailure)
+        assertTrue(runCatching {
+            dao.recordCashBankTransfer(CashBankTransferEntity(
+                id = "invalid-transfer-direction", direction = "OTHER",
+                amountCents = 1_000L, occurredAt = timestamp, note = "", createdAt = timestamp
             ))
         }.isFailure)
     }
