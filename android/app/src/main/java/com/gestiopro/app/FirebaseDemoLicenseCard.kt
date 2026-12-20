@@ -83,7 +83,7 @@ fun FirebaseDemoLicenseCard(
     var resumeRefresh by remember { mutableStateOf(0) }
 
     DisposableEffect(activity) {
-        val owner = activity
+        val owner = activity as? androidx.lifecycle.LifecycleOwner
         if (owner == null) {
             onDispose { }
         } else {
