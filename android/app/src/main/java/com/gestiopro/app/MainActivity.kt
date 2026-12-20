@@ -6835,7 +6835,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Field("Abono inicial (${BusinessCurrency.symbol()})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Text(
+                                        "Opcional. Escribe 0 si toda la operación queda a crédito.",
+                                        color = Muted,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp
+                                    )
                                     val paymentPreview = previewInitialPaymentCents(totalPreview, initialPayment) ?: 0L
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
