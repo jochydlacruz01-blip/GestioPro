@@ -402,7 +402,7 @@ private fun SettingsModeOption(
     ) {
         androidx.compose.material3.RadioButton(
             selected = selected,
-            onClick = onClick,
+            onClick = null,
             colors = RadioButtonDefaults.colors(
                 selectedColor = Color(0xFF08DFFF),
                 unselectedColor = Color(0xFF8098B8)
@@ -436,7 +436,7 @@ private fun SettingsPresetOption(
     ) {
         androidx.compose.material3.RadioButton(
             selected = selected,
-            onClick = onClick,
+            onClick = null,
             colors = RadioButtonDefaults.colors(
                 selectedColor = Color(0xFF08DFFF),
                 unselectedColor = Color(0xFF8098B8)
