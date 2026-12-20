@@ -4348,6 +4348,7 @@ catch (error: Exception) {
                             value = backupPassword,
                             onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("PIN del respaldo (6 caracteres)") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -4356,6 +4357,7 @@ catch (error: Exception) {
                             value = backupPasswordConfirm,
                             onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("Confirmar contraseña") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -4399,6 +4401,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
                             label = { Text("Contraseña del respaldo") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -4748,7 +4751,7 @@ catch (error: Exception) {
             onDismissRequest = { if (!reversing) pendingReversal = null },
             title = { Text("Confirmar reversión", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Se registrará un movimiento compensatorio de ${money(row.creditCents)}. El original permanecerá en el historial y se restaurará el saldo pendiente.")
                     Text("El movimiento también corregirá la caja o el banco según el método del pago original.", color = Muted)
                     OutlinedTextField(
