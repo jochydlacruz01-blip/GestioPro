@@ -107,24 +107,28 @@ fun FirebaseDemoLicenseCard(
         }
     }
 
-    suspend fun refreshEntitlement(uid: String) {
+    suspend fun refreshEntitlement(uid: String, serverResult: Map<*, *>) {
         val snapshot = FirebaseFirestore.getInstance()
             .collection("demoEntitlements")
             .document(uid)
             .get(com.google.firebase.firestore.Source.SERVER)
             .awaitFirebaseTask()
-        val status = snapshot.getString("status")
         val expiry = snapshot.getTimestamp("expiresAt")?.toDate()
-        val active = isDemoEntitlementActive(status, expiry?.time)
+        // The callable evaluates expiry using Firebase server time. Never use the device clock
+        // to decide whether the local application gate may open.
+        val serverStatus = serverResult["status"] as? String
+        val active = serverStatus == "ACTIVE"
         entitlementIsTrial = snapshot.getString("source") == "FIRST_SIGN_IN_TRIAL"
-        entitlementRemainingDays = if (active && expiry != null) {
-            (((expiry.time - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L).toInt()
+        entitlementRemainingDays = if (active) {
+            (serverResult["remainingDays"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
         } else 0
-        entitlementStatus = if (active && entitlementIsTrial) "TRIAL_ACTIVE" else if (active) "ACTIVE" else status ?: "NOT_ACTIVATED"
+        entitlementStatus = if (active && entitlementIsTrial) "TRIAL_ACTIVE"
+            else if (active) "ACTIVE"
+            else if (serverStatus == "EXPIRED") "EXPIRED"
+            else "NOT_ACTIVATED"
         entitlementExpiry = if (active && expiry != null) {
             SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(expiry)
         } else null
-        if (!active && status == "ACTIVE") entitlementStatus = "EXPIRED"
         onLicenseActiveChanged(active)
     }
 
@@ -137,11 +141,13 @@ fun FirebaseDemoLicenseCard(
         val current = user
         if (configured && current != null) {
             try {
-                FirebaseFunctions.getInstance("us-central1")
+                val response = FirebaseFunctions.getInstance("us-central1")
                     .getHttpsCallable("startDemoTrial")
                     .call(emptyMap<String, Any>())
                     .awaitFirebaseTask()
-                refreshEntitlement(current.uid)
+                val serverResult = response.data as? Map<*, *>
+                    ?: error("Firebase devolvió un estado de licencia no válido.")
+                refreshEntitlement(current.uid, serverResult)
             } catch (error: Exception) {
                 isError = true
                 feedback = error.message ?: "No se pudo consultar el estado de la licencia."
@@ -278,7 +284,7 @@ fun FirebaseDemoLicenseCard(
                                 if (data?.get("status") != "ACTIVE") {
                                     error("Firebase no confirmó una licencia activa.")
                                 }
-                                refreshEntitlement(user!!.uid)
+                                refreshEntitlement(user!!.uid, data)
                                 licenseCode = ""
                                 isError = false
                                 feedback = if (data?.get("alreadyActivated") == true) {
