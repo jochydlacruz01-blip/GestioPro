@@ -2,7 +2,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { hashLicenseCode } = require("./license-code");
-const { isEntitlementActive, resolveFirstSignInTrial } = require("./license-policy");
+const { isEntitlementActive, isSameRedeemedLicense, resolveFirstSignInTrial } = require("./license-policy");
 
 initializeApp();
 
@@ -116,16 +116,21 @@ exports.activateDemoLicense = onCall(
         if (license.status === "REDEEMED") {
           if (license.redeemedBy === uid && entitlementSnapshot.exists) {
             const existing = entitlementSnapshot.data();
-            if (!isEntitlementActive(existing, Date.now())) {
+            if (
+              !isEntitlementActive(existing, Date.now()) ||
+              !isSameRedeemedLicense(existing, codeHash)
+            ) {
               throw new HttpsError(
                 "failed-precondition",
-                "La licencia de esta cuenta ya venció o dejó de estar activa."
+                "El código ya fue canjeado, pero la licencia asociada ya no está activa."
               );
             }
+            const existingExpiryMillis = existing.expiresAt.toMillis();
+            const existingExpiry = Timestamp.fromMillis(existingExpiryMillis);
             return {
               status: "ACTIVE",
-              expiresAt: existing.expiresAt.toDate().toISOString(),
-              remainingDays: remainingWholeDays(existing.expiresAt.toMillis()),
+              expiresAt: existingExpiry.toDate().toISOString(),
+              remainingDays: remainingWholeDays(existingExpiryMillis),
               durationDays: Number.isInteger(existing.durationDays) ? existing.durationDays : null,
               source: existing.source || "UNKNOWN",
               alreadyActivated: true
@@ -166,6 +171,7 @@ exports.activateDemoLicense = onCall(
           expiresAt,
           durationDays,
           source: "FIREBASE_DEMO_CODE",
+          redeemedCodeHash: codeHash,
           updatedAt: FieldValue.serverTimestamp()
         });
 
