@@ -4,15 +4,15 @@ This Firebase project area is deliberately separate from the Google Play subscri
 
 ## What is implemented here
 
-- Callable Firebase Function `activateDemoLicense`, requiring a Firebase Authentication user.
+- Callable Firebase Functions `startDemoTrial` and `activateDemoLicense`, both requiring a Firebase Authentication user. The first sign-in trial is created once for exactly 30 server-calculated days; an existing expired, revoked, or malformed entitlement never restarts it.
 - One-time activation codes with 128 bits of random entropy. Only SHA-256 digests are stored in Firestore.
-- Atomic redemption: a code can be consumed by one Firebase UID only.
+- Atomic redemption: a code can be consumed by one Firebase UID only. Replays are accepted only for the same still-active entitlement originally created by that exact code hash; a code cannot be used to revive or impersonate a different entitlement.
 - Server-managed entitlement records with an explicit activation time and expiry.
 - Firestore rules that allow a signed-in user to read only their own entitlement and deny all client writes to license and entitlement data.
 - Android Google Credential Manager sign-in, activation UI, and an application-wide gate that blocks business database initialization until the signed-in Firebase UID has a server-verified active entitlement.
 - Android Firebase App Check initialization using the Play Integrity provider for release builds.
 - Mandatory server-source entitlement revalidation whenever the app returns to the foreground; a failed or unavailable verification closes the gate.
-- Backend unit tests for code normalization, hashing, generation, and fail-closed entitlement-expiry decisions.
+- Backend unit tests for code normalization, hashing, generation, fail-closed entitlement-expiry decisions, 30-day first-sign-in trial behavior, and redeemed-code ownership/replay checks.
 
 ## Important release gate
 
@@ -48,7 +48,7 @@ The first argument is the license duration in days; the second is how long the u
 ## Remaining verification before release
 
 1. Register the Android app and Play Integrity provider in Firebase Console, verify App Check tokens from a genuine signed installation, then enable `ENFORCE_APP_CHECK=true`. The Android provider initialization is implemented; Console registration and enforcement remain pending.
-2. Run Android CI and test Google sign-in, valid/invalid/reused/expired codes, UID ownership, expiry while backgrounded, offline behavior, sign-out, reinstall, and restore behavior.
+2. Register both Android application IDs (`com.gestiopro.app.sandbox` for QA and `com.gestiopro.app` for Release) in the same Firebase project, then update the protected CI `google-services.json` secret so both clients are present. Run Android CI and test Google sign-in, valid/invalid/reused/expired codes, UID ownership, expiry while backgrounded, offline behavior, sign-out, reinstall, and restore behavior.
 3. Confirm the exact Firebase project ID and Android package/OAuth configuration for the intended release application.
 4. Deploy rules and Functions only after explicit deployment authorization and successful tests.
 
