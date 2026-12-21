@@ -8,6 +8,16 @@ function isEntitlementActive(entitlement, nowMillis = Date.now()) {
   return Number.isFinite(expiryMillis) && expiryMillis > nowMillis;
 }
 
+function isSameRedeemedLicense(entitlement, codeHash) {
+  return Boolean(
+    entitlement &&
+    entitlement.status === "ACTIVE" &&
+    entitlement.source === "FIREBASE_DEMO_CODE" &&
+    typeof codeHash === "string" &&
+    entitlement.redeemedCodeHash === codeHash
+  );
+}
+
 function resolveFirstSignInTrial(existing, nowMillis = Date.now()) {
   if (existing) {
     if (isEntitlementActive(existing, nowMillis)) {
@@ -24,4 +34,4 @@ function resolveFirstSignInTrial(existing, nowMillis = Date.now()) {
   };
 }
 
-module.exports = { isEntitlementActive, resolveFirstSignInTrial };
+module.exports = { isEntitlementActive, isSameRedeemedLicense, resolveFirstSignInTrial };
