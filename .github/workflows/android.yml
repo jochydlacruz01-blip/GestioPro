@@ -135,7 +135,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
       - name: Require stable QA signing for Firebase Demo APK
-        if: github.ref == 'refs/heads/firebase/demo-hardening'
+        if: github.ref == 'refs/heads/firebase/demo-hardening' || github.head_ref == 'firebase/demo-hardening'
         run: |
           set -euo pipefail
           missing=0
@@ -150,7 +150,7 @@ jobs:
             exit 1
           fi
       - name: Prepare stable QA signing key
-        if: (github.ref == 'refs/heads/demo-estable' || github.ref == 'refs/heads/firebase/demo-hardening') && env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != ''
+        if: (github.ref == 'refs/heads/demo-estable' || github.head_ref == 'demo-estable' || github.ref == 'refs/heads/firebase/demo-hardening' || github.head_ref == 'firebase/demo-hardening') && env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != ''
         run: |
           set -euo pipefail
           if [ -z "${QA_KEYSTORE_BASE64:-}" ] || [ -z "${QA_KEYSTORE_PASSWORD:-}" ] || [ -z "${QA_KEY_ALIAS:-}" ] || [ -z "${QA_KEY_PASSWORD:-}" ]; then
@@ -283,7 +283,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload signed debug APK for internal testing
-        if: (github.ref != 'refs/heads/demo-estable' && github.ref != 'refs/heads/firebase/demo-hardening') || (env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != '')
+        if: ((github.ref != 'refs/heads/demo-estable' && github.head_ref != 'demo-estable') && (github.ref != 'refs/heads/firebase/demo-hardening' && github.head_ref != 'firebase/demo-hardening')) || (env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != '')
         uses: actions/upload-artifact@v4
         with:
           name: gestiopro-android-debug
