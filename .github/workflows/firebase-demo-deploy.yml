@@ -1,0 +1,45 @@
+name: Deploy PrimordiaSyn Demo Firebase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-demo:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout isolated Demo branch
+        uses: actions/checkout@v4
+        with:
+          ref: firebase/demo-hardening
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Authenticate to the Demo Firebase project
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_DEMO_SERVICE_ACCOUNT_JSON }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Install Demo Functions dependencies
+        working-directory: firebase/demo/functions
+        run: npm ci
+
+      - name: Run Demo Functions checks
+        working-directory: firebase/demo/functions
+        run: |
+          npm run lint
+          npm test
+
+      - name: Deploy only Demo Firestore rules and Functions
+        working-directory: firebase/demo
+        env:
+          FIREBASE_PROJECT_ID: primordiasyn
+        run: firebase deploy --only firestore:rules,functions --project "$FIREBASE_PROJECT_ID" --non-interactive
