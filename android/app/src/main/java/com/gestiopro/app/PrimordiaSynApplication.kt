@@ -10,6 +10,7 @@ import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderF
  * Debug builds use the debug provider for controlled development;
  * release builds use Play Integrity. Server enforcement stays disabled
  * until the app and provider are registered in Firebase Console.
+ * Debug/test installations also use this provider while enforcement remains disabled.
  */
 class PrimordiaSynApplication : Application() {
     override fun onCreate() {
