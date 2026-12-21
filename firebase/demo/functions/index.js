@@ -36,6 +36,8 @@ exports.startDemoTrial = onCall(
             status: "ACTIVE",
             expiresAt: Timestamp.fromMillis(decision.expiresAtMillis).toDate().toISOString(),
             remainingDays: remainingWholeDays(decision.expiresAtMillis),
+            durationDays: Number.isInteger(existing.durationDays) ? existing.durationDays : null,
+            source: existing.source || "UNKNOWN",
             trialStarted: false
           };
         }
@@ -64,7 +66,8 @@ exports.startDemoTrial = onCall(
           expiresAt: expiresAt.toDate().toISOString(),
           remainingDays: remainingWholeDays(decision.expiresAtMillis),
           trialStarted: true,
-          durationDays: 30
+          durationDays: 30,
+          source: "FIRST_SIGN_IN_TRIAL"
         };
       });
     } catch (error) {
@@ -120,6 +123,8 @@ exports.activateDemoLicense = onCall(
               status: "ACTIVE",
               expiresAt: existing.expiresAt.toDate().toISOString(),
               remainingDays: remainingWholeDays(existing.expiresAt.toMillis()),
+              durationDays: Number.isInteger(existing.durationDays) ? existing.durationDays : null,
+              source: existing.source || "UNKNOWN",
               alreadyActivated: true
             };
           }
@@ -156,6 +161,7 @@ exports.activateDemoLicense = onCall(
           status: "ACTIVE",
           activatedAt: FieldValue.serverTimestamp(),
           expiresAt,
+          durationDays,
           source: "FIREBASE_DEMO_CODE",
           updatedAt: FieldValue.serverTimestamp()
         });
@@ -164,6 +170,8 @@ exports.activateDemoLicense = onCall(
           status: "ACTIVE",
           expiresAt: expiresAt.toDate().toISOString(),
           remainingDays: remainingWholeDays(expiresAt.toMillis()),
+          durationDays,
+          source: "FIREBASE_DEMO_CODE",
           alreadyActivated: false
         };
       });
