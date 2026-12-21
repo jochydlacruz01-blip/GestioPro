@@ -10,6 +10,7 @@ This Firebase project area is deliberately separate from the Google Play subscri
 - Server-managed entitlement records with an explicit activation time and expiry.
 - Firestore rules that allow a signed-in user to read only their own entitlement and deny all client writes to license and entitlement data.
 - Android Google Credential Manager sign-in, activation UI, and an application-wide gate that blocks business database initialization until the signed-in Firebase UID has a server-verified active entitlement.
+- Android Firebase App Check initialization using the Play Integrity provider for release builds.
 - Mandatory server-source entitlement revalidation whenever the app returns to the foreground; a failed or unavailable verification closes the gate.
 - Backend unit tests for code normalization, hashing, generation, and fail-closed entitlement-expiry decisions.
 
@@ -46,7 +47,7 @@ The first argument is the license duration in days; the second is how long the u
 
 ## Remaining verification before release
 
-1. Integrate Firebase App Check on Android, register the app and provider in Firebase Console, then enable `ENFORCE_APP_CHECK=true`.
+1. Register the Android app and Play Integrity provider in Firebase Console, verify App Check tokens from a genuine signed installation, then enable `ENFORCE_APP_CHECK=true`. The Android provider initialization is implemented; Console registration and enforcement remain pending.
 2. Run Android CI and test Google sign-in, valid/invalid/reused/expired codes, UID ownership, expiry while backgrounded, offline behavior, sign-out, reinstall, and restore behavior.
 3. Confirm the exact Firebase project ID and Android package/OAuth configuration for the intended release application.
 4. Deploy rules and Functions only after explicit deployment authorization and successful tests.
