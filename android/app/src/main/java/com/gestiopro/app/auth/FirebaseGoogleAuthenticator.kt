@@ -4,7 +4,9 @@ import android.app.Activity
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.CustomCredential
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -31,20 +33,37 @@ class FirebaseGoogleAuthenticator(
     ): FirebaseUser {
         require(serverClientId.isNotBlank()) { "Google server client ID is not configured." }
 
-        val googleOption = GetGoogleIdOption.Builder()
+        // First try the account chooser flow. Do not restrict it to accounts that
+        // previously authorized this app: first-time Demo registration must work.
+        val accountChooserOption = GetGoogleIdOption.Builder()
             .setServerClientId(serverClientId)
             .setFilterByAuthorizedAccounts(false)
             .setAutoSelectEnabled(false)
             .build()
-
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleOption)
+        val accountChooserRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(accountChooserOption)
             .build()
 
-        val credential = credentialManager.getCredential(
-            context = activity,
-            request = request
-        ).credential
+        // Some devices/providers return NoCredentialException for the account
+        // chooser even when a Google account exists on the device. Fall back to
+        // Google's explicit sign-in flow so the user can choose/add an account.
+        val credential = try {
+            credentialManager.getCredential(
+                context = activity,
+                request = accountChooserRequest
+            ).credential
+        } catch (_: NoCredentialException) {
+            val explicitSignInOption = GetSignInWithGoogleOption.Builder()
+                .setServerClientId(serverClientId)
+                .build()
+            val explicitSignInRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(explicitSignInOption)
+                .build()
+            credentialManager.getCredential(
+                context = activity,
+                request = explicitSignInRequest
+            ).credential
+        }
 
         if (credential !is CustomCredential ||
             credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
