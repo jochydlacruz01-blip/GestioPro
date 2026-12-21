@@ -2,6 +2,9 @@ name: Deploy PrimordiaSyn Demo Firebase
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'primordiasyn-demo-deploy-*'
 
 permissions:
   contents: read
@@ -21,9 +24,12 @@ jobs:
           node-version: 22
 
       - name: Authenticate to the Demo Firebase project
+        id: auth
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_DEMO_SERVICE_ACCOUNT_JSON }}
+          create_credentials_file: true
+          export_environment_variables: true
 
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
@@ -42,4 +48,5 @@ jobs:
         working-directory: firebase/demo
         env:
           FIREBASE_PROJECT_ID: primordiasyn
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
         run: firebase deploy --only firestore:rules,functions --project "$FIREBASE_PROJECT_ID" --non-interactive
