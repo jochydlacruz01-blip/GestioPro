@@ -79,6 +79,7 @@ fun FirebaseDemoLicenseCard(
     var entitlementStatus by remember { mutableStateOf<String?>(null) }
     var entitlementExpiry by remember { mutableStateOf<String?>(null) }
     var entitlementIsTrial by remember { mutableStateOf(false) }
+    var entitlementDurationDays by remember { mutableStateOf<Int?>(null) }
     var entitlementRemainingDays by remember { mutableStateOf(0) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
@@ -118,7 +119,10 @@ fun FirebaseDemoLicenseCard(
         // to decide whether the local application gate may open.
         val serverStatus = serverResult["status"] as? String
         val active = serverStatus == "ACTIVE"
-        entitlementIsTrial = snapshot.getString("source") == "FIRST_SIGN_IN_TRIAL"
+        entitlementIsTrial = serverResult["source"] == "FIRST_SIGN_IN_TRIAL" ||
+            snapshot.getString("source") == "FIRST_SIGN_IN_TRIAL"
+        entitlementDurationDays = (serverResult["durationDays"] as? Number)?.toInt()
+            ?: snapshot.getLong("durationDays")?.toInt()
         entitlementRemainingDays = if (active) {
             (serverResult["remainingDays"] as? Number)?.toInt()?.coerceAtLeast(0) ?: 0
         } else 0
@@ -137,6 +141,7 @@ fun FirebaseDemoLicenseCard(
         entitlementStatus = null
         entitlementExpiry = null
         entitlementIsTrial = false
+        entitlementDurationDays = null
         entitlementRemainingDays = 0
         val current = user
         if (configured && current != null) {
@@ -233,7 +238,11 @@ fun FirebaseDemoLicenseCard(
                 )
                 when (entitlementStatus) {
                     "TRIAL_ACTIVE" -> {
-                        Text("Prueba gratuita activa · 30 días", color = Color(0xFF75E6B0), fontWeight = FontWeight.Bold)
+                        Text(
+                            "Prueba gratuita activa · ${entitlementDurationDays ?: 30} días",
+                            color = Color(0xFF75E6B0),
+                            fontWeight = FontWeight.Bold
+                        )
                         Text("Días restantes: $entitlementRemainingDays", color = Color.White, fontSize = 13.sp)
                         if (entitlementExpiry != null) {
                             Text("La prueba vence: $entitlementExpiry", color = Color(0xFFBED0E9), fontSize = 12.sp)
