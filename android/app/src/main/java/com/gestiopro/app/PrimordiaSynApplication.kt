@@ -6,11 +6,10 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 
 /**
- * Installs App Check before Firebase callable requests are made.
- * Debug builds use the debug provider for controlled development;
- * release builds use Play Integrity. Server enforcement stays disabled
- * until the app and provider are registered in Firebase Console.
- * Debug/test installations also use this provider while enforcement remains disabled.
+ * Installs the Play Integrity App Check provider before Firebase callable requests.
+ * Enforcement stays disabled until the Android app and provider are registered
+ * and verified in Firebase Console. Debug/sideloaded builds may not receive
+ * Play Integrity tokens; they remain usable while server enforcement is disabled.
  */
 class PrimordiaSynApplication : Application() {
     override fun onCreate() {
