@@ -1,6 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isEntitlementActive, resolveFirstSignInTrial } = require("../license-policy");
+const {
+  isEntitlementActive,
+  isSameRedeemedLicense,
+  resolveFirstSignInTrial
+} = require("../license-policy");
 
 const timestamp = (millis) => ({ toMillis: () => millis });
 
@@ -20,6 +24,30 @@ test("accepts only an ACTIVE entitlement whose expiry is in the future", () => {
   assert.equal(isEntitlementActive({ status: "ACTIVE", expiresAt: timestamp(1001) }, 1000), true);
   assert.equal(isEntitlementActive({ status: "ACTIVE", expiresAt: timestamp(1000) }, 1000), false);
   assert.equal(isEntitlementActive({ status: "ACTIVE", expiresAt: timestamp(999) }, 1000), false);
+});
+
+test("a redeemed code replay matches only its own active commercial entitlement", () => {
+  const codeHash = "a".repeat(64);
+  assert.equal(isSameRedeemedLicense({
+    status: "ACTIVE",
+    source: "FIREBASE_DEMO_CODE",
+    redeemedCodeHash: codeHash
+  }, codeHash), true);
+  assert.equal(isSameRedeemedLicense({
+    status: "ACTIVE",
+    source: "FIRST_SIGN_IN_TRIAL",
+    redeemedCodeHash: codeHash
+  }, codeHash), false);
+  assert.equal(isSameRedeemedLicense({
+    status: "ACTIVE",
+    source: "FIREBASE_DEMO_CODE",
+    redeemedCodeHash: "b".repeat(64)
+  }, codeHash), false);
+  assert.equal(isSameRedeemedLicense({
+    status: "REVOKED",
+    source: "FIREBASE_DEMO_CODE",
+    redeemedCodeHash: codeHash
+  }, codeHash), false);
 });
 
 test("creates a first-sign-in trial with exactly 30 days from server time", () => {
