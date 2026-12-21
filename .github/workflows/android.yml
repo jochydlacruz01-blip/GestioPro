@@ -53,11 +53,18 @@ jobs:
               client.get("client_info", {}).get("android_client_info", {}).get("package_name")
               for client in config.get("client", [])
           ]
-          if not config.get("project_info", {}).get("project_id"):
-              raise SystemExit("Firebase google-services.json has no project_id")
-          if "com.gestiopro.app.sandbox" not in packages:
-              raise SystemExit("Firebase config must contain the Android app com.gestiopro.app.sandbox")
-          print("Firebase Demo Android configuration validated for com.gestiopro.app.sandbox.")
+          project_id = config.get("project_info", {}).get("project_id")
+          if project_id != "primordiasyn":
+              raise SystemExit(f"Firebase config must target project primordiasyn, got: {project_id!r}")
+          required_packages = {"com.gestiopro.app.sandbox", "com.gestiopro.app"}
+          missing = sorted(required_packages.difference(packages))
+          if missing:
+              raise SystemExit(
+                  "Firebase config must contain both Android clients "
+                  "(com.gestiopro.app.sandbox and com.gestiopro.app); missing: "
+                  + ", ".join(missing)
+              )
+          print("Firebase Demo Android configuration validated for project primordiasyn and both QA/Release package IDs.")
           PY
       - name: Set up JDK 17
         uses: actions/setup-java@v4
