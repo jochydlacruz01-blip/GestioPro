@@ -8,6 +8,9 @@ initializeApp();
 
 const db = getFirestore();
 const REGION = "us-central1";
+const DAY_MILLIS = 24 * 60 * 60 * 1000;
+const remainingWholeDays = (expiresAtMillis, nowMillis = Date.now()) =>
+  Math.max(0, Math.ceil((expiresAtMillis - nowMillis) / DAY_MILLIS));
 
 exports.startDemoTrial = onCall(
   {
@@ -32,6 +35,7 @@ exports.startDemoTrial = onCall(
           return {
             status: "ACTIVE",
             expiresAt: Timestamp.fromMillis(decision.expiresAtMillis).toDate().toISOString(),
+            remainingDays: remainingWholeDays(decision.expiresAtMillis),
             trialStarted: false
           };
         }
@@ -58,6 +62,7 @@ exports.startDemoTrial = onCall(
         return {
           status: "ACTIVE",
           expiresAt: expiresAt.toDate().toISOString(),
+          remainingDays: remainingWholeDays(decision.expiresAtMillis),
           trialStarted: true,
           durationDays: 30
         };
@@ -114,6 +119,7 @@ exports.activateDemoLicense = onCall(
             return {
               status: "ACTIVE",
               expiresAt: existing.expiresAt.toDate().toISOString(),
+              remainingDays: remainingWholeDays(existing.expiresAt.toMillis()),
               alreadyActivated: true
             };
           }
@@ -157,6 +163,7 @@ exports.activateDemoLicense = onCall(
         return {
           status: "ACTIVE",
           expiresAt: expiresAt.toDate().toISOString(),
+          remainingDays: remainingWholeDays(expiresAt.toMillis()),
           alreadyActivated: false
         };
       });
