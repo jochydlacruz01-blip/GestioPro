@@ -254,7 +254,14 @@ fun FirebaseDemoLicenseCard(
                             Text("Válida hasta: ${entitlementExpiry}", color = Color.White, fontSize = 12.sp)
                         }
                     }
-                    "EXPIRED" -> Text("La prueba gratuita terminó. Para continuar, necesitarás una licencia válida.", color = Color(0xFFFFB27A))
+                    "EXPIRED" -> Text(
+                        if (entitlementIsTrial) {
+                            "La prueba gratuita terminó. Para continuar, necesitarás una licencia válida."
+                        } else {
+                            "La licencia venció o dejó de estar activa. Para continuar, activa una licencia válida."
+                        },
+                        color = Color(0xFFFFB27A)
+                    )
                     "NOT_ACTIVATED" -> Text("Esta cuenta todavía no tiene una licencia activa.", color = Color(0xFFFFD18A))
                     else -> Text("Consultando el estado de la licencia…", color = Color(0xFFBED0E9), fontSize = 12.sp)
                 }
