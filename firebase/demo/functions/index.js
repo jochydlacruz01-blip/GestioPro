@@ -43,8 +43,11 @@ exports.startDemoTrial = onCall(
         }
 
         if (decision.kind === "BLOCKED") {
+          const expired = Boolean(existing && existing.status === "ACTIVE");
           return {
-            status: existing && existing.status === "ACTIVE" ? "EXPIRED" : "INACTIVE",
+            status: expired ? "EXPIRED" : "INACTIVE",
+            source: existing && typeof existing.source === "string" ? existing.source : "UNKNOWN",
+            durationDays: existing && Number.isInteger(existing.durationDays) ? existing.durationDays : null,
             trialStarted: false
           };
         }
