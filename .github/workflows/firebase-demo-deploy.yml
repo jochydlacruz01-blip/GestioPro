@@ -30,7 +30,7 @@ jobs:
 
       - name: Install Demo Functions dependencies
         working-directory: firebase/demo/functions
-        run: npm ci
+        run: npm install --ignore-scripts
 
       - name: Run Demo Functions checks
         working-directory: firebase/demo/functions
