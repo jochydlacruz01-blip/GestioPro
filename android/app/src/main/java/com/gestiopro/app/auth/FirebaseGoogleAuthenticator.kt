@@ -53,8 +53,9 @@ class FirebaseGoogleAuthenticator(
                 request = accountChooserRequest
             ).credential
         } catch (_: NoCredentialException) {
-            val explicitSignInOption = GetSignInWithGoogleOption.Builder()
-                .setServerClientId(serverClientId)
+            // This API takes the server client ID in its constructor (unlike
+            // GetGoogleIdOption.Builder, which exposes setServerClientId()).
+            val explicitSignInOption = GetSignInWithGoogleOption.Builder(serverClientId)
                 .build()
             val explicitSignInRequest = GetCredentialRequest.Builder()
                 .addCredentialOption(explicitSignInOption)
