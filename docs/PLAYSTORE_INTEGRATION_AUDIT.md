@@ -420,3 +420,13 @@ Conclusión: el artefacto confirma dos bloqueos independientes para publicación
 - CI del commit de integración y artefacto coinciden; no hay evidencia de firma de producción ni de transacciones Billing end-to-end.
 - Comparación actual de candidata con producción: 739 commits ahead, 0 behind; 86 archivos diferentes en el snapshot de GitHub. El contador ahead incluye commits históricos y documentación; no equivale a 739 mejoras nuevas ni a permiso para merge.
 - `playstore-production` permanece en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`; `main` permanece intacta. PR #11 sigue draft y sin merge.
+
+
+### Auditoría ampliada de Room y respaldos — límites de cobertura
+- Room declara esquema actual v37 y la lista de migraciones registra 36 saltos consecutivos 1→2 hasta 36→37; existe una prueba explícita que verifica los 36 enlaces.
+- El artefacto de esquemas exportados del run push contiene solo snapshots 26, 27, 28 y 37. No hay snapshots exportados 1–25 ni 29–36 en el artefacto.
+- `DatabaseTransfer` acepta backups de base de datos desde v24 hasta v37. Por tanto, los esquemas 1–23 no están admitidos como backups de restauración por este importador, aunque la cadena Room de instalación enumera migraciones 1→37.
+- Pruebas instrumentadas encontradas: migraciones puntuales 12→13 hasta 27→28; migración secuencial 28→37 con verificación de datos, tabla/índice de auditoría de saldos, tabla de transferencias internas e `integrity_check`; pruebas de respaldo legacy v24 y v25; además de un test v8→37 que construye una base desde esquema actual y la rebobina eliminando columnas/tablas. Este último comprueba ejecución de la cadena, pero no sustituye una fixture real exportada de Room v8.
+- La suite no demuestra con fixtures históricas independientes todos los puntos de partida 1–37, ni todos los caminos reales de backup cifrado por cada versión admitida. Tampoco prueba exhaustivamente cada entidad, columna, índice, FK y dato de negocio desde cada esquema antiguo.
+- El test de backup completo verifica una ida/vuelta de base, perfil del negocio y fotos; otros tests comprueban SQLCipher, pin incorrecto, payload inválido, integridad SQLite y recuperación interrumpida. Aun así, no se debe describir la compatibilidad histórica como exhaustiva.
+- Decisión: **Room y respaldo pasan el CI actual, pero la auditoría histórica completa permanece PENDIENTE**. No reconstruir ni descartar bases de usuarios. Se requiere ampliar fixtures representativas v24–v37 (y clarificar si se deben admitir backups anteriores a v24) antes de elevar el estado de publicación.
