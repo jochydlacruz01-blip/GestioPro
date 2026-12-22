@@ -118,6 +118,26 @@ class ForecastMathTest {
     }
 
     @Test
+    fun inventoryHealthIsNotTheSameAsPhysicalAvailability() {
+        val lowStockHealth = calculateInventoryHealth(
+            activeProductCount = 1,
+            lowStockProductCount = 1,
+            outOfStockProductCount = 0
+        )
+        assertEquals(0, lowStockHealth.healthyPercent)
+        // The product is still physically available even when it needs replenishment.
+        assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+
+        val twoUnitsLowStockHealth = calculateInventoryHealth(
+            activeProductCount = 1,
+            lowStockProductCount = 1,
+            outOfStockProductCount = 0
+        )
+        assertEquals(0, twoUnitsLowStockHealth.healthyPercent)
+        assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+    }
+
+    @Test
     fun inventoryAvailabilityAndOutOfStockHandleZeroOneTwoAndFiveUnits() {
         // One product is exhausted; the other three have 1, 2 and 5 units.
         assertEquals(true, isOutOfStock(0L))
