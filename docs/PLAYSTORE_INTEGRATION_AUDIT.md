@@ -449,3 +449,10 @@ Conclusión: el artefacto confirma dos bloqueos independientes para publicación
 - Firebase Demo sí está aislado por variante en el HEAD actual: Auth, Firestore, Functions y Credential Manager están declarados como `debugImplementation`; la tarjeta real vive en `src/debug` y `src/release` contiene un stub sin llamadas Firebase. `PrimordiaSynSettingsCenter` invoca la tarjeta, pero la resolución de fuente selecciona la implementación Debug o el stub Release. El job CI `Verify Release excludes Firebase Demo SDKs` finalizó SUCCESS en el run PR `51045911791`.
 - Estado CI del HEAD documental `313090c...`: run PR `51045911791` finalizado SUCCESS en `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15 con páginas 16 KB). Los jobs Backend Billing `51045911756` y Firebase Demo `51045911763` también finalizaron SUCCESS; Firebase Demo ejecuta tests, no despliegue.
 - La corrección anterior no cambia los bloqueos: fixtures históricos exhaustivos de Room/backups pendientes, integración Billing end-to-end pendiente, firma Release propia/AAB firmado ausentes, QA física reciente de PDF/CSV pendiente y checklist Play Console incompleto. PR #11 continúa draft y sin merge.
+
+
+### Resultado definitivo CI del HEAD `9adcf07ec716edc2010e1ce4d6a24f090487a03b` — 22 dic 2026
+- Run Android PR `51047790430`: `android-build` SUCCESS; `android-instrumented-tests` SUCCESS; `android-16kb-runtime-tests` SUCCESS.
+- Run Firebase Demo `51047790535`: `test-demo-license-service` SUCCESS.
+- Run Billing Backend `51047790370`: `backend-unit-and-postgres-tests` SUCCESS.
+- Estos resultados validan los pipelines automatizados ejecutados en CI. No equivalen a QA física, despliegue de servicios, transacciones reales de Play Billing, fixtures históricos completos de Room ni firma/publicación del AAB.
