@@ -97,3 +97,22 @@ Queda fuera de alcance cualquier rama ajena a PrimordiaSyn/GestioPro. Los compon
 ## Criterio de aceptación
 
 No se declara lista para Play Store mientras exista cualquiera de estos puntos: PR crítico sin integrar, CI rojo/ausente, migración o restauración no verificada, defectos P0/P1 abiertos, Firebase Demo incluido en Release sin aprobación, compra/licencia anunciada sin backend funcional, AAB sin firma de producción validada o ficha/políticas de Play Console incompletas.
+
+
+## Actualización de verificación y estado de integración (2026-12-21)
+
+- Se creó `integration/primordiasyn-release-candidate` desde `demo-estable`.
+- Se añadió este documento de auditoría en un commit aislado. La comparación de la candidata contra `demo-estable` muestra únicamente este documento; no se modificó lógica de la aplicación.
+- Se retargeteó el PR #9 desde `demo-estable` a `integration/primordiasyn-release-candidate`. Sigue abierto y en borrador, y GitHub lo reporta `mergeable_state=clean`. No se ha fusionado.
+- El head de PR #9 es `d3fd82468ca72373520abf44d4050f7d282446fc`. Existe un run de GitHub Actions #1979 (ID `50951414705`) con conclusión `success`, pero fue generado antes del cambio de base. Debe confirmarse un run posterior al retarget antes de fusionar.
+- PR #10 tiene `mergeable_state=dirty` en GitHub: existen conflictos de merge pendientes. No hay runs de Actions asociados al head `8a982b8631f6ffbbb6df41358bff2c9d080a4516`. No retargetear ni integrar hasta resolver los conflictos y validar CI.
+- `demo-estable` está 700 commits por delante de `playstore-production` (86 archivos diferentes en la comparación). Por eso esta candidata es un banco de integración/auditoría, no una autorización para volcar todo el contenido sobre producción. La consolidación final debe revisar los 86 archivos y conservar únicamente lo que corresponda a la versión aprobada.
+- La comparación entre `main` y `playstore-production` muestra divergencia (la rama de publicación tiene 1,529 commits exclusivos y está 12 commits detrás de `main`). No resolver esa divergencia mediante merge masivo.
+
+## Bloqueos actuales
+
+1. PR #9: esperar CI nuevo sobre la base candidata; después revisar el diff final y fusionar sólo en la candidata.
+2. PR #10: identificar y resolver conflictos de los tres archivos del PR; ejecutar CI; sólo entonces evaluar integración selectiva.
+3. Firebase Demo: verificar dependencias transitivas y puntos de entrada antes de retirar la pantalla y librerías demo de Release. Play Billing sigue sin backend ni flujo conectado.
+4. Defectos funcionales previamente reportados (ventas/caja, porcentaje de inventario, duplicación de reportes, importe final con descuento en WhatsApp y costo extra de entrega) requieren pruebas/reproducción y corrección independiente.
+5. El cierre Play Store requiere AAB Release firmado con la clave de producción, versionCode/commit/hash trazables, políticas/ficha completas y track interno. No hay evidencia en esta auditoría de que estos elementos estén cerrados.
