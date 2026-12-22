@@ -116,3 +116,12 @@ No se declara lista para Play Store mientras exista cualquiera de estos puntos: 
 3. Firebase Demo: verificar dependencias transitivas y puntos de entrada antes de retirar la pantalla y librerías demo de Release. Play Billing sigue sin backend ni flujo conectado.
 4. Defectos funcionales previamente reportados (ventas/caja, porcentaje de inventario, duplicación de reportes, importe final con descuento en WhatsApp y costo extra de entrega) requieren pruebas/reproducción y corrección independiente.
 5. El cierre Play Store requiere AAB Release firmado con la clave de producción, versionCode/commit/hash trazables, políticas/ficha completas y track interno. No hay evidencia en esta auditoría de que estos elementos estén cerrados.
+
+
+## Seguimiento de CI para la candidata (2026-12-21)
+
+- Se habilitaron los disparadores `push` y `pull_request` para `integration/**` en el workflow Android de esta rama candidata.
+- Se actualizó el workflow de `feature/cash-bank-deposits` para que la preparación de la firma QA también contemple PRs dirigidos a `integration/primordiasyn-release-candidate`. Esto evita que el job intente firmar con una keystore no creada.
+- Ese ajuste produjo el nuevo head de PR #9: `e46b8ae5871966544f9fbe484f5c635547eacc5a`.
+- Al corte de esta actualización no aparece todavía un run de Actions para ese nuevo SHA y GitHub muestra temporalmente `mergeable_state=unknown` mientras recalcula. Por tanto, PR #9 no debe fusionarse todavía.
+- El run #1979 (ID `50951414705`) del SHA anterior `d3fd824...` sí terminó correctamente en los jobs `android-build`, `android-instrumented-tests` y `android-16kb-runtime-tests`; incluyó pruebas unitarias, lint, schema 37, APK Debug, AAB Release sin firmar y comprobaciones de alineación 16 KB. Este run no sustituye la validación del nuevo SHA.
