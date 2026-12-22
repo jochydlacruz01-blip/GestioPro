@@ -364,3 +364,17 @@ Base comparada: `playstore-production` en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c
 La rama `main` se mantuvo en `12cbfc82119ca545769122f833145b43fcbe8c70`. Producción se mantuvo en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`. No se ha modificado ninguna de las dos.
 
 El snapshot registra el inventario solicitado y evita interpretar los grandes conteos ahead como autorización para integrar. La decisión de integración sigue basada en diffs y pruebas por archivo/cambio, no en el número de commits.
+
+
+## Inspección independiente del AAB de revisión — 22 dic 2026
+
+Se descargó el artefacto `primordiasyn-unsigned-release-aab` del run Android PR `50973425393` (artifact ID `17512172280`) y se inspeccionó el ZIP/AAB:
+
+- Archivo interno: `app-release.aab`, 23,610,434 bytes.
+- SHA-256 del AAB: `d15fe06850d7e42ed977f1a8cd8cc083e34060e44cd4efc5619e92fe6fc50d17`.
+- `jarsigner -verify` reporta explícitamente `jar is unsigned`; no hay certificado de firma de producción. Es un artefacto de revisión, no publicable.
+- `BUNDLE-METADATA/com.android.tools.build.libraries/dependencies.pb` contiene dependencias Firebase Authentication, Firestore y Functions, además de Play Billing. Esto confirma que Firebase permanece en el grafo de dependencias del AAB Release; la separación Demo/Release no está resuelta.
+- Bundletool y la comprobación de alineación 16 KB ya finalizaron SUCCESS en CI. Esta inspección local adicional confirma el estado de firma y la composición de dependencias; no sustituye la inspección de manifiesto por Bundletool.
+- Artefacto ZIP de Actions expira el 23 dic 2026; conservar el hash y el vínculo al run como trazabilidad.
+
+Conclusión: el artefacto confirma dos bloqueos independientes para publicación: firma Release propia inexistente y Firebase incluido en dependencias del Release sin una decisión/aislamiento demostrado. No modificar ni eliminar Firebase a ciegas.
