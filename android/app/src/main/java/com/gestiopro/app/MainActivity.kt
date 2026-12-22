@@ -6967,17 +6967,18 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
                                     // Keep the full exception and stack trace in Logcat; never log customer,
                                     // product, amount, or other business data.
+                                    // Keep diagnostics free of exception messages and stack traces, which may
+                                    // contain implementation details or values from failed operations.
                                     Log.e(
                                         "PrimordiaSynTransaction",
-                                        "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
-                                        e
+                                        "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId"
                                     )
                                     error = when {
                                         saleFailure != null ->
-                                            "No se pudo guardar la venta en la etapa ${saleFailure.stage}. ${root.message ?: root::class.java.simpleName}"
+                                            "No se pudo guardar la venta. Verifica los datos e inténtalo de nuevo."
                                         purchaseFailure != null ->
-                                            "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                                        else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
+                                            "No se pudo guardar la compra. Verifica los datos e inténtalo de nuevo."
+                                        else -> "No se pudo guardar la operación. Inténtalo de nuevo."
                                     }
                                 } finally { busy = false } }
                             }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${money(totalPreview)}" else "Guardar compra · ${money(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }
