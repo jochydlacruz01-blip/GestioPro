@@ -21,10 +21,11 @@ import java.util.concurrent.Executor
 
 @RunWith(AndroidJUnit4::class)
 class AgendaReminderWorkerInstrumentedTest {
+    private val isolatedContext = IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
     private var initialized = false
 
     private fun workManager(): WorkManager {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedContext
         val directExecutor = Executor { command -> command.run() }
         val configuration = Configuration.Builder()
             .setExecutor(directExecutor)
@@ -41,12 +42,13 @@ class AgendaReminderWorkerInstrumentedTest {
             WorkManagerTestInitHelper.closeWorkDatabase()
             initialized = false
         }
+        isolatedContext.cleanup()
     }
 
     @Test
     fun editingReminderReplacesOldWorkAndClearingDateCancelsAllPendingWork() {
         val manager = workManager()
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = isolatedContext
         val noteId = "agenda-reminder-reschedule-test"
         val uniqueName = "agenda-note-$noteId"
         val firstReminder = LocalDateTime.now().plusDays(1).withSecond(0).withNano(0).toString()
