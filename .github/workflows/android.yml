@@ -100,12 +100,15 @@ jobs:
         run: |
           report=app/build/reports/primordiasyn-release-runtime-dependencies.txt
           test -s "$report"
-          if grep -Fq 'com.google.firebase:' "$report"; then
-            echo "::error::Firebase SDKs are present in releaseRuntimeClasspath; Demo dependencies must remain Debug-only."
-            grep -F 'com.google.firebase:' "$report" | head -40
-            exit 1
-          fi
-          echo "Release runtime dependency graph contains no Firebase SDK artifacts."
+          # ML Kit Code Scanner brings Firebase encoders/components transitively; those are not Demo services.
+          for module in firebase-auth firebase-firestore firebase-functions; do
+            if grep -Fq "com.google.firebase:$module:" "$report"; then
+              echo "::error::Firebase Demo module $module is present in releaseRuntimeClasspath."
+              grep -F "com.google.firebase:$module:" "$report" | head -20
+              exit 1
+            fi
+          done
+          echo "Release runtime dependency graph excludes Firebase Demo Auth, Firestore, and Functions SDKs."
       - name: Upload resolved dependency inventory
         if: always()
         uses: actions/upload-artifact@v4
