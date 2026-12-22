@@ -75,7 +75,7 @@ jobs:
           name: primordiasyn-room-schemas
           path: android/app/schemas/
           if-no-files-found: warn
-          retention-days: 1
+          retention-days: 14
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -389,7 +389,13 @@ jobs:
           retention-days: 7
 
   commit-room-schemas:
-    if: always() && needs.android-build.result == 'success' && github.ref == 'refs/heads/playstore-production' && github.event_name != 'pull_request'
+    if: >-
+      always() &&
+      needs.android-build.result == 'success' &&
+      needs.android-instrumented-tests.result == 'success' &&
+      needs.android-16kb-runtime-tests.result == 'success' &&
+      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/integration/primordiasyn-release-candidate') &&
+      github.event_name != 'pull_request'
     needs:
       - android-build
       - android-instrumented-tests
@@ -401,7 +407,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: playstore-production
+          ref: ${{ github.ref_name }}
       - name: Download generated Room schema snapshots
         uses: actions/download-artifact@v4
         with:
@@ -410,14 +416,15 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          test -s android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/29.json
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/37.json"
+          test -s "$schema"
           git add android/app/schemas/
           if git diff --cached --quiet; then
             echo "Room schema snapshots are already up to date."
             exit 0
           fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
-          git push origin "HEAD:playstore-production"
+          git push origin "HEAD:$GITHUB_REF_NAME"
 
   release-dependency-submission:
     name: Publish resolved Gradle dependency graph
