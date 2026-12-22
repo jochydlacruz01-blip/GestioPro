@@ -2,12 +2,12 @@ name: GestiónPro Android
 
 on:
   push:
-    branches: [android-native, playstore-production, demo-estable, fix/abono-inicial-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
+    branches: [playstore-production, demo-estable, fix/abono-inicial-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
   pull_request:
-    branches: [develop, main, demo-estable, 'integration/**']
+    branches: [main, demo-estable, 'integration/**']
     paths:
       - "android/**"
   workflow_dispatch:
