@@ -58,6 +58,7 @@ class ReportExportTest {
         val message = saleInvoiceMessage(
             businessName = "Negocio QA",
             ownerName = "Operador",
+            taxId = "131-12345-6",
             customerName = "Cliente QA",
             saleReference = "SALE-123456789",
             saleDate = "2026-12-11T09:30:00",
@@ -83,7 +84,7 @@ class ReportExportTest {
         assertTrue(message.contains("Saldo pendiente: RD$ 55.00"))
         assertTrue(message.contains("Vence: 2026-12-20"))
         assertTrue(message.contains("Producto A"))
-        assertFalse(message.contains("RNC"))
+        assertTrue(message.contains("RNC: 131-12345-6"))
         assertFalse(message.contains("ITBIS"))
     }
 
