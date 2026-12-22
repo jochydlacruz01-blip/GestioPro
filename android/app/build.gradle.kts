@@ -41,6 +41,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // MigrationTestHelper loads exported Room JSON snapshots from instrumentation assets.
+    // Keep the canonical package/version directory structure intact for historical fixtures.
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir("$projectDir/schemas")
+        }
+    }
+
     if (hasQaSigning) {
         signingConfigs {
             create("qa") {
