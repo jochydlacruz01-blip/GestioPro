@@ -4361,6 +4361,20 @@ LIMIT :limit OFFSET :offset
             require(requestedConsumptions == savedConsumptions) {
                 "La referencia de producción ya fue utilizada con ingredientes diferentes."
             }
+            if (newProduct != null) {
+                val savedProduct = findProduct(batch.productId)
+                require(
+                    savedProduct != null &&
+                        savedProduct.sku == newProduct.sku.trim() &&
+                        savedProduct.name == newProduct.name.trim() &&
+                        savedProduct.priceCents == newProduct.priceCents &&
+                        savedProduct.updatedAt == newProduct.updatedAt
+                ) {
+                    "La referencia de producción ya fue utilizada con datos de producto diferentes."
+                }
+            } else {
+                require(findProduct(batch.productId) != null) { "El producto terminado del reintento ya no existe." }
+            }
             return
         }
         requireOpenPeriod(batch.createdAt)
