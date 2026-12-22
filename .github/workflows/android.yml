@@ -10,6 +10,7 @@ on:
     branches: [playstore-production, demo-estable, 'integration/**']
     paths:
       - "android/**"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
