@@ -2955,9 +2955,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         if (businessProfile.productionModuleEnabled) {
                             item { ReportSectionHeader("Registrar producción") }
                             item {
-                                ProductionModuleEditor(products = products) { batch, ingredients ->
+                                ProductionModuleEditor(products = products) { batch, ingredients, newProduct ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().registerProductionBatch(batch, ingredients)
+                                        database.gestionProDao().registerProductionBatch(batch, ingredients, newProduct)
                                     }
                                     message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
                                     failure = null
