@@ -515,16 +515,9 @@ fun ProductionModuleEditor(
                                     if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
                                     val batchId = UUID.randomUUID().toString()
                                     val createdAt = LocalDateTime.now().toString()
-                                    val unitCostEstimate = BigDecimal.valueOf(totalCost)
-                                        .multiply(BigDecimal.valueOf(1000L))
-                                        .divide(BigDecimal.valueOf(quantity), 0, RoundingMode.HALF_UP)
-                                        .longValueExact()
+                                    val unitCostEstimate = calculateProductionUnitCostCents(totalCost, quantity)
                                     val configuredSalePrice = if (!createNewProduct) 0L else if (priceByMargin) {
-                                        val marginBasisPoints = parseProductionPercent(profitMargin)
-                                        BigDecimal.valueOf(unitCostEstimate)
-                                            .multiply(BigDecimal.valueOf(10_000L + marginBasisPoints))
-                                            .divide(BigDecimal.valueOf(10_000L), 0, RoundingMode.HALF_UP)
-                                            .longValueExact()
+                                        calculateProductionSalePriceCents(unitCostEstimate, parseProductionPercent(profitMargin))
                                     } else parseProductionMoney(salePrice)
                                     if (createNewProduct) require(configuredSalePrice > 0L) { "El precio de venta debe ser mayor que cero." }
                                     val newProduct = if (createNewProduct) ProductEntity(
@@ -604,6 +597,22 @@ internal fun parseProductionQuantity(value: String, fieldLabel: String = "cantid
     val parsed = BigDecimal(normalized)
     require(parsed > BigDecimal.ZERO) { "La cantidad debe ser mayor que cero." }
     return parsed.movePointRight(3).longValueExact()
+}
+
+internal fun calculateProductionUnitCostCents(totalCostCents: Long, quantityMilliUnits: Long): Long {
+    require(totalCostCents > 0L && quantityMilliUnits > 0L) { "El costo total y la cantidad deben ser mayores que cero." }
+    return BigDecimal.valueOf(totalCostCents)
+        .multiply(BigDecimal.valueOf(1000L))
+        .divide(BigDecimal.valueOf(quantityMilliUnits), 0, RoundingMode.HALF_UP)
+        .longValueExact()
+}
+
+internal fun calculateProductionSalePriceCents(unitCostCents: Long, marginBasisPoints: Long): Long {
+    require(unitCostCents > 0L && marginBasisPoints >= 0L) { "El costo unitario y el margen no son válidos." }
+    return BigDecimal.valueOf(unitCostCents)
+        .multiply(BigDecimal.valueOf(10_000L + marginBasisPoints))
+        .divide(BigDecimal.valueOf(10_000L), 0, RoundingMode.HALF_UP)
+        .longValueExact()
 }
 
 internal fun parseProductionPercent(value: String): Long {
