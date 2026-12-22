@@ -16,7 +16,7 @@ import org.junit.Test
 class ReportPdfExportInstrumentedTest {
     @Test
     fun reportWriterCreatesReadablePdfWithSummaryAndAllPagedTransactions() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
         val file = File(context.cacheDir, "report-export-instrumented-test.pdf")
         val rows = (0 until 7).map { index ->
             ReportTransactionRow(
@@ -71,6 +71,7 @@ class ReportPdfExportInstrumentedTest {
             }
         } finally {
             file.delete()
+            context.cleanup()
         }
     }
 }
