@@ -6364,6 +6364,14 @@ class GestionProDaoInstrumentedTest {
         val savedBatch = dao.productionBatchByOperationId(batch.operationId)!!
         assertEquals(9_000L, savedBatch.totalCostCents)
         assertEquals(3_000L, savedBatch.unitCostCents)
+
+        dao.registerProductionBatch(batch, emptyList(), created)
+        assertEquals("Un reintento no debe duplicar las existencias.", 3_000L, dao.findProduct(created.id)!!.stockMilliUnits)
+        val changedPriceRetry = runCatching {
+            dao.registerProductionBatch(batch, emptyList(), created.copy(priceCents = 5_501L))
+        }
+        assertTrue("Un reintento no puede alterar el precio del producto creado.", changedPriceRetry.isFailure)
+        assertEquals(5_500L, dao.findProduct(created.id)!!.priceCents)
     }
 
     @Test
