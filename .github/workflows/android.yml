@@ -340,6 +340,7 @@ jobs:
             --output "$gradle_archive"
           unzip -q "$gradle_archive" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          echo "GRADLE_BIN=$RUNNER_TEMP/gradle-8.13/bin/gradle" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
       - name: Enable KVM for Android emulator
         run: |
