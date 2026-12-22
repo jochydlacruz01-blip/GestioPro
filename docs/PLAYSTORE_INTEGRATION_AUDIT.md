@@ -337,3 +337,30 @@ Estado global: **NO APTO PARA PUBLICACIÓN**. La rama de publicación permanece 
 - Comparación vigente contra `playstore-production`: 0 commits behind y 86 archivos diferentes. Se omite el contador `ahead` porque las actualizaciones documentales de esta auditoría también avanzan la candidata. La rama de publicación no fue modificada.
 - Sigue pendiente revisión/decisión de producción de los componentes Firebase Demo y Play Billing backend; la existencia de pruebas/contratos no demuestra despliegue, vinculación real de Play Console ni compras operativas.
 
+
+
+## Inventario verificable de ramas contra producción — snapshot 22 dic 2026
+
+Base comparada: `playstore-production` en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`. Los conteos de commits/archivos describen el grafo Git y no significan que todo el delta deba integrarse. Los SHA son los heads observados durante esta auditoría.
+
+| Rama | Último commit observado | Ahead | Behind | Archivos | Clasificación / tratamiento |
+|---|---|---:|---:|---:|---|
+| `demo-estable` | `c588e8b9d1306a0880ef49d7609bbd8c19d2670f` | 700 | 0 | 85 | YA INCORPORADA en la candidata; referencia de estabilidad, no merge completo. |
+| `integration/primordiasyn-release-candidate` | `4e686c3c0b6b15c5fcd90794f695c7933795c583` | 735 | 0 | 86 | CANDIDATA; PR #11 draft. |
+| `feature/cash-bank-deposits` | `e46b8ae5871966544f9fbe484f5c635547eacc5a` | 698 | 0 | 85 | YA INCORPORADA selectivamente en candidata; no importar rama completa. |
+| `feature/bank-transfer-accounts` | `95b235216f9087467cef6f35964d0528723e3c1d` | 680 | 0 | 85 | YA INCORPORADA en candidata. |
+| `feature/primordiasyn-settings-center` | `8e5729b9988533b7432221a16eb449007c1e6e14` | 458 | 0 | 65 | YA INCORPORADA en candidata. |
+| `ui/complete-visual-pass` | `8a982b8631f6ffbbb6df41358bff2c9d080a4516` | 687 | 0 | 85 | YA INCORPORADA selectivamente; no importar cambios funcionales duplicados. |
+| `ui/final-redesign-audit` | `004c8e2a0cefed2779b3602aa632605db1452e9c` | 686 | 0 | 84 | YA INCORPORADA selectivamente; workflow histórico no se copia. |
+| `fix/abono-inicial-ui` | `35bb569fb02b81adc75bae8e7e8050589b3ed669` | 675 | 0 | 84 | YA INCORPORADA en candidata. |
+| `fix/six-audit-findings` | `f0c2c23d371df3befe946b94e08192c0fc1eac8f` | 615 | 0 | 84 | YA INCORPORADA en candidata. |
+| `firebase/demo-hardening` | `98d90f7f0c384f5fbf6ee375bddd54124289330f` | 751 | 0 | 91 | PENDIENTE; no incorporar a Release hasta separar Demo/Release y verificar flujos. |
+| `develop` | `401163e27c855363faf6edec99e732b05a31e6e8` | 7 | 1525 | 3 | EXCLUIDA por pertenecer a otro proyecto; comparación solo de metadatos, sin inspección ni integración de código. |
+| `android-native` | `107bab8ef12cf01b7aed75704527f3825d8ddcc8` | 6 | 1499 | 6 | RECHAZAR: divergente y obsoleta. |
+| `enterprise-development` | `11ccdf8573413ece72a0c14b5bc4f5875d6d1305` | 90 | 2 | 48 | EXCLUIDA expresamente; comparación solo de metadatos, sin inspección ni integración de código. |
+| `release/playstore-readiness` | `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3` | 0 | 0 | 0 | IDÉNTICA a producción. |
+| `release/playstore-readiness-full` | `8a982b8631f6ffbbb6df41358bff2c9d080a4516` | 687 | 0 | 85 | DUPLICADA de `ui/complete-visual-pass`; no integrar aparte. |
+
+La rama `main` se mantuvo en `12cbfc82119ca545769122f833145b43fcbe8c70`. Producción se mantuvo en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`. No se ha modificado ninguna de las dos.
+
+El snapshot registra el inventario solicitado y evita interpretar los grandes conteos ahead como autorización para integrar. La decisión de integración sigue basada en diffs y pruebas por archivo/cambio, no en el número de commits.
