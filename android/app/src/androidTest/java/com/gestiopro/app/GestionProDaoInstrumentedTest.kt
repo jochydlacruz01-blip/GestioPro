@@ -8953,7 +8953,7 @@ class GestionProDaoInstrumentedTest {
  * directory and namespaced preferences, even when the instrumentation runs on
  * a user's physical device.
  */
-private class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
+internal class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
     private val root = java.io.File(base.cacheDir, "gestiopro-instrumented-${java.util.UUID.randomUUID()}").apply {
         check(mkdirs() || isDirectory)
     }
