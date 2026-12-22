@@ -4327,7 +4327,8 @@ LIMIT :limit OFFSET :offset
     @Transaction
     open suspend fun registerProductionBatch(
         batch: ProductionBatchEntity,
-        consumptions: List<ProductionConsumptionEntity>
+        consumptions: List<ProductionConsumptionEntity>,
+        newProduct: ProductEntity? = null
     ) {
         require(batch.id.isNotBlank() && batch.operationId.isNotBlank()) { "La referencia de producción es obligatoria." }
         // A retry is a no-op only when the operation key and its original input
@@ -4367,6 +4368,21 @@ LIMIT :limit OFFSET :offset
         require(batch.createdAt.isNotBlank()) { "La fecha de producción es obligatoria." }
         require(batch.mode == "quick" || batch.mode == "recipe") { "El tipo de producción no es válido." }
         require(batch.notes.length <= 2_000) { "Las notas superan el tamaño permitido." }
+        if (newProduct != null) {
+            require(newProduct.id == batch.productId) { "El producto nuevo no coincide con el lote de producción." }
+            require(newProduct.sku.isNotBlank() && newProduct.name.isNotBlank()) { "El código y el nombre del producto son obligatorios." }
+            require(newProduct.costCents == 0L && newProduct.stockMilliUnits == 0L) {
+                "El producto nuevo debe iniciar sin existencias; la producción registrará su inventario y costo."
+            }
+            require(newProduct.priceCents > 0L) { "Configura un precio de venta válido para el producto nuevo." }
+            require(newProduct.updatedAt == batch.createdAt) { "La fecha del producto no coincide con la fecha del lote." }
+            val normalizedSku = newProduct.sku.trim()
+            require(productIdForBarcode(normalizedSku) == null) { "El código SKU ya está asignado como código de barras a otro producto." }
+            insertProduct(newProduct.copy(sku = normalizedSku, name = newProduct.name.trim()))
+            insertProductBarcode(ProductBarcodeEntity(normalizedSku, newProduct.id, batch.createdAt))
+        } else {
+            require(findProduct(batch.productId) != null) { "El producto terminado no existe." }
+        }
         val output = findProduct(batch.productId) ?: throw IllegalArgumentException("El producto terminado no existe.")
         require(output.active) { "El producto terminado está inactivo." }
         require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual de ${output.name} no está configurado. Corrige su costo antes de fabricar más unidades." }
