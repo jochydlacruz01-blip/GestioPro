@@ -74,5 +74,29 @@ class ProductionCostCalculationTest {
             assertTrue(failure.message.orEmpty().contains("importe válido"))
         }
     }
-}
+    @Test
+    fun productionUnitCostIsCalculatedSeparatelyFromSalePrice() {
+        assertEquals(250L, calculateProductionUnitCostCents(totalCostCents = 1_000L, quantityMilliUnits = 4_000L))
+        assertEquals(1_000L, calculateProductionSalePriceCents(unitCostCents = 1_000L, marginBasisPoints = 0L))
+        assertEquals(1_250L, calculateProductionSalePriceCents(unitCostCents = 1_000L, marginBasisPoints = 2_500L))
+    }
 
+    @Test
+    fun productionMarginAcceptsCommaAndRejectsNegativeOrExcessPrecision() {
+        assertEquals(2_500L, parseProductionPercent("25,00"))
+        assertEquals(0L, parseProductionPercent("0"))
+        try {
+            parseProductionPercent("-5")
+            throw AssertionError("Se esperaba una validación de margen")
+        } catch (failure: IllegalArgumentException) {
+            assertTrue(failure.message.orEmpty().contains("margen válido"))
+        }
+        try {
+            parseProductionPercent("10.123")
+            throw AssertionError("Se esperaba una validación de precisión")
+        } catch (failure: IllegalArgumentException) {
+            assertTrue(failure.message.orEmpty().contains("margen válido"))
+        }
+    }
+
+}
