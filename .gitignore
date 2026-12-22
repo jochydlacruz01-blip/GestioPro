@@ -11,3 +11,9 @@ Thumbs.db
 
 # Firebase Demo app configuration is local and must not be committed.
 android/app/google-services.json
+# Local signing material and private key containers must never enter Git.
+.qa-signing/
+*.jks
+*.keystore
+*.p12
+*.pfx
