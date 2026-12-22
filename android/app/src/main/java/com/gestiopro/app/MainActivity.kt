@@ -2744,6 +2744,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                                     ownerName = businessProfile.ownerName,
                                                     businessPhone = businessProfile.phone,
                                                     address = businessProfile.address,
+                                                    taxId = businessProfile.taxId,
                                                     email = businessProfile.email,
                                                     businessWhatsapp = businessProfile.whatsapp,
                                                     customerName = saleCustomer?.name ?: "Cliente",
