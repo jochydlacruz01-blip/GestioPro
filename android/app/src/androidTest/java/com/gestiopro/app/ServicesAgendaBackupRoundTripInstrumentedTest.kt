@@ -24,11 +24,12 @@ import java.time.LocalDateTime
 
 @RunWith(AndroidJUnit4::class)
 class ServicesAgendaBackupRoundTripInstrumentedTest {
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val context = IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
 
     @After
     fun closeDatabase() {
         GestionProDatabase.closeInstance()
+        context.cleanup()
     }
 
     @Test
