@@ -102,7 +102,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
       - name: Prepare stable QA signing key
-        if: github.ref == 'refs/heads/demo-estable' && env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != ''
+        if: (github.ref == 'refs/heads/demo-estable' || github.base_ref == 'demo-estable') && env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != ''
         run: |
           set -euo pipefail
           if [ -z "${QA_KEYSTORE_BASE64:-}" ] || [ -z "${QA_KEYSTORE_PASSWORD:-}" ] || [ -z "${QA_KEY_ALIAS:-}" ] || [ -z "${QA_KEY_PASSWORD:-}" ]; then
