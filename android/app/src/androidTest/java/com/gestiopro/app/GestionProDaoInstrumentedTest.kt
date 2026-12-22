@@ -7904,27 +7904,27 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun migrationTwentyEightThroughThirtySixPreservesLegacySchemaAndCreatesOpeningBalanceAudit() {
+    fun migrationTwentyEightThroughThirtySevenPreservesLegacySchemaAndCreatesOpeningBalanceAuditAndTransfers() {
         val helper = MigrationTestHelper(
             InstrumentationRegistry.getInstrumentation(),
             GestionProDatabase::class.java,
             emptyList(),
             FrameworkSQLiteOpenHelperFactory()
         )
-        val databaseName = "migration-28-36-${java.util.UUID.randomUUID()}.db"
+        val databaseName = "migration-28-37-${java.util.UUID.randomUUID()}.db"
         val migrated = helper.createDatabase(databaseName, 28)
         try {
             val migrations = GestionProDatabase.registeredMigrations()
                 .associateBy { it.startVersion to it.endVersion }
-            for (version in 28 until 36) {
+            for (version in 28 until 37) {
                 val migration = migrations[version to (version + 1)]
                     ?: throw AssertionError("Falta migración $version a ${version + 1}")
                 migration.migrate(migrated)
             }
-            val tableExists = migrated.query(
+            val adjustmentTableExists = migrated.query(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'opening_balance_adjustments'"
             ).use { it.moveToFirst() }
-            assertTrue("La migración 35→36 debe crear el libro de ajustes.", tableExists)
+            assertTrue("La migración 35→36 debe crear el libro de ajustes.", adjustmentTableExists)
             migrated.execSQL("""
                 INSERT INTO opening_balance_adjustments(
                     id, accountType, accountId, previousAmountCents, newAmountCents,
@@ -7941,10 +7941,36 @@ class GestionProDaoInstrumentedTest {
                 assertEquals(1_000L, cursor.getLong(0))
                 assertEquals(1_500L, cursor.getLong(1))
             }
-            val indexExists = migrated.query(
+            val adjustmentIndexExists = migrated.query(
                 "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_opening_balance_adjustments_accountType_accountId_changedAt'"
             ).use { it.moveToFirst() }
-            assertTrue("El índice de consulta del historial debe existir.", indexExists)
+            assertTrue("Debe existir el índice del historial de ajustes.", adjustmentIndexExists)
+
+            val transferTableExists = migrated.query(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cash_bank_transfers'"
+            ).use { it.moveToFirst() }
+            assertTrue("La migración 36→37 debe crear transferencias internas.", transferTableExists)
+            migrated.execSQL("""
+                INSERT INTO cash_bank_transfers(id, direction, amountCents, occurredAt, note, createdAt)
+                VALUES('migration-transfer-row', 'CASH_TO_BANK', 12500,
+                    '2026-12-20T10:00:00', 'Depósito migrado', '2026-12-20T10:00:00')
+            """.trimIndent())
+            migrated.query(
+                "SELECT direction, amountCents FROM cash_bank_transfers WHERE id = 'migration-transfer-row'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("CASH_TO_BANK", cursor.getString(0))
+                assertEquals(12_500L, cursor.getLong(1))
+            }
+            val transferIndexExists = migrated.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_cash_bank_transfers_occurredAt'"
+            ).use { it.moveToFirst() }
+            assertTrue("Debe existir el índice cronológico de transferencias.", transferIndexExists)
+            val integrity = migrated.query("PRAGMA integrity_check").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("ok", integrity)
         } finally {
             migrated.close()
             InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(databaseName)
