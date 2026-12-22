@@ -21,6 +21,16 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+val prepareRoomMigrationTestAssets = tasks.register<Copy>("prepareRoomMigrationTestAssets") {
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/26.json")
+    into(layout.buildDirectory.dir(
+        "generated/roomMigrationTestAssets/com.gestiopro.app.data.local.GestionProDatabase"
+    ))
+}
+tasks.named("preBuild").configure {
+    dependsOn(prepareRoomMigrationTestAssets)
+}
+
 val qaStorePath = System.getenv("QA_KEYSTORE_PATH")
 val qaStorePassword = System.getenv("QA_KEYSTORE_PASSWORD")
 val qaKeyAlias = System.getenv("QA_KEY_ALIAS")
@@ -39,6 +49,15 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // The v28 fixture already lives in src/androidTest/assets. Add only the missing
+    // historical v26 snapshot through a generated asset directory to avoid duplicate
+    // v28.json collisions while preserving MigrationTestHelper's canonical lookup path.
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDir(layout.buildDirectory.dir("generated/roomMigrationTestAssets"))
+        }
     }
 
     if (hasQaSigning) {
