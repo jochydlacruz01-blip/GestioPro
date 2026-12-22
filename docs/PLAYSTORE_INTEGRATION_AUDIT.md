@@ -1,3 +1,17 @@
+# Estado vigente de consolidación — 2026-12-22
+
+Esta sección es la referencia operativa más reciente. Las secciones posteriores conservan el historial de auditoría y pueden describir estados anteriores; cuando exista contradicción, prevalece esta sección y la evidencia enlazada.
+
+- Rama de publicación: `playstore-production`, sin cambios; SHA conocido `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`.
+- Rama candidata: `integration/primordiasyn-release-candidate`; último commit de código `d0fe42ccc18952a147aa8feec89ea652518408c9`.
+- Comparación actual: candidata 709 commits ahead / 0 behind; 86 archivos distintos frente a publicación.
+- PR #9: integrado por squash únicamente en la candidata, commit `42c71e7b22afe849a07f4b2da080eae55528b461`; CI de ese commit completó los tres jobs principales.
+- PR #10: no integrado como PR completo; los cambios visuales duplicados no se reimportan y la función WhatsApp se mantiene separada para revisión funcional.
+- Se ajustó `.github/workflows/android.yml` para retirar `develop` de los destinos de PR y `android-native` de los disparadores push de esta validación PrimordiaSyn. Commit `83728e28e4aae3a6ea05945c67ba585c95a856b5`.
+- Se amplió la prueba instrumentada basada en el fixture Room 28 para recorrer la cadena 28→37 y comprobar el registro de ajustes, la tabla/índice de transferencias internas y `PRAGMA integrity_check`. Commit `d0fe42ccc18952a147aa8feec89ea652518408c9`.
+- CI del commit de prueba: run #1984, ID `50962258096`, pendiente/en cola al momento de esta actualización: https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/50962258096. No se declara aprobada esta prueba hasta que el run finalice correctamente.
+- `main`, `playstore-production`, `develop` y `enterprise-development` no fueron modificadas por estas dos operaciones. `develop` y `enterprise-development` permanecen excluidas como fuentes de integración.
+
 # Auditoría integral de integración — PrimordiaSyn
 
 Fecha de corte: 2026-12-21  
