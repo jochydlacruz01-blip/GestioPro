@@ -100,9 +100,9 @@ jobs:
         run: |
           report=app/build/reports/primordiasyn-release-runtime-dependencies.txt
           test -s "$report"
-          if grep -Eq 'com\\.google\\.firebase:' "$report"; then
+          if grep -Fq 'com.google.firebase:' "$report"; then
             echo "::error::Firebase SDKs are present in releaseRuntimeClasspath; Demo dependencies must remain Debug-only."
-            grep -E 'com\\.google\\.firebase:' "$report" | head -40
+            grep -F 'com.google.firebase:' "$report" | head -40
             exit 1
           fi
           echo "Release runtime dependency graph contains no Firebase SDK artifacts."
