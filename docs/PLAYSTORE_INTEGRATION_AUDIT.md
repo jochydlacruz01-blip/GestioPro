@@ -284,6 +284,6 @@ Estado global: **NO APTO PARA PUBLICACIÓN**. La rama de publicación permanece 
 - La prueba instrumentada ampliada recorrió 28→37 y verificó el historial de ajustes iniciales, tabla e índice de transferencias y `PRAGMA integrity_check = ok`.
 - El run #1983 fue cancelado por solapamiento de ejecuciones; no se cuenta como aprobado. El run #1984 posterior completó correctamente los tres jobs.
 - El commit documental actualiza el estado, no modifica código de aplicación; el resultado CI anterior cubre el último cambio de código de la candidata.
-- Comparación vigente contra `playstore-production`: 712 commits ahead / 0 behind, 86 archivos diferentes. La rama de publicación no fue modificada.
+- Comparación vigente contra `playstore-production`: 0 commits behind y 86 archivos diferentes. Se omite el contador `ahead` porque las actualizaciones documentales de esta auditoría también avanzan la candidata. La rama de publicación no fue modificada.
 - Sigue pendiente revisión/decisión de producción de los componentes Firebase Demo y Play Billing backend; la existencia de pruebas/contratos no demuestra despliegue, vinculación real de Play Console ni compras operativas.
 
