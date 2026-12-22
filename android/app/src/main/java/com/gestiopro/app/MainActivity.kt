@@ -6970,10 +6970,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     val transactionFailure = purchaseFailure ?: saleFailure
                                     val root = transactionFailure?.cause ?: causes.last()
                                     val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
-                                    // Keep the full exception and stack trace in Logcat; never log customer,
-                                    // product, amount, or other business data.
-                                    // Keep diagnostics free of exception messages and stack traces, which may
-                                    // contain implementation details or values from failed operations.
+                                    // Keep diagnostics limited to operation metadata; never log exception
+                                    // messages or stack traces that may expose internal or business data.
                                     Log.e(
                                         "PrimordiaSynTransaction",
                                         "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId"
