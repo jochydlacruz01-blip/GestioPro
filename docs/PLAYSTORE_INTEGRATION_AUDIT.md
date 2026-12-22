@@ -275,3 +275,15 @@ Esta evidencia valida el commit de integración PR #9, no convierte automáticam
 No se crea todavía el PR definitivo hacia `playstore-production` ni se ejecuta merge: permanecen pendientes las pruebas integrales Room v28→v37 y backup cifrado/restauración, el aislamiento efectivo de Firebase Demo respecto al Release, el cierre de los defectos funcionales y la implementación/despliegue real de Billing si se desea ofrecer suscripciones. También falta la firma de producción y la validación del AAB firmado y la ficha Play Console.
 
 Estado global: **NO APTO PARA PUBLICACIÓN**. La rama de publicación permanece intacta; la candidata y el documento de auditoría son los únicos elementos de trabajo de esta fase.
+## Verificación posterior — CI de la migración Room 28→37
+
+- Commit probado: `d0fe42ccc18952a147aa8feec89ea652518408c9`.
+- Workflow run #1984: https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/50962258096 — **success**.
+- Jobs aprobados: `android-build`, `android-instrumented-tests` (emulador Android 16) y `android-16kb-runtime-tests` (emulador Android 15 con páginas de 16 KB).
+- Pasos del job Android Build completados: unit tests, compilación de instrumented tests, validación/exportación de esquema Room, Android Lint, inventario de dependencias, Debug APK QA, verificación ZIP/ELF 16 KB, Release AAB sin firma para revisión, auditoría de permisos del manifiesto, validación Bundletool y carga de artefactos de revisión.
+- La prueba instrumentada ampliada recorrió 28→37 y verificó el historial de ajustes iniciales, tabla e índice de transferencias y `PRAGMA integrity_check = ok`.
+- El run #1983 fue cancelado por solapamiento de ejecuciones; no se cuenta como aprobado. El run #1984 posterior completó correctamente los tres jobs.
+- El commit documental actualiza el estado, no modifica código de aplicación; el resultado CI anterior cubre el último cambio de código de la candidata.
+- Comparación registrada contra `playstore-production`: 710 commits ahead / 0 behind, 86 archivos diferentes. La rama de publicación no fue modificada.
+- Sigue pendiente revisión/decisión de producción de los componentes Firebase Demo y Play Billing backend; la existencia de pruebas/contratos no demuestra despliegue, vinculación real de Play Console ni compras operativas.
+
