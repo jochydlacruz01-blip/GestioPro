@@ -262,7 +262,7 @@ La rama `enterprise-development` se excluye completamente y no se comparó ni in
 
 - La candidata declara Firebase Auth, Firestore y Functions como dependencias generales del módulo; no se observó separación por product flavors en el Gradle actual. El comentario que dice “aislado” no demuestra aislamiento del Release.
 - `firebase/demo-hardening` añade reglas Firestore default-deny, política de entitlement, App Check Play Integrity y cambios en Functions. Son cambios relevantes para Demo, pero no se integran automáticamente en producción.
-- La dependencia Play Billing 9.2.1 y el permiso `com.android.vending.BILLING` están presentes. No se encontró implementación Android de `BillingClient`, `PurchasesUpdatedListener`, `launchBillingFlow` o conexión de compra en la aplicación.
+- La dependencia Play Billing 9.2.1 y el permiso `com.android.vending.BILLING` están presentes. También existe `PlayBillingGateway`, que envuelve `BillingClient`, consulta el producto/oferta, lanza el flujo y consulta compras existentes; el mismo archivo existe sin cambios en `playstore-production`. No está conectado a la interfaz ni al backend de verificación, no concede entitlements y no reconoce compras en la aplicación.
 - El backend de verificación/RTDN está en el repositorio, pero el README confirma que no se ha provisionado infraestructura y requiere credenciales/servicios operativos. Por tanto, trial, compra, renovación, restauración y revocación no se consideran funcionales en producción.
 
 ### Estado de publicación y ramas protegidas
