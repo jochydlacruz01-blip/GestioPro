@@ -430,3 +430,14 @@ Conclusión: el artefacto confirma dos bloqueos independientes para publicación
 - La suite no demuestra con fixtures históricas independientes todos los puntos de partida 1–37, ni todos los caminos reales de backup cifrado por cada versión admitida. Tampoco prueba exhaustivamente cada entidad, columna, índice, FK y dato de negocio desde cada esquema antiguo.
 - El test de backup completo verifica una ida/vuelta de base, perfil del negocio y fotos; otros tests comprueban SQLCipher, pin incorrecto, payload inválido, integridad SQLite y recuperación interrumpida. Aun así, no se debe describir la compatibilidad histórica como exhaustiva.
 - Decisión: **Room y respaldo pasan el CI actual, pero la auditoría histórica completa permanece PENDIENTE**. No reconstruir ni descartar bases de usuarios. Se requiere ampliar fixtures representativas v24–v37 (y clarificar si se deben admitir backups anteriores a v24) antes de elevar el estado de publicación.
+
+
+### Configuración de identidad y versión Release observada
+- `namespace` y `applicationId` de producción: `com.gestiopro.app`.
+- Debug añade `.sandbox`, resultando `com.gestiopro.app.sandbox`; la separación del identificador está configurada.
+- Nombre visible: `PrimordiaSyn`.
+- `minSdk=26`, `compileSdk=36`, `targetSdk=36`.
+- `versionName=0.1.0`; `versionCode` toma `GITHUB_RUN_NUMBER` en CI y cae a 1 localmente. Antes de publicar debe fijarse y verificar una secuencia de versión de producción, no reutilizar el fallback local.
+- El build script configura firma solo para Debug QA si existen credenciales/keystore; no declara signingConfig de Release. El AAB Release de CI es unsigned, como se verificó.
+- El manifiesto declara BILLING y POST_NOTIFICATIONS, FileProvider no exportado, cleartext deshabilitado y backup de Android deshabilitado. La auditoría automatizada de permisos/manifest pasó.
+- Google Play Billing SDK 9.2.1 y permiso BILLING están presentes, pero no hay implementación de cliente ni validación end-to-end; no anunciar trial de 30 días ni licencias.
