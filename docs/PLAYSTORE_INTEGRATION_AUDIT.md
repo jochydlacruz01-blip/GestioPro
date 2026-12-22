@@ -218,3 +218,46 @@ La rama `enterprise-development` se excluye completamente y no se comparó ni in
 ### Clasificación global actual
 
 **NO APTO PARA PUBLICACIÓN.** La candidata tiene CI Android verde y mejoras de caja/banco integradas, pero siguen abiertos: migración/restore integral v28→v37, separación Firebase Demo/Release, implementación y despliegue real de Billing, validación funcional de reportes/ventas/inventario/proveedores, firma AAB de producción y checklist Play Console. No crear ni fusionar el PR definitivo hacia `playstore-production` hasta cerrar esos bloqueos y obtener aprobación explícita.
+
+
+## Actualización de auditoría contra la rama de publicación — 2026-12-21 (verificación adicional)
+
+### Comparación directa con `playstore-production`
+
+- Rama de publicación consultada: `playstore-production`, SHA `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`.
+- Candidata consultada: `integration/primordiasyn-release-candidate`, SHA `7aa4298d1c01a3b77469014bb62de2562979d0a6`.
+- La candidata está 706 commits por delante y 0 detrás de producción.
+- El diff directo contiene 86 archivos: 41 Android (incluidas pruebas), 27 backend, 8 Firebase Demo, 6 documentación, 3 workflows y 1 .gitignore.
+- No se ha ejecutado ningún merge ni escritura sobre `playstore-production` o `main`.
+
+### Procedencia y clasificación reforzada
+
+| Rama | Comparación directa con producción | Clasificación / decisión |
+|---|---:|---|
+| `demo-estable` | 700 ahead / 0 behind | Referencia funcional PrimordiaSyn; no fusionar por separado porque la candidata ya la contiene y añade cambios posteriores. |
+| `integration/primordiasyn-release-candidate` | 706 ahead / 0 behind | Candidata; mantener como banco de integración hasta cerrar bloqueos. |
+| `feature/cash-bank-deposits` | 698 ahead / 0 behind | YA INCORPORADA en candidata por PR #9; no reimportar. |
+| `feature/bank-transfer-accounts` | 680 ahead / 0 behind | YA INCORPORADA / obsoleta frente a candidata; no reimportar. |
+| `feature/primordiasyn-settings-center` | 458 ahead / 0 behind | YA INCORPORADA en versión posterior de candidata; no reimportar. |
+| `ui/complete-visual-pass` | Revisada en PR #10; candidata contiene los ajustes visuales pertinentes | YA INCORPORADA en lo visual; PR #10 no se fusiona completo por incluir cambio funcional WhatsApp y estar no mergeable. |
+| `ui/final-redesign-audit` | 686 ahead / 0 behind | INTEGRAR SELECTIVAMENTE sólo si el diff puntual contiene UI PrimordiaSyn aún ausente; no copiar workflow antiguo ni duplicados. |
+| `fix/abono-inicial-ui` | 675 ahead / 0 behind | YA INCORPORADA en la candidata en lo funcional; no copiar workflow obsoleto. |
+| `fix/six-audit-findings` | 615 ahead / 0 behind | YA INCORPORADA / no hay cambios exclusivos pendientes frente a candidata según comparación anterior. |
+| `firebase/demo-hardening` | 751 ahead / 0 behind | PENDIENTE de aislamiento y auditoría de seguridad; no integrar en el Release Play automáticamente. |
+| `android-native` | Divergente: 6 ahead / 1499 behind | RECHAZAR como fuente de integración; código nativo/Room antiguo y obsoleto frente a candidata. |
+
+### Exclusión absoluta de proyectos ajenos
+
+La rama `develop` queda fuera de la consolidación y no se utiliza como fuente, referencia, comparación funcional ni destino de cherry-picks: corresponde a otro proyecto y la regla del propietario es integrar exclusivamente PrimordiaSyn. También queda excluida `enterprise-development`. Ningún archivo, commit, workflow, configuración o funcionalidad de esos proyectos se copiará a PrimordiaSyn. Si la procedencia de un cambio no puede probarse como PrimordiaSyn, se excluye hasta aclararla.
+
+### Evidencia CI PR #9
+
+Se consultó directamente el run #1981, ID `50957703350`. Los jobs `android-build`, `android-instrumented-tests` y `android-16kb-runtime-tests` finalizaron `success`. El job Android Build incluye unit tests, compilación instrumentada, Room schema export, Lint, inventario de dependencias, APK Debug, AAB Release sin firmar, auditoría de manifiesto/permisos y validación Bundletool de páginas de 16 KB. Los jobs instrumentados ejecutaron emulador Android 16 y Android 15 con imagen 16 KB.
+
+Esta evidencia valida el commit de integración PR #9, no convierte automáticamente el último commit documental de candidata en un build validado. No se encontró run de Actions asociado al SHA documental `7aa4298d1c01a3b77469014bb62de2562979d0a6` al consultarlo.
+
+### Decisión de consolidación
+
+No se crea todavía el PR definitivo hacia `playstore-production` ni se ejecuta merge: permanecen pendientes las pruebas integrales Room v28→v37 y backup cifrado/restauración, el aislamiento efectivo de Firebase Demo respecto al Release, el cierre de los defectos funcionales y la implementación/despliegue real de Billing si se desea ofrecer suscripciones. También falta la firma de producción y la validación del AAB firmado y la ficha Play Console.
+
+Estado global: **NO APTO PARA PUBLICACIÓN**. La rama de publicación permanece intacta; la candidata y el documento de auditoría son los únicos elementos de trabajo de esta fase.
