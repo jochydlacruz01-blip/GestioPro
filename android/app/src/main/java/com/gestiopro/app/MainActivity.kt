@@ -1677,13 +1677,18 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Resumen de existencias y alertas", color = Muted, fontSize = 12.sp)
+                                            Text("Salud de reposición y disponibilidad", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
                                             Text(healthValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("${inventoryHealth.healthyProducts} de $evaluatedProductCount evaluados", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                            Text("${inventoryHealth.healthyProducts} de $evaluatedProductCount saludables", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                                         }
                                     }
+                                    Text(
+                                        "Con existencia: $available de ${activeProducts.size} productos · Agotados: $outOfStock",
+                                        color = Muted,
+                                        fontSize = 12.sp
+                                    )
                                     TextButton(
                                         onClick = { showInventoryDetails = !showInventoryDetails },
                                         modifier = Modifier.align(Alignment.End)
