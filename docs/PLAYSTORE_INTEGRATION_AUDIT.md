@@ -456,3 +456,11 @@ Conclusión: el artefacto confirma dos bloqueos independientes para publicación
 - Run Firebase Demo `51047790535`: `test-demo-license-service` SUCCESS.
 - Run Billing Backend `51047790370`: `backend-unit-and-postgres-tests` SUCCESS.
 - Estos resultados validan los pipelines automatizados ejecutados en CI. No equivalen a QA física, despliegue de servicios, transacciones reales de Play Billing, fixtures históricos completos de Room ni firma/publicación del AAB.
+
+
+### Inspección independiente del AAB y grafo Release — run `51047790430` — 22 dic 2026
+- Artefacto descargado: `primordiasyn-unsigned-release-aab` (ID `17543470648`). AAB extraído: 18,917,347 bytes; SHA-256 `5ee37f2da728981b94cbafc0b75e3b268a80005f83d7cd6ee3cadec3bc903f8d`.
+- `jarsigner -verify` devuelve `jar is unsigned`; el AAB no está firmado y no es publicable.
+- Inventario runtime Release descargado (artifact `17541004246`, archivo `primordiasyn-release-runtime-dependencies.txt`). No contiene `firebase-auth`, `firebase-firestore` ni `firebase-functions`. Sí conserva `firebase-components` y encoders transitivos asociados a ML Kit, además de `com.android.billingclient:billing:9.2.1`.
+- Hash del ZIP del AAB artifact: `9521a134b534d4f71cdaf88a2524c6b5407b7c2557f02bc079bf80356f672804`; hash del ZIP del inventario: `e1d6caf1764c97d6851aeabf16afbf468f428dc245d18c85c68110bbccfc5b7f`.
+- La inspección independiente confirma el guard de Firebase Release y la ausencia de firma. Billing SDK está en runtime, pero la integración comercial end-to-end sigue pendiente.
