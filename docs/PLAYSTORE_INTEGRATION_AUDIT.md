@@ -43,19 +43,24 @@ Esta sección sustituye los estados anteriores de la cabecera. El resto del docu
 - El backend Play Billing tiene contratos, validación de tokens y RTDN, y pruebas PostgreSQL; no hay integración Android `BillingClient` conectada a la UI ni backend desplegado/credenciales de producción. No anunciar trial, compra, restauración, renovación ni licencias operativas.
 - Defectos que aún requieren QA funcional/manual en dispositivo: flujo de venta de producto creado por receta/producción después de editar precio y su reflejo en caja; semántica final del indicador de disponibilidad/salud de inventario; conciliación por cuentas bancarias individuales; auditoría completa de proveedores/fechas de vencimiento. No se declara cerrada ninguna incidencia sin prueba correspondiente.
 
-## CI y artefactos
+## CI y artefactos — actualizado 22 dic 2026
 
-- CI Pull Request #1992 (commit `98897ad...`): Android Build, Android 16 instrumented y Android 15 16 KB runtime SUCCESS.
-- Backend Billing PR run `50972287065` para commit `14baf137...`: SUCCESS.
-- Firebase Demo PR run `50972287173` para commit `14baf137...`: SUCCESS; solo pruebas Node, sin deploy.
-- Android PR run `50972287014` y push run `50972278398` para commit `14baf137...`: en ejecución/pendientes en la última consulta. No declarar completa la batería hasta que ambos emuladores y Android Build terminen.
-- Los runs previos `50971994040` y sus instrumentadas fueron cancelados al actualizar el commit; aunque unit tests y Lint aparecen como BUILD SUCCESSFUL en logs, no cuentan como batería completa.
-- El CI genera AAB Release sin firma para revisión y valida Bundletool/16 KB. No existe AAB Release firmado con la clave propia de PrimordiaSyn.
-- `applicationId` de Release: `com.gestiopro.app`; Debug mantiene sufijo `.sandbox`; `minSdk 26`, `targetSdk 36`, `versionName 0.1.0`. Falta cerrar versión de publicación y firma Release.
+Validación completa del HEAD `3c682336f1ddadb2a03c2d328248975747ee7fa9`:
+
+- Android Push run `50973416091`: SUCCESS.
+- Android Pull Request run `50973425393`: SUCCESS.
+- En ambos runs terminaron SUCCESS los jobs `android-build`, `android-instrumented-tests` y `android-16kb-runtime-tests`.
+- Android Build ejecutó unit tests, compilación de instrumentadas, exportación/verificación Room, Android Lint, inventario de dependencias, APK Debug QA, ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del manifiesto y Bundletool con alineación PAGE_ALIGNMENT_16K.
+- Los emuladores instrumentados Android 16 y Android 15 con páginas de 16 KB terminaron SUCCESS. No se reportan fallos de infraestructura en estos dos runs.
+- Backend Billing PR run `50973425286`: SUCCESS.
+- Firebase Demo PR run `50973425381`: SUCCESS; pruebas únicamente, sin despliegue.
+- Artefactos del Android PR run: `primordiasyn-unsigned-release-aab` (23,263,550 bytes), `primordiasyn-release-dependency-inventory`, Room schemas, unit-test reports, instrumentación Android 16, runtime Android 15 16 KB y APK Debug QA. Los artefactos expiran el 23 dic 2026.
+- El AAB de revisión fue validado por Bundletool y 16 KB, pero es **unsigned / review-only**. No existe AAB Release firmado con la clave propia de PrimordiaSyn.
+- `applicationId` Release: `com.gestiopro.app`; Debug conserva sufijo `.sandbox`; `minSdk 26`, `targetSdk 36`, `versionName 0.1.0`. Falta fijar versionCode/versionName comerciales y configurar firma Release propia.
 
 ## Estado de publicación
 
-**NO APTO PARA PUBLICACIÓN.** No fusionar PR #11. Antes de una revisión final se requiere completar CI actual, cerrar la separación Firebase Demo/Release, demostrar migración y restauración histórica, validar defectos funcionales y conciliación, conectar/verificar Billing solo si se aprueba comercialmente, preparar firma de producción, AAB firmado, privacidad/Data Safety y ficha Play Console. `playstore-production` y `main` permanecen sin cambios.
+**NO APTO PARA PUBLICACIÓN.** CI Android y Backend/Demo están verdes para el HEAD citado, pero no equivalen a aprobación integral de Release. Siguen pendientes separación efectiva Firebase Demo/Release, migración/restauración histórica exhaustiva, QA funcional de caja/inventario/proveedores, conciliación bancaria individual, Billing de extremo a extremo si se decide ofrecer suscripciones, firma propia y AAB firmado, privacidad/Data Safety y ficha Play Console. No fusionar PR #11. `playstore-production` y `main` permanecen sin cambios.
 
 # Auditoría integral de integración — PrimordiaSyn
 
