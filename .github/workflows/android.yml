@@ -118,11 +118,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Run Android lint
-        if: always()
+        if: success()
         working-directory: android
         run: '"$GRADLE_BIN" :app:lintDebug'
       - name: Capture resolved release dependency inventory
-        if: always()
+        if: success()
         working-directory: android
         run: |
           mkdir -p app/build/reports
