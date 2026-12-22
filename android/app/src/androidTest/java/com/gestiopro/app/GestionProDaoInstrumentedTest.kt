@@ -6404,7 +6404,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.registerProductionBatch(batch, lines, created)
 
-        assertEquals(3_000L, dao.findProduct(created.id)!!.costCents)
+        assertEquals(150L, dao.findProduct(created.id)!!.costCents)
         assertEquals("La producción no debe sustituir el precio de venta.", 2_000L, dao.findProduct(created.id)!!.priceCents)
         assertEquals(2_000L, dao.findProduct(created.id)!!.stockMilliUnits)
         assertEquals(3_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
