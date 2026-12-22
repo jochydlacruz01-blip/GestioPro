@@ -289,7 +289,7 @@ fun ProductionModuleEditor(
             ) {
                 Text("Producto terminado", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !createNewProduct, onClick = { createNewProduct = false; error = null }, label = { Text("Producto existente") })
+                    FilterChip(selected = !createNewProduct, onClick = { createNewProduct = false; if (outputProductId.isBlank()) outputProductId = products.firstOrNull { it.active }?.id.orEmpty(); error = null }, label = { Text("Producto existente") })
                     FilterChip(selected = createNewProduct, onClick = { createNewProduct = true; outputProductId = ""; error = null }, label = { Text("Crear producto nuevo") })
                 }
                 if (createNewProduct) {
@@ -536,7 +536,7 @@ fun ProductionModuleEditor(
                                     val batch = ProductionBatchEntity(
                                         id = batchId,
                                         operationId = operationId,
-                                        productId = output.id,
+                                        productId = newProduct?.id ?: output!!.id,
                                         quantityMilliUnits = quantity,
                                         totalCostCents = if (recipeMode) 0L else totalCost,
                                         unitCostCents = 0L,
