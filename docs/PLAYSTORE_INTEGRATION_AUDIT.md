@@ -1,16 +1,61 @@
 # Estado vigente de consolidación — 2026-12-22
 
-Esta sección es la referencia operativa más reciente. Las secciones posteriores conservan el historial de auditoría y pueden describir estados anteriores; cuando exista contradicción, prevalece esta sección y la evidencia enlazada.
+Esta sección sustituye los estados anteriores de la cabecera. El resto del documento conserva el historial; para el estado actual prevalecen esta sección, el PR #11 y los resultados de CI citados.
 
-- Rama de publicación: `playstore-production`, sin cambios; SHA conocido `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`.
-- Rama candidata: `integration/primordiasyn-release-candidate`; último commit de código `d0fe42ccc18952a147aa8feec89ea652518408c9`.
-- Comparación actual: candidata 709 commits ahead / 0 behind; 86 archivos distintos frente a publicación.
-- PR #9: integrado por squash únicamente en la candidata, commit `42c71e7b22afe849a07f4b2da080eae55528b461`; CI de ese commit completó los tres jobs principales.
-- PR #10: no integrado como PR completo; los cambios visuales duplicados no se reimportan y la función WhatsApp se mantiene separada para revisión funcional.
-- Se ajustó `.github/workflows/android.yml` para retirar `develop` de los destinos de PR y `android-native` de los disparadores push de esta validación PrimordiaSyn. Commit `83728e28e4aae3a6ea05945c67ba585c95a856b5`.
-- Se amplió la prueba instrumentada basada en el fixture Room 28 para recorrer la cadena 28→37 y comprobar el registro de ajustes, la tabla/índice de transferencias internas y `PRAGMA integrity_check`. Commit `d0fe42ccc18952a147aa8feec89ea652518408c9`.
-- CI del commit de código `d0fe42c`: run #1984, ID `50962258096`, **success** en Android Build, instrumented tests Android 16 y runtime Android 15/16 KB. Tras corregir el filtro del workflow para validar PR hacia `playstore-production`, el nuevo CI del commit `4e3ff1f` está ejecutándose.
-- `main`, `playstore-production`, `develop` y `enterprise-development` no fueron modificadas por estas dos operaciones. `develop` y `enterprise-development` permanecen excluidas como fuentes de integración.
+## Ramas y trazabilidad
+
+- Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
+- Rama única autorizada para publicación: `playstore-production`, SHA `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`; no modificada.
+- Candidata: `integration/primordiasyn-release-candidate`, HEAD `14baf13773670a5d5dd0588525148d7b475ce946`.
+- PR #11: `integration/primordiasyn-release-candidate` → `playstore-production`; abierto, draft, no mergeado.
+- Delta actual: 729 commits ahead, 0 behind; 86 archivos diferentes.
+- `main` permanece intacta en `12cbfc82119ca545769122f833145b43fcbe8c70`.
+- `develop` y `enterprise-development` están excluidas y no se incorporan.
+- Se crearon puntos de recuperación antes de cambios de CI, perfil/factura y aislamiento de pruebas: `backup/primordiasyn-candidate-98897ad`, `backup/primordiasyn-candidate-05ec515`, `backup/primordiasyn-candidate-d1169b0`, `backup/primordiasyn-candidate-2874d82` y `backup/primordiasyn-candidate-14baf137`.
+
+## Clasificación de ramas
+
+| Rama | Decisión actual | Motivo |
+|---|---|---|
+| `demo-estable` | YA INCORPORADA / superada | 0 ahead, 16 behind de la candidata. |
+| `feature/cash-bank-deposits` | YA INCORPORADA | Entidad, migración 36→37, DAO, UI y pruebas ya existen en candidata; no copiar sus commits divergentes. |
+| `feature/bank-transfer-accounts` | YA INCORPORADA | 0 commits exclusivos respecto a candidata. |
+| `feature/primordiasyn-settings-center` | YA INCORPORADA | 0 commits exclusivos respecto a candidata. |
+| `ui/complete-visual-pass` | YA INCORPORADA | Agenda adaptativa, campos, FlowRow y cuentas de transferencia están presentes; no reimportar. |
+| `ui/final-redesign-audit` | YA INCORPORADA | Mejoras de diálogos, formularios, sidebar y selectores ya están presentes en versión posterior. |
+| `fix/abono-inicial-ui` | YA INCORPORADA | Texto de abono inicial está presente con padding y espaciado mejorados. |
+| `fix/six-audit-findings` | YA INCORPORADA | 0 commits exclusivos respecto a candidata. |
+| `firebase/demo-hardening` | PENDIENTE / no integrar a Release | Mejora funciones Demo y trial, pero añade gate de licencia Firebase en arranque Android, App Check/configuración Google Services y workflow de despliegue; requiere flavors Demo/Release y pruebas de producto. |
+| `android-native` | RECHAZAR | Divergente/obsoleta: 6 ahead, 2215 behind; no copiar. |
+| `release/playstore-readiness` | YA INCORPORADA | Idéntica a `playstore-production`. |
+| `release/playstore-readiness-full` | DUPLICADA | Repite el delta de `ui/complete-visual-pass`. |
+| `develop` / `enterprise-development` | EXCLUIDAS | No pertenecen al flujo de PrimordiaSyn. |
+
+## Correcciones y riesgos descubiertos durante la auditoría
+
+- Se restauró una regresión: el editor del perfil había perdido el campo RNC y el mensaje de factura WhatsApp había dejado de incluirlo. Se restauraron edición, persistencia y salida del RNC; se añadió una aserción a `ReportExportTest`.
+- Se detectó que algunas pruebas instrumentadas podían borrar preferencias reales o restaurar respaldos sobre la base de datos instalada. Se aislaron contexto, Room, archivos, preferencias, WorkManager y caché; las pruebas que usan Room en memoria ya no cierran la instancia global de la aplicación.
+- El editor de transferencias caja↔banco registra movimientos internos sin afectar ventas, compras, gastos o utilidad. Las pruebas instrumentadas verifican saldos y neutralidad de reportes. Sin embargo, `CashBankTransferEntity` no guarda ID de cuenta bancaria; las operaciones no están conciliadas por cuenta individual. Selección de banco por operación, pagos mixtos por cuenta y conciliación individual siguen pendientes.
+- El reporte de movimientos tiene una prueba que exige una sola fila por venta y que el abono inicial no aparezca como cobro duplicado. Otra prueba verifica descuento, delivery, cobros mixtos y stock; delivery se incluye en la factura y no aumenta el costo bruto del inventario.
+- Room candidata es v37. La cadena de migraciones está registrada consecutivamente desde 1→2 hasta 36→37. La evidencia instrumentada más reciente cubre el fixture Room 28→37 y algunas tablas/índices nuevos; no demuestra aún pruebas con datos representativos desde cada versión 1–27 ni validación exhaustiva de todas las columnas/índices y relaciones.
+- Respaldo/restauración cubre cifrado, fotos, perfil y comprobaciones SQLite/FK; falta un ciclo exhaustivo de restauración cifrada con todos los tipos de datos y fixtures históricos.
+- Firebase Demo sigue visible desde el centro de configuración y sus dependencias están en el módulo Android general. `activateDemoLicense` en el código base usa App Check no obligatorio. No se ha demostrado aislamiento del AAB Release. No eliminar dependencias a ciegas ni desplegar Demo.
+- El backend Play Billing tiene contratos, validación de tokens y RTDN, y pruebas PostgreSQL; no hay integración Android `BillingClient` conectada a la UI ni backend desplegado/credenciales de producción. No anunciar trial, compra, restauración, renovación ni licencias operativas.
+- Defectos que aún requieren QA funcional/manual en dispositivo: flujo de venta de producto creado por receta/producción después de editar precio y su reflejo en caja; semántica final del indicador de disponibilidad/salud de inventario; conciliación por cuentas bancarias individuales; auditoría completa de proveedores/fechas de vencimiento. No se declara cerrada ninguna incidencia sin prueba correspondiente.
+
+## CI y artefactos
+
+- CI Pull Request #1992 (commit `98897ad...`): Android Build, Android 16 instrumented y Android 15 16 KB runtime SUCCESS.
+- Backend Billing PR run `50972287065` para commit `14baf137...`: SUCCESS.
+- Firebase Demo PR run `50972287173` para commit `14baf137...`: SUCCESS; solo pruebas Node, sin deploy.
+- Android PR run `50972287014` y push run `50972278398` para commit `14baf137...`: en ejecución/pendientes en la última consulta. No declarar completa la batería hasta que ambos emuladores y Android Build terminen.
+- Los runs previos `50971994040` y sus instrumentadas fueron cancelados al actualizar el commit; aunque unit tests y Lint aparecen como BUILD SUCCESSFUL en logs, no cuentan como batería completa.
+- El CI genera AAB Release sin firma para revisión y valida Bundletool/16 KB. No existe AAB Release firmado con la clave propia de PrimordiaSyn.
+- `applicationId` de Release: `com.gestiopro.app`; Debug mantiene sufijo `.sandbox`; `minSdk 26`, `targetSdk 36`, `versionName 0.1.0`. Falta cerrar versión de publicación y firma Release.
+
+## Estado de publicación
+
+**NO APTO PARA PUBLICACIÓN.** No fusionar PR #11. Antes de una revisión final se requiere completar CI actual, cerrar la separación Firebase Demo/Release, demostrar migración y restauración histórica, validar defectos funcionales y conciliación, conectar/verificar Billing solo si se aprueba comercialmente, preparar firma de producción, AAB firmado, privacidad/Data Safety y ficha Play Console. `playstore-production` y `main` permanecen sin cambios.
 
 # Auditoría integral de integración — PrimordiaSyn
 
