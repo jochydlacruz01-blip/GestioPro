@@ -84,13 +84,14 @@ jobs:
             --output "$gradle_archive"
           unzip -q "$gradle_archive" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          echo "GRADLE_BIN=$RUNNER_TEMP/gradle-8.13/bin/gradle" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
       - name: Run unit tests
         working-directory: android
-        run: gradle :app:testDebugUnitTest
+        run: "$GRADLE_BIN" :app:testDebugUnitTest
       - name: Compile instrumented tests without launching an emulator
         working-directory: android
-        run: gradle :app:compileDebugAndroidTestKotlin
+        run: "$GRADLE_BIN" :app:compileDebugAndroidTestKotlin
       - name: Verify Room schema export
         working-directory: android
         run: |
@@ -119,13 +120,13 @@ jobs:
       - name: Run Android lint
         if: always()
         working-directory: android
-        run: gradle :app:lintDebug
+        run: "$GRADLE_BIN" :app:lintDebug
       - name: Capture resolved release dependency inventory
         if: always()
         working-directory: android
         run: |
           mkdir -p app/build/reports
-          gradle :app:dependencies --configuration releaseRuntimeClasspath > app/build/reports/primordiasyn-release-runtime-dependencies.txt
+          "$GRADLE_BIN" :app:dependencies --configuration releaseRuntimeClasspath > app/build/reports/primordiasyn-release-runtime-dependencies.txt
       - name: Upload resolved dependency inventory
         if: always()
         uses: actions/upload-artifact@v4
@@ -163,7 +164,7 @@ jobs:
           echo "Stable QA keystore prepared outside the repository workspace."
       - name: Assemble debug APK
         working-directory: android
-        run: gradle :app:assembleDebug
+        run: "$GRADLE_BIN" :app:assembleDebug
       - name: Verify 16 KB ZIP and native ELF alignment
         working-directory: android
         run: |
@@ -198,7 +199,7 @@ jobs:
           echo "All packaged native libraries pass 16 KB ELF LOAD alignment."
       - name: Build unsigned release AAB and run release lint
         working-directory: android
-        run: gradle :app:lintRelease :app:bundleRelease
+        run: "$GRADLE_BIN" :app:lintRelease :app:bundleRelease
       - name: Audit merged release manifest permissions
         working-directory: android
         run: |
@@ -364,7 +365,7 @@ jobs:
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
-            cd android && { set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
+            cd android && { set +e; "$GRADLE_BIN" :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
       - name: Upload Android 16 instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -457,7 +458,7 @@ jobs:
             adb shell getconf PAGE_SIZE
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             adb logcat -c || true
-            { set +e; (cd android && gradle :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
+            { set +e; (cd android && "$GRADLE_BIN" :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
