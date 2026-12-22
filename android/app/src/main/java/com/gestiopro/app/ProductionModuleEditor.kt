@@ -79,9 +79,15 @@ internal val productionIngredientDraftsSaver = listSaver<SnapshotStateList<Produ
 @Composable
 fun ProductionModuleEditor(
     products: List<ProductEntity>,
-    onSave: suspend (ProductionBatchEntity, List<ProductionConsumptionEntity>) -> Unit
+    onSave: suspend (ProductionBatchEntity, List<ProductionConsumptionEntity>, ProductEntity?) -> Unit
 ) {
     var recipeMode by rememberSaveable { mutableStateOf(false) }
+    var createNewProduct by rememberSaveable { mutableStateOf(false) }
+    var newProductName by rememberSaveable { mutableStateOf("") }
+    var newProductSku by rememberSaveable { mutableStateOf("") }
+    var salePrice by rememberSaveable { mutableStateOf("") }
+    var priceByMargin by rememberSaveable { mutableStateOf(false) }
+    var profitMargin by rememberSaveable { mutableStateOf("") }
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var outputProductId by rememberSaveable { mutableStateOf(products.firstOrNull { it.active }?.id.orEmpty()) }
     var outputQuantity by rememberSaveable { mutableStateOf("") }
@@ -282,6 +288,14 @@ fun ProductionModuleEditor(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Producto terminado", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !createNewProduct, onClick = { createNewProduct = false; if (outputProductId.isBlank()) outputProductId = products.firstOrNull { it.active }?.id.orEmpty(); error = null }, label = { Text("Producto existente") })
+                    FilterChip(selected = createNewProduct, onClick = { createNewProduct = true; outputProductId = ""; error = null }, label = { Text("Crear producto nuevo") })
+                }
+                if (createNewProduct) {
+                    OutlinedTextField(value = newProductName, onValueChange = { newProductName = it; error = null }, label = { Text("Nombre del producto") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = productionFieldColors)
+                    OutlinedTextField(value = newProductSku, onValueChange = { newProductSku = it; error = null }, label = { Text("Código SKU único") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = productionFieldColors)
+                } else {
                 androidx.compose.material3.OutlinedButton(
                     onClick = { outputMenu = true },
                     enabled = products.any { it.active },
@@ -305,6 +319,7 @@ fun ProductionModuleEditor(
                             outputMenu = false
                         })
                     }
+                }
                 }
                 OutlinedTextField(
                     shape = RoundedCornerShape(14.dp),
@@ -452,6 +467,42 @@ fun ProductionModuleEditor(
                         Text("Corrige los otros costos para calcular el total estimado.", color = MaterialTheme.colorScheme.error)
                     }
                 }
+                if (createNewProduct) {
+                    Text("Precio de venta independiente del costo de fabricación", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !priceByMargin, onClick = { priceByMargin = false; error = null }, label = { Text("Precio manual") })
+                        FilterChip(selected = priceByMargin, onClick = { priceByMargin = true; error = null }, label = { Text("Calcular por margen") })
+                    }
+                    if (priceByMargin) {
+                        OutlinedTextField(value = profitMargin, onValueChange = { profitMargin = it; error = null }, label = { Text("Margen de ganancia (%)") }, supportingText = { Text("Escribe el margen que deseas aplicar; no se establece uno automáticamente.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true, colors = productionFieldColors)
+                    } else {
+                        OutlinedTextField(value = salePrice, onValueChange = { salePrice = it; error = null }, label = { Text("Precio de venta ("+BusinessCurrency.symbol()+")") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true, colors = productionFieldColors)
+                    }
+                    val quantityPreview = outputQuantity.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionQuantity(it) }.getOrNull() }
+                    val totalCostPreview = if (recipeMode) {
+                        val extra = additionalCost.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
+                        if (additionalCost.isNotBlank() && extra == null) null else runCatching { Math.addExact(ingredientCost, extra ?: 0L) }.getOrNull()
+                    } else quickCost.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
+                    val unitCostPreview = if (quantityPreview != null && totalCostPreview != null && totalCostPreview > 0L) {
+                        runCatching { calculateProductionUnitCostCents(totalCostPreview, quantityPreview) }.getOrNull()
+                    } else null
+                    val salePricePreview = unitCostPreview?.let { unitCost ->
+                        if (priceByMargin) profitMargin.takeIf { it.isNotBlank() }?.let {
+                            runCatching { calculateProductionSalePriceCents(unitCost, parseProductionPercent(it)) }.getOrNull()
+                        } else salePrice.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
+                    }
+                    if (unitCostPreview != null) {
+                        Text("Costo unitario de producción: ${BusinessCurrency.format(unitCostPreview)}", fontWeight = FontWeight.SemiBold)
+                    }
+                    if (salePricePreview != null) {
+                        Text("Precio de venta: ${BusinessCurrency.format(salePricePreview)}", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Ganancia estimada por unidad: ${BusinessCurrency.format(salePricePreview - (unitCostPreview ?: 0L))}",
+                            color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 OutlinedTextField(
                     shape = RoundedCornerShape(14.dp),
                     colors = productionFieldColors,
@@ -473,25 +524,43 @@ fun ProductionModuleEditor(
                             scope.launch {
                                 try {
                                     val quantity = parseProductionQuantity(outputQuantity, "cantidad fabricada")
-                                    require(output != null && output.active) { "Selecciona un producto terminado activo." }
-                                    require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual no está configurado. Corrígelo antes de fabricar más unidades." }
+                                    if (!createNewProduct) {
+                                        require(output != null && output.active) { "Selecciona un producto terminado activo." }
+                                        require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual no está configurado. Corrígelo antes de fabricar más unidades." }
+                                    } else {
+                                        require(newProductName.isNotBlank()) { "Escribe el nombre del producto nuevo." }
+                                        require(newProductSku.isNotBlank()) { "Escribe un código SKU único." }
+                                        require(products.none { it.sku.equals(newProductSku.trim(), ignoreCase = true) }) { "Ese código SKU ya está registrado." }
+                                    }
                                     require(quantity > 0L) { "La cantidad fabricada debe ser mayor que cero." }
                                     val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
                                     val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
                                     require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
                                     if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
                                     val batchId = UUID.randomUUID().toString()
+                                    val createdAt = LocalDateTime.now().toString()
+                                    val unitCostEstimate = calculateProductionUnitCostCents(totalCost, quantity)
+                                    val configuredSalePrice = if (!createNewProduct) 0L else if (priceByMargin) {
+                                        calculateProductionSalePriceCents(unitCostEstimate, parseProductionPercent(profitMargin))
+                                    } else parseProductionMoney(salePrice)
+                                    if (createNewProduct) require(configuredSalePrice > 0L) { "El precio de venta debe ser mayor que cero." }
+                                    val newProduct = if (createNewProduct) ProductEntity(
+                                        id = UUID.randomUUID().toString(), sku = newProductSku.trim(),
+                                        name = newProductName.trim(), costCents = 0L,
+                                        priceCents = configuredSalePrice, stockMilliUnits = 0L,
+                                        active = true, updatedAt = createdAt
+                                    ) else null
                                     val batch = ProductionBatchEntity(
                                         id = batchId,
                                         operationId = operationId,
-                                        productId = output.id,
+                                        productId = newProduct?.id ?: output!!.id,
                                         quantityMilliUnits = quantity,
                                         totalCostCents = if (recipeMode) 0L else totalCost,
                                         unitCostCents = 0L,
                                         additionalCostCents = extraCost,
                                         mode = if (recipeMode) "recipe" else "quick",
                                         notes = notes.trim(),
-                                        createdAt = LocalDateTime.now().toString()
+                                        createdAt = createdAt
                                     )
                                     val lines = ingredients.map { line ->
                                         ProductionConsumptionEntity(
@@ -503,8 +572,11 @@ fun ProductionModuleEditor(
                                             totalCostCents = 0L
                                         )
                                     }
-                                    onSave(batch, lines)
+                                    onSave(batch, lines, newProduct)
                                     outputQuantity = ""
+                                    if (createNewProduct) {
+                                        newProductName = ""; newProductSku = ""; salePrice = ""; profitMargin = ""
+                                    }
                                     quickCost = ""
                                     additionalCost = ""
                                     notes = ""
@@ -523,7 +595,7 @@ fun ProductionModuleEditor(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = products.any { it.active } && !saving,
+                    enabled = (createNewProduct || products.any { it.active }) && !saving,
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.58f)),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
@@ -549,6 +621,30 @@ internal fun parseProductionQuantity(value: String, fieldLabel: String = "cantid
     val parsed = BigDecimal(normalized)
     require(parsed > BigDecimal.ZERO) { "La cantidad debe ser mayor que cero." }
     return parsed.movePointRight(3).longValueExact()
+}
+
+internal fun calculateProductionUnitCostCents(totalCostCents: Long, quantityMilliUnits: Long): Long {
+    require(totalCostCents > 0L && quantityMilliUnits > 0L) { "El costo total y la cantidad deben ser mayores que cero." }
+    return BigDecimal.valueOf(totalCostCents)
+        .multiply(BigDecimal.valueOf(1000L))
+        .divide(BigDecimal.valueOf(quantityMilliUnits), 0, RoundingMode.HALF_UP)
+        .longValueExact()
+}
+
+internal fun calculateProductionSalePriceCents(unitCostCents: Long, marginBasisPoints: Long): Long {
+    require(unitCostCents > 0L && marginBasisPoints >= 0L) { "El costo unitario y el margen no son válidos." }
+    return BigDecimal.valueOf(unitCostCents)
+        .multiply(BigDecimal.valueOf(10_000L + marginBasisPoints))
+        .divide(BigDecimal.valueOf(10_000L), 0, RoundingMode.HALF_UP)
+        .longValueExact()
+}
+
+internal fun parseProductionPercent(value: String): Long {
+    val normalized = value.trim().replace(",", ".")
+    require(normalized.matches(Regex("\\d+(?:\\.\\d{1,2})?"))) { "Escribe un margen válido con máximo 2 decimales." }
+    val parsed = BigDecimal(normalized)
+    require(parsed >= BigDecimal.ZERO && parsed <= BigDecimal("10000")) { "El margen debe estar entre 0 y 10000 por ciento." }
+    return parsed.movePointRight(2).longValueExact()
 }
 
 internal fun parseProductionMoney(value: String): Long {

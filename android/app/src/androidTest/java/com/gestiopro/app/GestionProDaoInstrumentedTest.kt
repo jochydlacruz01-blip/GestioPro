@@ -6331,6 +6331,96 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun quickProductionCanCreateFinishedProductWithIndependentSalePrice() = runBlocking {
+        val timestamp = now()
+        val created = product(0L).copy(
+            id = "production-created-quick-product",
+            sku = "PROD-CREATED-QUICK",
+            name = "Producto creado en producción",
+            costCents = 0L,
+            priceCents = 5_500L,
+            stockMilliUnits = 0L,
+            updatedAt = timestamp
+        )
+        val batch = ProductionBatchEntity(
+            id = "production-created-quick-batch",
+            operationId = "production-created-quick-operation",
+            productId = created.id,
+            quantityMilliUnits = 3_000L,
+            totalCostCents = 9_000L,
+            unitCostCents = 0L,
+            mode = "quick",
+            notes = "Alta directa",
+            createdAt = timestamp
+        )
+
+        dao.registerProductionBatch(batch, emptyList(), created)
+
+        val saved = dao.findProduct(created.id)!!
+        assertEquals("El producto nace con el precio de venta configurado.", 5_500L, saved.priceCents)
+        assertEquals("El costo unitario se calcula desde el lote.", 3_000L, saved.costCents)
+        assertEquals("Las unidades producidas entran al inventario.", 3_000L, saved.stockMilliUnits)
+        assertEquals(created.id, dao.findActiveProductByBarcode(created.sku)?.id)
+        val savedBatch = dao.productionBatchByOperationId(batch.operationId)!!
+        assertEquals(9_000L, savedBatch.totalCostCents)
+        assertEquals(3_000L, savedBatch.unitCostCents)
+
+        dao.registerProductionBatch(batch, emptyList(), created)
+        assertEquals("Un reintento no debe duplicar las existencias.", 3_000L, dao.findProduct(created.id)!!.stockMilliUnits)
+        val changedPriceRetry = runCatching {
+            dao.registerProductionBatch(batch, emptyList(), created.copy(priceCents = 5_501L))
+        }
+        assertTrue("Un reintento no puede alterar el precio del producto creado.", changedPriceRetry.isFailure)
+        assertEquals(5_500L, dao.findProduct(created.id)!!.priceCents)
+    }
+
+    @Test
+    fun recipeProductionCanCreateFinishedProductAndConsumeIngredientsAtomically() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(5_000L).copy(
+            id = "production-created-recipe-ingredient",
+            sku = "PROD-CREATED-RECIPE-ING",
+            name = "Ingrediente de prueba",
+            costCents = 100L,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+        val created = product(0L).copy(
+            id = "production-created-recipe-product",
+            sku = "PROD-CREATED-RECIPE",
+            name = "Producto por receta",
+            costCents = 0L,
+            priceCents = 2_000L,
+            stockMilliUnits = 0L,
+            updatedAt = timestamp
+        )
+        val batch = ProductionBatchEntity(
+            id = "production-created-recipe-batch",
+            operationId = "production-created-recipe-operation",
+            productId = created.id,
+            quantityMilliUnits = 2_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            additionalCostCents = 100L,
+            mode = "recipe",
+            notes = "Producto creado por receta",
+            createdAt = timestamp
+        )
+        val lines = listOf(
+            ProductionConsumptionEntity("production-created-recipe-line", batch.id, ingredient.id, 2_000L, 0L, 0L)
+        )
+
+        dao.registerProductionBatch(batch, lines, created)
+
+        assertEquals(150L, dao.findProduct(created.id)!!.costCents)
+        assertEquals("La producción no debe sustituir el precio de venta.", 2_000L, dao.findProduct(created.id)!!.priceCents)
+        assertEquals(2_000L, dao.findProduct(created.id)!!.stockMilliUnits)
+        assertEquals(3_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
+        assertEquals(300L, dao.productionBatchByOperationId(batch.operationId)!!.totalCostCents)
+        assertEquals(150L, dao.productionBatchByOperationId(batch.operationId)!!.unitCostCents)
+    }
+
+    @Test
     fun productionProductPriceEditIsUsedBySaleAndIncludedInCashLedger() = runBlocking {
         val timestamp = now()
         val finished = product(0L).copy(
