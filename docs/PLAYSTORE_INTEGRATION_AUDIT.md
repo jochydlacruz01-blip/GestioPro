@@ -9,7 +9,7 @@ Esta sección es la referencia operativa más reciente. Las secciones posteriore
 - PR #10: no integrado como PR completo; los cambios visuales duplicados no se reimportan y la función WhatsApp se mantiene separada para revisión funcional.
 - Se ajustó `.github/workflows/android.yml` para retirar `develop` de los destinos de PR y `android-native` de los disparadores push de esta validación PrimordiaSyn. Commit `83728e28e4aae3a6ea05945c67ba585c95a856b5`.
 - Se amplió la prueba instrumentada basada en el fixture Room 28 para recorrer la cadena 28→37 y comprobar el registro de ajustes, la tabla/índice de transferencias internas y `PRAGMA integrity_check`. Commit `d0fe42ccc18952a147aa8feec89ea652518408c9`.
-- CI del commit de prueba: run #1984, ID `50962258096`, pendiente/en cola al momento de esta actualización: https://github.com/jochydlacruz01-blip/GestioPro/actions/runs/50962258096. No se declara aprobada esta prueba hasta que el run finalice correctamente.
+- CI del commit de código `d0fe42c`: run #1984, ID `50962258096`, **success** en Android Build, instrumented tests Android 16 y runtime Android 15/16 KB. Tras corregir el filtro del workflow para validar PR hacia `playstore-production`, el nuevo CI del commit `4e3ff1f` está ejecutándose.
 - `main`, `playstore-production`, `develop` y `enterprise-development` no fueron modificadas por estas dos operaciones. `develop` y `enterprise-development` permanecen excluidas como fuentes de integración.
 
 # Auditoría integral de integración — PrimordiaSyn
@@ -134,7 +134,7 @@ No se declara lista para Play Store mientras exista cualquiera de estos puntos: 
 
 ## Seguimiento de CI para la candidata (2026-12-21)
 
-- Se habilitaron los disparadores `push` y `pull_request` para `integration/**` en el workflow Android de esta rama candidata.
+- El workflow Android valida `push` en ramas de trabajo PrimordiaSyn y `pull_request` dirigido a `playstore-production`, `demo-estable` o `integration/**`; se retiró `main` del filtro de PR para mantenerlo fuera del circuito de consolidación.
 - Se actualizó el workflow de `feature/cash-bank-deposits` para que la preparación de la firma QA también contemple PRs dirigidos a `integration/primordiasyn-release-candidate`. Esto evita que el job intente firmar con una keystore no creada.
 - Ese ajuste produjo el nuevo head de PR #9: `e46b8ae5871966544f9fbe484f5c635547eacc5a`.
 - Al corte de esta actualización no aparece todavía un run de Actions para ese nuevo SHA y GitHub muestra temporalmente `mergeable_state=unknown` mientras recalcula. Por tanto, PR #9 no debe fusionarse todavía.
@@ -284,6 +284,6 @@ Estado global: **NO APTO PARA PUBLICACIÓN**. La rama de publicación permanece 
 - La prueba instrumentada ampliada recorrió 28→37 y verificó el historial de ajustes iniciales, tabla e índice de transferencias y `PRAGMA integrity_check = ok`.
 - El run #1983 fue cancelado por solapamiento de ejecuciones; no se cuenta como aprobado. El run #1984 posterior completó correctamente los tres jobs.
 - El commit documental actualiza el estado, no modifica código de aplicación; el resultado CI anterior cubre el último cambio de código de la candidata.
-- Comparación registrada contra `playstore-production`: 710 commits ahead / 0 behind, 86 archivos diferentes. La rama de publicación no fue modificada.
+- Comparación vigente contra `playstore-production`: 712 commits ahead / 0 behind, 86 archivos diferentes. La rama de publicación no fue modificada.
 - Sigue pendiente revisión/decisión de producción de los componentes Firebase Demo y Play Billing backend; la existencia de pruebas/contratos no demuestra despliegue, vinculación real de Play Console ni compras operativas.
 
