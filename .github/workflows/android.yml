@@ -94,6 +94,18 @@ jobs:
         run: |
           mkdir -p app/build/reports
           gradle :app:dependencies --configuration releaseRuntimeClasspath > app/build/reports/primordiasyn-release-runtime-dependencies.txt
+      - name: Verify Release excludes Firebase Demo SDKs
+        if: success()
+        working-directory: android
+        run: |
+          report=app/build/reports/primordiasyn-release-runtime-dependencies.txt
+          test -s "$report"
+          if grep -Eq 'com\\.google\\.firebase:' "$report"; then
+            echo "::error::Firebase SDKs are present in releaseRuntimeClasspath; Demo dependencies must remain Debug-only."
+            grep -E 'com\\.google\\.firebase:' "$report" | head -40
+            exit 1
+          fi
+          echo "Release runtime dependency graph contains no Firebase SDK artifacts."
       - name: Upload resolved dependency inventory
         if: always()
         uses: actions/upload-artifact@v4
