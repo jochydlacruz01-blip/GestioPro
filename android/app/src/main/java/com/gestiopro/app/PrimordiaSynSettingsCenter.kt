@@ -269,14 +269,6 @@ fun PrimordiaSynSettingsCenter(
             )
         }
 
-        if (BuildConfig.DEBUG) {
-            SettingsGroup(
-                title = "CUENTA Y LICENCIA",
-                description = "Identidad y activación de licencia de demostración en el entorno sandbox."
-            ) {
-                FirebaseDemoLicenseCard()
-            }
-        }
         }
     }
 }
