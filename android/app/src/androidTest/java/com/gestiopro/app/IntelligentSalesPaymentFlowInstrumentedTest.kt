@@ -36,7 +36,6 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
     @After
     fun tearDown() {
         database.close()
-        GestionProDatabase.closeInstance()
     }
 
     // Verifies the real Room sale, payment ledger, and stock paths together.
