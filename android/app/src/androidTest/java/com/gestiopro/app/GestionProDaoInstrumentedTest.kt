@@ -7904,6 +7904,154 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun migrationTwentyEightThroughThirtySevenPreservesHistoricalCustomersProductsSalesAndPurchases() {
+        val helper = MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "migration-28-data-${java.util.UUID.randomUUID()}.db"
+        val migrated = helper.createDatabase(databaseName, 28)
+        try {
+            migrated.execSQL("""
+                INSERT INTO customers(id, name, document, phone, address, createdAt, active,
+                    openingBalanceCents, openingBalanceAt)
+                VALUES('legacy-customer-28', 'Cliente histórico', NULL, '8090000000',
+                    'Dirección anterior', '2026-01-01T09:00:00', 1, 2500, '2026-01-01')
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO suppliers(id, name, document, phone, address, createdAt, active,
+                    openingBalanceCents, openingBalanceAt)
+                VALUES('legacy-supplier-28', 'Proveedor histórico', NULL, '8090000001',
+                    'Almacén anterior', '2026-01-02T09:00:00', 1, 3500, '2026-01-02')
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO products(id, sku, name, costCents, priceCents, stockMilliUnits,
+                    active, updatedAt, leadTimeDays, safetyStockDays, description, supplierId)
+                VALUES('legacy-product-28', 'SKU-28', 'Producto histórico', 5000, 9000,
+                    7250, 1, '2026-01-03T09:00:00', 5, 2, 'Descripción conservada',
+                    'legacy-supplier-28')
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents,
+                    paidCents, balanceCents, status, createdAt, dueAt, deliveryCents)
+                VALUES('legacy-sale-28', 'legacy-customer-28', 18000, 1000, 17000,
+                    7000, 10000, 'partial', '2026-01-04T09:00:00', '2026-02-04', 500)
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO sale_lines(id, saleId, productId, description, quantityMilliUnits,
+                    unitPriceCents, lineTotalCents, unitCostCents, costSnapshotKnown)
+                VALUES('legacy-sale-line-28', 'legacy-sale-28', 'legacy-product-28',
+                    'Producto histórico', 2000, 9000, 18000, 5000, 1)
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO payments(id, saleId, amountCents, paidAt, note, externalReference, paymentMethod)
+                VALUES('legacy-payment-28', 'legacy-sale-28', 7000, '2026-01-04T09:30:00',
+                    'Abono histórico', 'LEGACY-PAYMENT-28', 'Efectivo')
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO purchases(id, supplierId, subtotalCents, discountCents, totalCents,
+                    paidCents, balanceCents, status, createdAt, dueAt)
+                VALUES('legacy-purchase-28', 'legacy-supplier-28', 12000, 500, 11500,
+                    4500, 7000, 'partial', '2026-01-05T09:00:00', '2026-02-05')
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO purchase_lines(id, purchaseId, productId, description,
+                    quantityMilliUnits, unitCostCents, lineTotalCents)
+                VALUES('legacy-purchase-line-28', 'legacy-purchase-28', 'legacy-product-28',
+                    'Producto histórico', 2000, 6000, 12000)
+            """.trimIndent())
+            migrated.execSQL("""
+                INSERT INTO supplier_payments(id, purchaseId, amountCents, paidAt, note,
+                    externalReference, paymentMethod)
+                VALUES('legacy-supplier-payment-28', 'legacy-purchase-28', 4500,
+                    '2026-01-05T09:30:00', 'Pago histórico', 'LEGACY-SUPPLIER-28', 'Transferencia')
+            """.trimIndent())
+
+            val migrations = GestionProDatabase.registeredMigrations()
+                .associateBy { it.startVersion to it.endVersion }
+            for (version in 28 until 37) {
+                val migration = migrations[version to (version + 1)]
+                    ?: throw AssertionError("Falta migración $version a ${version + 1}")
+                migration.migrate(migrated)
+            }
+
+            migrated.query("""
+                SELECT name, phone, address, openingBalanceCents
+                FROM customers WHERE id = 'legacy-customer-28'
+            """.trimIndent()).use { cursor ->
+                assertTrue("El cliente v28 debe sobrevivir.", cursor.moveToFirst())
+                assertEquals("Cliente histórico", cursor.getString(0))
+                assertEquals("8090000000", cursor.getString(1))
+                assertEquals("Dirección anterior", cursor.getString(2))
+                assertEquals(2500L, cursor.getLong(3))
+            }
+            migrated.query("""
+                SELECT name, costCents, priceCents, stockMilliUnits, supplierId
+                FROM products WHERE id = 'legacy-product-28'
+            """.trimIndent()).use { cursor ->
+                assertTrue("El producto v28 debe sobrevivir.", cursor.moveToFirst())
+                assertEquals("Producto histórico", cursor.getString(0))
+                assertEquals(5000L, cursor.getLong(1))
+                assertEquals(9000L, cursor.getLong(2))
+                assertEquals(7250L, cursor.getLong(3))
+                assertEquals("legacy-supplier-28", cursor.getString(4))
+            }
+            migrated.query("""
+                SELECT totalCents, paidCents, balanceCents, deliveryCents, status
+                FROM sales WHERE id = 'legacy-sale-28'
+            """.trimIndent()).use { cursor ->
+                assertTrue("La venta v28 debe sobrevivir.", cursor.moveToFirst())
+                assertEquals(17000L, cursor.getLong(0))
+                assertEquals(7000L, cursor.getLong(1))
+                assertEquals(10000L, cursor.getLong(2))
+                assertEquals(500L, cursor.getLong(3))
+                assertEquals("partial", cursor.getString(4))
+            }
+            migrated.query("""
+                SELECT amountCents, paymentMethod FROM payments WHERE id = 'legacy-payment-28'
+            """.trimIndent()).use { cursor ->
+                assertTrue("El abono histórico debe sobrevivir.", cursor.moveToFirst())
+                assertEquals(7000L, cursor.getLong(0))
+                assertEquals("Efectivo", cursor.getString(1))
+            }
+            migrated.query("""
+                SELECT totalCents, paidCents, balanceCents, status
+                FROM purchases WHERE id = 'legacy-purchase-28'
+            """.trimIndent()).use { cursor ->
+                assertTrue("La compra v28 debe sobrevivir.", cursor.moveToFirst())
+                assertEquals(11500L, cursor.getLong(0))
+                assertEquals(4500L, cursor.getLong(1))
+                assertEquals(7000L, cursor.getLong(2))
+                assertEquals("partial", cursor.getString(3))
+            }
+            migrated.query("""
+                SELECT amountCents, paymentMethod FROM supplier_payments
+                WHERE id = 'legacy-supplier-payment-28'
+            """.trimIndent()).use { cursor ->
+                assertTrue("El pago al proveedor debe sobrevivir.", cursor.moveToFirst())
+                assertEquals(4500L, cursor.getLong(0))
+                assertEquals("Transferencia", cursor.getString(1))
+            }
+            val integrity = migrated.query("PRAGMA integrity_check").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("ok", integrity)
+            val foreignKeyViolations = migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                var count = 0
+                while (cursor.moveToNext()) count++
+                count
+            }
+            assertEquals("La migración no debe dejar referencias rotas.", 0, foreignKeyViolations)
+        } finally {
+            migrated.close()
+            InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migrationTwentyEightThroughThirtySevenPreservesLegacySchemaAndCreatesOpeningBalanceAuditAndTransfers() {
         val helper = MigrationTestHelper(
             InstrumentationRegistry.getInstrumentation(),
