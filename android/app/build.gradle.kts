@@ -5,18 +5,6 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Firebase config is supplied locally for the Demo app; CI remains buildable without
-// private/local project configuration until the repository secret is provisioned.
-if (file("google-services.json").isFile) {
-    apply(plugin = "com.google.gms.google-services")
-    // Firebase configuration is for the .sandbox Debug app only; never process it for production Release.
-    tasks.configureEach {
-        if (name == "processReleaseGoogleServices") {
-            enabled = false
-        }
-    }
-}
-
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -140,16 +128,6 @@ android {
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.01.00"))
-    // Firebase identity and one-time demo licensing are confined to the .sandbox Debug variant.
-    debugImplementation(platform("com.google.firebase:firebase-bom:34.19.0"))
-    debugImplementation("com.google.firebase:firebase-auth")
-    debugImplementation("com.google.firebase:firebase-firestore")
-    debugImplementation("com.google.firebase:firebase-functions")
-    // Credential Manager is used only by the Firebase Demo sign-in screen in Debug.
-    debugImplementation("androidx.credentials:credentials:1.3.0")
-    debugImplementation("androidx.credentials:credentials-play-services-auth:1.3.0")
-    debugImplementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("androidx.core:core-ktx:1.15.0")
