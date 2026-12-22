@@ -118,6 +118,16 @@ class ForecastMathTest {
     }
 
     @Test
+    fun inventoryAvailabilityAndOutOfStockHandleZeroOneTwoAndFiveUnits() {
+        // One product is exhausted; the other three have 1, 2 and 5 units.
+        assertEquals(true, isOutOfStock(0L))
+        assertEquals(false, isOutOfStock(1_000L))
+        assertEquals(false, isOutOfStock(2_000L))
+        assertEquals(false, isOutOfStock(5_000L))
+        assertEquals(75, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(4, 3))
+    }
+
+    @Test
     fun emptyInventoryHasZeroAvailabilityPercent() {
         assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(0, 0))
     }
