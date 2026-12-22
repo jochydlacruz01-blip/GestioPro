@@ -125,3 +125,96 @@ No se declara lista para Play Store mientras exista cualquiera de estos puntos: 
 - Ese ajuste produjo el nuevo head de PR #9: `e46b8ae5871966544f9fbe484f5c635547eacc5a`.
 - Al corte de esta actualización no aparece todavía un run de Actions para ese nuevo SHA y GitHub muestra temporalmente `mergeable_state=unknown` mientras recalcula. Por tanto, PR #9 no debe fusionarse todavía.
 - El run #1979 (ID `50951414705`) del SHA anterior `d3fd824...` sí terminó correctamente en los jobs `android-build`, `android-instrumented-tests` y `android-16kb-runtime-tests`; incluyó pruebas unitarias, lint, schema 37, APK Debug, AAB Release sin firmar y comprobaciones de alineación 16 KB. Este run no sustituye la validación del nuevo SHA.
+
+
+## Actualización de auditoría y CI — 2026-12-21 (evidencia posterior)
+
+Esta sección **sustituye los estados históricos contradictorios** de PR #9 y de CI que aparecen en las actualizaciones anteriores. Los registros anteriores se conservan como historial.
+
+### Estado de ramas y commits consultados
+
+| Rama | Último commit consultado |
+|---|---|
+| `playstore-production` | `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3` |
+| `integration/primordiasyn-release-candidate` | `42c71e7b22afe849a07f4b2da080eae55528b461` |
+| `demo-estable` | `c588e8b9d1306a0880ef49d7609bbd8c19d2670f` |
+| `feature/cash-bank-deposits` | `e46b8ae5871966544f9fbe484f5c635547eacc5a` |
+| `feature/bank-transfer-accounts` | `95b235216f9087467cef6f35964d0528723e3c1d` |
+| `feature/primordiasyn-settings-center` | `8e5729b9988533b7432221a16eb449007c1e6e14` |
+| `ui/complete-visual-pass` | `8a982b8631f6ffbbb6df41358bff2c9d080a4516` |
+| `ui/final-redesign-audit` | `004c8e2a0cefed2779b3602aa632605db1452e9c` |
+| `fix/abono-inicial-ui` | `35bb569fb02b81adc75bae8e7e8050589b3ed669` |
+| `fix/six-audit-findings` | `f0c2c23d371df3befe946b94e08192c0fc1eac8f` |
+| `firebase/demo-hardening` | `98d90f7f0c384f5fbf6ee375bddd54124289330f` |
+| `develop` | `401163e27c855363faf6edec99e732b05a31e6e8` |
+| `android-native` | `107bab8ef12cf01b7aed75704527f3825d8ddcc8` |
+| `release/playstore-readiness-full` | `8a982b8631f6ffbbb6df41358bff2c9d080a4516` |
+| `release/playstore-readiness` | `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3` |
+| `main` | `12cbfc82119ca545769122f833145b43fcbe8c70` |
+
+La rama `enterprise-development` se excluye completamente y no se comparó ni integró.
+
+### Estado de ramas contra la candidata
+
+| Rama | Diferencia contra candidata | Clasificación actual |
+|---|---|---|
+| `feature/cash-bank-deposits` | Sin cambios exclusivos pendientes; el PR #9 ya está integrado. | YA INCORPORADA |
+| `feature/bank-transfer-accounts` | 0 ahead / 25 behind; sin archivos exclusivos. | YA INCORPORADA / OBSOLETA |
+| `feature/primordiasyn-settings-center` | 0 ahead / 247 behind; sin archivos exclusivos. La candidata tiene una versión posterior del centro de configuración. | YA INCORPORADA / OBSOLETA |
+| `ui/complete-visual-pass` | 7 ahead / 25 behind; tres archivos: AgendaScreen, BankTransferAccountsSettings y MainActivity. | YA INCORPORADA EN LO VISUAL; NO FUSIONAR PR #10 |
+| `ui/final-redesign-audit` | 12 ahead / 31 behind; workflow y MainActivity. | INTEGRAR SELECTIVAMENTE SÓLO SI APARECE UN CAMBIO VISUAL NUEVO |
+| `fix/abono-inicial-ui` | 2 ahead / 32 behind; workflow y MainActivity. | YA INCORPORADA EN LO FUNCIONAL; NO COPIAR WORKFLOW VIEJO |
+| `fix/six-audit-findings` | 0 ahead / 90 behind; sin archivos exclusivos. | YA INCORPORADA / OBSOLETA |
+| `firebase/demo-hardening` | 51 ahead / 5 behind; 15 archivos exclusivos, incluidos policy, App Check, Functions y workflow Demo. | PENDIENTE DE AUDITORÍA DE SEGURIDAD; NO INTEGRAR A PRODUCCIÓN |
+| `develop` | Divergente; 7 commits exclusivos y 2,230 detrás. Cambios exclusivos: HTML legado y documentos. | RECHAZAR COMO FUENTE DE CÓDIGO DE APP |
+| `android-native` | Divergente; 6 commits exclusivos y 2,204 detrás. Cambios en entidades, Room, SaleMath y workflow antiguos. | RECHAZAR CÓDIGO OBSOLETO |
+| `release/playstore-readiness-full` | Mismo delta visual de tres archivos de PR #10. | DUPLICADA DE UI/COMPLETE-VISUAL-PASS |
+| `release/playstore-readiness` | Idéntica a `playstore-production`. | YA INCORPORADA / SIN CAMBIOS |
+
+### PR #9 y CI posterior al merge
+
+- PR #9 fue fusionado mediante squash **únicamente en** `integration/primordiasyn-release-candidate`.
+- Commit de integración: `42c71e7b22afe849a07f4b2da080eae55528b461`.
+- No se modificaron `main` ni `playstore-production`.
+- El workflow posterior al merge, run #1981 / ID `50957703350`, terminó con éxito en los tres trabajos principales:
+  - `android-build`: success.
+  - `android-instrumented-tests` (Android 16): success.
+  - `android-16kb-runtime-tests` (Android 15, imagen 16 KB): success.
+- Android Build incluyó unit tests, compilación instrumentada, verificación del snapshot Room, Lint, inventario de dependencias, APK Debug, AAB Release sin firmar, revisión de permisos del manifiesto y Bundletool con PAGE_ALIGNMENT_16K.
+- El AAB producido es **unsigned / review-only**; no es publicable.
+
+### PR #10: auditoría selectiva, sin merge
+
+- PR #10 sigue abierto, en draft, base `demo-estable`, head `ui/complete-visual-pass`, SHA `8a982b8631f6ffbbb6df41358bff2c9d080a4516`; GitHub informa `mergeable=false`.
+- La comparación del contenido de archivos confirmó que los ajustes de agenda para pantallas estrechas y el FlowRow de filtros ya están presentes en la candidata.
+- `BankTransferAccountsSettings.kt` tiene el mismo blob SHA en candidata y rama UI: `2e9b5578dba5898b6775cf5322f43a35a90196e6`.
+- No se requiere cherry-pick ni merge para esos ajustes visuales.
+- La rama contiene además compartir datos de cuenta por WhatsApp mediante Intent. Es comportamiento funcional, no sólo visual; no se propone como nueva integración visual. La presencia de ese código en la candidata queda marcada para revisión funcional independiente.
+
+### Room 28 → 37 y respaldos
+
+- Producción permanece en Room 28; candidata en Room 37.
+- Inspección estática de `GestionProDatabase.kt`: migraciones consecutivas 1→2 hasta 36→37 registradas.
+- `DatabaseTransfer.kt` en candidata declara compatibilidad de respaldo entre esquemas 24 y 37, y valida tablas/campos condicionales para esquemas posteriores.
+- Pruebas instrumentadas existentes recorren migraciones 28→36 sobre fixture Room 28, prueban 36→37 por separado, y verifican que las 36 migraciones estén registradas.
+- **Pendiente crítico:** ejecutar una validación integral desde fixture v28 hasta el esquema Room v37 final con comprobación completa de entidades, índices, foreign keys y datos representativos; ejecutar también backup cifrado/restauración de extremo a extremo entre esos esquemas. La evidencia actual no basta para declarar cerrado el upgrade de producción.
+
+### Firebase Demo y Play Billing
+
+- La candidata declara Firebase Auth, Firestore y Functions como dependencias generales del módulo; no se observó separación por product flavors en el Gradle actual. El comentario que dice “aislado” no demuestra aislamiento del Release.
+- `firebase/demo-hardening` añade reglas Firestore default-deny, política de entitlement, App Check Play Integrity y cambios en Functions. Son cambios relevantes para Demo, pero no se integran automáticamente en producción.
+- La dependencia Play Billing 9.2.1 y el permiso `com.android.vending.BILLING` están presentes. No se encontró implementación Android de `BillingClient`, `PurchasesUpdatedListener`, `launchBillingFlow` o conexión de compra en la aplicación.
+- El backend de verificación/RTDN está en el repositorio, pero el README confirma que no se ha provisionado infraestructura y requiere credenciales/servicios operativos. Por tanto, trial, compra, renovación, restauración y revocación no se consideran funcionales en producción.
+
+### Estado de publicación y ramas protegidas
+
+- La comparación de `playstore-production` contra la candidata muestra 705 commits de diferencia y 86 archivos modificados. Requiere revisión por archivo/área; no autoriza un merge global.
+- Último SHA consultado de `playstore-production`: `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`.
+- Último SHA consultado de `main`: `12cbfc82119ca545769122f833145b43fcbe8c70`.
+- Ninguna de estas dos ramas fue modificada durante esta auditoría.
+- El módulo no configura firma Release de producción en el archivo Gradle consultado. No existe evidencia de AAB firmado con la clave PrimordiaSyn.
+- `applicationId` es `com.gestiopro.app`, Debug usa sufijo `.sandbox`, targetSdk 36 y versionName `0.1.0`; versionCode depende de GITHUB_RUN_NUMBER o usa 1 local.
+
+### Clasificación global actual
+
+**NO APTO PARA PUBLICACIÓN.** La candidata tiene CI Android verde y mejoras de caja/banco integradas, pero siguen abiertos: migración/restore integral v28→v37, separación Firebase Demo/Release, implementación y despliegue real de Billing, validación funcional de reportes/ventas/inventario/proveedores, firma AAB de producción y checklist Play Console. No crear ni fusionar el PR definitivo hacia `playstore-production` hasta cerrar esos bloqueos y obtener aprobación explícita.
