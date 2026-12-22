@@ -125,16 +125,14 @@ class ForecastMathTest {
             outOfStockProductCount = 0
         )
         assertEquals(0, lowStockHealth.healthyPercent)
-        // The product is still physically available even when it needs replenishment.
-        assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
-
-        val twoUnitsLowStockHealth = calculateInventoryHealth(
-            activeProductCount = 1,
-            lowStockProductCount = 1,
-            outOfStockProductCount = 0
-        )
-        assertEquals(0, twoUnitsLowStockHealth.healthyPercent)
-        assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+        // A positive quantity (1, 2 or 5 units) is physically available,
+        // even when its replenishment health is low.
+        listOf(1_000L, 2_000L, 5_000L).forEach { stock ->
+            assertEquals(false, isOutOfStock(stock))
+            assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+        }
+        assertEquals(true, isOutOfStock(0L))
+        assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 0))
     }
 
     @Test
