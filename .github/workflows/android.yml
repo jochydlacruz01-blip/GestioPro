@@ -7,7 +7,7 @@ on:
       - "android/**"
       - ".github/workflows/android.yml"
   pull_request:
-    branches: [main, demo-estable, 'integration/**']
+    branches: [playstore-production, demo-estable, 'integration/**']
     paths:
       - "android/**"
   workflow_dispatch:
