@@ -2,12 +2,12 @@ name: Firebase Demo license service
 
 on:
   push:
-    branches: [demo-estable]
+    branches: [demo-estable, 'integration/**', playstore-production]
     paths:
       - "firebase/demo/**"
       - ".github/workflows/firebase-demo.yml"
   pull_request:
-    branches: [demo-estable]
+    branches: [demo-estable, 'integration/**', playstore-production]
     paths:
       - "firebase/demo/**"
       - ".github/workflows/firebase-demo.yml"
