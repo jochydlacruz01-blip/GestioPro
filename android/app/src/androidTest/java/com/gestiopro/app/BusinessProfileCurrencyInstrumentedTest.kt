@@ -11,8 +11,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class BusinessProfileCurrencyInstrumentedTest {
-    private val context: Context
-        get() = ApplicationProvider.getApplicationContext()
+    private val context = IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
 
     @Before
     fun clearBusinessProfile() {
@@ -24,10 +23,7 @@ class BusinessProfileCurrencyInstrumentedTest {
 
     @After
     fun restoreDefaultBusinessProfile() {
-        context.getSharedPreferences("nexora_business_profile", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
+        context.cleanup()
     }
 
     @Test
