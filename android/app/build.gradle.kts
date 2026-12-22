@@ -19,7 +19,7 @@ val qaStorePath = System.getenv("QA_KEYSTORE_PATH")
 val qaStorePassword = System.getenv("QA_KEYSTORE_PASSWORD")
 val qaKeyAlias = System.getenv("QA_KEY_ALIAS")
 val qaKeyPassword = System.getenv("QA_KEY_PASSWORD")
-val hasQaSigning = !qaStorePath.isNullOrBlank() && !qaStorePassword.isNullOrBlank() && !qaKeyAlias.isNullOrBlank() && !qaKeyPassword.isNullOrBlank()
+val hasQaSigning = !qaStorePath.isNullOrBlank() && file(qaStorePath).isFile && !qaStorePassword.isNullOrBlank() && !qaKeyAlias.isNullOrBlank() && !qaKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.gestiopro.app"
