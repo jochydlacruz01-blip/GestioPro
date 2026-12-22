@@ -37,6 +37,37 @@ val qaKeyAlias = System.getenv("QA_KEY_ALIAS")
 val qaKeyPassword = System.getenv("QA_KEY_PASSWORD")
 val hasQaSigning = !qaStorePath.isNullOrBlank() && file(qaStorePath).isFile && !qaStorePassword.isNullOrBlank() && !qaKeyAlias.isNullOrBlank() && !qaKeyPassword.isNullOrBlank()
 
+// Production signing is deliberately independent from the QA/.sandbox keystore.
+// Supply these values through a protected local environment or CI secrets only.
+val playStoreKeyPath = System.getenv("PLAYSTORE_KEYSTORE_PATH")
+val playStoreStorePassword = System.getenv("PLAYSTORE_KEYSTORE_PASSWORD")
+val playStoreKeyAlias = System.getenv("PLAYSTORE_KEY_ALIAS")
+val playStoreKeyPassword = System.getenv("PLAYSTORE_KEY_PASSWORD")
+val hasPlayStoreSigning = !playStoreKeyPath.isNullOrBlank() &&
+    file(playStoreKeyPath).isFile &&
+    !playStoreStorePassword.isNullOrBlank() &&
+    !playStoreKeyAlias.isNullOrBlank() &&
+    !playStoreKeyPassword.isNullOrBlank()
+val hasAnyPlayStoreSigningValue = listOf(
+    playStoreKeyPath, playStoreStorePassword, playStoreKeyAlias, playStoreKeyPassword
+).any { !it.isNullOrBlank() }
+require(!hasAnyPlayStoreSigningValue || hasPlayStoreSigning) {
+    "La firma Release está incompleta: configura los cuatro valores PLAYSTORE_* y un keystore existente."
+}
+require(System.getenv("REQUIRE_PLAYSTORE_SIGNING") != "true" || hasPlayStoreSigning) {
+    "REQUIRE_PLAYSTORE_SIGNING=true, pero no hay una clave Release completa configurada."
+}
+
+val configuredVersionCode = System.getenv("PLAYSTORE_VERSION_CODE")
+    ?: System.getenv("GITHUB_RUN_NUMBER")
+    ?: "1"
+val playStoreVersionCode = configuredVersionCode.toIntOrNull()
+    ?: error("PLAYSTORE_VERSION_CODE debe ser un entero positivo.")
+require(playStoreVersionCode > 0) { "PLAYSTORE_VERSION_CODE debe ser mayor que cero." }
+val playStoreVersionName = System.getenv("PLAYSTORE_VERSION_NAME")
+    ?.takeIf { it.isNotBlank() }
+    ?: "0.1.0"
+
 android {
     namespace = "com.gestiopro.app"
     compileSdk = 36
@@ -45,9 +76,9 @@ android {
         applicationId = "com.gestiopro.app"
         minSdk = 26
         targetSdk = 36
-        // GitHub run numbers increase on every CI build, allowing Android to update in place.
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.1.0"
+        // A release operator pins PLAYSTORE_VERSION_CODE/NAME; CI run number is only a fallback.
+        versionCode = playStoreVersionCode
+        versionName = playStoreVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -60,13 +91,21 @@ android {
         }
     }
 
-    if (hasQaSigning) {
-        signingConfigs {
+    signingConfigs {
+        if (hasQaSigning) {
             create("qa") {
                 storeFile = file(qaStorePath!!)
                 storePassword = qaStorePassword
                 keyAlias = qaKeyAlias
                 keyPassword = qaKeyPassword
+            }
+        }
+        if (hasPlayStoreSigning) {
+            create("playStore") {
+                storeFile = file(playStoreKeyPath!!)
+                storePassword = playStoreStorePassword
+                keyAlias = playStoreKeyAlias
+                keyPassword = playStoreKeyPassword
             }
         }
     }
@@ -76,6 +115,11 @@ android {
             // Keep QA isolated from production while allowing repeat installs with one signing key.
             applicationIdSuffix = ".sandbox"
             if (hasQaSigning) signingConfig = signingConfigs.getByName("qa")
+        }
+        getByName("release") {
+            // Without production secrets, CI intentionally emits an unsigned review AAB.
+            // Release signing is enabled only with the independent Play Store keystore.
+            if (hasPlayStoreSigning) signingConfig = signingConfigs.getByName("playStore")
         }
     }
 
