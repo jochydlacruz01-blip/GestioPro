@@ -378,3 +378,35 @@ Se descargó el artefacto `primordiasyn-unsigned-release-aab` del run Android PR
 - Artefacto ZIP de Actions expira el 23 dic 2026; conservar el hash y el vínculo al run como trazabilidad.
 
 Conclusión: el artefacto confirma dos bloqueos independientes para publicación: firma Release propia inexistente y Firebase incluido en dependencias del Release sin una decisión/aislamiento demostrado. No modificar ni eliminar Firebase a ciegas.
+
+
+## Reanudación de consolidación y auditoría selectiva — 22 dic 2026
+
+### Aislamiento Firebase Demo integrado en candidata
+- PR #12, `Aislar Firebase Demo fuera del Release de PrimordiaSyn`, se integró mediante squash únicamente en `integration/primordiasyn-release-candidate`.
+- Commit de integración: `38c469e06bd55a0e4985336516974d03634ac7c2`.
+- Commit origen PR #12: `f725b8e5bfe16f00c8dff39c60bccebe33f0fc8a`; 7 archivos cambiados, 58 adiciones y 19 eliminaciones.
+- El código Firebase Demo Auth/Firestore/Functions y Credential Manager se limita a Debug; las pantallas y autenticador de Demo están en source set Debug, con stub de Release. El panel Demo se condiciona a DEBUG.
+- Run PR #12 `51038163070`: SUCCESS en los tres jobs Android. Android 16 instrumented, Android 15 runtime 16 KB, unit tests, compilación instrumentada, Room schema, Lint, guard de dependencias Release, Debug APK, AAB unsigned, auditoría de permisos, alineación ZIP/ELF y Bundletool finalizaron correctamente.
+- Se inspeccionó el artefacto `primordiasyn-unsigned-release-aab` del run #51038163070. ZIP de artefacto descargado: 18,627,785 bytes; AAB interno `app-release.aab`: 18,917,345 bytes; SHA-256 `572af84e1fef6d001f9e317e16a0af38d6e7d0f90da90d08adc29e87bc2e515e`.
+- `jarsigner -verify` devuelve `jar is unsigned`; este AAB es únicamente de revisión y no se puede publicar.
+- El inventario `releaseRuntimeClasspath` del mismo run no contiene `firebase-auth`, `firebase-firestore` ni `firebase-functions`. Conserva `firebase-components`, `firebase-encoders`, `firebase-encoders-proto`, `firebase-encoders-json` y `firebase-annotations` como dependencias transitivas del lector de códigos / ML Kit; no son los SDK de autenticación, Firestore o Functions de Demo.
+- El control de permisos del manifiesto y Bundletool pasó. La firma de producción sigue ausente.
+- Punto de recuperación creado antes de la siguiente actualización documental: `backup/primordiasyn-candidate-post-firebase-isolation`, desde el commit `38c469e06bd55a0e4985336516974d03634ac7c2`.
+
+### Revisión comparativa individual de ramas
+- `feature/cash-bank-deposits` — **YA INCORPORADA**. El editor de depósitos/retiros internos y su callback ya existen en MainActivity de la candidata. La candidata conserva el paginado de movimientos y pruebas Room 28→37 que la rama antigua no contiene. Los blobs de entidades, DAO, DB y DatabaseTransfer ya habían sido cotejados; no se importan commits ni workflow antiguos.
+- `ui/complete-visual-pass` — **YA INCORPORADA**. La candidata ya tiene la disposición adaptativa de Agenda, FlowRow para rangos rápidos y el mismo blob de `BankTransferAccountsSettings.kt` (incluida la acción de compartir cuenta). La comparación encontró cambios antiguos que eliminan restricciones de texto/ellipsis y reemplazan columnas adaptativas por filas, potencialmente comprimiendo controles en teléfonos; no se copian. PR #10 continúa draft y no se integra.
+- `ui/final-redesign-audit` — **YA INCORPORADA / no importar delta obsoleto**. La rama conserva variantes antiguas de MainActivity y workflow. En el diff aparecen regresiones relativas a la candidata: pérdida del editor caja↔banco, botones de reembolso en fila sin adaptación a pantallas estrechas y eliminación de algunos estados vacíos/controles de altura desplazables. No se copia el archivo completo ni el workflow.
+- `fix/abono-inicial-ui` — **YA INCORPORADA**. La candidata muestra el helper de abono inicial con espaciado y padding más claros que la rama histórica. No se copia el workflow ni la versión antigua de MainActivity.
+- `feature/bank-transfer-accounts`, `feature/primordiasyn-settings-center`, `fix/six-audit-findings` — **YA INCORPORADAS** según comparación previa; no se detecta cambio exclusivo que justifique integración.
+- `firebase/demo-hardening` — **PENDIENTE / mantener separado**. PR #8 sigue draft sobre `demo-estable`. CI actual de ese head `98d90f7f0c384f5fbf6ee375bddd54124289330f`: Android run `50931769668` y Firebase Demo run `50931769943` ambos SUCCESS. Sin embargo, su gate de licencia exige UID Firebase y entitlement ACTIVE antes de inicializar contenido/base de datos; es una protección del Demo que no debe entrar al Release de Play. App Check enforcement sigue configurable y no está activado hasta completar el registro del proveedor. No hay despliegue ni validación real con la app Demo configurada. Mantener PR #8 separado; no integrar su bloqueo global en producción.
+- `android-native` — **RECHAZAR** como fuente por divergencia/antigüedad.
+- `develop` y `enterprise-development` — **EXCLUIDAS**; no inspeccionar ni incorporar su código.
+- `demo-estable` — referencia funcional, no rama de publicación.
+
+### CI posterior a la integración Firebase
+- La integración PR #12 disparó el run push `51041363005` sobre `38c469e06bd55a0e4985336516974d03634ac7c2`.
+- En la última consulta, Android Build, Android 16 instrumented y Android 15/16 KB seguían `in_progress`; no se contabiliza como aprobado todavía. El resultado SUCCESS de PR #12 valida el commit origen; el run push valida el merge commit de candidata y debe completarse antes de cerrar este punto.
+- `playstore-production` permanece en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`; `main` permanece intacta en su SHA documentado. PR #11 continúa draft y sin merge.
+- Estado de publicación: **NO APTO PARA PUBLICACIÓN**. Siguen pendientes firma de producción, AAB firmado, integración real de Play Billing y validación de compras, cobertura exhaustiva de migraciones/backups históricos, pruebas físicas actuales de exportación PDF/CSV, ficha y cumplimiento de Play Console.
