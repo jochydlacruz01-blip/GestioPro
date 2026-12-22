@@ -17,3 +17,6 @@ android/app/google-services.json
 *.keystore
 *.p12
 *.pfx
+*.pem
+*.key
+.firebase/
