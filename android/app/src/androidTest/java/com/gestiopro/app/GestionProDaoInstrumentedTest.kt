@@ -6500,6 +6500,14 @@ class GestionProDaoInstrumentedTest {
             it.referenceId == saleId
         }
         assertEquals(2_000L, cashEntry.cashImpactCents)
+        // Re-reading the same period must not duplicate the collection.
+        val repeatedReport = dao.periodReport(date + "T00:00:00", end)
+        assertEquals(2_000L, repeatedReport.cashCollectionsCents)
+        assertEquals(2_000L, repeatedReport.cashAvailableCents)
+        assertEquals(
+            1,
+            dao.periodTransactionsPage(date, end, 100, 0).count { it.referenceId == saleId }
+        )
     }
 
     @Test
