@@ -464,3 +464,43 @@ Conclusión: el artefacto confirma dos bloqueos independientes para publicación
 - Inventario runtime Release descargado (artifact `17541004246`, archivo `primordiasyn-release-runtime-dependencies.txt`). No contiene `firebase-auth`, `firebase-firestore` ni `firebase-functions`. Sí conserva `firebase-components` y encoders transitivos asociados a ML Kit, además de `com.android.billingclient:billing:9.2.1`.
 - Hash del ZIP del AAB artifact: `9521a134b534d4f71cdaf88a2524c6b5407b7c2557f02bc079bf80356f672804`; hash del ZIP del inventario: `e1d6caf1764c97d6851aeabf16afbf468f428dc245d18c85c68110bbccfc5b7f`.
 - La inspección independiente confirma el guard de Firebase Release y la ausencia de firma. Billing SDK está en runtime, pero la integración comercial end-to-end sigue pendiente.
+
+---
+
+## Revisión de cierre y estado real de candidata — 22 dic 2026 (corte posterior)
+
+Esta sección prevalece sobre cualquier SHA, conteo de commits/archivos o resultado de CI anterior que aparezca en el historial de este documento.
+
+### Identidad exacta del corte
+
+- HEAD de `integration/primordiasyn-release-candidate`: `5d5ad482d6c86370d88000d793410d7fe89699db`.
+- Base `playstore-production`: `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`.
+- Comparación: 751 commits ahead, 0 behind, 90 archivos cambiados.
+- PR #11 sigue abierto, Draft, `mergeable=true`, no mergeado.
+- No se modificó `playstore-production` ni `main`; no se realizó merge.
+
+### Validación automatizada confirmada para este HEAD
+
+- Android workflow run `51121055167`: SUCCESS.
+  - `android-build`: SUCCESS.
+  - `android-instrumented-tests`: SUCCESS.
+  - `android-16kb-runtime-tests`: SUCCESS.
+  - `commit-room-schemas`: SKIPPED.
+  - `Publish resolved Gradle dependency graph`: SKIPPED.
+- Billing Backend run `51121055044`: SUCCESS (`backend-unit-and-postgres-tests`).
+- Firebase Demo run `51121055219`: SUCCESS (`test-demo-license-service`); no deployment.
+- Los tres runs pertenecen al HEAD indicado. Los dos jobs omitidos no se contabilizan como validaciones ejecutadas.
+- El estado combinado de commit no expone status contexts adicionales. La validación se basa en las conclusiones de los workflow runs/jobs, no en asumir checks inexistentes.
+
+### Revisión funcional adicional del código vigente
+
+- **Caja / venta de producto de producción o receta:** el flujo de UI crea el encabezado, líneas de venta y cobro inicial dentro de la transacción Room. El reporte de caja suma los registros de `payments` y otros cobros según método de pago. El precio editado se persiste en `products.priceCents`; las líneas de venta guardan una instantánea de `unitPriceCents`. La inspección estática no reproduce ni descarta el caso reportado de producto producido, precio editado y reflejo en caja. No se encontró una prueba instrumentada específica que cubra la secuencia completa de producción → editar precio → vender → comprobar caja. Incidencia sigue abierta para prueba E2E en dispositivo/DB aislada.
+- **Indicador de inventario:** el panel actual presenta salud de inventario por cantidad de productos evaluados, no porcentaje de unidades físicas disponibles. Los productos sin demanda positiva quedan como “no evaluados”; los que tienen demanda se clasifican según punto de reposición y agotamiento. Por tanto, el porcentaje no debe interpretarse como porcentaje de unidades disponibles. El comportamiento requiere aclarar etiqueta/definición con QA y contrastar con el caso real del Xiaomi; no se alteró el cálculo sin confirmar el indicador que debe mostrar el producto.
+- **Transferencias bancarias:** las transferencias internas caja↔banco reconcilian los saldos agregados y las pruebas verifican que no se contabilicen como venta, compra o gasto. La entidad vigente no vincula el movimiento a una cuenta bancaria individual; conciliación por cuenta específica sigue pendiente.
+- **Proveedores:** existen saldos iniciales y estados de cuenta, pero la auditoría de fechas de vencimiento, días vencidos, abonos/reversiones y exportación auxiliar requiere pruebas funcionales de extremo a extremo y no queda certificada por el CI actual.
+- **Diagnóstico de transacciones:** el guardado registra en Logcat tipo, etapa, clases de excepción, identificador de operación y stack trace. El mensaje no incluye expresamente nombre de cliente, producto ni importe, pero el stack trace completo y mensajes de excepción pueden revelar detalles internos; no se declara sanitización completa ni se modificó sin pruebas.
+- **Comunicaciones externas y privacidad:** la inspección sigue siendo estática. No se ha ejecutado captura dinámica de DNS/TLS/hosts del AAB Release bajo escenarios reales. Política pública HTTPS, Data Safety definitiva, datos legales del responsable y prueba dinámica siguen pendientes.
+
+### Criterio de cierre
+
+La candidata está consolidada en cuanto a ramas seleccionadas, trazabilidad y CI exitoso para el HEAD anterior. No se marca como cerrada la incidencia de caja tras producción/precio, la semántica de inventario, conciliación por cuenta bancaria, auditoría funcional de proveedores ni captura dinámica de comunicaciones porque no hay evidencia reproducible que lo demuestre. No se debe resolver por cambios especulativos en lógica financiera, Room o inventario. Los siguientes cambios de código deberán incluir pruebas de regresión específicas y volver a ejecutar los workflows Android, Billing y Firebase que resulten afectados.
