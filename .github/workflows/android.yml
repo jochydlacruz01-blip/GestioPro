@@ -88,10 +88,10 @@ jobs:
           "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
       - name: Run unit tests
         working-directory: android
-        run: "$GRADLE_BIN" :app:testDebugUnitTest
+        run: '"$GRADLE_BIN" :app:testDebugUnitTest'
       - name: Compile instrumented tests without launching an emulator
         working-directory: android
-        run: "$GRADLE_BIN" :app:compileDebugAndroidTestKotlin
+        run: '"$GRADLE_BIN" :app:compileDebugAndroidTestKotlin'
       - name: Verify Room schema export
         working-directory: android
         run: |
@@ -120,7 +120,7 @@ jobs:
       - name: Run Android lint
         if: always()
         working-directory: android
-        run: "$GRADLE_BIN" :app:lintDebug
+        run: '"$GRADLE_BIN" :app:lintDebug'
       - name: Capture resolved release dependency inventory
         if: always()
         working-directory: android
@@ -164,7 +164,7 @@ jobs:
           echo "Stable QA keystore prepared outside the repository workspace."
       - name: Assemble debug APK
         working-directory: android
-        run: "$GRADLE_BIN" :app:assembleDebug
+        run: '"$GRADLE_BIN" :app:assembleDebug'
       - name: Verify 16 KB ZIP and native ELF alignment
         working-directory: android
         run: |
@@ -199,7 +199,7 @@ jobs:
           echo "All packaged native libraries pass 16 KB ELF LOAD alignment."
       - name: Build unsigned release AAB and run release lint
         working-directory: android
-        run: "$GRADLE_BIN" :app:lintRelease :app:bundleRelease
+        run: '"$GRADLE_BIN" :app:lintRelease :app:bundleRelease'
       - name: Audit merged release manifest permissions
         working-directory: android
         run: |
