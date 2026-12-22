@@ -478,6 +478,30 @@ fun ProductionModuleEditor(
                     } else {
                         OutlinedTextField(value = salePrice, onValueChange = { salePrice = it; error = null }, label = { Text("Precio de venta ("+BusinessCurrency.symbol()+")") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(), singleLine = true, colors = productionFieldColors)
                     }
+                    val quantityPreview = outputQuantity.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionQuantity(it) }.getOrNull() }
+                    val totalCostPreview = if (recipeMode) {
+                        val extra = additionalCost.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
+                        if (additionalCost.isNotBlank() && extra == null) null else runCatching { Math.addExact(ingredientCost, extra ?: 0L) }.getOrNull()
+                    } else quickCost.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
+                    val unitCostPreview = if (quantityPreview != null && totalCostPreview != null && totalCostPreview > 0L) {
+                        runCatching { calculateProductionUnitCostCents(totalCostPreview, quantityPreview) }.getOrNull()
+                    } else null
+                    val salePricePreview = unitCostPreview?.let { unitCost ->
+                        if (priceByMargin) profitMargin.takeIf { it.isNotBlank() }?.let {
+                            runCatching { calculateProductionSalePriceCents(unitCost, parseProductionPercent(it)) }.getOrNull()
+                        } else salePrice.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
+                    }
+                    if (unitCostPreview != null) {
+                        Text("Costo unitario de producción: ${BusinessCurrency.format(unitCostPreview)}", fontWeight = FontWeight.SemiBold)
+                    }
+                    if (salePricePreview != null) {
+                        Text("Precio de venta: ${BusinessCurrency.format(salePricePreview)}", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Ganancia estimada por unidad: ${BusinessCurrency.format(salePricePreview - (unitCostPreview ?: 0L))}",
+                            color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
                 OutlinedTextField(
                     shape = RoundedCornerShape(14.dp),
