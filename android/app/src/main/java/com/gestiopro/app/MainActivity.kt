@@ -7614,7 +7614,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
-    var methodExpanded by remember { mutableStateOf(false) }\n    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -7836,7 +7837,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
-    var methodExpanded by remember { mutableStateOf(false) }\n    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -8041,7 +8043,8 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
-    var methodExpanded by remember { mutableStateOf(false) }\n    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
