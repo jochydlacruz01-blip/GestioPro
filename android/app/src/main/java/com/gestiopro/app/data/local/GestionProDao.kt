@@ -223,7 +223,8 @@ abstract class GestionProDao {
         require(balance.id.isNotBlank() && balance.businessDate.isNotBlank() && balance.createdAt.isNotBlank()) {
             "Completa los datos de la apertura bancaria."
         }
-        java.time.LocalDate.parse(balance.businessDate)
+        val openingDate = java.time.LocalDate.parse(balance.businessDate)
+        require(!openingDate.isAfter(java.time.LocalDate.now())) { "La fecha de apertura no puede estar en el futuro." }
         require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
         val account = bankAccountById(balance.bankAccountId)
             ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
