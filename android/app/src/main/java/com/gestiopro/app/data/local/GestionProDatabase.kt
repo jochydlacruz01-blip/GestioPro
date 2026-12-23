@@ -903,8 +903,26 @@ abstract class GestionProDatabase : RoomDatabase() {
         /** Adds full bank-account identity fields without changing balances or historical movements. */
         internal val MIGRATION_39_40 = object : Migration(39, 40) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountNumber TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountType TEXT NOT NULL DEFAULT 'Sin especificar'")
+                // Some historical backup paths already contain one or both identity columns
+                // while retaining an older user_version. Keep the migration safe for both.
+                fun hasColumn(column: String): Boolean =
+                    db.query("PRAGMA table_info(`bank_accounts`)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                if (!hasColumn("accountNumber")) {
+                    db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountNumber TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasColumn("accountType")) {
+                    db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountType TEXT NOT NULL DEFAULT 'Sin especificar'")
+                }
             }
         }
 
