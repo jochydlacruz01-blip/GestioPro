@@ -23,7 +23,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
 
     @Test
     fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(39)
+        assertUnsupportedSchemaRejected(40)
     }
 
     @Test
@@ -41,7 +41,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
             DatabaseTransfer.validate(file)
             val check = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             try {
-                assertEquals(38, check.version)
+                assertEquals(39, check.version)
                 check.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("ok", cursor.getString(0))
