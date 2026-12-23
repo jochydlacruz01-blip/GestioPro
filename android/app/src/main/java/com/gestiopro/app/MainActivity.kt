@@ -8726,8 +8726,53 @@ private fun ExpenseEditor(
                     DropdownMenuItem(text = { Text(option) }, onClick = {
                         method = option
                         methodExpanded = false
+                        if (option != "Transferencia") selectedBankAccountId = ""
                     })
                 }
+            }
+        }
+        if (method == "Transferencia") {
+            val activeAccounts = bankAccounts.filter {
+                it.active && it.currency == BusinessCurrency.code
+            }
+            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedBankAccountId }
+            OutlinedButton(
+                onClick = { bankAccountExpanded = true },
+                enabled = activeAccounts.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                Text(
+                    selectedAccount?.let {
+                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}"
+                    } ?: "Seleccionar cuenta bancaria para el gasto",
+                    maxLines = 2,
+                    softWrap = true,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            DropdownMenu(
+                expanded = bankAccountExpanded,
+                onDismissRequest = { bankAccountExpanded = false }
+            ) {
+                activeAccounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                        onClick = {
+                            selectedBankAccountId = account.id
+                            bankAccountExpanded = false
+                        }
+                    )
+                }
+            }
+            if (activeAccounts.isEmpty()) {
+                Text(
+                    "Registra una cuenta bancaria activa en ${BusinessCurrency.code} para pagar este gasto por transferencia.",
+                    color = Gold,
+                    fontSize = 12.sp
+                )
             }
         }
         Field("Nota", note, { note = it })
