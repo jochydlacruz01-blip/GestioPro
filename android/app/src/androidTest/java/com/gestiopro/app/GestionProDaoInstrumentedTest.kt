@@ -1245,7 +1245,7 @@ class GestionProDaoInstrumentedTest {
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierOpeningBalancePayment(
             "opening-supplier", 500L, timestamp, "Pago bancario de deuda anterior",
-            externalReference = "opening-supplier-payment-2", paymentMethod = "Transferencia"
+            externalReference = "opening-supplier-payment-2", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         assertFalse(dao.registerCustomerOpeningBalancePayment(
@@ -1477,7 +1477,7 @@ class GestionProDaoInstrumentedTest {
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierOpeningBalancePayment(
             "reversal-supplier", 2_000L, timestamp, "Pago transferencia",
-            externalReference = "reversal-supplier-bank", paymentMethod = "Transferencia"
+            externalReference = "reversal-supplier-bank", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierOpeningBalancePayment(
             "reversal-supplier", 500L, timestamp, "Pago efectivo",
@@ -1541,7 +1541,7 @@ class GestionProDaoInstrumentedTest {
             paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp
         ))
         assertTrue(dao.registerSupplierPayment(
-            "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia"
+            "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         dao.insertExpense(ExpenseEntity(
             id = "bank-expense", category = "Servicios", description = "Internet",
@@ -1619,7 +1619,7 @@ class GestionProDaoInstrumentedTest {
             "combined-purchase", 5_000L, timestamp, "Abono efectivo", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment(
-            "combined-purchase", 7_000L, timestamp, "Abono transferencia", paymentMethod = "Transferencia"
+            "combined-purchase", 7_000L, timestamp, "Abono transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         dao.insertExpense(ExpenseEntity(
@@ -2578,7 +2578,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
-        assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
         dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
 
@@ -2654,7 +2654,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
-        assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
+        assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
         dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
 
