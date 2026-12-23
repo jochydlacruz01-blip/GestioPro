@@ -4242,6 +4242,9 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                require(
+                    bankAccountMovementByReference("SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT")?.bankAccountId == bankAccountId
+                ) { "La referencia del pago ya está asociada a otra cuenta bancaria." }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
@@ -4325,6 +4328,9 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del cobro ya existe con datos diferentes o pertenece a otra operación." }
+                require(
+                    bankAccountMovementByReference("SALE_PAYMENT", existing.id, "SALE_PAYMENT")?.bankAccountId == bankAccountId
+                ) { "La referencia del cobro ya está asociada a otra cuenta bancaria." }
                 require(paymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este cobro ya fue revertido y no puede repetirse."
                 }
