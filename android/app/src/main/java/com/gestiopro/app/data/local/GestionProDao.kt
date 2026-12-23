@@ -305,8 +305,13 @@ abstract class GestionProDao {
         require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
     }
 
-    @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
+    /** Accounts eligible for new transfer/payment selectors must have a usable account number. */
+    @Query("SELECT * FROM bank_accounts WHERE active = 1 AND trim(accountNumber) <> '' ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
     abstract suspend fun activeBankAccounts(): List<BankAccountEntity>
+
+    /** Centro de Control must also see legacy active accounts that still need their number completed. */
+    @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
+    abstract suspend fun activeBankAccountsForManagement(): List<BankAccountEntity>
 
     @Query("SELECT * FROM bank_accounts WHERE id = :accountId LIMIT 1")
     abstract suspend fun bankAccountById(accountId: String): BankAccountEntity?
