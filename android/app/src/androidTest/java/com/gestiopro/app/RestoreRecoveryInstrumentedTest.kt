@@ -932,6 +932,144 @@ class RestoreRecoveryInstrumentedTest {
         }
     }
 
+    @Test
+    fun interruptedRealSqlCipherSwapBeforeIncomingInstallRestoresPreviousDatabase() {
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val workspace = File(context.cacheDir, "real-sqlcipher-recovery-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val previous = File(workspace, "previous.db")
+        val replacement = File(workspace, "replacement.db")
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        try {
+            createSqlCipherRecoveryFixture(previous, key, listOf("customer-before"))
+            createSqlCipherRecoveryFixture(replacement, key, listOf("customer-after"))
+
+            previous.copyTo(databaseRollback, overwrite = true)
+            replacement.copyTo(incoming, overwrite = true)
+            restoreInProgress.writeText("database-old-moved-before-incoming-install")
+
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertTrue("La base anterior debe volver a su ruta original.", database.isFile)
+            assertFalse("La base entrante no debe quedar pendiente.", incoming.exists())
+            assertFalse("El marcador debe limpiarse.", restoreInProgress.exists())
+            assertSqlCipherRecoveryRows(database, key, listOf("customer-before"))
+            assertFalse("El rollback debe consumirse tras recuperar.", databaseRollback.exists())
+        } finally {
+            key.fill(0)
+            workspace.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedRealSqlCipherSwapAfterInstallWithoutCommitRollsBackDatabaseAndPhotos() {
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val workspace = File(context.cacheDir, "real-sqlcipher-recovery-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val previous = File(workspace, "previous.db")
+        val replacement = File(workspace, "replacement.db")
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        try {
+            createSqlCipherRecoveryFixture(previous, key, listOf("ledger-before"))
+            createSqlCipherRecoveryFixture(replacement, key, listOf("ledger-after"))
+
+            previous.copyTo(databaseRollback, overwrite = true)
+            replacement.copyTo(database, overwrite = true)
+            photos.mkdirs()
+            File(photos, "new-photo.jpg").writeText("new-photo")
+            photoRollback.mkdirs()
+            File(photoRollback, "old-photo.jpg").writeText("old-photo")
+            restoreInProgress.writeText("new-database-installed-before-durable-commit")
+
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertSqlCipherRecoveryRows(database, key, listOf("ledger-before"))
+            assertEquals("old-photo", File(photos, "old-photo.jpg").readText())
+            assertFalse(File(photos, "new-photo.jpg").exists())
+            assertFalse(databaseRollback.exists())
+            assertFalse(photoRollback.exists())
+            assertFalse(restoreInProgress.exists())
+        } finally {
+            key.fill(0)
+            workspace.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun durableCommitAfterRealSqlCipherInstallKeepsReplacementDatabaseAndPhotos() {
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val workspace = File(context.cacheDir, "real-sqlcipher-recovery-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val previous = File(workspace, "previous.db")
+        val replacement = File(workspace, "replacement.db")
+        val restoreCommitted = File(databaseDirectory, "gestiopro-local.db.restore.committed")
+        try {
+            createSqlCipherRecoveryFixture(previous, key, listOf("ledger-before"))
+            createSqlCipherRecoveryFixture(replacement, key, listOf("ledger-after"))
+
+            previous.copyTo(databaseRollback, overwrite = true)
+            replacement.copyTo(database, overwrite = true)
+            photoRollback.mkdirs()
+            File(photoRollback, "old-photo.jpg").writeText("old-photo")
+            stagedPhotos.mkdirs()
+            File(stagedPhotos, "new-photo.jpg").writeText("new-photo")
+            restoreCommitted.writeText("durable-commit")
+
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertSqlCipherRecoveryRows(database, key, listOf("ledger-after"))
+            assertEquals("new-photo", File(photos, "new-photo.jpg").readText())
+            assertFalse(File(photos, "old-photo.jpg").exists())
+            assertFalse(databaseRollback.exists())
+            assertFalse(photoRollback.exists())
+            assertFalse(restoreCommitted.exists())
+        } finally {
+            key.fill(0)
+            workspace.deleteRecursively()
+        }
+    }
+
+    private fun createSqlCipherRecoveryFixture(file: File, key: ByteArray, values: List<String>) {
+        val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            file.absolutePath,
+            key,
+            null,
+            net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
+                net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
+            null,
+            null
+        )
+        try {
+            db.execSQL("CREATE TABLE recovery_probe (value TEXT NOT NULL)")
+            values.forEach { value ->
+                db.execSQL("INSERT INTO recovery_probe(value) VALUES (?)", arrayOf(value))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun assertSqlCipherRecoveryRows(file: File, key: ByteArray, expected: List<String>) {
+        val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            file.absolutePath,
+            key,
+            null,
+            net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY,
+            null,
+            null
+        )
+        try {
+            db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                assertTrue("SQLCipher debe devolver integrity_check.", cursor.moveToFirst())
+                assertEquals("ok", cursor.getString(0))
+            }
+            db.rawQuery("SELECT value FROM recovery_probe ORDER BY value", null).use { cursor ->
+                val actual = mutableListOf<String>()
+                while (cursor.moveToNext()) actual += cursor.getString(0)
+                assertEquals(expected, actual)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     private fun clean() {
         database.delete()
         incoming.delete()
