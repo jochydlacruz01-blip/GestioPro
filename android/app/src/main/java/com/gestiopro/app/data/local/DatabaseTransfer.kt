@@ -559,7 +559,7 @@ object DatabaseTransfer {
                     mapOf(
                         "bank_accounts" to setOf("id", "bankName", "accountName", "currency", "active", "createdAt", "updatedAt"),
                         "bank_account_opening_balances" to setOf("id", "bankAccountId", "businessDate", "amountCents", "note", "createdAt"),
-                        "cash_bank_transfers" to setOf("sourceBankAccountId", "destinationBankAccountId")
+                        "cash_bank_transfers" to setOf("id", "direction", "amountCents", "occurredAt", "note", "createdAt", "sourceBankAccountId", "destinationBankAccountId")
                     )
                 } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
