@@ -4108,11 +4108,18 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         note: String,
         externalReference: String? = null,
-        paymentMethod: String = "Sin clasificar"
+        paymentMethod: String = "Sin clasificar",
+        bankAccountId: String? = null
     ): PaymentValidation {
         var stage = "VALIDATE_SUPPLIER_PAYMENT"
         try {
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de pago debe ser Efectivo, Transferencia o Sin clasificar." }
+        require(
+            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) !bankAccountId.isNullOrBlank()
+            else bankAccountId == null
+        ) { "Selecciona una cuenta bancaria únicamente para pagos por transferencia." }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -4141,14 +4148,29 @@ LIMIT :limit OFFSET :offset
         if (validation !is PaymentValidation.Accepted) return validation
         val result = validation.result
         stage = "INSERT_SUPPLIER_PAYMENT"
+        val supplierPaymentId = UUID.randomUUID().toString()
         insertSupplierPayment(
             SupplierPaymentEntity(
-                id = UUID.randomUUID().toString(), purchaseId = purchaseId,
+                id = supplierPaymentId, purchaseId = purchaseId,
                 amountCents = amountCents, paidAt = paidAt, note = note.trim(),
                 externalReference = externalReference,
                 paymentMethod = paymentMethod
             )
         )
+        if (bankAccountId != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "supplier-payment:$supplierPaymentId",
+                    bankAccountId = bankAccountId,
+                    movementType = "SUPPLIER_PAYMENT",
+                    referenceType = "SUPPLIER_PAYMENT",
+                    referenceId = supplierPaymentId,
+                    amountCents = -amountCents,
+                    occurredAt = paidAt,
+                    createdAt = paidAt
+                )
+            )
+        }
         stage = "UPDATE_SUPPLIER_PAYABLE_BALANCE"
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
         check(updatePurchasePayment(
@@ -4171,9 +4193,16 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         note: String,
         externalReference: String? = null,
-        paymentMethod: String = "Sin clasificar"
+        paymentMethod: String = "Sin clasificar",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
+        require(
+            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) !bankAccountId.isNullOrBlank()
+            else bankAccountId == null
+        ) { "Selecciona una cuenta bancaria únicamente para cobros por transferencia." }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -4201,14 +4230,29 @@ LIMIT :limit OFFSET :offset
         )
         if (validation !is PaymentValidation.Accepted) return validation
         val result = validation.result
+        val salePaymentId = UUID.randomUUID().toString()
         insertPayment(
             PaymentEntity(
-                id = UUID.randomUUID().toString(), saleId = saleId,
+                id = salePaymentId, saleId = saleId,
                 amountCents = amountCents, paidAt = paidAt, note = note.trim(),
                 externalReference = externalReference,
                 paymentMethod = paymentMethod
             )
         )
+        if (bankAccountId != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "sale-payment:$salePaymentId",
+                    bankAccountId = bankAccountId,
+                    movementType = "SALE_PAYMENT",
+                    referenceType = "SALE_PAYMENT",
+                    referenceId = salePaymentId,
+                    amountCents = amountCents,
+                    occurredAt = paidAt,
+                    createdAt = paidAt
+                )
+            )
+        }
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
         check(updateSalePayment(
             saleId, result.newPaid.value, result.remaining.value, nextStatus
