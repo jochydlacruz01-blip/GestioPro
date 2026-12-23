@@ -5,6 +5,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.BankAccountEntity
+import com.gestiopro.app.data.local.BankAccountMovementEntity
 import com.gestiopro.app.data.local.CashBankTransferEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import kotlinx.coroutines.runBlocking
@@ -173,6 +174,58 @@ class BankAccountLedgerInstrumentedTest {
             val historicalBalance = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
             assertEquals(1, historicalBalance.size)
             assertEquals(false, historicalBalance.single().active)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun appendOnlyBankMovementsAreIdempotentAndAllowOnlyOneExactReversal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val bank = account("Banco", "Cuenta ledger", "DOP", now)
+            dao.createBankAccount(bank)
+            val original = BankAccountMovementEntity(
+                id = UUID.randomUUID().toString(),
+                bankAccountId = bank.id,
+                movementType = "EXPENSE",
+                referenceType = "expense",
+                referenceId = "expense-ledger-test",
+                amountCents = -27500L,
+                occurredAt = now,
+                createdAt = now
+            )
+            dao.recordBankAccountMovement(original)
+            dao.recordBankAccountMovement(original.copy(id = UUID.randomUUID().toString()))
+            assertEquals(1, dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59").size)
+
+            val reversal = BankAccountMovementEntity(
+                id = UUID.randomUUID().toString(),
+                bankAccountId = bank.id,
+                movementType = "REVERSAL",
+                referenceType = "expense",
+                referenceId = "expense-ledger-test-reversal",
+                amountCents = 27500L,
+                occurredAt = now,
+                createdAt = now,
+                reversalOfMovementId = original.id
+            )
+            dao.recordBankAccountMovement(reversal)
+            val duplicateReversal = runCatching {
+                dao.recordBankAccountMovement(
+                    reversal.copy(id = UUID.randomUUID().toString(), referenceId = "expense-ledger-test-reversal-duplicate")
+                )
+            }
+            assertTrue("Un movimiento original no puede revertirse dos veces.", duplicateReversal.isFailure)
+            val saved = dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59")
+            assertEquals(2, saved.size)
+            assertEquals(0L, saved.sumOf { it.amountCents })
         } finally {
             database.close()
         }
