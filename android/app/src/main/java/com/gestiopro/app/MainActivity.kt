@@ -8184,65 +8184,12 @@ private fun BankAccountsLedgerSettings(
         expanded,
         { expanded = it }
     ) {
-        Field("Banco *", bankName, { bankName = it; error = null })
-        Field("Titular de la cuenta *", accountName, { accountName = it; error = null })
-        Field("Número de cuenta *", accountNumber, { accountNumber = it; error = null })
-        Box {
-            OutlinedButton(onClick = { accountTypeMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Tipo de cuenta: $accountType")
-            }
-            DropdownMenu(expanded = accountTypeMenu, onDismissRequest = { accountTypeMenu = false }) {
-                listOf("Ahorro", "Corriente").forEach { option ->
-                    DropdownMenuItem(text = { Text(option) }, onClick = { accountType = option; accountTypeMenu = false })
-                }
-            }
-        }
-        Box {
-            OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Moneda de la cuenta: $currency")
-            }
-            DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
-                DropdownMenuItem(text = { Text("DOP · Peso dominicano") }, onClick = { currency = "DOP"; currencyMenu = false })
-                DropdownMenuItem(text = { Text("USD · Dólar estadounidense") }, onClick = { currency = "USD"; currencyMenu = false })
-            }
-        }
-        if (error != null) Text(error.orEmpty(), color = Red, fontSize = 13.sp)
-        Button(
-            enabled = !busy && bankName.isNotBlank() && accountName.isNotBlank() && accountNumber.trim().replace(" ", "").length in 4..34,
-            onClick = {
-                busy = true
-                error = null
-                val now = LocalDateTime.now().toString()
-                val account = BankAccountEntity(
-                    id = UUID.randomUUID().toString(),
-                    bankName = bankName.trim(),
-                    accountName = accountName.trim(),
-                    accountNumber = accountNumber.trim().replace(" ", ""),
-                    accountType = accountType,
-                    currency = currency,
-                    active = true,
-                    createdAt = now,
-                    updatedAt = now
-                )
-                scope.launch {
-                    try {
-                        create(account)
-                        bankName = ""
-                        accountName = ""
-                        accountNumber = ""
-                        accountType = "Ahorro"
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (failure: Exception) {
-                        error = failure.message ?: "No se pudo registrar la cuenta bancaria."
-                    } finally {
-                        busy = false
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Agregar cuenta bancaria", fontWeight = FontWeight.Bold) }
-
+        Text(
+            "Las cuentas se crean y editan únicamente en Centro de Control. Aquí puedes consultar sus saldos y registrar aperturas y movimientos.",
+            color = Muted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
         if (accounts.isEmpty()) {
             Text("Todavía no hay cuentas bancarias activas.", color = Muted, fontSize = 12.sp)
         } else {
@@ -8257,22 +8204,6 @@ private fun BankAccountsLedgerSettings(
                         Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold)
                         Text("${account.accountName} · ${account.accountType} · ${account.currency}" + (account.accountNumber.takeIf { it.isNotBlank() }?.let { " · $it" } ?: " · Número pendiente"), color = Muted, fontSize = 12.sp)
                     }
-                    TextButton(
-                        enabled = !busy,
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    deactivate(account.id)
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                catch (failure: Exception) {
-                                    error = failure.message ?: "No se pudo desactivar la cuenta."
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
-                    ) { Text("Desactivar", color = Gold) }
                 }
             }
             Text("SALDOS POR CUENTA", color = Blue, fontWeight = FontWeight.Bold)
