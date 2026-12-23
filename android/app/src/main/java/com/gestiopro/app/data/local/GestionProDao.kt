@@ -5204,7 +5204,7 @@ LIMIT :limit OFFSET :offset
             "efectivo", "cash", "transferencia", "transfer", "sin clasificar"
         )) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
         val isTransfer = paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")
-        require(if (isTransfer) (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty())
+        require(if (isTransfer) !bankAccountId.isNullOrBlank()
             else bankAccountId == null) {
             "Selecciona una cuenta bancaria únicamente para cobros por transferencia."
         }
