@@ -151,7 +151,12 @@ fun BankTransferAccountsSettings() {
                                 dao.createBankAccount(candidate)
                                 workingAccounts.add(candidate)
                             }
-                            else -> Unit // ambiguous legacy accounts remain untouched
+                            else -> {
+                                // Keep the Control Center account available as its own
+                                // canonical record; never attach an ambiguous old balance to it.
+                                dao.createBankAccount(candidate)
+                                workingAccounts.add(candidate)
+                            }
                         }
                     }
                 }
