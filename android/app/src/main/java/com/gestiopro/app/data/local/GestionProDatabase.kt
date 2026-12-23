@@ -896,7 +896,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_movements_bankAccountId ON bank_account_movements(bankAccountId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_movements_occurredAt ON bank_account_movements(occurredAt)")
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_account_movements_referenceType_referenceId_movementType ON bank_account_movements(referenceType, referenceId, movementType)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_movements_reversalOfMovementId ON bank_account_movements(reversalOfMovementId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_account_movements_reversalOfMovementId ON bank_account_movements(reversalOfMovementId)")
             }
         }
 
