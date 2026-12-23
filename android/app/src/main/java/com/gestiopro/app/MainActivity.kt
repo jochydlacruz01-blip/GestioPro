@@ -7759,7 +7759,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.id == selectedBankAccountId }), onClick = {
+        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
