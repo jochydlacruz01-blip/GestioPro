@@ -19,7 +19,10 @@ val prepareRoomMigrationTestAssets = tasks.register<Copy>("prepareRoomMigrationT
         "generated/roomMigrationTestAssets/com.gestiopro.app.data.local.GestionProDatabase"
     ))
 }
-tasks.named("preBuild").configure {
+// KSP exports the current Room schema during Kotlin compilation. The Android
+// instrumentation test assets must be copied only after that export exists.
+tasks.named("mergeDebugAndroidTestAssets").configure {
+    dependsOn("kspDebugKotlin")
     dependsOn(prepareRoomMigrationTestAssets)
 }
 
