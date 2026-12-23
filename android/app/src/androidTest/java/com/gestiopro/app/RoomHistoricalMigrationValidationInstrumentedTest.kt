@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun migrationTwentyEightToThirtySevenPassesRoomSchemaValidationAgainstExportedSnapshots() {
+    fun historicalRoomMigrationsThroughThirtyEightPassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -30,7 +30,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             emptyList(),
             FrameworkSQLiteOpenHelperFactory()
         )
-        listOf(26, 27, 28).forEach { sourceVersion ->
+        listOf(26, 27, 28, 37).forEach { sourceVersion ->
             val databaseName = "room-v${sourceVersion}-schema-validation-${java.util.UUID.randomUUID()}.db"
             val legacy = helper.createDatabase(databaseName, sourceVersion)
             legacy.close()
@@ -38,21 +38,21 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    37,
+                    38,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(37, cursor.getInt(0))
+                        assertEquals(38, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
-                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines')"
+                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines', 'bank_accounts', 'bank_account_opening_balances')"
                     ).use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(4, cursor.getInt(0))
+                        assertEquals(6, cursor.getInt(0))
                     }
                     migrated.query("PRAGMA integrity_check").use { cursor ->
                         assertTrue(cursor.moveToFirst())
