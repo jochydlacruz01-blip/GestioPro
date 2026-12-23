@@ -3370,6 +3370,7 @@ class GestionProDaoInstrumentedTest {
         )
         val refundCompletedAt = now()
         dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
         assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
             dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", otherBankAccountId)
         }.isFailure)
@@ -3449,6 +3450,7 @@ class GestionProDaoInstrumentedTest {
             ))
         )
         val completedAt = now()
+        dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
         dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
         assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
             dao.completePurchaseRefund(returnId, completedAt, "Transferencia", otherBankAccountId)
