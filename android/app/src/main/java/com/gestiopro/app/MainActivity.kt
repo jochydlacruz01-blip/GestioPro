@@ -7871,6 +7871,7 @@ private fun BankAccountsLedgerSettings(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val openingAccountCurrency = accounts.firstOrNull { it.id == openingAccountId }?.currency ?: BusinessCurrency.code
     LaunchedEffect(accounts) {
         if (accounts.none { it.id == openingAccountId }) {
             openingAccountId = accounts.firstOrNull()?.id
@@ -7977,7 +7978,7 @@ private fun BankAccountsLedgerSettings(
             Text("REGISTRAR SALDO INICIAL DE UNA CUENTA", color = Blue, fontWeight = FontWeight.Bold)
             BankAccountPicker("Cuenta", accounts, openingAccountId, { openingAccountId = it })
             Field("Fecha de apertura (AAAA-MM-DD)", openingDate, { openingDate = it.take(10) })
-            Field("Saldo inicial (${BusinessCurrency.symbol()})", openingAmount, { openingAmount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+            Field("Saldo inicial ($openingAccountCurrency)", openingAmount, { openingAmount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
             Field("Nota (opcional)", openingNote, { openingNote = it })
             Button(
                 enabled = !busy && openingAccountId != null && openingDate.isNotBlank() && openingAmount.isNotBlank() &&
