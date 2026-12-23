@@ -22,9 +22,28 @@ Se encontraron 18 PR numerados (#1–#18):
 
 ## Integraciones recientes verificadas
 
-- PR #17: squash commit `b6cbdeec431c2438167bebcf1bfb18053da7f61e`.
-- PR #18: squash commit `5477ba425e625014bb85ed0fd33dfcfd6c00c7c0`.
-- Actualización documental de la auditoría: `4f13c24affdca022d5a674a6646ffaa9fedf97f3`; solo modifica `docs/PLAYSTORE_INTEGRATION_AUDIT.md`.
+SHAs de squash de los 14 PR fusionados:
+
+| PR | SHA de integración | Destino de la fusión |
+|---|---|---|
+| #2 | `d0df0ceea68db8988185feb62589aefff367bc24` | `demo-estable` (base heredada por la candidata) |
+| #3 | `1af18c6cf2db8c731f6c05fa005254a1165c3d01` | `demo-estable` (base heredada por la candidata) |
+| #4 | `92954093b302868ed983c780d34f5f6c0b804c8d` | `demo-estable` (base heredada por la candidata) |
+| #5 | `2b2f3776b763982ba3fe8292a6765bf42af9079a` | `demo-estable` (base heredada por la candidata) |
+| #6 | `fef9dfc418c2328d884398d4829a0ec3245e12c2` | `demo-estable` (base heredada por la candidata) |
+| #7 | `c8766082bd48049ec5145f62f7b7725d4a57dcf8` | `demo-estable` (base heredada por la candidata) |
+| #9 | `42c71e7b22afe849a07f4b2da080eae55528b461` | `integration/primordiasyn-release-candidate` |
+| #12 | `38c469e06bd55a0e4985336516974d03634ac7c2` | `integration/primordiasyn-release-candidate` |
+| #13 | `e7b7ce63dddeaab0c04bc26c99c7677651511679` | `integration/primordiasyn-release-candidate` |
+| #14 | `ccd53d5b412cf8b825e53769c5b3d90d1f2200c9` | `integration/primordiasyn-release-candidate` |
+| #15 | `51edbd508fba6e4aac32dba1d49175de7fecbe14` | `integration/primordiasyn-release-candidate` |
+| #16 | `75362daa90a8985079dda3b5a052b07a0a633364` | `integration/primordiasyn-release-candidate` |
+| #17 | `b6cbdeec431c2438167bebcf1bfb18053da7f61e` | `integration/primordiasyn-release-candidate` |
+| #18 | `5477ba425e625014bb85ed0fd33dfcfd6c00c7c0` | `integration/primordiasyn-release-candidate` |
+
+- Actualización documental inicial de auditoría: `4f13c24affdca022d5a674a6646ffaa9fedf97f3`.
+- Inventario completo de PR/CI: `9671aab9ff96cd75fbbea4459ed293ddc1c8c925`.
+- Esta ampliación registra los SHAs históricos; no introduce cambios de código.
 - No se copiaron ramas divergentes completas ni se sobrescribieron cambios de la candidata.
 
 ## CI del HEAD vigente
