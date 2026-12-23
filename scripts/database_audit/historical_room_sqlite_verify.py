@@ -71,6 +71,8 @@ def seed(db):
         for _,name,typ,notnull,default,pk in cols:
             if name in VALUES:
                 value=VALUES[name]
+                if name == "returnId" and table == "purchase_return_lines":
+                    value=IDS["purchase_returns"]
                 if name=="id": value=IDS[table]
                 if value is not None: row[name]=value
             elif notnull and default is None:
