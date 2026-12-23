@@ -303,12 +303,28 @@ class BankAccountLedgerInstrumentedTest {
 
             dao.registerPayment(
                 "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                externalReference = "initial-sale-bank-ref",
                 paymentMethod = "Transferencia", bankAccountId = salesAccount.id
             )
             dao.registerSupplierPayment(
                 "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                externalReference = "initial-purchase-bank-ref",
                 paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
             )
+            assertTrue("Un reintento no puede reasignar el cobro a otra cuenta.", runCatching {
+                dao.registerPayment(
+                    "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                    externalReference = "initial-sale-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
+                )
+            }.isFailure)
+            assertTrue("Un reintento no puede reasignar el pago a otra cuenta.", runCatching {
+                dao.registerSupplierPayment(
+                    "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                    externalReference = "initial-purchase-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = salesAccount.id
+                )
+            }.isFailure)
 
             val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
             assertEquals(45000L, balances.single { it.accountId == salesAccount.id }.availableCents)
