@@ -10,6 +10,7 @@ import com.gestiopro.app.data.local.CashBankTransferEntity
 import com.gestiopro.app.data.local.ExpenseEntity
 import com.gestiopro.app.data.local.SaleEntity
 import com.gestiopro.app.data.local.PurchaseEntity
+import com.gestiopro.app.data.local.ServiceChargeEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -335,6 +336,75 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(purchasesAccount.id, dao.bankAccountMovementByReference(
                 "SUPPLIER_PAYMENT", dao.supplierPaymentsForPurchase("initial-bank-purchase-ledger-test").single().id, "SUPPLIER_PAYMENT"
             )?.bankAccountId)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun bankCollectedServicePaymentUsesSelectedAccountAndReversalRestoresBalance() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val accountA = account("Banco A", "Cobros de servicios", "DOP", now)
+            val accountB = account("Banco B", "Otra cuenta", "DOP", now)
+            dao.createBankAccount(accountA)
+            dao.createBankAccount(accountB)
+            val charge = ServiceChargeEntity(
+                id = "service-bank-ledger-charge",
+                appointmentId = null,
+                serviceId = null,
+                customerId = null,
+                description = "Servicio de prueba",
+                performedAt = now,
+                amountCents = 30000L,
+                costCents = null,
+                status = "open",
+                createdAt = now,
+                updatedAt = now
+            )
+            dao.insertServiceCharge(charge)
+
+            dao.registerServicePayment(
+                charge.id, 30000L, now, "Cobro de servicio",
+                externalReference = "service-bank-ledger-reference",
+                paymentMethod = "Transferencia",
+                bankAccountId = accountA.id
+            )
+            assertTrue("Un reintento no puede reasignar el cobro a otra cuenta.", runCatching {
+                dao.registerServicePayment(
+                    charge.id, 30000L, now, "Cobro de servicio",
+                    externalReference = "service-bank-ledger-reference",
+                    paymentMethod = "Transferencia",
+                    bankAccountId = accountB.id
+                )
+            }.isFailure)
+            val payment = dao.servicePaymentByExternalReference("service-bank-ledger-reference")
+            assertNotNull(payment)
+            val originalMovement = dao.bankAccountMovementByReference(
+                "SERVICE_PAYMENT", payment!!.id, "SERVICE_PAYMENT"
+            )
+            assertEquals(accountA.id, originalMovement?.bankAccountId)
+            assertEquals(30000L, originalMovement?.amountCents)
+
+            assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
+            assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
+            val reversal = dao.bankAccountMovementByReference(
+                "SERVICE_PAYMENT_REVERSAL", payment.id, "SERVICE_PAYMENT_REVERSAL"
+            )
+            assertEquals(accountA.id, reversal?.bankAccountId)
+            assertEquals(-30000L, reversal?.amountCents)
+            assertEquals(originalMovement?.id, reversal?.reversalOfMovementId)
+            val balances = dao.bankAccountBalancesAt(
+                LocalDateTime.now().toLocalDate().plusDays(1).toString()
+            )
+            assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
+            assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
         } finally {
             database.close()
         }
