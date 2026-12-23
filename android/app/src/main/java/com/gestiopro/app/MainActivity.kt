@@ -2880,6 +2880,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             SaleReturnEditor(
                                 sales = sales.filter { it.status != "cancelled" },
+                                bankAccounts = bankAccounts,
                                 loadLines = { saleId ->
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
@@ -2898,9 +2899,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().saleReturnsForSale(saleId)
                                     }
                                 },
-                                completeRefund = { returnId, method ->
+                                completeRefund = { returnId, method, bankAccountId ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().completeSaleRefund(returnId, LocalDateTime.now().toString(), method)
+                                        database.gestionProDao().completeSaleRefund(returnId, LocalDateTime.now().toString(), method, bankAccountId)
                                     }
                                     message = "Reembolso de venta confirmado."
                                     refresh++
@@ -2929,6 +2930,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             PurchaseReturnEditor(
                                 purchases = purchases.filter { it.status != "cancelled" },
+                                bankAccounts = bankAccounts,
                                 loadLines = { purchaseId ->
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
@@ -2948,9 +2950,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
-                                completeRefund = { returnId, method ->
+                                completeRefund = { returnId, method, bankAccountId ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().completePurchaseRefund(returnId, LocalDateTime.now().toString(), method)
+                                        database.gestionProDao().completePurchaseRefund(returnId, LocalDateTime.now().toString(), method, bankAccountId)
                                     }
                                     message = "Reembolso del proveedor confirmado."
                                     refresh++
@@ -4956,9 +4958,10 @@ private data class SaleReturnDraftLine(
 @Composable
 private fun SaleReturnEditor(
     sales: List<SaleEntity>,
+    bankAccounts: List<BankAccountEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
-    completeRefund: suspend (String, String) -> Unit,
+    completeRefund: suspend (String, String, String?) -> Unit,
     save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
@@ -4973,6 +4976,8 @@ private fun SaleReturnEditor(
     var settlement by rememberSaveable { mutableStateOf("credit") }
     var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
+    var selectedRefundBankAccountId by rememberSaveable { mutableStateOf("") }
+    var refundBankExpanded by remember { mutableStateOf(false) }
     var condition by rememberSaveable { mutableStateOf("restock") }
     var drafts by rememberSaveable(
         stateSaver = listSaver<List<SaleReturnDraftLine>, String>(
@@ -5207,8 +5212,22 @@ catch (e: Exception) {
                 )
                 if (item.settlement == "refund" && item.refundStatus == "pending") {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        Box {
+                            val activeAccounts = bankAccounts.filter { it.active }
+                            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
+                            OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria para el reembolso")
+                            }
+                            DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active } }); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.id == selectedRefundBankAccountId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }
             }
@@ -5236,9 +5255,10 @@ private data class PurchaseReturnDraftLine(
 @Composable
 private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
+    bankAccounts: List<BankAccountEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
-    completeRefund: suspend (String, String) -> Unit,
+    completeRefund: suspend (String, String, String?) -> Unit,
     save: suspend (String, String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
@@ -5253,6 +5273,8 @@ private fun PurchaseReturnEditor(
     var settlement by rememberSaveable { mutableStateOf("credit") }
     var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
+    var selectedRefundBankAccountId by rememberSaveable { mutableStateOf("") }
+    var refundBankExpanded by remember { mutableStateOf(false) }
     var drafts by rememberSaveable(
         stateSaver = listSaver<List<PurchaseReturnDraftLine>, String>(
             save = { lines -> lines.flatMap { draft ->
@@ -5476,8 +5498,22 @@ catch (e: Exception) {
                 )
                 if (item.settlement == "refund" && item.refundStatus == "pending") {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        Box {
+                            val activeAccounts = bankAccounts.filter { it.active }
+                            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
+                            OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria donde se recibió")
+                            }
+                            DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active } }); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.id == selectedRefundBankAccountId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }
             }
