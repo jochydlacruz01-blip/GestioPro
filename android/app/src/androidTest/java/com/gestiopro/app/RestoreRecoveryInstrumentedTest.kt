@@ -474,7 +474,7 @@ class RestoreRecoveryInstrumentedTest {
             val restoredDao = restored.gestionProDao()
             val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
-            assertNotNull(restoredDao.bankAccountById("backup-bank-account"))
+            assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
             val restoredBankMovement = restoredDao.bankAccountMovementByReference(
                 "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
             )
