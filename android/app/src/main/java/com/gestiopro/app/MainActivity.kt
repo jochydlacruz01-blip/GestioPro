@@ -7660,7 +7660,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
-        if (method == "Transferencia") {
+        if (paymentMethod == "Transferencia") {
             val availableAccounts = bankAccounts.filter { it.active }
             val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
             Box {
@@ -7699,11 +7699,11 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
+                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
@@ -7863,92 +7863,6 @@ catch (failure: Exception) {
     }
 }
 
-@Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
-    var purchaseId by rememberSaveable { mutableStateOf("") }
-    var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var expanded by remember { mutableStateOf(false) }
-    var amount by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
-    var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
-    var methodExpanded by remember { mutableStateOf(false) }
-    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
-    var bankAccountExpanded by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    EditorCard("Registrar pago a proveedor") {
-        Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = purchases.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                val selected = purchases.firstOrNull { it.id == purchaseId }
-                if (selected == null) Text("Seleccionar compra pendiente", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                else {
-                    val supplierName = suppliers.firstOrNull { it.id == selected.supplierId }?.name ?: "Proveedor no disponible"
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(supplierName, fontSize = 14.sp, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text("Compra ${selected.id.take(8)}", fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Text("Saldo pendiente: ${money(selected.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    }
-                }
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                purchases.forEach { purchase ->
-                    val supplierName = suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Proveedor no disponible"
-                    DropdownMenuItem(
-                        text = { Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(supplierName, fontSize = 14.sp, maxLines = 3, softWrap = true)
-                            Text("Compra ${purchase.id.take(8)}", fontSize = 13.sp)
-                            Text("Pendiente: ${money(purchase.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold)
-                        } },
-                        onClick = { purchaseId = purchase.id; expanded = false }
-                    )
-                }
-            }
-        }
-        Field("Importe del pago (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
-
-        Box {
-            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método: $paymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
-                listOf("Efectivo", "Transferencia").forEach { method ->
-                    DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
-                }
-            }
-        }
-        if (paymentMethod == "Transferencia") {
-            val availableAccounts = bankAccounts.filter { it.active }
-            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
-            Box {
-                OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableAccounts.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text(selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
-                        ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
-                    availableAccounts.forEach { account ->
-                        DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
-                            onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
-                    }
-                }
-            }
-            if (availableAccounts.isEmpty()) Text("Registra primero una cuenta bancaria activa.", color = Gold, fontSize = 12.sp)
-        } else selectedBankAccountId = ""
-        Field("Nota", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
-            busy = true
-            error = null
-            scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
-                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
-                finally { busy = false }
-            }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar pago", fontWeight = FontWeight.Bold) }
-    }
-}
 @Composable
 private fun OpeningBalancePaymentEditor(
     title: String,
