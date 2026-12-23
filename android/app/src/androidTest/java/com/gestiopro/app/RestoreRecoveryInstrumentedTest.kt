@@ -410,6 +410,8 @@ class RestoreRecoveryInstrumentedTest {
                 id = "backup-bank-account",
                 bankName = "Banco de respaldo",
                 accountName = "Cuenta de prueba",
+                accountNumber = "BACKUP123456",
+                accountType = "Corriente",
                 currency = "DOP",
                 active = true,
                 createdAt = createdAt,
@@ -641,7 +643,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(39, cursor.getInt(0))
+                    assertEquals(40, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()

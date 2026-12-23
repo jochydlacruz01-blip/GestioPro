@@ -5221,7 +5221,7 @@ catch (e: Exception) {
                                 Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria para el reembolso")
                             }
                             DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
-                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
                             }
                         }
                         OutlinedButton(
@@ -5507,7 +5507,7 @@ catch (e: Exception) {
                                 Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria donde se recibió")
                             }
                             DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
-                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
                             }
                         }
                         OutlinedButton(
@@ -7020,13 +7020,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
                                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                                             ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                     DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                                         availableBankAccounts.filter { it.active }.forEach { account ->
-                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                                                 onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
                                         }
                                     }
@@ -7732,7 +7732,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
                 ) {
                     Text(
-                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                             ?: "Seleccionar cuenta bancaria *",
                         maxLines = 2,
                         softWrap = true,
@@ -7742,7 +7742,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                     availableAccounts.forEach { account ->
                         DropdownMenuItem(
-                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                             onClick = {
                                 selectedBankAccountId = account.id
                                 bankAccountExpanded = false
@@ -7874,13 +7874,13 @@ catch (failure: Exception) {
                 OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = bankAccounts.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                         ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                     bankAccounts.forEach { bank ->
-                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.currency}") },
+                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.accountNumber} · ${bank.accountType} · ${bank.currency}") },
                             onClick = { selectedBankAccountId = bank.id; bankAccountExpanded = false })
                     }
                 }
@@ -8109,7 +8109,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
                 ) {
                     Text(
-                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                             ?: "Seleccionar cuenta bancaria *",
                         maxLines = 2,
                         softWrap = true,
@@ -8119,7 +8119,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                     availableAccounts.forEach { account ->
                         DropdownMenuItem(
-                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                             onClick = {
                                 selectedBankAccountId = account.id
                                 bankAccountExpanded = false
@@ -8158,6 +8158,9 @@ private fun BankAccountsLedgerSettings(
 ) {
     var bankName by rememberSaveable { mutableStateOf("") }
     var accountName by rememberSaveable { mutableStateOf("") }
+    var accountNumber by rememberSaveable { mutableStateOf("") }
+    var accountType by rememberSaveable { mutableStateOf("Ahorro") }
+    var accountTypeMenu by remember { mutableStateOf(false) }
     var openingAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var openingDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var openingAmount by rememberSaveable { mutableStateOf("") }
@@ -8181,50 +8184,12 @@ private fun BankAccountsLedgerSettings(
         expanded,
         { expanded = it }
     ) {
-        Field("Banco *", bankName, { bankName = it; error = null })
-        Field("Nombre o referencia de la cuenta *", accountName, { accountName = it; error = null })
-        Box {
-            OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Moneda de la cuenta: $currency")
-            }
-            DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
-                DropdownMenuItem(text = { Text("DOP · Peso dominicano") }, onClick = { currency = "DOP"; currencyMenu = false })
-                DropdownMenuItem(text = { Text("USD · Dólar estadounidense") }, onClick = { currency = "USD"; currencyMenu = false })
-            }
-        }
-        if (error != null) Text(error.orEmpty(), color = Red, fontSize = 13.sp)
-        Button(
-            enabled = !busy && bankName.isNotBlank() && accountName.isNotBlank(),
-            onClick = {
-                busy = true
-                error = null
-                val now = LocalDateTime.now().toString()
-                val account = BankAccountEntity(
-                    id = UUID.randomUUID().toString(),
-                    bankName = bankName.trim(),
-                    accountName = accountName.trim(),
-                    currency = currency,
-                    active = true,
-                    createdAt = now,
-                    updatedAt = now
-                )
-                scope.launch {
-                    try {
-                        create(account)
-                        bankName = ""
-                        accountName = ""
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (failure: Exception) {
-                        error = failure.message ?: "No se pudo registrar la cuenta bancaria."
-                    } finally {
-                        busy = false
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Agregar cuenta bancaria", fontWeight = FontWeight.Bold) }
-
+        Text(
+            "Las cuentas se crean y editan únicamente en Centro de Control. Aquí puedes consultar sus saldos y registrar aperturas y movimientos.",
+            color = Muted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
         if (accounts.isEmpty()) {
             Text("Todavía no hay cuentas bancarias activas.", color = Muted, fontSize = 12.sp)
         } else {
@@ -8237,24 +8202,8 @@ private fun BankAccountsLedgerSettings(
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("${account.accountName} · ${account.currency}", color = Muted, fontSize = 12.sp)
+                        Text("${account.accountName} · ${account.accountType} · ${account.currency}" + (account.accountNumber.takeIf { it.isNotBlank() }?.let { " · $it" } ?: " · Número pendiente"), color = Muted, fontSize = 12.sp)
                     }
-                    TextButton(
-                        enabled = !busy,
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    deactivate(account.id)
-                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                catch (failure: Exception) {
-                                    error = failure.message ?: "No se pudo desactivar la cuenta."
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        }
-                    ) { Text("Desactivar", color = Gold) }
                 }
             }
             Text("SALDOS POR CUENTA", color = Blue, fontWeight = FontWeight.Bold)
@@ -8745,7 +8694,7 @@ private fun ExpenseEditor(
             ) {
                 Text(
                     selectedAccount?.let {
-                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}"
+                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}"
                     } ?: "Seleccionar cuenta bancaria para el gasto",
                     maxLines = 2,
                     softWrap = true,
@@ -8759,7 +8708,7 @@ private fun ExpenseEditor(
             ) {
                 activeAccounts.forEach { account ->
                     DropdownMenuItem(
-                        text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                        text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                         onClick = {
                             selectedBankAccountId = account.id
                             bankAccountExpanded = false

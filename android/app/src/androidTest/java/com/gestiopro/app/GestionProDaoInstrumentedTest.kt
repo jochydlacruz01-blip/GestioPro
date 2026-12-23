@@ -38,6 +38,8 @@ class GestionProDaoInstrumentedTest {
             id = id,
             bankName = "Banco de prueba",
             accountName = "Cuenta $id",
+            accountNumber = "TEST" + id.filter { it.isLetterOrDigit() }.take(12).padEnd(4, '0'),
+            accountType = "Ahorro",
             currency = "DOP",
             active = true,
             createdAt = timestamp,
@@ -62,8 +64,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(38, migrations.size)
-        for (version in 1 until 39) {
+        assertEquals(39, migrations.size)
+        for (version in 1 until 40) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -3623,9 +3625,10 @@ class GestionProDaoInstrumentedTest {
     fun retryingSameManualStockAdjustmentOperationDoesNotApplyInventoryTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         val operationId = "manual-adjustment-operation-1"
+        val occurredAt = now()
 
-        dao.adjustStock("product-1", 250L, "Conteo físico", now(), operationId)
-        dao.adjustStock("product-1", 250L, "Conteo físico", now(), operationId)
+        dao.adjustStock("product-1", 250L, "Conteo físico", occurredAt, operationId)
+        dao.adjustStock("product-1", 250L, "Conteo físico", occurredAt, operationId)
 
         assertEquals(1_250L, dao.findProduct("product-1")!!.stockMilliUnits)
         val adjustments = dao.stockMovementsForProduct("product-1").filter {
@@ -4945,7 +4948,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(39, cursor.getInt(0))
+                assertEquals(40, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -8716,6 +8719,8 @@ class GestionProDaoInstrumentedTest {
             id = "service-ledger-bank-account",
             bankName = "Banco de prueba",
             accountName = "Cuenta de servicios",
+            accountNumber = "TESTSERVICE123",
+            accountType = "Corriente",
             currency = "DOP",
             active = true,
             createdAt = timestamp,

@@ -47,7 +47,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 39,
+    version = 40,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -900,6 +900,32 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds full bank-account identity fields without changing balances or historical movements. */
+        internal val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Some historical backup paths already contain one or both identity columns
+                // while retaining an older user_version. Keep the migration safe for both.
+                fun hasColumn(column: String): Boolean =
+                    db.query("PRAGMA table_info(`bank_accounts`)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                if (!hasColumn("accountNumber")) {
+                    db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountNumber TEXT NOT NULL DEFAULT ''")
+                }
+                if (!hasColumn("accountType")) {
+                    db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountType TEXT NOT NULL DEFAULT 'Sin especificar'")
+                }
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -910,7 +936,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

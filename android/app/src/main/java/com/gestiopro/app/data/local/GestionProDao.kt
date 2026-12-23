@@ -260,7 +260,13 @@ abstract class GestionProDao {
     open suspend fun createBankAccount(account: BankAccountEntity) {
         require(account.id.isNotBlank()) { "El identificador de la cuenta es obligatorio." }
         require(account.bankName.isNotBlank() && account.accountName.isNotBlank()) {
-            "Indica el banco y el nombre de la cuenta."
+            "Indica el banco y el titular de la cuenta."
+        }
+        require(account.accountNumber.trim().length in 4..34) {
+            "Indica un número de cuenta válido."
+        }
+        require(account.accountType in setOf("Ahorro", "Corriente")) {
+            "El tipo de cuenta debe ser Ahorro o Corriente."
         }
         require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
@@ -268,12 +274,65 @@ abstract class GestionProDao {
         }
         insertBankAccount(account.copy(
             bankName = account.bankName.trim(),
-            accountName = account.accountName.trim()
+            accountName = account.accountName.trim(),
+            accountNumber = account.accountNumber.trim().replace(" ", "")
         ))
     }
 
-    @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
+    @Query("UPDATE bank_accounts SET bankName = :bankName, accountName = :accountName, accountNumber = :accountNumber, accountType = :accountType, currency = :currency, updatedAt = :updatedAt WHERE id = :accountId AND active = 1")
+    abstract suspend fun updateBankAccountDetails(
+        accountId: String,
+        bankName: String,
+        accountName: String,
+        accountNumber: String,
+        accountType: String,
+        currency: String,
+        updatedAt: String
+    ): Int
+
+    @Transaction
+    open suspend fun updateBankAccount(
+        accountId: String,
+        bankName: String,
+        accountName: String,
+        accountNumber: String,
+        accountType: String,
+        currency: String,
+        updatedAt: String
+    ) {
+        require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
+        require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
+        require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
+        require(currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        val existing = bankAccountById(accountId)
+            ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
+        val normalizedNumber = accountNumber.trim().replace(" ", "")
+        val hasOpeningHistory = bankAccountOpeningBalances(accountId).isNotEmpty()
+        val hasLedgerHistory = bankAccountMovementsBefore(accountId, "9999-12-31T23:59:59").isNotEmpty()
+        val hasTransferHistory = cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59")
+            .any { it.sourceBankAccountId == accountId || it.destinationBankAccountId == accountId }
+        val hasFinancialHistory = hasOpeningHistory || hasLedgerHistory || hasTransferHistory
+        require(!hasFinancialHistory || existing.currency == currency) {
+            "No se puede cambiar la moneda de una cuenta con movimientos o saldos. Registra otra cuenta bancaria."
+        }
+        require(!hasFinancialHistory || existing.accountNumber.isBlank() || existing.accountNumber == normalizedNumber) {
+            "No se puede cambiar el número de una cuenta con historial. Registra otra cuenta bancaria."
+        }
+        val changed = updateBankAccountDetails(
+            accountId, bankName.trim(), accountName.trim(),
+            normalizedNumber, accountType, currency, updatedAt
+        )
+        require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
+    }
+
+    /** Accounts eligible for new transfer/payment selectors must have a usable account number. */
+    @Query("SELECT * FROM bank_accounts WHERE active = 1 AND trim(accountNumber) <> '' ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
     abstract suspend fun activeBankAccounts(): List<BankAccountEntity>
+
+    /** Centro de Control must also see legacy active accounts that still need their number completed. */
+    @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
+    abstract suspend fun activeBankAccountsForManagement(): List<BankAccountEntity>
 
     @Query("SELECT * FROM bank_accounts WHERE id = :accountId LIMIT 1")
     abstract suspend fun bankAccountById(accountId: String): BankAccountEntity?
