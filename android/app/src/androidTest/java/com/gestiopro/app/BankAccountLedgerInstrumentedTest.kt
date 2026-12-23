@@ -8,6 +8,8 @@ import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.BankAccountMovementEntity
 import com.gestiopro.app.data.local.CashBankTransferEntity
 import com.gestiopro.app.data.local.ExpenseEntity
+import com.gestiopro.app.data.local.SaleEntity
+import com.gestiopro.app.data.local.PurchaseEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -268,6 +270,55 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(2, movements.size)
             assertEquals(-42000L, movements.first { it.movementType == "EXPENSE" }.amountCents)
             assertEquals(42000L, movements.first { it.movementType == "EXPENSE_REVERSAL" }.amountCents)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun bankTransfersForInitialSaleAndPurchasePaymentsUseSelectedAccounts() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val salesAccount = account("Banco A", "Cobros", "DOP", now)
+            val purchasesAccount = account("Banco B", "Pagos", "DOP", now)
+            dao.createBankAccount(salesAccount)
+            dao.createBankAccount(purchasesAccount)
+
+            dao.insertSale(SaleEntity(
+                id = "initial-bank-sale-ledger-test", customerId = null,
+                subtotalCents = 45000L, discountCents = 0L, totalCents = 45000L,
+                paidCents = 0L, balanceCents = 45000L, status = "open", createdAt = now
+            ))
+            dao.insertPurchase(PurchaseEntity(
+                id = "initial-bank-purchase-ledger-test", supplierId = null,
+                subtotalCents = 12000L, discountCents = 0L, totalCents = 12000L,
+                paidCents = 0L, balanceCents = 12000L, status = "open", createdAt = now
+            ))
+
+            dao.registerPayment(
+                "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                paymentMethod = "Transferencia", bankAccountId = salesAccount.id
+            )
+            dao.registerSupplierPayment(
+                "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
+            )
+
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(45000L, balances.single { it.accountId == salesAccount.id }.availableCents)
+            assertEquals(-12000L, balances.single { it.accountId == purchasesAccount.id }.availableCents)
+            assertEquals(salesAccount.id, dao.bankAccountMovementByReference(
+                "SALE_PAYMENT", dao.paymentsForSale("initial-bank-sale-ledger-test").single().id, "SALE_PAYMENT"
+            )?.bankAccountId)
+            assertEquals(purchasesAccount.id, dao.bankAccountMovementByReference(
+                "SUPPLIER_PAYMENT", dao.supplierPaymentsForPurchase("initial-bank-purchase-ledger-test").single().id, "SUPPLIER_PAYMENT"
+            )?.bankAccountId)
         } finally {
             database.close()
         }
