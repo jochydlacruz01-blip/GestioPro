@@ -3170,6 +3170,22 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
+        if (originalBankMovement != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "supplier-payment-reversal:" + original.id,
+                    bankAccountId = originalBankMovement.bankAccountId,
+                    movementType = "SUPPLIER_PAYMENT_REVERSAL",
+                    referenceType = "SUPPLIER_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    amountCents = -originalBankMovement.amountCents,
+                    occurredAt = reversedAt,
+                    createdAt = reversedAt,
+                    reversalOfMovementId = originalBankMovement.id
+                )
+            )
+        }
         val nextStatus = if (nextPaid == 0L) "open" else "partial"
         check(updatePurchasePayment(original.purchaseId, nextPaid, nextBalance, nextStatus) == 1) {
             "No se pudo actualizar el saldo de la compra tras la reversión."
@@ -4321,6 +4337,22 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
+        if (originalBankMovement != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "sale-payment-reversal:" + original.id,
+                    bankAccountId = originalBankMovement.bankAccountId,
+                    movementType = "SALE_PAYMENT_REVERSAL",
+                    referenceType = "SALE_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    amountCents = -originalBankMovement.amountCents,
+                    occurredAt = reversedAt,
+                    createdAt = reversedAt,
+                    reversalOfMovementId = originalBankMovement.id
+                )
+            )
+        }
         val nextStatus = if (nextPaid == 0L) "open" else if (nextBalance == 0L) "paid" else "partial"
         check(updateSalePayment(original.saleId, nextPaid, nextBalance, nextStatus) == 1) {
             "No se pudo actualizar el saldo de la venta tras la reversión."
