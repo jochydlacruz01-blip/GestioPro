@@ -132,6 +132,50 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
+    fun migrationThirtyNineToFortyAddsAccountIdentityWithoutChangingLegacyRows() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v39-bank-account-identity-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 39)
+        legacy.execSQL("""
+            INSERT INTO bank_accounts(id, bankName, accountName, currency, active, createdAt, updatedAt)
+            VALUES('legacy-account', 'Banco Histórico', 'Titular Histórico', 'DOP', 1,
+                '2026-12-01T08:00:00', '2026-12-01T08:00:00')
+        """.trimIndent())
+        legacy.close()
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName, 40, true, *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("""
+                    SELECT bankName, accountName, accountNumber, accountType, currency
+                    FROM bank_accounts WHERE id = 'legacy-account'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("Banco Histórico", cursor.getString(0))
+                    assertEquals("Titular Histórico", cursor.getString(1))
+                    assertEquals("", cursor.getString(2))
+                    assertEquals("Ahorro", cursor.getString(3))
+                    assertEquals("DOP", cursor.getString(4))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue(!cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun encryptedVersionTwentyEightBackupRestoresFinancialLedgersAfterRoomMigrations() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
