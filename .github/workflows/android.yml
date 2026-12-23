@@ -200,7 +200,11 @@ jobs:
             echo "::error::versionCode debe ser mayor que cero."
             exit 1
           fi
-          if ! printf '%s' "$PLAYSTORE_VERSION_NAME" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}          key_dir="$RUNNER_TEMP/primordiasyn-play-signing"
+          if ! printf '%s' "$PLAYSTORE_VERSION_NAME" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$'; then
+            echo "::error::versionName contiene caracteres no permitidos."
+            exit 1
+          fi
+          key_dir="$RUNNER_TEMP/primordiasyn-play-signing"
           install -d -m 700 "$key_dir"
           key_file="$key_dir/upload-key.jks"
           printf '%s' "$PLAYSTORE_KEYSTORE_BASE64" | base64 --decode > "$key_file"
@@ -217,7 +221,7 @@ jobs:
             echo "REQUIRE_PLAYSTORE_SIGNING=true"
           } >> "$GITHUB_ENV"
           echo "Clave de carga de producción preparada en RUNNER_TEMP; no se copia al repositorio ni al artefacto."
-      - name: Build unsigned release AAB and run release lint
+            - name: Build unsigned release AAB and run release lint
         working-directory: android
         run: gradle :app:lintRelease :app:bundleRelease
       - name: Audit merged release manifest permissions
