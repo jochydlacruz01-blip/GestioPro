@@ -5215,7 +5215,7 @@ catch (e: Exception) {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         Box {
-                            val activeAccounts = bankAccounts.filter { it.active }
+                            val activeAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
                             val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
                             OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                                 Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria para el reembolso")
@@ -5225,8 +5225,8 @@ catch (e: Exception) {
                             }
                         }
                         OutlinedButton(
-                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active } }); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
-                            enabled = bankAccounts.any { it.active && it.id == selectedRefundBankAccountId },
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active && account.currency == BusinessCurrency.code } }); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedRefundBankAccountId },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
@@ -5501,7 +5501,7 @@ catch (e: Exception) {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         Box {
-                            val activeAccounts = bankAccounts.filter { it.active }
+                            val activeAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
                             val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
                             OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                                 Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria donde se recibió")
@@ -5511,8 +5511,8 @@ catch (e: Exception) {
                             }
                         }
                         OutlinedButton(
-                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active } }); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
-                            enabled = bankAccounts.any { it.active && it.id == selectedRefundBankAccountId },
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active && account.currency == BusinessCurrency.code } }); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedRefundBankAccountId },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
@@ -7721,7 +7721,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
             }
         }
         if (paymentMethod == "Transferencia") {
-            val availableAccounts = bankAccounts.filter { it.active }
+            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
             val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
             Box {
                 OutlinedButton(
@@ -7802,12 +7802,12 @@ private fun OpeningBalancePaymentEditor(
                 Pair(
                     if (customerAccount) dao.openCustomerOpeningBalances()
                     else dao.openSupplierOpeningBalances(),
-                    dao.activeBankAccounts()
+                    dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code }
                 )
             }
             accounts = loaded.first
             bankAccounts = loaded.second
-            if (bankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
+            if (bankAccounts.none { it.id == selectedBankAccountId && it.currency == BusinessCurrency.code }) selectedBankAccountId = ""
             if (accounts.none { it.id == accountId }) accountId = ""
             error = null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -8098,7 +8098,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
             }
         }
         if (paymentMethod == "Transferencia") {
-            val availableAccounts = bankAccounts.filter { it.active }
+            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
             val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
             Box {
                 OutlinedButton(
@@ -8136,7 +8136,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
+        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
@@ -8734,7 +8734,7 @@ private fun ExpenseEditor(
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
             enabled = description.isNotBlank() && amount.isNotBlank() && !busy &&
-                (method != "Transferencia" || bankAccounts.any { it.active && it.id == selectedBankAccountId }),
+                (method != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }),
             onClick = {
             busy = true
             error = null
