@@ -2684,7 +2684,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2836,7 +2836,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             }
                         }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -5842,7 +5842,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", bankAccountsRefreshKey: Int = 0, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var purchaseEntryMode by rememberSaveable(isSale, defaultPurchaseEntryMode) { mutableStateOf(defaultPurchaseEntryMode) }
     var saleEntryMode by rememberSaveable(isSale, defaultSaleEntryMode) { mutableStateOf(defaultSaleEntryMode) }
@@ -5869,7 +5869,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
     var bankAccountExpanded by remember { mutableStateOf(false) }
     var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
-    LaunchedEffect(dao, BusinessCurrency.code) {
+    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey) {
         availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code } } }.getOrDefault(emptyList())
         if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
     }
