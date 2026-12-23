@@ -435,7 +435,7 @@ data class BankAccountEntity(
     /** Optional full account number; legacy bank records remain blank until explicitly completed. */
     @ColumnInfo(defaultValue = "''") val accountNumber: String = "",
     /** Savings or checking account. */
-    @ColumnInfo(defaultValue = "'Ahorro'") val accountType: String = "Ahorro",
+    @ColumnInfo(defaultValue = "'Sin especificar'") val accountType: String = "Sin especificar",
     /** ISO currency code; balances from different currencies are never combined. */
     val currency: String,
     @ColumnInfo(defaultValue = "1") val active: Boolean = true,
