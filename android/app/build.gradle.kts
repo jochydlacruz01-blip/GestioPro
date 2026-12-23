@@ -11,6 +11,9 @@ ksp {
 
 val prepareRoomMigrationTestAssets = tasks.register<Copy>("prepareRoomMigrationTestAssets") {
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/26.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/27.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/28.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/37.json")
     into(layout.buildDirectory.dir(
         "generated/roomMigrationTestAssets/com.gestiopro.app.data.local.GestionProDatabase"
     ))
@@ -70,9 +73,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // The v28 fixture already lives in src/androidTest/assets. Add only the missing
-    // historical v26 snapshot through a generated asset directory to avoid duplicate
-    // v28.json collisions while preserving MigrationTestHelper's canonical lookup path.
+    // Supply authentic checked-in Room snapshots for every available historical
+    // version (v26-v28) and the current schema (v37) at MigrationTestHelper's
+    // canonical asset path. Never synthesize or edit historical schema snapshots.
     sourceSets {
         getByName("androidTest") {
             assets.srcDir(layout.buildDirectory.dir("generated/roomMigrationTestAssets"))
