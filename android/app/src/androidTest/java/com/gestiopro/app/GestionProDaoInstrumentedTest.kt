@@ -1742,6 +1742,109 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun recipeCreatedProductEditedPriceIsUsedBySaleAndIncludedInCashDrawer() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(5_000L).copy(
+            id = "recipe-edited-price-ingredient",
+            sku = "RECIPE-EDITED-PRICE-ING",
+            name = "Ingrediente para prueba de caja",
+            costCents = 1_500L,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+
+        val created = product(0L).copy(
+            id = "recipe-edited-price-product",
+            sku = "RECIPE-EDITED-PRICE",
+            name = "Producto de receta con precio editado",
+            costCents = 0L,
+            priceCents = 5_500L,
+            stockMilliUnits = 0L,
+            updatedAt = timestamp
+        )
+        val batch = ProductionBatchEntity(
+            id = "recipe-edited-price-batch",
+            operationId = "recipe-edited-price-operation",
+            productId = created.id,
+            quantityMilliUnits = 3_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            additionalCostCents = 600L,
+            mode = "recipe",
+            notes = "Regresión de precio después de producción por receta",
+            createdAt = timestamp
+        )
+        val consumptions = listOf(
+            ProductionConsumptionEntity(
+                id = "recipe-edited-price-consumption",
+                batchId = batch.id,
+                productId = ingredient.id,
+                quantityMilliUnits = 2_000L,
+                unitCostCents = 0L,
+                totalCostCents = 0L
+            )
+        )
+
+        dao.registerProductionBatch(batch, consumptions, created)
+        val produced = dao.findProduct(created.id)!!
+        assertEquals(1_200L, produced.costCents)
+        assertEquals(3_000L, produced.stockMilliUnits)
+        assertEquals(5_500L, produced.priceCents)
+        assertEquals(3_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
+
+        assertEquals(1, dao.updateProductDetails(
+            productId = produced.id,
+            sku = produced.sku,
+            name = produced.name,
+            description = produced.description,
+            costCents = produced.costCents,
+            priceCents = 2_500L,
+            leadTimeDays = produced.leadTimeDays,
+            safetyStockDays = produced.safetyStockDays,
+            updatedAt = timestamp
+        ))
+
+        val updated = dao.findProduct(created.id)!!
+        assertEquals(2_500L, updated.priceCents)
+        assertEquals(1_200L, updated.costCents)
+
+        val saleId = "recipe-edited-price-cash-sale"
+        val sale = sale(saleId, updated.priceCents).copy(createdAt = timestamp)
+        val line = saleLine(saleId).copy(
+            productId = updated.id,
+            unitPriceCents = updated.priceCents,
+            lineTotalCents = updated.priceCents,
+            unitCostCents = updated.costCents
+        )
+        assertTrue(dao.createSaleWithInitialPaymentIdempotent(
+            idempotencyKey = saleId,
+            sale = sale,
+            lines = listOf(line),
+            initialPaymentCents = updated.priceCents,
+            paidAt = timestamp,
+            paymentMethod = "Efectivo"
+        ))
+
+        val savedSale = dao.findSale(saleId)!!
+        val savedLine = dao.saleLinesForSale(saleId).single()
+        val savedPayment = dao.paymentHistoryForSale(saleId).single()
+        val date = timestamp.take(10)
+        val end = LocalDate.parse(date).plusDays(1).toString() + "T00:00:00"
+        val report = dao.periodReport(date + "T00:00:00", end)
+        val finalProduct = dao.findProduct(created.id)!!
+
+        assertEquals(2_500L, savedSale.totalCents)
+        assertEquals(2_500L, savedLine.unitPriceCents)
+        assertEquals(1_200L, savedLine.unitCostCents)
+        assertEquals(2_500L, savedPayment.amountCents)
+        assertEquals("Efectivo", savedPayment.paymentMethod)
+        assertEquals(2_500L, report.cashCollectionsCents)
+        assertEquals(2_500L, report.cashAvailableCents)
+        assertEquals(2_000L, finalProduct.stockMilliUnits)
+        assertEquals(2_500L, finalProduct.priceCents)
+    }
+
+    @Test
     fun manualSalePriceOverrideKeepsCatalogCostProfitInventoryAndCashConsistent() = runBlocking {
         val timestamp = now()
         val original = product(stock = 2_000L).copy(costCents = 500L, priceCents = 1_000L)
