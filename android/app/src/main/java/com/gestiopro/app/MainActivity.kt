@@ -8073,13 +8073,50 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 }
             }
         }
+        if (paymentMethod == "Transferencia") {
+            val availableAccounts = bankAccounts.filter { it.active }
+            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(
+                    onClick = { bankAccountExpanded = true },
+                    enabled = availableAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                ) {
+                    Text(
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                            ?: "Seleccionar cuenta bancaria *",
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    availableAccounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            onClick = {
+                                selectedBankAccountId = account.id
+                                bankAccountExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (availableAccounts.isEmpty()) {
+                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+            }
+        } else {
+            selectedBankAccountId = ""
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(saleId.trim(), amount, note, paymentMethod, operationKey); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
+                try { save(saleId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
