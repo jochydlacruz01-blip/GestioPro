@@ -221,7 +221,7 @@ jobs:
             echo "REQUIRE_PLAYSTORE_SIGNING=true"
           } >> "$GITHUB_ENV"
           echo "Clave de carga de producción preparada en RUNNER_TEMP; no se copia al repositorio ni al artefacto."
-            - name: Build unsigned release AAB and run release lint
+      - name: Build unsigned release AAB and run release lint
         working-directory: android
         run: gradle :app:lintRelease :app:bundleRelease
       - name: Audit merged release manifest permissions
