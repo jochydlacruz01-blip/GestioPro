@@ -8072,9 +8072,10 @@ private fun CashBankTransferEditor(
         accounts.filter { it.currency == sourceAccount.currency && it.id != sourceAccount.id }
     } else if (direction == "CASH_TO_BANK") cashCurrencyAccounts else emptyList()
     val accountSelectionValid =
-        (!needsSource || sourceAccountId != null) &&
-        (!needsDestination || destinationAccountId != null) &&
+        (!needsSource || sourceOptions.any { it.id == sourceAccountId }) &&
+        (!needsDestination || destinationOptions.any { it.id == destinationAccountId }) &&
         (direction != "BANK_TO_BANK" || sourceAccountId != destinationAccountId)
+    val transferCurrency = if (direction == "BANK_TO_BANK") sourceAccount?.currency ?: BusinessCurrency.code else BusinessCurrency.code
 
     CollapsibleEditorCard(
         "Depósitos y transferencias entre cuentas",
@@ -8129,7 +8130,7 @@ private fun CashBankTransferEditor(
         if (direction != "BANK_TO_BANK" && cashCurrencyAccounts.isEmpty()) {
             Text("Registra una cuenta bancaria en ${BusinessCurrency.code} para continuar.", color = Gold, fontSize = 12.sp)
         }
-        Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+        Field("Importe ($transferCurrency) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
         Field("Nota o referencia (opcional)", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
