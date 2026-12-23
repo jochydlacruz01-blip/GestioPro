@@ -1360,6 +1360,14 @@ class GestionProDaoInstrumentedTest {
         }.isFailure)
         assertTrue(dao.reverseSupplierOpeningBalancePayment(transferOpeningPayment.id, timestamp, "Transferencia duplicada"))
         assertTrue(dao.reverseSupplierOpeningBalancePayment(transferOpeningPayment.id, timestamp, "Transferencia duplicada"))
+        val accountMovements = dao.bankAccountMovementsBefore(bankAccountId, end)
+        assertEquals(4, accountMovements.size)
+        assertEquals(0L, accountMovements.sumOf { it.amountCents })
+        assertTrue(accountMovements.all { it.bankAccountId == bankAccountId })
+        assertEquals(
+            0L,
+            dao.bankAccountBalancesAt(end).single { it.accountId == bankAccountId }.availableCents
+        )
         assertTrue(runCatching {
             dao.reverseCustomerOpeningBalancePayment(
                 dao.customerOpeningBalancePaymentHistory("opening-customer")
