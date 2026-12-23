@@ -8011,6 +8011,21 @@ private fun BankAccountsLedgerSettings(
                 colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
             ) { Text("Guardar saldo inicial", fontWeight = FontWeight.Bold) }
         }
+        if (accounts.isEmpty() && balances.isNotEmpty()) {
+            Text("HISTORIAL DE CUENTAS INACTIVAS", color = Blue, fontWeight = FontWeight.Bold)
+            balances.forEach { balance ->
+                val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
+                PanelCard(
+                    "${balance.bankName} · ${balance.accountName} · Inactiva",
+                    "Saldo vinculado: ${balance.currency} $formatted"
+                )
+            }
+            Text(
+                "Las cuentas inactivas conservan sus movimientos y saldos históricos, pero no se pueden seleccionar en operaciones nuevas.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
     }
 }
 
