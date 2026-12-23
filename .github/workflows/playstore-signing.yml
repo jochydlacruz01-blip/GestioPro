@@ -1,16 +1,9 @@
 name: PrimordiaSyn Play Store signed bundle
 
 on:
-  workflow_dispatch:
-    inputs:
-      version_code:
-        description: "versionCode confirmado en Play Console (mayor que el último publicado)"
-        required: true
-        type: number
-      version_name:
-        description: "Versión comercial visible (por ejemplo 1.0.0)"
-        required: true
-        type: string
+  push:
+    tags:
+      - "primordiasyn-play-*"
 
 permissions:
   contents: read
@@ -21,7 +14,7 @@ concurrency:
 
 jobs:
   signed-release:
-    if: github.ref == 'refs/heads/playstore-production'
+    if: startsWith(github.ref, 'refs/tags/primordiasyn-play-')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: playstore-production
@@ -29,7 +22,8 @@ jobs:
       - name: Checkout production branch
         uses: actions/checkout@v4
         with:
-          ref: playstore-production
+          ref: ${{ github.ref }}
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -46,31 +40,29 @@ jobs:
           unzip -q "$archive" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
 
-      - name: Prepare protected upload keystore
+      - name: Confirm tag points to playstore-production and prepare upload keystore
         env:
           PLAYSTORE_KEYSTORE_BASE64: ${{ secrets.PLAYSTORE_KEYSTORE_BASE64 }}
           PLAYSTORE_KEYSTORE_PASSWORD: ${{ secrets.PLAYSTORE_KEYSTORE_PASSWORD }}
           PLAYSTORE_KEY_ALIAS: ${{ secrets.PLAYSTORE_KEY_ALIAS }}
           PLAYSTORE_KEY_PASSWORD: ${{ secrets.PLAYSTORE_KEY_PASSWORD }}
-          PLAYSTORE_VERSION_CODE: ${{ inputs.version_code }}
-          PLAYSTORE_VERSION_NAME: ${{ inputs.version_name }}
         run: |
           set -euo pipefail
-          for name in PLAYSTORE_KEYSTORE_BASE64 PLAYSTORE_KEYSTORE_PASSWORD PLAYSTORE_KEY_ALIAS PLAYSTORE_KEY_PASSWORD PLAYSTORE_VERSION_CODE PLAYSTORE_VERSION_NAME; do
+          git fetch origin playstore-production
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/playstore-production || { echo "::error::El tag no apunta a un commit contenido en playstore-production."; exit 1; }
+          tag="${GITHUB_REF_NAME#primordiasyn-play-v}"
+          version_code="${tag##*+}"
+          version_name="${tag%%+*}"
+          for name in PLAYSTORE_KEYSTORE_BASE64 PLAYSTORE_KEYSTORE_PASSWORD PLAYSTORE_KEY_ALIAS PLAYSTORE_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::Falta el secreto o parámetro protegido $name."
+              echo "::error::Falta el secreto protegido $name."
               exit 1
             fi
           done
-          case "$PLAYSTORE_VERSION_CODE" in
-            ''|*[!0-9]*) echo "::error::versionCode debe ser un entero positivo."; exit 1 ;;
-          esac
-          if [ "$PLAYSTORE_VERSION_CODE" -le 0 ]; then
-            echo "::error::versionCode debe ser mayor que cero."
-            exit 1
-          fi
-          if ! printf '%s' "$PLAYSTORE_VERSION_NAME" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$'; then
-            echo "::error::versionName contiene caracteres no permitidos."
+          case "$version_code" in ''|*[!0-9]*) echo "::error::El tag debe terminar en +<versionCode> numérico."; exit 1 ;; esac
+          if [ "$version_code" -le 0 ]; then echo "::error::versionCode debe ser mayor que cero."; exit 1; fi
+          if ! printf '%s' "$version_name" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$'; then
+            echo "::error::versionName del tag no es válido."
             exit 1
           fi
           key_dir="$RUNNER_TEMP/primordiasyn-play-signing"
@@ -85,12 +77,11 @@ jobs:
             echo "PLAYSTORE_KEYSTORE_PASSWORD=$PLAYSTORE_KEYSTORE_PASSWORD"
             echo "PLAYSTORE_KEY_ALIAS=$PLAYSTORE_KEY_ALIAS"
             echo "PLAYSTORE_KEY_PASSWORD=$PLAYSTORE_KEY_PASSWORD"
-            echo "PLAYSTORE_VERSION_CODE=$PLAYSTORE_VERSION_CODE"
-            echo "PLAYSTORE_VERSION_NAME=$PLAYSTORE_VERSION_NAME"
+            echo "PLAYSTORE_VERSION_CODE=$version_code"
+            echo "PLAYSTORE_VERSION_NAME=$version_name"
             echo "REQUIRE_PLAYSTORE_SIGNING=true"
           } >> "$GITHUB_ENV"
-          echo "Keystore validado y preparado en RUNNER_TEMP."
-
+          echo "Keystore validado; tag y commit verificados en playstore-production."
       - name: Run unit tests, release lint and build signed AAB
         working-directory: android
         run: |
