@@ -847,8 +847,8 @@ abstract class GestionProDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_opening_balances_bankAccountId_businessDate_createdAt ON bank_account_opening_balances(bankAccountId, businessDate, createdAt)")
-                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN sourceBankAccountId TEXT")
-                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN destinationBankAccountId TEXT")
+                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN sourceBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
+                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN destinationBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_sourceBankAccountId ON cash_bank_transfers(sourceBankAccountId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_destinationBankAccountId ON cash_bank_transfers(destinationBankAccountId)")
             }
