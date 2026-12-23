@@ -5869,8 +5869,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
     var bankAccountExpanded by remember { mutableStateOf(false) }
     var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
-    LaunchedEffect(dao) {
-        availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts() } }.getOrDefault(emptyList())
+    LaunchedEffect(dao, BusinessCurrency.code) {
+        availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code } } }.getOrDefault(emptyList())
         if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
     }
     var creditMode by rememberSaveable { mutableStateOf(false) }
