@@ -114,6 +114,41 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun cashDepositAndWithdrawalUpdateOnlyTheSelectedBankAccount() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val accountA = account("Banco A", "Cuenta A", "DOP", now)
+            val accountB = account("Banco B", "Cuenta B", "DOP", now)
+            dao.createBankAccount(accountA)
+            dao.createBankAccount(accountB)
+
+            dao.recordBankAccountTransfer(
+                transfer("CASH_TO_BANK", now, destination = accountA.id),
+                "DOP"
+            )
+            dao.recordBankAccountTransfer(
+                transfer("BANK_TO_CASH", now, source = accountB.id),
+                "DOP"
+            )
+
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(12500L, balances.single { it.accountId == accountA.id }.availableCents)
+            assertEquals(-12500L, balances.single { it.accountId == accountB.id }.availableCents)
+            val movements = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
+            assertEquals(accountA.id, movements.first { it.direction == "CASH_TO_BANK" }.destinationBankAccountId)
+            assertEquals(accountB.id, movements.first { it.direction == "BANK_TO_CASH" }.sourceBankAccountId)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun inactiveBankAccountsCannotReceiveNewTransfers() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
