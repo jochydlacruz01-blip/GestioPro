@@ -7020,7 +7020,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
                                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.currency}" }
+                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                                             ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
@@ -7732,7 +7732,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
                 ) {
                     Text(
-                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                             ?: "Seleccionar cuenta bancaria *",
                         maxLines = 2,
                         softWrap = true,
@@ -7874,13 +7874,13 @@ catch (failure: Exception) {
                 OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = bankAccounts.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                         ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                     bankAccounts.forEach { bank ->
-                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.currency}") },
+                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.accountNumber} · ${bank.accountType} · ${bank.currency}") },
                             onClick = { selectedBankAccountId = bank.id; bankAccountExpanded = false })
                     }
                 }
@@ -8109,7 +8109,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
                 ) {
                     Text(
-                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}" }
                             ?: "Seleccionar cuenta bancaria *",
                         maxLines = 2,
                         softWrap = true,
@@ -8763,7 +8763,7 @@ private fun ExpenseEditor(
             ) {
                 Text(
                     selectedAccount?.let {
-                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}"
+                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.accountNumber} · ${it.accountType} · ${it.currency}"
                     } ?: "Seleccionar cuenta bancaria para el gasto",
                     maxLines = 2,
                     softWrap = true,
