@@ -353,8 +353,6 @@ class BankAccountLedgerInstrumentedTest {
             val now = LocalDateTime.now().toString()
             val accountA = account("Banco A", "Cobros de servicios", "DOP", now)
             val accountB = account("Banco B", "Otra cuenta", "DOP", now)
-            dao.createBankAccount(accountA)
-            dao.createBankAccount(accountB)
             val charge = ServiceChargeEntity(
                 id = "service-bank-ledger-charge",
                 appointmentId = null,
@@ -369,6 +367,18 @@ class BankAccountLedgerInstrumentedTest {
                 updatedAt = now
             )
             dao.insertServiceCharge(charge)
+
+            assertTrue("Una transferencia nunca debe aceptarse sin cuenta bancaria, aunque aún no existan cuentas registradas.", runCatching {
+                dao.registerServicePayment(
+                    charge.id, 30000L, now, "Cobro sin cuenta",
+                    externalReference = "service-bank-ledger-missing-account",
+                    paymentMethod = "Transferencia",
+                    bankAccountId = null
+                )
+            }.isFailure)
+
+            dao.createBankAccount(accountA)
+            dao.createBankAccount(accountB)
 
             dao.registerServicePayment(
                 charge.id, 30000L, now, "Cobro de servicio",
