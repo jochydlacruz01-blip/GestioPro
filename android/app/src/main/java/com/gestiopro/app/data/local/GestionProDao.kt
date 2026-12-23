@@ -787,11 +787,17 @@ abstract class GestionProDao {
     @Transaction
     open suspend fun registerCustomerOpeningBalancePayment(
         customerId: String, amountCents: Long, paidAt: String, note: String,
-        externalReference: String? = null, paymentMethod: String = "Efectivo"
+        externalReference: String? = null, paymentMethod: String = "Efectivo",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de cobro debe ser Efectivo o Transferencia."
         }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria para el abono por transferencia."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
         if (!externalReference.isNullOrBlank()) {
@@ -827,11 +833,20 @@ abstract class GestionProDao {
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
+        val openingReceiptId = UUID.randomUUID().toString()
         insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
-            id = UUID.randomUUID().toString(), customerId = customerId,
+            id = openingReceiptId, customerId = customerId,
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "customer-opening-payment:" + openingReceiptId,
+                bankAccountId = bankAccountId, movementType = "CUSTOMER_OPENING_PAYMENT",
+                referenceType = "CUSTOMER_OPENING_PAYMENT", referenceId = openingReceiptId,
+                amountCents = amountCents, occurredAt = paidAt, createdAt = paidAt
+            )
+        )
         return validation
     }
 
@@ -839,11 +854,17 @@ abstract class GestionProDao {
     @Transaction
     open suspend fun registerSupplierOpeningBalancePayment(
         supplierId: String, amountCents: Long, paidAt: String, note: String,
-        externalReference: String? = null, paymentMethod: String = "Efectivo"
+        externalReference: String? = null, paymentMethod: String = "Efectivo",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de pago debe ser Efectivo o Transferencia."
         }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria para el pago por transferencia."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
         if (!externalReference.isNullOrBlank()) {
@@ -879,11 +900,20 @@ abstract class GestionProDao {
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
+        val openingPaymentId = UUID.randomUUID().toString()
         insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
-            id = UUID.randomUUID().toString(), supplierId = supplierId,
+            id = openingPaymentId, supplierId = supplierId,
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "supplier-opening-payment:" + openingPaymentId,
+                bankAccountId = bankAccountId, movementType = "SUPPLIER_OPENING_PAYMENT",
+                referenceType = "SUPPLIER_OPENING_PAYMENT", referenceId = openingPaymentId,
+                amountCents = -amountCents, occurredAt = paidAt, createdAt = paidAt
+            )
+        )
         return validation
     }
 
