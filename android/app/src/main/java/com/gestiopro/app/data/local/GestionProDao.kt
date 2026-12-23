@@ -310,6 +310,8 @@ abstract class GestionProDao {
             (SELECT COUNT(*) FROM period_closings) +
             (SELECT COUNT(*) FROM cash_opening_balances) +
             (SELECT COUNT(*) FROM bank_opening_balances) +
+            (SELECT COUNT(*) FROM bank_accounts) +
+            (SELECT COUNT(*) FROM bank_account_opening_balances) +
             (SELECT COUNT(*) FROM cash_bank_transfers) +
             (SELECT COUNT(*) FROM expenses) +
             (SELECT COUNT(*) FROM production_batches) +
@@ -1504,7 +1506,7 @@ abstract class GestionProDao {
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents ELSE amountCents END)
+            + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents WHEN direction = 'BANK_TO_CASH' THEN amountCents ELSE 0 END)
                 FROM cash_bank_transfers
                 WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                     WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
@@ -1553,7 +1555,7 @@ abstract class GestionProDao {
             WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND refundCompletedAt < :endExclusive AND settlement = 'refund'
               AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents ELSE -amountCents END
+          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents WHEN direction = 'BANK_TO_CASH' THEN -amountCents ELSE 0 END
             FROM cash_bank_transfers
             WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND occurredAt < :endExclusive
@@ -1680,11 +1682,11 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT transfer.occurredAt,
-                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de caja a banco' ELSE 'Retiro de banco a caja' END,
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de caja a banco' WHEN transfer.direction = 'BANK_TO_CASH' THEN 'Retiro de banco a caja' ELSE 'Transferencia entre cuentas bancarias' END,
                  transfer.id, 'Transferencia interna',
-                 COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' ELSE ' · Retiro de efectivo' END,
+                 COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' WHEN transfer.direction = 'BANK_TO_CASH' THEN ' · Retiro de efectivo' ELSE ' · Movimiento interno entre bancos' END,
                  transfer.amountCents,
-                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents ELSE -transfer.amountCents END
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN -transfer.amountCents ELSE 0 END
           FROM cash_bank_transfers transfer
           WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND transfer.occurredAt < :endExclusive
@@ -2015,9 +2017,9 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT transfer.occurredAt,
-                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' ELSE 'Retiro de banco a caja' END,
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' WHEN transfer.direction = 'BANK_TO_CASH' THEN 'Retiro de banco a caja' ELSE 'Transferencia entre cuentas bancarias' END,
                    transfer.id, 'Transferencia interna', COALESCE(transfer.note, ''), transfer.amountCents,
-                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents ELSE transfer.amountCents END,
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN transfer.amountCents ELSE 0 END,
                    0, 'registrado'
             FROM cash_bank_transfers transfer
             WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
