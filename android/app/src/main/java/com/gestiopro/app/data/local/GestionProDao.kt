@@ -78,6 +78,7 @@ data class BankAccountBalanceRow(
     val bankName: String,
     val accountName: String,
     val currency: String,
+    val active: Boolean,
     val openingBalanceCents: Long,
     val openingBusinessDate: String?,
     val availableCents: Long
@@ -241,6 +242,7 @@ abstract class GestionProDao {
             account.bankName AS bankName,
             account.accountName AS accountName,
             account.currency AS currency,
+            account.active AS active,
             COALESCE((
                 SELECT opening.amountCents
                 FROM bank_account_opening_balances opening
@@ -289,7 +291,6 @@ abstract class GestionProDao {
                   AND (transfer.sourceBankAccountId = account.id OR transfer.destinationBankAccountId = account.id)
             ), 0) AS availableCents
         FROM bank_accounts account
-        WHERE account.active = 1
         ORDER BY account.currency, account.bankName COLLATE NOCASE, account.accountName COLLATE NOCASE
     """)
     abstract suspend fun bankAccountBalancesAt(endExclusive: String): List<BankAccountBalanceRow>
