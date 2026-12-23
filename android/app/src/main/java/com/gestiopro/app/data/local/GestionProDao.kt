@@ -178,6 +178,66 @@ data class DashboardSummary(
 @Dao
 abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankAccount(account: BankAccountEntity)
+
+    @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
+    abstract suspend fun activeBankAccounts(): List<BankAccountEntity>
+
+    @Query("SELECT * FROM bank_accounts WHERE id = :accountId LIMIT 1")
+    abstract suspend fun bankAccountById(accountId: String): BankAccountEntity?
+
+    @Query("UPDATE bank_accounts SET active = 0, updatedAt = :updatedAt WHERE id = :accountId AND active = 1")
+    abstract suspend fun deactivateBankAccount(accountId: String, updatedAt: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity)
+
+    @Query("SELECT * FROM bank_account_opening_balances WHERE bankAccountId = :accountId ORDER BY businessDate DESC, createdAt DESC")
+    abstract suspend fun bankAccountOpeningBalances(accountId: String): List<BankAccountOpeningBalanceEntity>
+
+    @Transaction
+    open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity) {
+        require(transfer.direction in setOf("CASH_TO_BANK", "BANK_TO_CASH", "BANK_TO_BANK")) {
+            "Tipo de transferencia bancaria no válido."
+        }
+        require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
+        require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
+            "La fecha del movimiento es obligatoria."
+        }
+        val sourceId = transfer.sourceBankAccountId
+        val destinationId = transfer.destinationBankAccountId
+        when (transfer.direction) {
+            "CASH_TO_BANK" -> {
+                require(sourceId == null && !destinationId.isNullOrBlank()) {
+                    "Selecciona la cuenta bancaria de destino del depósito."
+                }
+            }
+            "BANK_TO_CASH" -> {
+                require(!sourceId.isNullOrBlank() && destinationId == null) {
+                    "Selecciona la cuenta bancaria de origen del retiro."
+                }
+            }
+            "BANK_TO_BANK" -> {
+                require(!sourceId.isNullOrBlank() && !destinationId.isNullOrBlank()) {
+                    "Selecciona las cuentas bancaria de origen y destino."
+                }
+                require(sourceId != destinationId) {
+                    "La cuenta de origen y destino deben ser diferentes."
+                }
+            }
+        }
+        val accountIds = listOfNotNull(sourceId, destinationId).distinct()
+        val accounts = accountIds.map { id ->
+            bankAccountById(id) ?: throw IllegalArgumentException("Una de las cuentas bancarias seleccionadas ya no existe.")
+        }
+        require(accounts.all { it.active }) { "No se pueden usar cuentas bancarias inactivas." }
+        require(accounts.map { it.currency }.distinct().size <= 1) {
+            "No se puede transferir directamente entre cuentas de monedas distintas."
+        }
+        insertCashBankTransfer(transfer)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCashBankTransfer(transfer: CashBankTransferEntity)
 
     @Transaction
