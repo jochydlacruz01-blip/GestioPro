@@ -397,11 +397,35 @@ class RestoreRecoveryInstrumentedTest {
     fun fullBackupVerificationAndRestoreRoundTripsDatabaseProfileAndPhotos() = runBlocking {
         try {
             val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-            database.gestionProDao().insertCustomer(
+            val dao = database.gestionProDao()
+            val createdAt = java.time.LocalDateTime.now().toString()
+            dao.insertCustomer(
                 com.gestiopro.app.data.local.CustomerEntity(
                     id = "backup-original",
                     name = "Cliente guardado",
-                    createdAt = java.time.LocalDateTime.now().toString()
+                    createdAt = createdAt
+                )
+            )
+            val bankAccount = com.gestiopro.app.data.local.BankAccountEntity(
+                id = "backup-bank-account",
+                bankName = "Banco de respaldo",
+                accountName = "Cuenta de prueba",
+                currency = "DOP",
+                active = true,
+                createdAt = createdAt,
+                updatedAt = createdAt
+            )
+            dao.createBankAccount(bankAccount)
+            dao.recordBankAccountMovement(
+                com.gestiopro.app.data.local.BankAccountMovementEntity(
+                    id = "backup-bank-movement",
+                    bankAccountId = bankAccount.id,
+                    movementType = "SALE_PAYMENT",
+                    referenceType = "SALE_PAYMENT",
+                    referenceId = "backup-bank-reference",
+                    amountCents = 12_500L,
+                    occurredAt = createdAt,
+                    createdAt = createdAt
                 )
             )
 
@@ -447,8 +471,15 @@ class RestoreRecoveryInstrumentedTest {
             )
 
             val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-            val restoredCustomers = restored.gestionProDao().allCustomers()
+            val restoredDao = restored.gestionProDao()
+            val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
+            assertNotNull(restoredDao.bankAccountById("backup-bank-account"))
+            val restoredBankMovement = restoredDao.bankAccountMovementByReference(
+                "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
+            )
+            assertEquals("backup-bank-account", restoredBankMovement?.bankAccountId)
+            assertEquals(12_500L, restoredBankMovement?.amountCents)
             assertEquals("Negocio original", BusinessProfile.load(context).businessName)
             assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
             assertEquals("photo-original", File(photoDirectory, photoName).readText())
