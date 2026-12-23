@@ -260,7 +260,13 @@ abstract class GestionProDao {
     open suspend fun createBankAccount(account: BankAccountEntity) {
         require(account.id.isNotBlank()) { "El identificador de la cuenta es obligatorio." }
         require(account.bankName.isNotBlank() && account.accountName.isNotBlank()) {
-            "Indica el banco y el nombre de la cuenta."
+            "Indica el banco y el titular de la cuenta."
+        }
+        require(account.accountNumber.trim().length in 4..34) {
+            "Indica un número de cuenta válido."
+        }
+        require(account.accountType in setOf("Ahorro", "Corriente")) {
+            "El tipo de cuenta debe ser Ahorro o Corriente."
         }
         require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
@@ -268,7 +274,8 @@ abstract class GestionProDao {
         }
         insertBankAccount(account.copy(
             bankName = account.bankName.trim(),
-            accountName = account.accountName.trim()
+            accountName = account.accountName.trim(),
+            accountNumber = account.accountNumber.trim().replace(" ", "")
         ))
     }
 
