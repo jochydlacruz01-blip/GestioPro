@@ -49,10 +49,19 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
-                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines', 'bank_accounts', 'bank_account_opening_balances')"
+                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines', 'bank_accounts', 'bank_account_opening_balances', 'bank_account_movements')"
                     ).use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(6, cursor.getInt(0))
+                        assertEquals(7, cursor.getInt(0))
+                    }
+                    migrated.query(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN " +
+                            "('index_bank_account_movements_bankAccountId', 'index_bank_account_movements_occurredAt', " +
+                            "'index_bank_account_movements_referenceType_referenceId_movementType', " +
+                            "'index_bank_account_movements_reversalOfMovementId')"
+                    ).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals("La migración debe crear los cuatro índices del ledger bancario.", 4, cursor.getInt(0))
                     }
                     migrated.query("PRAGMA integrity_check").use { cursor ->
                         assertTrue(cursor.moveToFirst())
