@@ -1660,6 +1660,7 @@ catch (error: Exception) {
                             val availabilityPercent = calculateInventoryAvailabilityPercent(
                                 activeProducts.size, available
                             )
+                            val availabilityValue = if (activeProducts.isEmpty()) "—" else "$availabilityPercent%"
                             var showInventoryDetails by rememberSaveable { mutableStateOf(false) }
                             Card(
                                 shape = RoundedCornerShape(22.dp),
@@ -1681,10 +1682,10 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Salud de reposición y disponibilidad", color = Muted, fontSize = 12.sp)
+                                            Text("Productos con existencia positiva", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text(availabilityValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                                             Text("disponibilidad", color = Muted, fontSize = 12.sp)
                                             Text(
                                                 "Salud de reposición: $healthValue · ${inventoryHealth.healthyProducts}/$evaluatedProductCount saludables",
