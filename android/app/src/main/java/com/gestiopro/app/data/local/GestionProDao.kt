@@ -72,6 +72,16 @@ data class BankBalanceSnapshot(
     val openingConfigured: Boolean,
     val availableCents: Long
 )
+
+data class BankAccountBalanceRow(
+    val accountId: String,
+    val bankName: String,
+    val accountName: String,
+    val currency: String,
+    val openingBalanceCents: Long,
+    val openingBusinessDate: String?,
+    val availableCents: Long
+)
 data class BankMovementRow(
     val occurredAt: String,
     val operationType: String,
@@ -221,6 +231,65 @@ abstract class GestionProDao {
 
     @Query("SELECT * FROM bank_account_opening_balances WHERE bankAccountId = :accountId ORDER BY businessDate DESC, createdAt DESC")
     abstract suspend fun bankAccountOpeningBalances(accountId: String): List<BankAccountOpeningBalanceEntity>
+
+    @Query("""
+        SELECT
+            account.id AS accountId,
+            account.bankName AS bankName,
+            account.accountName AS accountName,
+            account.currency AS currency,
+            COALESCE((
+                SELECT opening.amountCents
+                FROM bank_account_opening_balances opening
+                WHERE opening.bankAccountId = account.id
+                  AND opening.businessDate < :endExclusive
+                ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                LIMIT 1
+            ), 0) AS openingBalanceCents,
+            (
+                SELECT opening.businessDate
+                FROM bank_account_opening_balances opening
+                WHERE opening.bankAccountId = account.id
+                  AND opening.businessDate < :endExclusive
+                ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                LIMIT 1
+            ) AS openingBusinessDate,
+            COALESCE((
+                SELECT opening.amountCents
+                FROM bank_account_opening_balances opening
+                WHERE opening.bankAccountId = account.id
+                  AND opening.businessDate < :endExclusive
+                ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                LIMIT 1
+            ), 0) + COALESCE((
+                SELECT SUM(CASE
+                    WHEN transfer.direction = 'CASH_TO_BANK'
+                         AND transfer.destinationBankAccountId = account.id THEN transfer.amountCents
+                    WHEN transfer.direction = 'BANK_TO_CASH'
+                         AND transfer.sourceBankAccountId = account.id THEN -transfer.amountCents
+                    WHEN transfer.direction = 'BANK_TO_BANK'
+                         AND transfer.destinationBankAccountId = account.id THEN transfer.amountCents
+                    WHEN transfer.direction = 'BANK_TO_BANK'
+                         AND transfer.sourceBankAccountId = account.id THEN -transfer.amountCents
+                    ELSE 0
+                END)
+                FROM cash_bank_transfers transfer
+                WHERE transfer.occurredAt >= COALESCE((
+                    SELECT opening.businessDate || 'T00:00:00'
+                    FROM bank_account_opening_balances opening
+                    WHERE opening.bankAccountId = account.id
+                      AND opening.businessDate < :endExclusive
+                    ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                    LIMIT 1
+                ), '0001-01-01T00:00:00')
+                  AND transfer.occurredAt < :endExclusive
+                  AND (transfer.sourceBankAccountId = account.id OR transfer.destinationBankAccountId = account.id)
+            ), 0) AS availableCents
+        FROM bank_accounts account
+        WHERE account.active = 1
+        ORDER BY account.currency, account.bankName COLLATE NOCASE, account.accountName COLLATE NOCASE
+    """)
+    abstract suspend fun bankAccountBalancesAt(endExclusive: String): List<BankAccountBalanceRow>
 
     @Transaction
     open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity, cashCurrency: String) {
