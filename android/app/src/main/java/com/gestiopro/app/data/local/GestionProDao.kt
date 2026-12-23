@@ -738,6 +738,19 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
+        val originalMovement = bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
+        if (originalMovement != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "customer-opening-payment-reversal:" + original.id,
+                bankAccountId = originalMovement.bankAccountId,
+                movementType = "CUSTOMER_OPENING_PAYMENT_REVERSAL",
+                referenceType = "CUSTOMER_OPENING_PAYMENT_REVERSAL",
+                referenceId = original.id,
+                amountCents = -originalMovement.amountCents,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                reversalOfMovementId = originalMovement.id
+            )
+        )
         return true
     }
 
@@ -780,6 +793,19 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
+        val originalMovement = bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
+        if (originalMovement != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "supplier-opening-payment-reversal:" + original.id,
+                bankAccountId = originalMovement.bankAccountId,
+                movementType = "SUPPLIER_OPENING_PAYMENT_REVERSAL",
+                referenceType = "SUPPLIER_OPENING_PAYMENT_REVERSAL",
+                referenceId = original.id,
+                amountCents = -originalMovement.amountCents,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                reversalOfMovementId = originalMovement.id
+            )
+        )
         return true
     }
 
