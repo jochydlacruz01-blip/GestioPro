@@ -55,3 +55,23 @@ En ese ejemplo, `1.0.0` es `versionName` y `123` es `versionCode`. Sustituir amb
 El workflow ejecuta pruebas unitarias, lint Release, genera el AAB firmado, verifica firma, package `com.gestiopro.app`, targetSdk 36, configuración de alineación 16 KB y conserva el certificado y SHA-256 junto al AAB como artefacto privado de CI.
 
 El workflow no crea ni recupera la clave. El titular debe generarla y custodiarla fuera de GitHub, conservar una copia de recuperación cifrada, confirmar la huella del certificado y configurar Play App Signing en Play Console. No se ha generado ni configurado ninguna clave real desde este repositorio.
+
+## Crear la clave de carga fuera del repositorio (Windows PowerShell)
+
+Ejecutar en una ventana local de PowerShell con JDK 17 instalado. Guardar el archivo en una carpeta privada fuera de `GestioPro` y fuera de cualquier carpeta sincronizada públicamente:
+
+```powershell
+$key = Join-Path $env:USERPROFILE "primordiasyn-upload-key.jks"
+keytool -genkeypair -v -keystore $key -alias primordiasyn-upload -keyalg RSA -keysize 2048 -validity 10000
+keytool -list -v -keystore $key -alias primordiasyn-upload
+```
+
+El comando solicita las contraseñas de forma interactiva. Guardar el JKS y sus contraseñas en un gestor seguro y conservar una copia de recuperación cifrada independiente. No compartir el JKS por correo ni adjuntarlo al chat.
+
+Para preparar el secreto Base64 directamente en el portapapeles, sin crear un archivo intermedio:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($key)) | Set-Clipboard
+```
+
+Pegar el contenido del portapapeles directamente en el Environment Secret `PLAYSTORE_KEYSTORE_BASE64`. Configurar las otras tres contraseñas/alias como secretos separados. Borrar el portapapeles después de guardar el secreto. Nunca imprimir el Base64 en consola compartida ni guardarlo en un archivo del repositorio.
