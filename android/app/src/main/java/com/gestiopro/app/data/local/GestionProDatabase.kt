@@ -904,7 +904,7 @@ abstract class GestionProDatabase : RoomDatabase() {
         internal val MIGRATION_39_40 = object : Migration(39, 40) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountNumber TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountType TEXT NOT NULL DEFAULT 'Ahorro'")
+                db.execSQL("ALTER TABLE bank_accounts ADD COLUMN accountType TEXT NOT NULL DEFAULT 'Sin especificar'")
             }
         }
 
