@@ -80,7 +80,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
-    fun migrationThirtySevenToThirtyNinePreservesLegacyTransfersAsUnassigned() {
+    fun migrationThirtySevenToFortyPreservesLegacyTransfersAsUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -239,7 +239,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v39.", 39, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v40.", 40, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
