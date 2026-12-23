@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun migrationTwentyEightToThirtySevenPassesRoomSchemaValidationAgainstExportedSnapshots() {
+    fun historicalRoomMigrationsThroughThirtyNinePassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -30,7 +30,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             emptyList(),
             FrameworkSQLiteOpenHelperFactory()
         )
-        listOf(26, 27, 28).forEach { sourceVersion ->
+        listOf(26, 27, 28, 37).forEach { sourceVersion ->
             val databaseName = "room-v${sourceVersion}-schema-validation-${java.util.UUID.randomUUID()}.db"
             val legacy = helper.createDatabase(databaseName, sourceVersion)
             legacy.close()
@@ -38,28 +38,37 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    37,
+                    39,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(37, cursor.getInt(0))
+                        assertEquals(39, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
-                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines')"
+                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines', 'bank_accounts', 'bank_account_opening_balances', 'bank_account_movements')"
                     ).use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(4, cursor.getInt(0))
+                        assertEquals(7, cursor.getInt(0))
+                    }
+                    migrated.query(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN " +
+                            "('index_bank_account_movements_bankAccountId', 'index_bank_account_movements_occurredAt', " +
+                            "'index_bank_account_movements_referenceType_referenceId_movementType', " +
+                            "'index_bank_account_movements_reversalOfMovementId')"
+                    ).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals("La migración debe crear los cuatro índices del ledger bancario.", 4, cursor.getInt(0))
                     }
                     migrated.query("PRAGMA integrity_check").use { cursor ->
                         assertTrue(cursor.moveToFirst())
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v37 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v39 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -67,6 +76,58 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             } finally {
                 instrumentation.targetContext.deleteDatabase(databaseName)
             }
+        }
+    }
+
+    @Test
+    fun migrationThirtySevenToThirtyNinePreservesLegacyTransfersAsUnassigned() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v37-bank-transfer-preservation-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 37)
+        legacy.execSQL("""
+            INSERT INTO cash_bank_transfers(id, direction, amountCents, occurredAt, note, createdAt)
+            VALUES('legacy-bank-transfer', 'CASH_TO_BANK', 12500,
+                '2026-12-20T10:00:00', 'Movimiento histórico sin cuenta asignada',
+                '2026-12-20T10:00:00')
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName,
+                39,
+                true,
+                *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("""
+                    SELECT direction, amountCents, sourceBankAccountId, destinationBankAccountId
+                    FROM cash_bank_transfers WHERE id = 'legacy-bank-transfer'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("CASH_TO_BANK", cursor.getString(0))
+                    assertEquals(12500L, cursor.getLong(1))
+                    assertTrue(cursor.isNull(2))
+                    assertTrue(cursor.isNull(3))
+                }
+                migrated.query("SELECT COUNT(*) FROM bank_accounts").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(0, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue("Los movimientos históricos sin cuenta no deben producir referencias rotas.", !cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
         }
     }
 
@@ -178,7 +239,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v37.", 37, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v39.", 39, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents

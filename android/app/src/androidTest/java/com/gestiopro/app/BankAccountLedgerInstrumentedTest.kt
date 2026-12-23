@@ -1,0 +1,466 @@
+package com.gestiopro.app
+
+import androidx.room.Room
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.gestiopro.app.data.local.BankAccountEntity
+import com.gestiopro.app.data.local.BankAccountMovementEntity
+import com.gestiopro.app.data.local.CashBankTransferEntity
+import com.gestiopro.app.data.local.ExpenseEntity
+import com.gestiopro.app.data.local.SaleEntity
+import com.gestiopro.app.data.local.PurchaseEntity
+import com.gestiopro.app.data.local.ServiceChargeEntity
+import com.gestiopro.app.data.local.GestionProDatabase
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDateTime
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class BankAccountLedgerInstrumentedTest {
+
+    @Test
+    fun internalTransfersRequireExplicitAccountsAndPreserveCurrency() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val dopA = account("Banco A", "Ahorro principal", "DOP", now)
+            val dopB = account("Banco B", "Cuenta corriente", "DOP", now)
+            val usd = account("Banco C", "Cuenta USD", "USD", now)
+            dao.createBankAccount(dopA)
+            dao.createBankAccount(dopB)
+            dao.createBankAccount(usd)
+
+            val missingDestination = runCatching {
+                dao.recordBankAccountTransfer(
+                    transfer("CASH_TO_BANK", now, destination = null),
+                    "DOP"
+                )
+            }
+            assertTrue("Un depósito no debe guardarse sin cuenta bancaria destino.", missingDestination.isFailure)
+
+            val missingSource = runCatching {
+                dao.recordBankAccountTransfer(
+                    transfer("BANK_TO_CASH", now, source = null),
+                    "DOP"
+                )
+            }
+            assertTrue("Un retiro no debe guardarse sin cuenta bancaria origen.", missingSource.isFailure)
+
+            val crossCurrency = runCatching {
+                dao.recordBankAccountTransfer(
+                    transfer("BANK_TO_BANK", now, source = dopA.id, destination = usd.id),
+                    "DOP"
+                )
+            }
+            assertTrue("No se deben mezclar DOP y USD en una transferencia interna.", crossCurrency.isFailure)
+
+            val sameAccount = runCatching {
+                dao.recordBankAccountTransfer(
+                    transfer("BANK_TO_BANK", now, source = dopA.id, destination = dopA.id),
+                    "DOP"
+                )
+            }
+            assertTrue("Una cuenta no puede ser origen y destino a la vez.", sameAccount.isFailure)
+
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankAccountId = dopA.id,
+                    businessDate = LocalDateTime.now().toLocalDate().toString(),
+                    amountCents = 100000L,
+                    note = "Apertura A",
+                    createdAt = now
+                )
+            )
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankAccountId = dopB.id,
+                    businessDate = LocalDateTime.now().toLocalDate().toString(),
+                    amountCents = 200000L,
+                    note = "Apertura B",
+                    createdAt = now
+                )
+            )
+            val bankTransfer = transfer("BANK_TO_BANK", now, source = dopA.id, destination = dopB.id)
+            dao.recordBankAccountTransfer(bankTransfer, "DOP")
+            val accountBalances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            val balanceA = accountBalances.single { it.accountId == dopA.id }
+            val balanceB = accountBalances.single { it.accountId == dopB.id }
+            assertEquals(87500L, balanceA.availableCents)
+            assertEquals(212500L, balanceB.availableCents)
+            assertEquals(300000L, balanceA.availableCents + balanceB.availableCents)
+            val saved = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
+            assertEquals(1, saved.size)
+            assertEquals(dopA.id, saved.single().sourceBankAccountId)
+            assertEquals(dopB.id, saved.single().destinationBankAccountId)
+
+            val globalLedger = dao.bankMovementsBetween("0001-01-01", "9999-12-31")
+            assertEquals(1, globalLedger.size)
+            assertEquals(
+                "Una transferencia entre bancos no debe alterar el total bancario global.",
+                0L,
+                globalLedger.single().impactCents
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun cashDepositAndWithdrawalUpdateOnlyTheSelectedBankAccount() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val accountA = account("Banco A", "Cuenta A", "DOP", now)
+            val accountB = account("Banco B", "Cuenta B", "DOP", now)
+            dao.createBankAccount(accountA)
+            dao.createBankAccount(accountB)
+
+            dao.recordBankAccountTransfer(
+                transfer("CASH_TO_BANK", now, destination = accountA.id),
+                "DOP"
+            )
+            dao.recordBankAccountTransfer(
+                transfer("BANK_TO_CASH", now, source = accountB.id),
+                "DOP"
+            )
+
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(12500L, balances.single { it.accountId == accountA.id }.availableCents)
+            assertEquals(-12500L, balances.single { it.accountId == accountB.id }.availableCents)
+            val movements = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
+            assertEquals(accountA.id, movements.first { it.direction == "CASH_TO_BANK" }.destinationBankAccountId)
+            assertEquals(accountB.id, movements.first { it.direction == "BANK_TO_CASH" }.sourceBankAccountId)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun inactiveBankAccountsCannotReceiveNewTransfers() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val account = account("Banco", "Cuenta inactiva", "DOP", now)
+            dao.createBankAccount(account)
+            assertEquals(1, dao.deactivateBankAccount(account.id, now))
+            val result = runCatching {
+                dao.recordBankAccountTransfer(
+                    transfer("CASH_TO_BANK", now, destination = account.id),
+                    "DOP"
+                )
+            }
+            assertTrue("Una cuenta inactiva no debe recibir nuevos movimientos.", result.isFailure)
+            assertTrue(dao.activeBankAccounts().isEmpty())
+            assertNotNull(dao.bankAccountById(account.id))
+            val historicalBalance = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(1, historicalBalance.size)
+            assertEquals(false, historicalBalance.single().active)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun appendOnlyBankMovementsAreIdempotentAndAllowOnlyOneExactReversal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val bank = account("Banco", "Cuenta ledger", "DOP", now)
+            dao.createBankAccount(bank)
+            val original = BankAccountMovementEntity(
+                id = UUID.randomUUID().toString(),
+                bankAccountId = bank.id,
+                movementType = "EXPENSE",
+                referenceType = "expense",
+                referenceId = "expense-ledger-test",
+                amountCents = -27500L,
+                occurredAt = now,
+                createdAt = now
+            )
+            dao.recordBankAccountMovement(original)
+            dao.recordBankAccountMovement(original.copy(id = UUID.randomUUID().toString()))
+            assertEquals(1, dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59").size)
+
+            val reversal = BankAccountMovementEntity(
+                id = UUID.randomUUID().toString(),
+                bankAccountId = bank.id,
+                movementType = "REVERSAL",
+                referenceType = "expense",
+                referenceId = "expense-ledger-test-reversal",
+                amountCents = 27500L,
+                occurredAt = now,
+                createdAt = now,
+                reversalOfMovementId = original.id
+            )
+            dao.recordBankAccountMovement(reversal)
+            val duplicateReversal = runCatching {
+                dao.recordBankAccountMovement(
+                    reversal.copy(id = UUID.randomUUID().toString(), referenceId = "expense-ledger-test-reversal-duplicate")
+                )
+            }
+            assertTrue("Un movimiento original no puede revertirse dos veces.", duplicateReversal.isFailure)
+            val saved = dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59")
+            assertEquals(2, saved.size)
+            assertEquals(0L, saved.sumOf { it.amountCents })
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun bankPaidExpenseUpdatesSelectedAccountAndVoidAppendsExactReversal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val account = account("Banco", "Cuenta de gastos", "DOP", now)
+            val expense = ExpenseEntity(
+                id = "expense-bank-ledger-test",
+                category = "Transporte",
+                description = "Pago de prueba",
+                amountCents = 42000L,
+                occurredAt = now,
+                paymentMethod = "Transferencia",
+                note = "",
+                createdAt = now
+            )
+            assertTrue("Un gasto por transferencia no puede registrarse sin cuenta bancaria.", runCatching {
+                dao.recordExpense(expense, null)
+            }.isFailure)
+            dao.createBankAccount(account)
+            dao.recordExpense(expense, account.id)
+            val afterExpense = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                .single { it.accountId == account.id }
+            assertEquals(-42000L, afterExpense.availableCents)
+
+            val voidedAt = LocalDateTime.now().plusMinutes(1).toString()
+            dao.voidExpense(expense.id, "Registro de prueba anulado", voidedAt)
+            val afterVoid = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                .single { it.accountId == account.id }
+            assertEquals(0L, afterVoid.availableCents)
+            val movements = dao.bankAccountMovementsBefore(account.id, "9999-12-31T23:59:59")
+            assertEquals(2, movements.size)
+            assertEquals(-42000L, movements.first { it.movementType == "EXPENSE" }.amountCents)
+            assertEquals(42000L, movements.first { it.movementType == "EXPENSE_REVERSAL" }.amountCents)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun bankTransfersForInitialSaleAndPurchasePaymentsUseSelectedAccounts() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val salesAccount = account("Banco A", "Cobros", "DOP", now)
+            val purchasesAccount = account("Banco B", "Pagos", "DOP", now)
+            dao.createBankAccount(salesAccount)
+            dao.createBankAccount(purchasesAccount)
+
+            dao.insertSale(SaleEntity(
+                id = "initial-bank-sale-ledger-test", customerId = null,
+                subtotalCents = 45000L, discountCents = 0L, totalCents = 45000L,
+                paidCents = 0L, balanceCents = 45000L, status = "open", createdAt = now
+            ))
+            dao.insertPurchase(PurchaseEntity(
+                id = "initial-bank-purchase-ledger-test", supplierId = null,
+                subtotalCents = 12000L, discountCents = 0L, totalCents = 12000L,
+                paidCents = 0L, balanceCents = 12000L, status = "open", createdAt = now
+            ))
+            assertTrue("Un cobro por transferencia no puede omitirse la cuenta bancaria.", runCatching {
+                dao.registerPayment(
+                    "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                    externalReference = "initial-sale-missing-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = null
+                )
+            }.isFailure)
+            assertTrue("Un pago por transferencia no puede omitirse la cuenta bancaria.", runCatching {
+                dao.registerSupplierPayment(
+                    "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                    externalReference = "initial-purchase-missing-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = null
+                )
+            }.isFailure)
+
+            dao.registerPayment(
+                "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                externalReference = "initial-sale-bank-ref",
+                paymentMethod = "Transferencia", bankAccountId = salesAccount.id
+            )
+            dao.registerSupplierPayment(
+                "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                externalReference = "initial-purchase-bank-ref",
+                paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
+            )
+            assertTrue("Un reintento no puede reasignar el cobro a otra cuenta.", runCatching {
+                dao.registerPayment(
+                    "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                    externalReference = "initial-sale-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
+                )
+            }.isFailure)
+            assertTrue("Un reintento no puede reasignar el pago a otra cuenta.", runCatching {
+                dao.registerSupplierPayment(
+                    "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                    externalReference = "initial-purchase-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = salesAccount.id
+                )
+            }.isFailure)
+
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(45000L, balances.single { it.accountId == salesAccount.id }.availableCents)
+            assertEquals(-12000L, balances.single { it.accountId == purchasesAccount.id }.availableCents)
+            assertEquals(salesAccount.id, dao.bankAccountMovementByReference(
+                "SALE_PAYMENT", dao.paymentsForSale("initial-bank-sale-ledger-test").single().id, "SALE_PAYMENT"
+            )?.bankAccountId)
+            assertEquals(purchasesAccount.id, dao.bankAccountMovementByReference(
+                "SUPPLIER_PAYMENT", dao.supplierPaymentsForPurchase("initial-bank-purchase-ledger-test").single().id, "SUPPLIER_PAYMENT"
+            )?.bankAccountId)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun bankCollectedServicePaymentUsesSelectedAccountAndReversalRestoresBalance() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val accountA = account("Banco A", "Cobros de servicios", "DOP", now)
+            val accountB = account("Banco B", "Otra cuenta", "DOP", now)
+            val charge = ServiceChargeEntity(
+                id = "service-bank-ledger-charge",
+                appointmentId = null,
+                serviceId = null,
+                customerId = null,
+                description = "Servicio de prueba",
+                performedAt = now,
+                amountCents = 30000L,
+                costCents = null,
+                status = "open",
+                createdAt = now,
+                updatedAt = now
+            )
+            dao.insertServiceCharge(charge)
+
+            assertTrue("Una transferencia nunca debe aceptarse sin cuenta bancaria, aunque aún no existan cuentas registradas.", runCatching {
+                dao.registerServicePayment(
+                    charge.id, 30000L, now, "Cobro sin cuenta",
+                    externalReference = "service-bank-ledger-missing-account",
+                    paymentMethod = "Transferencia",
+                    bankAccountId = null
+                )
+            }.isFailure)
+
+            dao.createBankAccount(accountA)
+            dao.createBankAccount(accountB)
+
+            dao.registerServicePayment(
+                charge.id, 30000L, now, "Cobro de servicio",
+                externalReference = "service-bank-ledger-reference",
+                paymentMethod = "Transferencia",
+                bankAccountId = accountA.id
+            )
+            assertTrue("Un reintento no puede reasignar el cobro a otra cuenta.", runCatching {
+                dao.registerServicePayment(
+                    charge.id, 30000L, now, "Cobro de servicio",
+                    externalReference = "service-bank-ledger-reference",
+                    paymentMethod = "Transferencia",
+                    bankAccountId = accountB.id
+                )
+            }.isFailure)
+            val payment = dao.servicePaymentByExternalReference("service-bank-ledger-reference")
+            assertNotNull(payment)
+            val originalMovement = dao.bankAccountMovementByReference(
+                "SERVICE_PAYMENT", payment!!.id, "SERVICE_PAYMENT"
+            )
+            assertEquals(accountA.id, originalMovement?.bankAccountId)
+            assertEquals(30000L, originalMovement?.amountCents)
+
+            assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
+            assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
+            val reversal = dao.bankAccountMovementByReference(
+                "SERVICE_PAYMENT_REVERSAL", payment.id, "SERVICE_PAYMENT_REVERSAL"
+            )
+            assertEquals(accountA.id, reversal?.bankAccountId)
+            assertEquals(-30000L, reversal?.amountCents)
+            assertEquals(originalMovement?.id, reversal?.reversalOfMovementId)
+            val balances = dao.bankAccountBalancesAt(
+                LocalDateTime.now().toLocalDate().plusDays(1).toString()
+            )
+            assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
+            assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun account(bank: String, name: String, currency: String, now: String) =
+        BankAccountEntity(
+            id = UUID.randomUUID().toString(),
+            bankName = bank,
+            accountName = name,
+            currency = currency,
+            active = true,
+            createdAt = now,
+            updatedAt = now
+        )
+
+    private fun transfer(
+        direction: String,
+        now: String,
+        source: String? = null,
+        destination: String? = null
+    ) = CashBankTransferEntity(
+        id = UUID.randomUUID().toString(),
+        direction = direction,
+        amountCents = 12500L,
+        occurredAt = now,
+        note = "Prueba de transferencia interna",
+        createdAt = now,
+        sourceBankAccountId = source,
+        destinationBankAccountId = destination
+    )
+}

@@ -63,11 +63,14 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/37.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/39.json"
           test -s "$schema"
-          grep -q '"refundStatus"' "$schema"
-          grep -q '"refundCompletedAt"' "$schema"
-          echo "Room schema v37 exported with internal cash-bank transfers and prior financial fields: $schema"
+          grep -q '"bank_accounts"' "$schema"
+          grep -q '"bank_account_opening_balances"' "$schema"
+          grep -q '"bank_account_movements"' "$schema"
+          grep -q '"sourceBankAccountId"' "$schema"
+          grep -q '"destinationBankAccountId"' "$schema"
+          echo "Room schema v39 exported with append-only per-account bank movements: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -305,7 +308,7 @@ jobs:
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
-            cd android && { set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
+            cd android && { set +e; gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
       - name: Upload Android 16 instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -373,7 +376,7 @@ jobs:
             adb shell getconf PAGE_SIZE
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             adb logcat -c || true
-            { set +e; (cd android && gradle :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
+            { set +e; (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -416,7 +419,7 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/37.json"
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/39.json"
           test -s "$schema"
           git add android/app/schemas/
           if git diff --cached --quiet; then

@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 37
+    private const val SUPPORTED_SCHEMA_VERSION = 39
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -487,6 +487,8 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 32) requiredTables += "sale_service_lines"
             if (backupSchemaVersion >= 36) requiredTables += "opening_balance_adjustments"
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
+            if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
+            if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
@@ -551,6 +553,21 @@ object DatabaseTransfer {
                     mapOf(
                         "cash_bank_transfers" to setOf(
                             "id", "direction", "amountCents", "occurredAt", "note", "createdAt"
+                        )
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 38) {
+                    mapOf(
+                        "bank_accounts" to setOf("id", "bankName", "accountName", "currency", "active", "createdAt", "updatedAt"),
+                        "bank_account_opening_balances" to setOf("id", "bankAccountId", "businessDate", "amountCents", "note", "createdAt"),
+                        "cash_bank_transfers" to setOf("id", "direction", "amountCents", "occurredAt", "note", "createdAt", "sourceBankAccountId", "destinationBankAccountId")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 39) {
+                    mapOf(
+                        "bank_account_movements" to setOf(
+                            "id", "bankAccountId", "movementType", "referenceType", "referenceId",
+                            "amountCents", "occurredAt", "createdAt", "reversalOfMovementId"
                         )
                     )
                 } else emptyMap())

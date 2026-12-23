@@ -72,6 +72,17 @@ data class BankBalanceSnapshot(
     val openingConfigured: Boolean,
     val availableCents: Long
 )
+
+data class BankAccountBalanceRow(
+    val accountId: String,
+    val bankName: String,
+    val accountName: String,
+    val currency: String,
+    val active: Boolean,
+    val openingBalanceCents: Long,
+    val openingBusinessDate: String?,
+    val availableCents: Long
+)
 data class BankMovementRow(
     val occurredAt: String,
     val operationType: String,
@@ -176,7 +187,239 @@ data class DashboardSummary(
 )
 
 @Dao
+
 abstract class GestionProDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankAccountMovement(movement: BankAccountMovementEntity)
+
+    @Query("SELECT * FROM bank_account_movements WHERE id = :movementId LIMIT 1")
+    abstract suspend fun bankAccountMovementById(movementId: String): BankAccountMovementEntity?
+
+    @Query("SELECT * FROM bank_account_movements WHERE bankAccountId = :accountId AND occurredAt < :endExclusive ORDER BY occurredAt, createdAt, id")
+    abstract suspend fun bankAccountMovementsBefore(accountId: String, endExclusive: String): List<BankAccountMovementEntity>
+
+    @Query("SELECT * FROM bank_account_movements WHERE referenceType = :referenceType AND referenceId = :referenceId AND movementType = :movementType LIMIT 1")
+    abstract suspend fun bankAccountMovementByReference(
+        referenceType: String, referenceId: String, movementType: String
+    ): BankAccountMovementEntity?
+
+    /**
+     * Persists an explicitly account-linked movement. Callers must invoke this
+     * inside the same @Transaction as the originating financial operation.
+     * Legacy operations are intentionally not backfilled because their account is unknown.
+     */
+    @Transaction
+    open suspend fun recordBankAccountMovement(movement: BankAccountMovementEntity) {
+        require(movement.id.isNotBlank() && movement.bankAccountId.isNotBlank()) {
+            "El identificador del movimiento y la cuenta bancaria son obligatorios."
+        }
+        require(movement.movementType.isNotBlank() && movement.referenceType.isNotBlank() &&
+            movement.referenceId.isNotBlank()) { "La referencia del movimiento bancario es obligatoria." }
+        require(movement.amountCents != 0L) { "El importe del movimiento bancario no puede ser cero." }
+        require(movement.occurredAt.isNotBlank() && movement.createdAt.isNotBlank()) {
+            "Las fechas del movimiento bancario son obligatorias."
+        }
+        val account = bankAccountById(movement.bankAccountId)
+            ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+        require(account.active || movement.reversalOfMovementId != null) {
+            "No se pueden registrar movimientos nuevos en una cuenta bancaria inactiva."
+        }
+        val existing = bankAccountMovementByReference(
+            movement.referenceType, movement.referenceId, movement.movementType
+        )
+        if (existing != null) {
+            require(existing.bankAccountId == movement.bankAccountId &&
+                existing.amountCents == movement.amountCents &&
+                existing.occurredAt == movement.occurredAt &&
+                existing.reversalOfMovementId == movement.reversalOfMovementId) {
+                "La referencia bancaria ya existe con datos diferentes."
+            }
+            return
+        }
+        if (movement.reversalOfMovementId != null) {
+            val original = bankAccountMovementById(movement.reversalOfMovementId)
+                ?: throw IllegalArgumentException("No existe el movimiento bancario original que se desea revertir.")
+            require(original.reversalOfMovementId == null) {
+                "No se permite revertir una reversión bancaria."
+            }
+            require(original.bankAccountId == movement.bankAccountId &&
+                original.amountCents == -movement.amountCents) {
+                "La reversión debe compensar exactamente el movimiento original en la misma cuenta."
+            }
+            require(movement.occurredAt >= original.occurredAt) {
+                "La reversión no puede tener fecha anterior al movimiento original."
+            }
+        }
+        insertBankAccountMovement(movement)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankAccount(account: BankAccountEntity)
+
+    @Transaction
+    open suspend fun createBankAccount(account: BankAccountEntity) {
+        require(account.id.isNotBlank()) { "El identificador de la cuenta es obligatorio." }
+        require(account.bankName.isNotBlank() && account.accountName.isNotBlank()) {
+            "Indica el banco y el nombre de la cuenta."
+        }
+        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
+            "Las fechas de registro de la cuenta son obligatorias."
+        }
+        insertBankAccount(account.copy(
+            bankName = account.bankName.trim(),
+            accountName = account.accountName.trim()
+        ))
+    }
+
+    @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
+    abstract suspend fun activeBankAccounts(): List<BankAccountEntity>
+
+    @Query("SELECT * FROM bank_accounts WHERE id = :accountId LIMIT 1")
+    abstract suspend fun bankAccountById(accountId: String): BankAccountEntity?
+
+    @Query("UPDATE bank_accounts SET active = 0, updatedAt = :updatedAt WHERE id = :accountId AND active = 1")
+    abstract suspend fun deactivateBankAccount(accountId: String, updatedAt: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity)
+
+    @Transaction
+    open suspend fun recordBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity) {
+        require(balance.id.isNotBlank() && balance.businessDate.isNotBlank() && balance.createdAt.isNotBlank()) {
+            "Completa los datos de la apertura bancaria."
+        }
+        val openingDate = java.time.LocalDate.parse(balance.businessDate)
+        require(!openingDate.isAfter(java.time.LocalDate.now())) { "La fecha de apertura no puede estar en el futuro." }
+        require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        val account = bankAccountById(balance.bankAccountId)
+            ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+        require(account.active) { "No se puede abrir saldo en una cuenta inactiva." }
+        insertBankAccountOpeningBalance(balance.copy(note = balance.note.trim()))
+    }
+
+    @Query("SELECT * FROM bank_account_opening_balances WHERE bankAccountId = :accountId ORDER BY businessDate DESC, createdAt DESC")
+    abstract suspend fun bankAccountOpeningBalances(accountId: String): List<BankAccountOpeningBalanceEntity>
+
+    @Query("""
+        SELECT
+            account.id AS accountId,
+            account.bankName AS bankName,
+            account.accountName AS accountName,
+            account.currency AS currency,
+            account.active AS active,
+            COALESCE((
+                SELECT opening.amountCents
+                FROM bank_account_opening_balances opening
+                WHERE opening.bankAccountId = account.id
+                  AND opening.businessDate < :endExclusive
+                ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                LIMIT 1
+            ), 0) AS openingBalanceCents,
+            (
+                SELECT opening.businessDate
+                FROM bank_account_opening_balances opening
+                WHERE opening.bankAccountId = account.id
+                  AND opening.businessDate < :endExclusive
+                ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                LIMIT 1
+            ) AS openingBusinessDate,
+            COALESCE((
+                SELECT opening.amountCents
+                FROM bank_account_opening_balances opening
+                WHERE opening.bankAccountId = account.id
+                  AND opening.businessDate < :endExclusive
+                ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                LIMIT 1
+            ), 0) + COALESCE((
+                SELECT SUM(CASE
+                    WHEN transfer.direction = 'CASH_TO_BANK'
+                         AND transfer.destinationBankAccountId = account.id THEN transfer.amountCents
+                    WHEN transfer.direction = 'BANK_TO_CASH'
+                         AND transfer.sourceBankAccountId = account.id THEN -transfer.amountCents
+                    WHEN transfer.direction = 'BANK_TO_BANK'
+                         AND transfer.destinationBankAccountId = account.id THEN transfer.amountCents
+                    WHEN transfer.direction = 'BANK_TO_BANK'
+                         AND transfer.sourceBankAccountId = account.id THEN -transfer.amountCents
+                    ELSE 0
+                END)
+                FROM cash_bank_transfers transfer
+                WHERE transfer.occurredAt >= COALESCE((
+                    SELECT opening.businessDate || 'T00:00:00'
+                    FROM bank_account_opening_balances opening
+                    WHERE opening.bankAccountId = account.id
+                      AND opening.businessDate < :endExclusive
+                    ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                    LIMIT 1
+                ), '0001-01-01T00:00:00')
+                  AND transfer.occurredAt < :endExclusive
+                  AND (transfer.sourceBankAccountId = account.id OR transfer.destinationBankAccountId = account.id)
+            ), 0) + COALESCE((
+                SELECT SUM(movement.amountCents)
+                FROM bank_account_movements movement
+                WHERE movement.bankAccountId = account.id
+                  AND movement.occurredAt >= COALESCE((
+                    SELECT opening.businessDate || 'T00:00:00'
+                    FROM bank_account_opening_balances opening
+                    WHERE opening.bankAccountId = account.id
+                      AND opening.businessDate < :endExclusive
+                    ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                    LIMIT 1
+                  ), '0001-01-01T00:00:00')
+                  AND movement.occurredAt < :endExclusive
+            ), 0) AS availableCents
+        FROM bank_accounts account
+        ORDER BY account.currency, account.bankName COLLATE NOCASE, account.accountName COLLATE NOCASE
+    """)
+    abstract suspend fun bankAccountBalancesAt(endExclusive: String): List<BankAccountBalanceRow>
+
+    @Transaction
+    open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity, cashCurrency: String) {
+        require(transfer.direction in setOf("CASH_TO_BANK", "BANK_TO_CASH", "BANK_TO_BANK")) {
+            "Tipo de transferencia bancaria no válido."
+        }
+        require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
+        require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
+            "La fecha del movimiento es obligatoria."
+        }
+        val sourceId = transfer.sourceBankAccountId
+        val destinationId = transfer.destinationBankAccountId
+        when (transfer.direction) {
+            "CASH_TO_BANK" -> {
+                require(sourceId == null && !destinationId.isNullOrBlank()) {
+                    "Selecciona la cuenta bancaria de destino del depósito."
+                }
+            }
+            "BANK_TO_CASH" -> {
+                require(!sourceId.isNullOrBlank() && destinationId == null) {
+                    "Selecciona la cuenta bancaria de origen del retiro."
+                }
+            }
+            "BANK_TO_BANK" -> {
+                require(!sourceId.isNullOrBlank() && !destinationId.isNullOrBlank()) {
+                    "Selecciona las cuentas bancaria de origen y destino."
+                }
+                require(sourceId != destinationId) {
+                    "La cuenta de origen y destino deben ser diferentes."
+                }
+            }
+        }
+        val accountIds = listOfNotNull(sourceId, destinationId).distinct()
+        val accounts = accountIds.map { id ->
+            bankAccountById(id) ?: throw IllegalArgumentException("Una de las cuentas bancarias seleccionadas ya no existe.")
+        }
+        require(accounts.all { it.active }) { "No se pueden usar cuentas bancarias inactivas." }
+        require(accounts.map { it.currency }.distinct().size <= 1) {
+            "No se puede transferir directamente entre cuentas de monedas distintas."
+        }
+        if (transfer.direction != "BANK_TO_BANK") {
+            require(cashCurrency in setOf("DOP", "USD") && accounts.single().currency == cashCurrency) {
+                "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
+            }
+        }
+        insertCashBankTransfer(transfer)
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertCashBankTransfer(transfer: CashBankTransferEntity)
 
@@ -218,6 +461,8 @@ abstract class GestionProDao {
             (SELECT COUNT(*) FROM period_closings) +
             (SELECT COUNT(*) FROM cash_opening_balances) +
             (SELECT COUNT(*) FROM bank_opening_balances) +
+            (SELECT COUNT(*) FROM bank_accounts) +
+            (SELECT COUNT(*) FROM bank_account_opening_balances) +
             (SELECT COUNT(*) FROM cash_bank_transfers) +
             (SELECT COUNT(*) FROM expenses) +
             (SELECT COUNT(*) FROM production_batches) +
@@ -493,6 +738,19 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
+        val originalMovement = bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
+        if (originalMovement != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "customer-opening-payment-reversal:" + original.id,
+                bankAccountId = originalMovement.bankAccountId,
+                movementType = "CUSTOMER_OPENING_PAYMENT_REVERSAL",
+                referenceType = "CUSTOMER_OPENING_PAYMENT_REVERSAL",
+                referenceId = original.id,
+                amountCents = -originalMovement.amountCents,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                reversalOfMovementId = originalMovement.id
+            )
+        )
         return true
     }
 
@@ -535,6 +793,19 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
+        val originalMovement = bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
+        if (originalMovement != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "supplier-opening-payment-reversal:" + original.id,
+                bankAccountId = originalMovement.bankAccountId,
+                movementType = "SUPPLIER_OPENING_PAYMENT_REVERSAL",
+                referenceType = "SUPPLIER_OPENING_PAYMENT_REVERSAL",
+                referenceId = original.id,
+                amountCents = -originalMovement.amountCents,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                reversalOfMovementId = originalMovement.id
+            )
+        )
         return true
     }
 
@@ -542,11 +813,17 @@ abstract class GestionProDao {
     @Transaction
     open suspend fun registerCustomerOpeningBalancePayment(
         customerId: String, amountCents: Long, paidAt: String, note: String,
-        externalReference: String? = null, paymentMethod: String = "Efectivo"
+        externalReference: String? = null, paymentMethod: String = "Efectivo",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de cobro debe ser Efectivo o Transferencia."
         }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria para el abono por transferencia."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
         if (!externalReference.isNullOrBlank()) {
@@ -582,11 +859,20 @@ abstract class GestionProDao {
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
+        val openingReceiptId = UUID.randomUUID().toString()
         insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
-            id = UUID.randomUUID().toString(), customerId = customerId,
+            id = openingReceiptId, customerId = customerId,
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "customer-opening-payment:" + openingReceiptId,
+                bankAccountId = bankAccountId, movementType = "CUSTOMER_OPENING_PAYMENT",
+                referenceType = "CUSTOMER_OPENING_PAYMENT", referenceId = openingReceiptId,
+                amountCents = amountCents, occurredAt = paidAt, createdAt = paidAt
+            )
+        )
         return validation
     }
 
@@ -594,11 +880,17 @@ abstract class GestionProDao {
     @Transaction
     open suspend fun registerSupplierOpeningBalancePayment(
         supplierId: String, amountCents: Long, paidAt: String, note: String,
-        externalReference: String? = null, paymentMethod: String = "Efectivo"
+        externalReference: String? = null, paymentMethod: String = "Efectivo",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de pago debe ser Efectivo o Transferencia."
         }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria para el pago por transferencia."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
         if (!externalReference.isNullOrBlank()) {
@@ -634,11 +926,20 @@ abstract class GestionProDao {
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
+        val openingPaymentId = UUID.randomUUID().toString()
         insertSupplierOpeningBalancePayment(SupplierOpeningBalancePaymentEntity(
-            id = UUID.randomUUID().toString(), supplierId = supplierId,
+            id = openingPaymentId, supplierId = supplierId,
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "supplier-opening-payment:" + openingPaymentId,
+                bankAccountId = bankAccountId, movementType = "SUPPLIER_OPENING_PAYMENT",
+                referenceType = "SUPPLIER_OPENING_PAYMENT", referenceId = openingPaymentId,
+                amountCents = -amountCents, occurredAt = paidAt, createdAt = paidAt
+            )
+        )
         return validation
     }
 
@@ -1125,10 +1426,28 @@ abstract class GestionProDao {
         check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
             "No se pudo anular el gasto."
         }
+        // Reverse only an explicitly account-linked bank movement. Older expenses
+        // remain unassigned because their original bank account cannot be inferred.
+        val bankMovement = bankAccountMovementByReference("EXPENSE", expenseId, "EXPENSE")
+        if (bankMovement != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "expense-reversal:$expenseId",
+                    bankAccountId = bankMovement.bankAccountId,
+                    movementType = "EXPENSE_REVERSAL",
+                    referenceType = "EXPENSE_REVERSAL",
+                    referenceId = expenseId,
+                    amountCents = -bankMovement.amountCents,
+                    occurredAt = voidedAt,
+                    createdAt = voidedAt,
+                    reversalOfMovementId = bankMovement.id
+                )
+            )
+        }
     }
 
     @Transaction
-    open suspend fun recordExpense(expense: ExpenseEntity) {
+    open suspend fun recordExpense(expense: ExpenseEntity, bankAccountId: String? = null) {
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
@@ -1148,10 +1467,46 @@ abstract class GestionProDao {
             require(existing == normalized) {
                 "La referencia del gasto ya existe con datos diferentes."
             }
+            val recordedMovement = bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+            require(
+                if (bankAccountId == null) recordedMovement == null
+                else recordedMovement?.bankAccountId == bankAccountId &&
+                    recordedMovement.amountCents == -normalized.amountCents
+            ) {
+                "El gasto ya existe vinculado a otra cuenta bancaria o sin la vinculación solicitada."
+            }
             return
         }
         requireOpenPeriod(expense.occurredAt)
+        if (normalized.paymentMethod == "Transferencia") {
+            require(!bankAccountId.isNullOrBlank()) {
+                "Selecciona la cuenta bancaria desde la que se pagó el gasto."
+            }
+        } else {
+            require(bankAccountId == null) {
+                "Solo los gastos pagados por transferencia deben asociarse a una cuenta bancaria."
+            }
+        }
+        if (bankAccountId != null) {
+            val account = bankAccountById(bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+            require(account.active) { "No se pueden registrar gastos en una cuenta bancaria inactiva." }
+        }
         insertExpense(normalized)
+        if (bankAccountId != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "expense:" + normalized.id,
+                    bankAccountId = bankAccountId,
+                    movementType = "EXPENSE",
+                    referenceType = "EXPENSE",
+                    referenceId = normalized.id,
+                    amountCents = -normalized.amountCents,
+                    occurredAt = normalized.occurredAt,
+                    createdAt = normalized.createdAt
+                )
+            )
+        }
     }
 
     @Query("""
@@ -1412,7 +1767,7 @@ abstract class GestionProDao {
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents ELSE amountCents END)
+            + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents WHEN direction = 'BANK_TO_CASH' THEN amountCents ELSE 0 END)
                 FROM cash_bank_transfers
                 WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
                     WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
@@ -1461,7 +1816,7 @@ abstract class GestionProDao {
             WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND refundCompletedAt < :endExclusive AND settlement = 'refund'
               AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents ELSE -amountCents END
+          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents WHEN direction = 'BANK_TO_CASH' THEN -amountCents ELSE 0 END
             FROM cash_bank_transfers
             WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
               AND occurredAt < :endExclusive
@@ -1588,11 +1943,11 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT transfer.occurredAt,
-                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de caja a banco' ELSE 'Retiro de banco a caja' END,
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de caja a banco' WHEN transfer.direction = 'BANK_TO_CASH' THEN 'Retiro de banco a caja' ELSE 'Transferencia entre cuentas bancarias' END,
                  transfer.id, 'Transferencia interna',
-                 COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' ELSE ' · Retiro de efectivo' END,
+                 COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' WHEN transfer.direction = 'BANK_TO_CASH' THEN ' · Retiro de efectivo' ELSE ' · Movimiento interno entre bancos' END,
                  transfer.amountCents,
-                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents ELSE -transfer.amountCents END
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN -transfer.amountCents ELSE 0 END
           FROM cash_bank_transfers transfer
           WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND transfer.occurredAt < :endExclusive
@@ -1923,12 +2278,13 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT transfer.occurredAt,
-                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' ELSE 'Retiro de banco a caja' END,
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' WHEN transfer.direction = 'BANK_TO_CASH' THEN 'Retiro de banco a caja' ELSE 'Transferencia entre cuentas bancarias' END,
                    transfer.id, 'Transferencia interna', COALESCE(transfer.note, ''), transfer.amountCents,
-                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents ELSE transfer.amountCents END,
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN transfer.amountCents ELSE 0 END,
                    0, 'registrado'
             FROM cash_bank_transfers transfer
-            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+            WHERE transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_CASH')
+              AND transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
         )
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
@@ -2870,6 +3226,22 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
+        if (originalBankMovement != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "supplier-payment-reversal:" + original.id,
+                    bankAccountId = originalBankMovement.bankAccountId,
+                    movementType = "SUPPLIER_PAYMENT_REVERSAL",
+                    referenceType = "SUPPLIER_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    amountCents = -originalBankMovement.amountCents,
+                    occurredAt = reversedAt,
+                    createdAt = reversedAt,
+                    reversalOfMovementId = originalBankMovement.id
+                )
+            )
+        }
         val nextStatus = if (nextPaid == 0L) "open" else "partial"
         check(updatePurchasePayment(original.purchaseId, nextPaid, nextBalance, nextStatus) == 1) {
             "No se pudo actualizar el saldo de la compra tras la reversión."
@@ -2901,22 +3273,43 @@ LIMIT :limit OFFSET :offset
     abstract suspend fun markSaleRefundCompleted(returnId: String, completedAt: String, paymentMethod: String): Int
 
     @Transaction
-    open suspend fun completeSaleRefund(returnId: String, completedAt: String, paymentMethod: String) {
+    open suspend fun completeSaleRefund(
+        returnId: String, completedAt: String, paymentMethod: String, bankAccountId: String? = null
+    ) {
         val refund = saleReturnById(returnId) ?: throw IllegalArgumentException("La devolución de venta no existe.")
         require(refund.settlement == "refund") { "La devolución no genera un reembolso." }
         if (refund.refundStatus == "completed") {
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            val existingMovement = bankAccountMovementByReference(
+                "SALE_REFUND", returnId, "SALE_REFUND"
+            )
+            require(existingMovement?.bankAccountId == bankAccountId) {
+                "El reembolso ya está vinculado a otra cuenta bancaria."
+            }
             return
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
         require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria desde la que se realizará el reembolso."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso de la venta."
         }
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "sale-refund:" + returnId, bankAccountId = bankAccountId,
+                movementType = "SALE_REFUND", referenceType = "SALE_REFUND",
+                referenceId = returnId, amountCents = -refund.amountCents,
+                occurredAt = completedAt, createdAt = completedAt
+            )
+        )
     }
 
     @Query("SELECT * FROM sale_return_lines WHERE returnId = :returnId ORDER BY id")
@@ -2971,22 +3364,43 @@ LIMIT :limit OFFSET :offset
     abstract suspend fun markPurchaseRefundCompleted(returnId: String, completedAt: String, paymentMethod: String): Int
 
     @Transaction
-    open suspend fun completePurchaseRefund(returnId: String, completedAt: String, paymentMethod: String) {
+    open suspend fun completePurchaseRefund(
+        returnId: String, completedAt: String, paymentMethod: String, bankAccountId: String? = null
+    ) {
         val refund = purchaseReturnById(returnId) ?: throw IllegalArgumentException("La devolución al proveedor no existe.")
         require(refund.settlement == "refund") { "La devolución no genera un reembolso." }
         if (refund.refundStatus == "completed") {
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            val existingMovement = bankAccountMovementByReference(
+                "PURCHASE_REFUND", returnId, "PURCHASE_REFUND"
+            )
+            require(existingMovement?.bankAccountId == bankAccountId) {
+                "El reembolso ya está vinculado a otra cuenta bancaria."
+            }
             return
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
         require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria donde se recibirá el reembolso."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso del proveedor."
         }
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "purchase-refund:" + returnId, bankAccountId = bankAccountId,
+                movementType = "PURCHASE_REFUND", referenceType = "PURCHASE_REFUND",
+                referenceId = returnId, amountCents = refund.amountCents,
+                occurredAt = completedAt, createdAt = completedAt
+            )
+        )
     }
 
     @Query("SELECT * FROM purchase_return_lines WHERE returnId = :returnId ORDER BY id")
@@ -3644,7 +4058,8 @@ LIMIT :limit OFFSET :offset
         initialPaymentCents: Long,
         paidAt: String,
         paymentMethod: String = "Efectivo",
-        serviceLines: List<SaleServiceLineEntity> = emptyList()
+        serviceLines: List<SaleServiceLineEntity> = emptyList(),
+        bankAccountId: String? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -3662,7 +4077,8 @@ LIMIT :limit OFFSET :offset
                 stage = "RECORD_INITIAL_COLLECTION_AND_UPDATE_RECEIVABLE"
                 val result = registerPayment(
                     sale.id, initialPaymentCents, paidAt, "Pago inicial",
-                    paymentMethod = paymentMethod
+                    paymentMethod = paymentMethod,
+                    bankAccountId = bankAccountId
                 )
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el cobro inicial del cliente."
@@ -3694,7 +4110,8 @@ LIMIT :limit OFFSET :offset
         initialPaymentCents: Long,
         paidAt: String,
         paymentMethod: String = "Efectivo",
-        serviceLines: List<SaleServiceLineEntity> = emptyList()
+        serviceLines: List<SaleServiceLineEntity> = emptyList(),
+        bankAccountId: String? = null
     ): Boolean {
         require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
         require(sale.id == idempotencyKey) {
@@ -3743,7 +4160,10 @@ LIMIT :limit OFFSET :offset
                     savedInitialPayments.size == 1 &&
                         savedInitialPayments.single().amountCents == initialPaymentCents &&
                         savedInitialPayments.single().paidAt == paidAt &&
-                        savedInitialPayments.single().paymentMethod == paymentMethod
+                        savedInitialPayments.single().paymentMethod == paymentMethod &&
+                        bankAccountMovementByReference(
+                            "SALE_PAYMENT", savedInitialPayments.single().id, "SALE_PAYMENT"
+                        )?.bankAccountId == bankAccountId
                 ) {
                     "La clave de esta venta ya fue utilizada con otros datos de cobro inicial."
                 }
@@ -3756,7 +4176,8 @@ LIMIT :limit OFFSET :offset
             initialPaymentCents = initialPaymentCents,
             paidAt = paidAt,
             paymentMethod = paymentMethod,
-            serviceLines = serviceLines
+            serviceLines = serviceLines,
+            bankAccountId = bankAccountId
         )
         return true
     }
@@ -3768,7 +4189,8 @@ LIMIT :limit OFFSET :offset
         lines: List<PurchaseLineEntity>,
         initialPaymentCents: Long,
         paidAt: String,
-        paymentMethod: String = "Efectivo"
+        paymentMethod: String = "Efectivo",
+        bankAccountId: String? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -3785,7 +4207,8 @@ LIMIT :limit OFFSET :offset
                 stage = "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE"
                 val result = registerSupplierPayment(
                     purchase.id, initialPaymentCents, paidAt, "Pago inicial",
-                    paymentMethod = paymentMethod
+                    paymentMethod = paymentMethod,
+                    bankAccountId = bankAccountId
                 )
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el pago inicial al proveedor."
@@ -3808,11 +4231,18 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         note: String,
         externalReference: String? = null,
-        paymentMethod: String = "Sin clasificar"
+        paymentMethod: String = "Sin clasificar",
+        bankAccountId: String? = null
     ): PaymentValidation {
         var stage = "VALIDATE_SUPPLIER_PAYMENT"
         try {
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de pago debe ser Efectivo, Transferencia o Sin clasificar." }
+        require(
+            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) !bankAccountId.isNullOrBlank()
+            else bankAccountId == null
+        ) { "Selecciona una cuenta bancaria únicamente para pagos por transferencia." }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -3824,6 +4254,9 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                require(
+                    bankAccountMovementByReference("SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT")?.bankAccountId == bankAccountId
+                ) { "La referencia del pago ya está asociada a otra cuenta bancaria." }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
@@ -3841,14 +4274,29 @@ LIMIT :limit OFFSET :offset
         if (validation !is PaymentValidation.Accepted) return validation
         val result = validation.result
         stage = "INSERT_SUPPLIER_PAYMENT"
+        val supplierPaymentId = UUID.randomUUID().toString()
         insertSupplierPayment(
             SupplierPaymentEntity(
-                id = UUID.randomUUID().toString(), purchaseId = purchaseId,
+                id = supplierPaymentId, purchaseId = purchaseId,
                 amountCents = amountCents, paidAt = paidAt, note = note.trim(),
                 externalReference = externalReference,
                 paymentMethod = paymentMethod
             )
         )
+        if (bankAccountId != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "supplier-payment:$supplierPaymentId",
+                    bankAccountId = bankAccountId,
+                    movementType = "SUPPLIER_PAYMENT",
+                    referenceType = "SUPPLIER_PAYMENT",
+                    referenceId = supplierPaymentId,
+                    amountCents = -amountCents,
+                    occurredAt = paidAt,
+                    createdAt = paidAt
+                )
+            )
+        }
         stage = "UPDATE_SUPPLIER_PAYABLE_BALANCE"
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
         check(updatePurchasePayment(
@@ -3871,9 +4319,16 @@ LIMIT :limit OFFSET :offset
         paidAt: String,
         note: String,
         externalReference: String? = null,
-        paymentMethod: String = "Sin clasificar"
+        paymentMethod: String = "Sin clasificar",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
+        require(
+            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) !bankAccountId.isNullOrBlank()
+            else bankAccountId == null
+        ) { "Selecciona una cuenta bancaria únicamente para cobros por transferencia." }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
@@ -3885,6 +4340,9 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del cobro ya existe con datos diferentes o pertenece a otra operación." }
+                require(
+                    bankAccountMovementByReference("SALE_PAYMENT", existing.id, "SALE_PAYMENT")?.bankAccountId == bankAccountId
+                ) { "La referencia del cobro ya está asociada a otra cuenta bancaria." }
                 require(paymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este cobro ya fue revertido y no puede repetirse."
                 }
@@ -3901,14 +4359,29 @@ LIMIT :limit OFFSET :offset
         )
         if (validation !is PaymentValidation.Accepted) return validation
         val result = validation.result
+        val salePaymentId = UUID.randomUUID().toString()
         insertPayment(
             PaymentEntity(
-                id = UUID.randomUUID().toString(), saleId = saleId,
+                id = salePaymentId, saleId = saleId,
                 amountCents = amountCents, paidAt = paidAt, note = note.trim(),
                 externalReference = externalReference,
                 paymentMethod = paymentMethod
             )
         )
+        if (bankAccountId != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "sale-payment:$salePaymentId",
+                    bankAccountId = bankAccountId,
+                    movementType = "SALE_PAYMENT",
+                    referenceType = "SALE_PAYMENT",
+                    referenceId = salePaymentId,
+                    amountCents = amountCents,
+                    occurredAt = paidAt,
+                    createdAt = paidAt
+                )
+            )
+        }
         val nextStatus = if (result.remaining.value == 0L) "paid" else "partial"
         check(updateSalePayment(
             saleId, result.newPaid.value, result.remaining.value, nextStatus
@@ -3977,6 +4450,22 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
+        val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
+        if (originalBankMovement != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "sale-payment-reversal:" + original.id,
+                    bankAccountId = originalBankMovement.bankAccountId,
+                    movementType = "SALE_PAYMENT_REVERSAL",
+                    referenceType = "SALE_PAYMENT_REVERSAL",
+                    referenceId = original.id,
+                    amountCents = -originalBankMovement.amountCents,
+                    occurredAt = reversedAt,
+                    createdAt = reversedAt,
+                    reversalOfMovementId = originalBankMovement.id
+                )
+            )
+        }
         val nextStatus = if (nextPaid == 0L) "open" else if (nextBalance == 0L) "paid" else "partial"
         check(updateSalePayment(original.saleId, nextPaid, nextBalance, nextStatus) == 1) {
             "No se pudo actualizar el saldo de la venta tras la reversión."
@@ -4720,11 +5209,23 @@ LIMIT :limit OFFSET :offset
     @Transaction
     open suspend fun registerServicePayment(
         chargeId: String, amountCents: Long, paidAt: String, note: String,
-        externalReference: String? = null, paymentMethod: String = "Sin clasificar"
+        externalReference: String? = null, paymentMethod: String = "Sin clasificar",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod.trim().lowercase() in setOf(
             "efectivo", "cash", "transferencia", "transfer", "sin clasificar"
         )) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
+        val isTransfer = paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")
+        require(if (isTransfer) !bankAccountId.isNullOrBlank()
+            else bankAccountId == null) {
+            "Selecciona una cuenta bancaria únicamente para cobros por transferencia."
+        }
+        val selectedBank = bankAccountId?.let {
+            bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.")
+        }
+        require(selectedBank == null || selectedBank.active) {
+            "La cuenta bancaria seleccionada está inactiva."
+        }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
@@ -4735,6 +5236,11 @@ LIMIT :limit OFFSET :offset
                     existing.paidAt == paidAt && existing.note == note.trim() &&
                     existing.paymentMethod == paymentMethod && existing.reversedAt == null
                 ) { "La referencia del cobro ya existe con datos diferentes." }
+                require(bankAccountMovementByReference(
+                    "SERVICE_PAYMENT", existing.id, "SERVICE_PAYMENT"
+                )?.bankAccountId == bankAccountId) {
+                    "La referencia del cobro ya está asociada a otra cuenta bancaria."
+                }
                 return PaymentValidation.Accepted(
                     com.gestiopro.app.domain.PaymentResult(
                         Cents(netServicePaymentsCents(chargeId)),
@@ -4751,11 +5257,24 @@ LIMIT :limit OFFSET :offset
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
+        val servicePaymentId = UUID.randomUUID().toString()
         insertServicePayment(ServicePaymentEntity(
-            id = UUID.randomUUID().toString(), chargeId = chargeId,
+            id = servicePaymentId, chargeId = chargeId,
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "service-payment:$servicePaymentId",
+                bankAccountId = bankAccountId,
+                movementType = "SERVICE_PAYMENT",
+                referenceType = "SERVICE_PAYMENT",
+                referenceId = servicePaymentId,
+                amountCents = amountCents,
+                occurredAt = paidAt,
+                createdAt = paidAt
+            )
+        )
         val status = if (validation.result.remaining.value == 0L) "paid" else "partially_paid"
         check(updateServiceChargeStatus(chargeId, status, paidAt) == 1) {
             "El cargo de servicio cambió durante el registro del cobro."
@@ -4789,6 +5308,22 @@ LIMIT :limit OFFSET :offset
         check(markServicePaymentReversed(paymentId, reversedAt, reason.trim()) == 1) {
             "El cobro cambió durante la reversión."
         }
+        val originalMovement = bankAccountMovementByReference(
+            "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"
+        )
+        if (originalMovement != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "service-payment-reversal:" + original.id,
+                bankAccountId = originalMovement.bankAccountId,
+                movementType = "SERVICE_PAYMENT_REVERSAL",
+                referenceType = "SERVICE_PAYMENT_REVERSAL",
+                referenceId = original.id,
+                amountCents = -originalMovement.amountCents,
+                occurredAt = reversedAt,
+                createdAt = reversedAt,
+                reversalOfMovementId = originalMovement.id
+            )
+        )
         val remaining = (charge.amountCents - netServicePaymentsCents(charge.id)).coerceAtLeast(0L)
         val status = if (remaining == charge.amountCents) "open" else if (remaining == 0L) "paid" else "partially_paid"
         check(updateServiceChargeStatus(charge.id, status, reversedAt) == 1)

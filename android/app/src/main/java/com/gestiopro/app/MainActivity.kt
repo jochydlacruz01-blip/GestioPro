@@ -322,6 +322,8 @@ private fun GestionProApp(
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
+    var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
+    var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
     var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
@@ -921,11 +923,17 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                dao.cashOpeningBalancesPage(10, 0) to dao.bankOpeningBalancesPage(10, 0)
+                Triple(
+                    dao.cashOpeningBalancesPage(10, 0),
+                    dao.bankOpeningBalancesPage(10, 0),
+                    dao.activeBankAccounts()
+                )
             }
             cashOpeningHistory = loadedOpeningHistory.first
             bankOpeningHistory = loadedOpeningHistory.second
+            bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
+            bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
             bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
@@ -2676,7 +2684,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2714,7 +2722,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         initialPaymentCents = cents(initialPayment),
                                         paidAt = now,
                                         paymentMethod = paymentMethod,
-                                        serviceLines = serviceLines
+                                        serviceLines = serviceLines,
+                                         bankAccountId = bankAccountId
                                     )
                                 }
                                 message = "Venta registrada; productos descontados y servicios incluidos."
@@ -2827,7 +2836,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             }
                         }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2838,7 +2847,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
                                 }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -2872,6 +2881,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             SaleReturnEditor(
                                 sales = sales.filter { it.status != "cancelled" },
+                                bankAccounts = bankAccounts,
                                 loadLines = { saleId ->
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
@@ -2890,9 +2900,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().saleReturnsForSale(saleId)
                                     }
                                 },
-                                completeRefund = { returnId, method ->
+                                completeRefund = { returnId, method, bankAccountId ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().completeSaleRefund(returnId, LocalDateTime.now().toString(), method)
+                                        database.gestionProDao().completeSaleRefund(returnId, LocalDateTime.now().toString(), method, bankAccountId)
                                     }
                                     message = "Reembolso de venta confirmado."
                                     refresh++
@@ -2921,6 +2931,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             PurchaseReturnEditor(
                                 purchases = purchases.filter { it.status != "cancelled" },
+                                bankAccounts = bankAccounts,
                                 loadLines = { purchaseId ->
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
@@ -2940,9 +2951,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
                                 },
-                                completeRefund = { returnId, method ->
+                                completeRefund = { returnId, method, bankAccountId ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().completePurchaseRefund(returnId, LocalDateTime.now().toString(), method)
+                                        database.gestionProDao().completePurchaseRefund(returnId, LocalDateTime.now().toString(), method, bankAccountId)
                                     }
                                     message = "Reembolso del proveedor confirmado."
                                     refresh++
@@ -3228,13 +3239,14 @@ catch (error: Exception) {
                                 dao = database.gestionProDao(),
                                 customerAccount = true,
                                 refreshKey = refresh
-                            ) { accountId, amount, note, method, operationKey ->
+                             ) { accountId, amount, note, method, operationKey, bankAccountId ->
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
                                         dao.registerCustomerOpeningBalancePayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -3255,13 +3267,14 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            PaymentEditor(receivables, customers) { saleId, amount, note, method, operationKey ->
+                            PaymentEditor(receivables, customers, bankAccounts) { saleId, amount, note, method, operationKey, bankAccountId ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     try {
                                         dao.registerPayment(
                                             saleId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -3369,13 +3382,14 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                 dao = database.gestionProDao(),
                                 customerAccount = false,
                                 refreshKey = refresh
-                            ) { accountId, amount, note, method, operationKey ->
+                            ) { accountId, amount, note, method, operationKey, bankAccountId ->
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
                                         dao.registerSupplierOpeningBalancePayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -3396,13 +3410,14 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            SupplierPaymentEditor(payables, suppliers) { purchaseId, amount, note, method, operationKey ->
+                            SupplierPaymentEditor(payables, suppliers, bankAccounts) { purchaseId, amount, note, method, operationKey, bankAccountId ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     try {
                                         dao.registerSupplierPayment(
                                             purchaseId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -3534,7 +3549,7 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard(
-                                "Banco disponible al ${reportEndDate}",
+                                "Banco global (incluye saldo sin asignar) al ${reportEndDate}",
                                 bankBalanceSnapshot?.let { snapshot ->
                                     if (snapshot.openingConfigured)
                                         "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
@@ -3554,17 +3569,53 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            CashBankTransferEditor { operationId, direction, amount, note ->
+                            BankAccountsLedgerSettings(
+                                accounts = bankAccounts,
+                                balances = bankAccountBalances,
+                                create = { account ->
+                                    withContext(Dispatchers.IO) { database.gestionProDao().createBankAccount(account) }
+                                    message = "Cuenta bancaria registrada."
+                                    refresh++
+                                },
+                                deactivate = { accountId ->
+                                    withContext(Dispatchers.IO) {
+                                        check(database.gestionProDao().deactivateBankAccount(accountId, LocalDateTime.now().toString()) == 1) {
+                                            "No se pudo desactivar la cuenta bancaria."
+                                        }
+                                    }
+                                    message = "Cuenta bancaria desactivada. Su historial se conserva."
+                                    refresh++
+                                },
+                                recordOpeningBalance = { opening ->
+                                    withContext(Dispatchers.IO) { database.gestionProDao().recordBankAccountOpeningBalance(opening) }
+                                    message = "Saldo inicial de la cuenta bancaria registrado."
+                                    refresh++
+                                }
+                            )
+                        }
+                        item {
+                            CashBankTransferEditor(accounts = bankAccounts) { operationId, direction, amount, note, sourceAccountId, destinationAccountId ->
                                 val occurredAt = LocalDateTime.now().toString()
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordCashBankTransfer(
-                                        CashBankTransferEntity(operationId, direction, cents(amount), occurredAt, note, occurredAt)
+                                    database.gestionProDao().recordBankAccountTransfer(
+                                        CashBankTransferEntity(
+                                            id = operationId,
+                                            direction = direction,
+                                            amountCents = cents(amount),
+                                            occurredAt = occurredAt,
+                                            note = note,
+                                            createdAt = occurredAt,
+                                            sourceBankAccountId = sourceAccountId,
+                                            destinationBankAccountId = destinationAccountId
+                                        ),
+                                        BusinessCurrency.code
                                     )
                                 }
-                                message = if (direction == "CASH_TO_BANK")
-                                    "Depósito registrado. Se redujo caja y aumentó banco por el mismo importe."
-                                else
-                                    "Retiro registrado. Se redujo banco y aumentó caja por el mismo importe."
+                                message = when (direction) {
+                                    "CASH_TO_BANK" -> "Depósito registrado en la cuenta bancaria seleccionada."
+                                    "BANK_TO_CASH" -> "Retiro registrado desde la cuenta bancaria seleccionada."
+                                    else -> "Transferencia entre cuentas bancarias registrada."
+                                }
                                 refresh++
                             }
                         }
@@ -4131,13 +4182,16 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
                         item {
-                            ExpenseEditor { operationId, category, description, amount, method, note ->
+                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, bankAccountId ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
-                                    database.gestionProDao().recordExpense(ExpenseEntity(
-                                        operationId, category, description, cents(amount),
-                                        now, method, note, now
-                                    ))
+                                    database.gestionProDao().recordExpense(
+                                        ExpenseEntity(
+                                            operationId, category, description, cents(amount),
+                                            now, method, note, now
+                                        ),
+                                        bankAccountId
+                                    )
                                 }
                                 message = "Gasto registrado."
                                 refresh++
@@ -4905,9 +4959,10 @@ private data class SaleReturnDraftLine(
 @Composable
 private fun SaleReturnEditor(
     sales: List<SaleEntity>,
+    bankAccounts: List<BankAccountEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
-    completeRefund: suspend (String, String) -> Unit,
+    completeRefund: suspend (String, String, String?) -> Unit,
     save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
@@ -4922,6 +4977,8 @@ private fun SaleReturnEditor(
     var settlement by rememberSaveable { mutableStateOf("credit") }
     var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
+    var selectedRefundBankAccountId by rememberSaveable { mutableStateOf("") }
+    var refundBankExpanded by remember { mutableStateOf(false) }
     var condition by rememberSaveable { mutableStateOf("restock") }
     var drafts by rememberSaveable(
         stateSaver = listSaver<List<SaleReturnDraftLine>, String>(
@@ -5156,8 +5213,22 @@ catch (e: Exception) {
                 )
                 if (item.settlement == "refund" && item.refundStatus == "pending") {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        Box {
+                            val activeAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+                            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
+                            OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria para el reembolso")
+                            }
+                            DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active && account.currency == BusinessCurrency.code } }); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedRefundBankAccountId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }
             }
@@ -5185,9 +5256,10 @@ private data class PurchaseReturnDraftLine(
 @Composable
 private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
+    bankAccounts: List<BankAccountEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
-    completeRefund: suspend (String, String) -> Unit,
+    completeRefund: suspend (String, String, String?) -> Unit,
     save: suspend (String, String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
@@ -5202,6 +5274,8 @@ private fun PurchaseReturnEditor(
     var settlement by rememberSaveable { mutableStateOf("credit") }
     var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
+    var selectedRefundBankAccountId by rememberSaveable { mutableStateOf("") }
+    var refundBankExpanded by remember { mutableStateOf(false) }
     var drafts by rememberSaveable(
         stateSaver = listSaver<List<PurchaseReturnDraftLine>, String>(
             save = { lines -> lines.flatMap { draft ->
@@ -5425,8 +5499,22 @@ catch (e: Exception) {
                 )
                 if (item.settlement == "refund" && item.refundStatus == "pending") {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia"); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        Box {
+                            val activeAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+                            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
+                            OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria donde se recibió")
+                            }
+                            DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active && account.currency == BusinessCurrency.code } }); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedRefundBankAccountId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                     }
                 }
             }
@@ -5754,7 +5842,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", bankAccountsRefreshKey: Int = 0, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var purchaseEntryMode by rememberSaveable(isSale, defaultPurchaseEntryMode) { mutableStateOf(defaultPurchaseEntryMode) }
     var saleEntryMode by rememberSaveable(isSale, defaultSaleEntryMode) { mutableStateOf(defaultSaleEntryMode) }
@@ -5778,6 +5866,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
     var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
+    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey) {
+        availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code } } }.getOrDefault(emptyList())
+        if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
+    }
     var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
@@ -6919,9 +7014,25 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                            if (isSale && initialPaymentMethod == "Transferencia") {
-                                BankTransferAccountsPaymentInfo()
-                            }
+                            if (initialPaymentMethod == "Transferencia" && (!creditMode || occasionalSale || runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L)) {
+                                val selectedBankAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
+                                Box {
+                                    OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
+                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                                            ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                    DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                                        availableBankAccounts.filter { it.active }.forEach { account ->
+                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                                                onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
+                                        }
+                                    }
+                                }
+                                if (availableBankAccounts.none { it.active }) Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+                            } else selectedBankAccountId = ""
                             val creditDueDateError = if (creditMode && !occasionalSale) {
                                 when {
                                     due.isBlank() -> "La fecha de vencimiento es obligatoria para registrar a crédito."
@@ -6933,7 +7044,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null, onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
@@ -6962,11 +7073,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     uiStage = "PREPARE_PAYMENT"
                                     val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                                     uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
-                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod, selectedBankAccountId.takeIf { initialPaymentMethod == "Transferencia" })
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
                                     cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; selectedBankAccountId = ""; creditMode = false; due = ""
                                     operationId = UUID.randomUUID().toString()
                                 } catch (e: CancellationException) {
                                     throw e
@@ -7558,7 +7669,7 @@ catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, save: suspend (String, String, String, String, String) -> Unit) {
+private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -7566,6 +7677,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -7607,13 +7720,50 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
+        if (paymentMethod == "Transferencia") {
+            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(
+                    onClick = { bankAccountExpanded = true },
+                    enabled = availableAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                ) {
+                    Text(
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                            ?: "Seleccionar cuenta bancaria *",
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    availableAccounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            onClick = {
+                                selectedBankAccountId = account.id
+                                bankAccountExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (availableAccounts.isEmpty()) {
+                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+            }
+        } else {
+            selectedBankAccountId = ""
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
+                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
@@ -7621,6 +7771,158 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar pago", fontWeight = FontWeight.Bold) }
     }
 }
+@Composable
+private fun OpeningBalancePaymentEditor(
+    title: String,
+    dao: GestionProDao,
+    customerAccount: Boolean,
+    refreshKey: Int,
+    save: suspend (String, String, String, String, String, String?) -> Unit
+) {
+    var accounts by remember(title, refreshKey) { mutableStateOf(emptyList<OpeningBalanceAccountRow>()) }
+    var bankAccounts by remember(title, refreshKey) { mutableStateOf(emptyList<BankAccountEntity>()) }
+    var selectedBankAccountId by rememberSaveable(title) { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var accountId by rememberSaveable(title) { mutableStateOf("") }
+    var operationKey by rememberSaveable(title) { mutableStateOf(UUID.randomUUID().toString()) }
+    var expanded by remember { mutableStateOf(false) }
+    var amount by rememberSaveable(title) { mutableStateOf("") }
+    var note by rememberSaveable(title) { mutableStateOf("") }
+    var paymentMethod by rememberSaveable(title) { mutableStateOf("Efectivo") }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(customerAccount, refreshKey) {
+        loading = true
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                Pair(
+                    if (customerAccount) dao.openCustomerOpeningBalances()
+                    else dao.openSupplierOpeningBalances(),
+                    dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code }
+                )
+            }
+            accounts = loaded.first
+            bankAccounts = loaded.second
+            if (bankAccounts.none { it.id == selectedBankAccountId && it.currency == BusinessCurrency.code }) selectedBankAccountId = ""
+            if (accounts.none { it.id == accountId }) accountId = ""
+            error = null
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
+            error = failure.message ?: "No se pudieron cargar los saldos iniciales pendientes."
+        } finally {
+            loading = false
+        }
+    }
+
+    val selected = accounts.firstOrNull { it.id == accountId }
+    EditorCard(title) {
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = accounts.isNotEmpty() && !busy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                if (selected == null) {
+                    Text(if (customerAccount) "Seleccionar cliente con saldo inicial pendiente" else "Seleccionar proveedor con saldo inicial pendiente", fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(selected.name, fontSize = 14.sp, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Deuda inicial: ${money(selected.openingBalanceCents)}", fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Pendiente: ${money(selected.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                accounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(account.name, fontSize = 14.sp, maxLines = 3, softWrap = true)
+                            Text("Pendiente: ${money(account.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold)
+                        } },
+                        onClick = { accountId = account.id; expanded = false }
+                    )
+                }
+            }
+        }
+        if (selected != null) {
+            Text(
+                "Saldo original: ${money(selected.openingBalanceCents)} · Abonado: ${money(selected.paidCents)} · Restante: ${money(selected.balanceCents)}",
+                color = Muted,
+                fontSize = 13.sp
+            )
+        }
+        Field("Importe del ${if (customerAccount) "abono" else "pago"} (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                Text("Método: $paymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("Efectivo", "Transferencia").forEach { method ->
+                    DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
+                }
+            }
+        }
+        if (paymentMethod == "Transferencia") {
+            val selectedBank = bankAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = bankAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    bankAccounts.forEach { bank ->
+                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.currency}") },
+                            onClick = { selectedBankAccountId = bank.id; bankAccountExpanded = false })
+                    }
+                }
+            }
+            if (bankAccounts.isEmpty()) Text("Registra primero una cuenta bancaria activa.", color = Gold, fontSize = 12.sp)
+        } else selectedBankAccountId = ""
+        Field("Nota", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+        if (loading) {
+            Text("Consultando saldos iniciales pendientes…", color = Muted, fontSize = 12.sp)
+        } else if (accounts.isEmpty() && error == null) {
+            Text("No hay saldos iniciales pendientes en esta cuenta.", color = Muted, fontSize = 12.sp)
+        }
+        Button(
+            enabled = selected != null && amount.isNotBlank() && !busy &&
+                (paymentMethod != "Transferencia" || bankAccounts.any { it.id == selectedBankAccountId }),
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(accountId, amount, note, paymentMethod, operationKey,
+                            selectedBankAccountId.takeIf { paymentMethod == "Transferencia" })
+                        accountId = ""
+                        amount = ""
+                        note = ""
+                        paymentMethod = "Efectivo"
+                        selectedBankAccountId = ""
+                        operationKey = UUID.randomUUID().toString()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el movimiento."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Registrando…" else if (customerAccount) "Registrar abono a deuda inicial" else "Registrar pago de deuda inicial") }
+    }
+}
+
 @Composable
 private fun OpeningBalancePaymentEditor(
     title: String,
@@ -7743,7 +8045,7 @@ catch (failure: Exception) {
 }
 
 @Composable
-private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, save: suspend (String, String, String, String, String) -> Unit) {
+private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
     var saleId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -7751,6 +8053,8 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -7793,13 +8097,50 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 }
             }
         }
+        if (paymentMethod == "Transferencia") {
+            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(
+                    onClick = { bankAccountExpanded = true },
+                    enabled = availableAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                ) {
+                    Text(
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                            ?: "Seleccionar cuenta bancaria *",
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    availableAccounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            onClick = {
+                                selectedBankAccountId = account.id
+                                bankAccountExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (availableAccounts.isEmpty()) {
+                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+            }
+        } else {
+            selectedBankAccountId = ""
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(saleId.trim(), amount, note, paymentMethod, operationKey); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
+                try { save(saleId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
@@ -7808,52 +8149,313 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
     }
 }
 @Composable
+private fun BankAccountsLedgerSettings(
+    accounts: List<BankAccountEntity>,
+    balances: List<BankAccountBalanceRow>,
+    create: suspend (BankAccountEntity) -> Unit,
+    deactivate: suspend (String) -> Unit,
+    recordOpeningBalance: suspend (BankAccountOpeningBalanceEntity) -> Unit
+) {
+    var bankName by rememberSaveable { mutableStateOf("") }
+    var accountName by rememberSaveable { mutableStateOf("") }
+    var openingAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openingDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var openingAmount by rememberSaveable { mutableStateOf("") }
+    var openingNote by rememberSaveable { mutableStateOf("") }
+    var currency by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var currencyMenu by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val openingAccountCurrency = accounts.firstOrNull { it.id == openingAccountId }?.currency ?: BusinessCurrency.code
+    LaunchedEffect(accounts) {
+        if (accounts.none { it.id == openingAccountId }) {
+            openingAccountId = accounts.firstOrNull()?.id
+        }
+    }
+
+    CollapsibleEditorCard(
+        "Cuentas bancarias",
+        "Registra todas tus cuentas. Cada una conserva su moneda y sus movimientos; las cuentas antiguas no se asignan automáticamente.",
+        expanded,
+        { expanded = it }
+    ) {
+        Field("Banco *", bankName, { bankName = it; error = null })
+        Field("Nombre o referencia de la cuenta *", accountName, { accountName = it; error = null })
+        Box {
+            OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Moneda de la cuenta: $currency")
+            }
+            DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                DropdownMenuItem(text = { Text("DOP · Peso dominicano") }, onClick = { currency = "DOP"; currencyMenu = false })
+                DropdownMenuItem(text = { Text("USD · Dólar estadounidense") }, onClick = { currency = "USD"; currencyMenu = false })
+            }
+        }
+        if (error != null) Text(error.orEmpty(), color = Red, fontSize = 13.sp)
+        Button(
+            enabled = !busy && bankName.isNotBlank() && accountName.isNotBlank(),
+            onClick = {
+                busy = true
+                error = null
+                val now = LocalDateTime.now().toString()
+                val account = BankAccountEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankName = bankName.trim(),
+                    accountName = accountName.trim(),
+                    currency = currency,
+                    active = true,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                scope.launch {
+                    try {
+                        create(account)
+                        bankName = ""
+                        accountName = ""
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar la cuenta bancaria."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Agregar cuenta bancaria", fontWeight = FontWeight.Bold) }
+
+        if (accounts.isEmpty()) {
+            Text("Todavía no hay cuentas bancarias activas.", color = Muted, fontSize = 12.sp)
+        } else {
+            Text("CUENTAS ACTIVAS · ${accounts.size}", color = Blue, fontWeight = FontWeight.Bold)
+            accounts.forEach { account ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("${account.accountName} · ${account.currency}", color = Muted, fontSize = 12.sp)
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    deactivate(account.id)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                catch (failure: Exception) {
+                                    error = failure.message ?: "No se pudo desactivar la cuenta."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("Desactivar", color = Gold) }
+                }
+            }
+            Text("SALDOS POR CUENTA", color = Blue, fontWeight = FontWeight.Bold)
+            balances.forEach { balance ->
+                val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
+                PanelCard(
+                    "${balance.bankName} · ${balance.accountName}" + if (balance.active) "" else " · Inactiva",
+                    "Saldo vinculado: ${balance.currency} $formatted" +
+                        (balance.openingBusinessDate?.let { "\nApertura: $it" } ?: "\nSin saldo inicial propio")
+                )
+            }
+            Text(
+                "Este saldo incluye aperturas, depósitos, retiros, transferencias internas y movimientos vinculados de cobros, pagos, gastos y reembolsos. Los movimientos históricos que no tenían una cuenta identificada permanecen sin asignar.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+            Text("REGISTRAR SALDO INICIAL DE UNA CUENTA", color = Blue, fontWeight = FontWeight.Bold)
+            BankAccountPicker("Cuenta", accounts, openingAccountId, { openingAccountId = it })
+            Field("Fecha de apertura (AAAA-MM-DD)", openingDate, { openingDate = it.take(10) })
+            Field("Saldo inicial ($openingAccountCurrency)", openingAmount, { openingAmount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+            Field("Nota (opcional)", openingNote, { openingNote = it })
+            Button(
+                enabled = !busy && openingAccountId != null && openingDate.isNotBlank() && openingAmount.isNotBlank() &&
+                    runCatching { cents(openingAmount) >= 0L }.getOrDefault(false),
+                onClick = {
+                    val now = LocalDateTime.now().toString()
+                    val entry = BankAccountOpeningBalanceEntity(
+                        id = UUID.randomUUID().toString(),
+                        bankAccountId = openingAccountId!!,
+                        businessDate = openingDate,
+                        amountCents = cents(openingAmount),
+                        note = openingNote,
+                        createdAt = now
+                    )
+                    busy = true
+                    scope.launch {
+                        try {
+                            recordOpeningBalance(entry)
+                            openingAmount = ""
+                            openingNote = ""
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text("Guardar saldo inicial", fontWeight = FontWeight.Bold) }
+        }
+        if (accounts.isEmpty() && balances.isNotEmpty()) {
+            Text("HISTORIAL DE CUENTAS INACTIVAS", color = Blue, fontWeight = FontWeight.Bold)
+            balances.forEach { balance ->
+                val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
+                PanelCard(
+                    "${balance.bankName} · ${balance.accountName} · Inactiva",
+                    "Saldo vinculado: ${balance.currency} $formatted"
+                )
+            }
+            Text(
+                "Las cuentas inactivas conservan sus movimientos y saldos históricos, pero no se pueden seleccionar en operaciones nuevas.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun BankAccountPicker(
+    label: String,
+    accounts: List<BankAccountEntity>,
+    selectedId: String?,
+    onSelected: (String) -> Unit,
+    enabled: Boolean = true
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val selected = accounts.firstOrNull { it.id == selectedId }
+    Box {
+        OutlinedButton(
+            onClick = { menuExpanded = true },
+            enabled = enabled && accounts.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                selected?.let { "$label: ${it.bankName} · ${it.accountName} (${it.currency})" }
+                    ?: if (accounts.isEmpty()) "No hay cuentas disponibles" else "Seleccionar $label",
+                maxLines = 2,
+                softWrap = true
+            )
+        }
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            accounts.forEach { account ->
+                DropdownMenuItem(
+                    text = { Text("${account.bankName} · ${account.accountName} (${account.currency})") },
+                    onClick = { onSelected(account.id); menuExpanded = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CashBankTransferEditor(
-    save: suspend (String, String, String, String) -> Unit
+    accounts: List<BankAccountEntity>,
+    save: suspend (String, String, String, String, String?, String?) -> Unit
 ) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var direction by rememberSaveable { mutableStateOf("CASH_TO_BANK") }
+    var sourceAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var destinationAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val needsSource = direction == "BANK_TO_CASH" || direction == "BANK_TO_BANK"
+    val needsDestination = direction == "CASH_TO_BANK" || direction == "BANK_TO_BANK"
+    val sourceAccount = accounts.firstOrNull { it.id == sourceAccountId }
+    val cashCurrencyAccounts = accounts.filter { it.currency == BusinessCurrency.code }
+    val sourceOptions = if (direction == "BANK_TO_BANK") accounts else cashCurrencyAccounts
+    val destinationOptions = if (direction == "BANK_TO_BANK" && sourceAccount != null) {
+        accounts.filter { it.currency == sourceAccount.currency && it.id != sourceAccount.id }
+    } else if (direction == "CASH_TO_BANK") cashCurrencyAccounts else emptyList()
+    val accountSelectionValid =
+        (!needsSource || sourceOptions.any { it.id == sourceAccountId }) &&
+        (!needsDestination || destinationOptions.any { it.id == destinationAccountId }) &&
+        (direction != "BANK_TO_BANK" || sourceAccountId != destinationAccountId)
+    val transferCurrency = if (direction == "BANK_TO_BANK") sourceAccount?.currency ?: BusinessCurrency.code else BusinessCurrency.code
+
     CollapsibleEditorCard(
-        "Depósito y retiro entre caja y banco",
-        "Registra transferencias internas. El importe sale de una cuenta y entra en la otra; no se contabiliza como venta, ingreso, gasto ni utilidad.",
+        "Depósitos y transferencias entre cuentas",
+        "Selecciona las cuentas implicadas. Los movimientos internos no se contabilizan como ventas, ingresos, gastos ni utilidad.",
         expanded,
         { expanded = it }
     ) {
         Text("Tipo de movimiento", color = Muted, fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
-                onClick = { direction = "CASH_TO_BANK" },
+                onClick = { direction = "CASH_TO_BANK"; sourceAccountId = null; destinationAccountId = null; error = null },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "CASH_TO_BANK") Green else Muted),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (direction == "CASH_TO_BANK") Green else Muted.copy(alpha = 0.35f))
-            ) { Text("Depositar en banco", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "CASH_TO_BANK") Green else Muted)
+            ) { Text("Caja → banco", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             OutlinedButton(
-                onClick = { direction = "BANK_TO_CASH" },
+                onClick = { direction = "BANK_TO_CASH"; sourceAccountId = null; destinationAccountId = null; error = null },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_CASH") Gold else Muted),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (direction == "BANK_TO_CASH") Gold else Muted.copy(alpha = 0.35f))
-            ) { Text("Retirar a caja", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_CASH") Gold else Muted)
+            ) { Text("Banco → caja", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         }
-        Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+        OutlinedButton(
+            onClick = { direction = "BANK_TO_BANK"; sourceAccountId = null; destinationAccountId = null; error = null },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_BANK") Blue else Muted)
+        ) { Text("Transferencia entre bancos", maxLines = 1) }
+
+        if (needsSource) {
+            Text("Cuenta de origen", color = Muted, fontSize = 12.sp)
+            BankAccountPicker(
+                "Origen",
+                sourceOptions,
+                sourceAccountId,
+                { sourceAccountId = it; destinationAccountId = null; error = null }
+            )
+        }
+        if (needsDestination) {
+            Text("Cuenta de destino", color = Muted, fontSize = 12.sp)
+            BankAccountPicker(
+                "Destino",
+                destinationOptions,
+                destinationAccountId,
+                { destinationAccountId = it; error = null },
+                enabled = direction != "BANK_TO_BANK" || sourceAccount != null
+            )
+        }
+        if (direction == "BANK_TO_BANK" && sourceAccount != null && destinationOptions.isEmpty()) {
+            Text("No hay otra cuenta activa en ${sourceAccount.currency} para recibir esta transferencia.", color = Gold, fontSize = 12.sp)
+        }
+        if (direction != "BANK_TO_BANK" && cashCurrencyAccounts.isEmpty()) {
+            Text("Registra una cuenta bancaria en ${BusinessCurrency.code} para continuar.", color = Gold, fontSize = 12.sp)
+        }
+        Field("Importe ($transferCurrency) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
         Field("Nota o referencia (opcional)", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
-            enabled = !busy && amount.isNotBlank() && runCatching { cents(amount) > 0L }.getOrDefault(false),
+            enabled = !busy && accountSelectionValid && amount.isNotBlank() && runCatching { cents(amount) > 0L }.getOrDefault(false),
             onClick = {
                 busy = true
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, direction, amount, note)
+                        save(operationId, direction, amount, note, sourceAccountId, destinationAccountId)
                         operationId = UUID.randomUUID().toString()
+                        sourceAccountId = null
+                        destinationAccountId = null
                         amount = ""
                         note = ""
                         expanded = false
@@ -7869,7 +8471,14 @@ private fun CashBankTransferEditor(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
         ) {
-            Text(if (busy) "Registrando…" else if (direction == "CASH_TO_BANK") "Registrar depósito" else "Registrar retiro", fontWeight = FontWeight.Bold)
+            Text(
+                if (busy) "Registrando…" else when (direction) {
+                    "CASH_TO_BANK" -> "Registrar depósito"
+                    "BANK_TO_CASH" -> "Registrar retiro"
+                    else -> "Registrar transferencia entre bancos"
+                },
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -7958,10 +8567,10 @@ private fun BankOpeningBalanceEditor(
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollapsibleEditorCard("Saldo inicial de banco", "Registra el saldo existente al comenzar. Las transferencias seguirán reflejándose automáticamente en el balance.", formExpanded, { formExpanded = it }) {
+        CollapsibleEditorCard("Saldo global de banco sin asignar", "Conserva el saldo bancario histórico que todavía no pertenece a una cuenta concreta. Para aperturas individuales, registra el saldo dentro de cada cuenta bancaria.", formExpanded, { formExpanded = it }) {
             Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
             Field(
-                "Saldo bancario al abrir (${BusinessCurrency.symbol()})",
+                "Saldo global sin asignar (${BusinessCurrency.symbol()})",
                 amount,
                 { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                 KeyboardType.Decimal
@@ -7991,7 +8600,7 @@ private fun BankOpeningBalanceEditor(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-            ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
+            ) { Text(if (busy) "Guardando…" else "Registrar saldo global sin asignar", fontWeight = FontWeight.Bold) }
         }
         if (history.isNotEmpty()) {
             Row(
@@ -8012,14 +8621,60 @@ private fun BankOpeningBalanceEditor(
     }
 }
 
+private val DEFAULT_EXPENSE_CATEGORIES = listOf(
+    "Supermercado",
+    "Transporte",
+    "Combustible",
+    "Pasajes",
+    "Taxi y aplicaciones de transporte",
+    "Peluquería y barbería",
+    "Entretenimiento",
+    "Suscripciones",
+    "Viajes y vacaciones",
+    "Compras personales",
+    "Otros gastos personales",
+    "Alquiler",
+    "Hipoteca",
+    "Electricidad",
+    "Agua",
+    "Internet",
+    "Teléfono",
+    "Gas",
+    "Pago de préstamos",
+    "Pago de tarjetas de crédito"
+)
+
+private const val EXPENSE_CUSTOM_CATEGORIES_PREFS = "primordiasyn_expense_categories"
+private const val EXPENSE_CUSTOM_CATEGORIES_KEY = "custom_categories"
+
 @Composable
-private fun ExpenseEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
+private fun ExpenseEditor(
+    bankAccounts: List<BankAccountEntity>,
+    save: suspend (String, String, String, String, String, String, String?) -> Unit
+) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences(EXPENSE_CUSTOM_CATEGORIES_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var customCategories by remember {
+        mutableStateOf(preferences.getStringSet(EXPENSE_CUSTOM_CATEGORIES_KEY, emptySet()).orEmpty().toList().sorted())
+    }
+    val categories = remember(customCategories) {
+        (DEFAULT_EXPENSE_CATEGORIES + customCategories)
+            .distinctBy { it.trim().lowercase(Locale.ROOT) }
+            .sortedBy { it.lowercase(Locale.ROOT) }
+    }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var category by rememberSaveable { mutableStateOf("Operativo") }
+    var category by rememberSaveable { mutableStateOf(DEFAULT_EXPENSE_CATEGORIES.first()) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var showCreateCategory by remember { mutableStateOf(false) }
+    var newCategory by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -8027,11 +8682,39 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
     val scope = rememberCoroutineScope()
     CollapsibleEditorCard(
         "Registrar gasto",
-        "Registra aquí los gastos del negocio. El método efectivo o transferencia se conserva como opción.",
+        "Elige una categoría predefinida o crea las categorías adicionales que necesites.",
         formExpanded,
         { formExpanded = it }
     ) {
-        Field("Categoría", category, { category = it })
+        Box {
+            OutlinedButton(
+                onClick = { categoryExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                Text("Categoría: $category", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                categories.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            category = option
+                            categoryExpanded = false
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("+ Crear otra categoría", color = Blue, fontWeight = FontWeight.Bold) },
+                    onClick = {
+                        categoryExpanded = false
+                        newCategory = ""
+                        showCreateCategory = true
+                    }
+                )
+            }
+        }
         Field("Descripción *", description, { description = it })
         Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
@@ -8043,26 +8726,116 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
                     DropdownMenuItem(text = { Text(option) }, onClick = {
                         method = option
                         methodExpanded = false
+                        if (option != "Transferencia") selectedBankAccountId = ""
                     })
                 }
             }
         }
+        if (method == "Transferencia") {
+            val activeAccounts = bankAccounts.filter {
+                it.active && it.currency == BusinessCurrency.code
+            }
+            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedBankAccountId }
+            OutlinedButton(
+                onClick = { bankAccountExpanded = true },
+                enabled = activeAccounts.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                Text(
+                    selectedAccount?.let {
+                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}"
+                    } ?: "Seleccionar cuenta bancaria para el gasto",
+                    maxLines = 2,
+                    softWrap = true,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            DropdownMenu(
+                expanded = bankAccountExpanded,
+                onDismissRequest = { bankAccountExpanded = false }
+            ) {
+                activeAccounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                        onClick = {
+                            selectedBankAccountId = account.id
+                            bankAccountExpanded = false
+                        }
+                    )
+                }
+            }
+            if (activeAccounts.isEmpty()) {
+                Text(
+                    "Registra una cuenta bancaria activa en ${BusinessCurrency.code} para pagar este gasto por transferencia.",
+                    color = Gold,
+                    fontSize = 12.sp
+                )
+            }
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = description.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(
+            enabled = description.isNotBlank() && amount.isNotBlank() && !busy &&
+                (method != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }),
+            onClick = {
             busy = true
             error = null
             scope.launch {
                 try {
-                    save(operationId, category, description, amount, method, note)
+                    save(operationId, category, description, amount, method, note,
+                        selectedBankAccountId.takeIf { method == "Transferencia" })
                     operationId = UUID.randomUUID().toString()
-                    category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
+                    category = DEFAULT_EXPENSE_CATEGORIES.first()
+                    description = ""
+                    amount = ""
+                    method = "Efectivo"
+                    selectedBankAccountId = ""
+                    note = ""
                     formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Registrar gasto", fontWeight = FontWeight.Bold) }
+    }
+    if (showCreateCategory) {
+        AlertDialog(
+            onDismissRequest = { showCreateCategory = false },
+            title = { Text("Nueva categoría de gasto") },
+            text = {
+                OutlinedTextField(
+                    value = newCategory,
+                    onValueChange = { newCategory = it.take(50) },
+                    label = { Text("Nombre de la categoría") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newCategory.trim().isNotEmpty() &&
+                        categories.none { it.equals(newCategory.trim(), ignoreCase = true) },
+                    onClick = {
+                        val normalized = newCategory.trim()
+                        val updated = (customCategories + normalized).distinctBy { it.lowercase(Locale.ROOT) }.sorted()
+                        preferences.edit().putStringSet(EXPENSE_CUSTOM_CATEGORIES_KEY, updated.toSet()).apply()
+                        customCategories = updated
+                        category = normalized
+                        showCreateCategory = false
+                        newCategory = ""
+                    }
+                ) { Text("Crear", color = Blue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCategory = false }) { Text("Cancelar") }
+            },
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE)
+        )
     }
 }
 
