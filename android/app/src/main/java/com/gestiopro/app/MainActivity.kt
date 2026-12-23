@@ -3413,7 +3413,8 @@ catch (failure: Exception) {
                                     try {
                                         dao.registerSupplierPayment(
                                             purchaseId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
