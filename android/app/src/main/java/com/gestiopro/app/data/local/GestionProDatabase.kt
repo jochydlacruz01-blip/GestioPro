@@ -33,6 +33,8 @@ import java.io.File
         CashOpeningBalanceEntity::class,
         BankOpeningBalanceEntity::class,
         CashBankTransferEntity::class,
+        BankAccountEntity::class,
+        BankAccountOpeningBalanceEntity::class,
         ProductionBatchEntity::class,
         ProductionConsumptionEntity::class,
         ServiceCategoryEntity::class,
@@ -44,7 +46,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 37,
+    version = 38,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -817,6 +819,41 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bank_accounts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        bankName TEXT NOT NULL,
+                        accountName TEXT NOT NULL,
+                        currency TEXT NOT NULL,
+                        active INTEGER NOT NULL DEFAULT 1,
+                        createdAt TEXT NOT NULL,
+                        updatedAt TEXT NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_accounts_active ON bank_accounts(active)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_accounts_currency ON bank_accounts(currency)")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bank_account_opening_balances (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        bankAccountId TEXT NOT NULL,
+                        businessDate TEXT NOT NULL,
+                        amountCents INTEGER NOT NULL,
+                        note TEXT NOT NULL,
+                        createdAt TEXT NOT NULL,
+                        FOREIGN KEY(bankAccountId) REFERENCES bank_accounts(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_opening_balances_bankAccountId_businessDate_createdAt ON bank_account_opening_balances(bankAccountId, businessDate, createdAt)")
+                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN sourceBankAccountId TEXT")
+                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN destinationBankAccountId TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_sourceBankAccountId ON cash_bank_transfers(sourceBankAccountId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_destinationBankAccountId ON cash_bank_transfers(destinationBankAccountId)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -827,7 +864,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36, MIGRATION_36_37
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
