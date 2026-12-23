@@ -2684,7 +2684,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2722,7 +2722,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         initialPaymentCents = cents(initialPayment),
                                         paidAt = now,
                                         paymentMethod = paymentMethod,
-                                        serviceLines = serviceLines
+                                        serviceLines = serviceLines,
+                                         bankAccountId = bankAccountId
                                     )
                                 }
                                 message = "Venta registrada; productos descontados y servicios incluidos."
@@ -2835,7 +2836,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                             }
                         }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2846,7 +2847,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
                                 }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -5841,7 +5842,7 @@ private fun BarcodeScanButton(
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var purchaseEntryMode by rememberSaveable(isSale, defaultPurchaseEntryMode) { mutableStateOf(defaultPurchaseEntryMode) }
     var saleEntryMode by rememberSaveable(isSale, defaultSaleEntryMode) { mutableStateOf(defaultSaleEntryMode) }
@@ -5865,6 +5866,13 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
     var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
     var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
+    LaunchedEffect(dao) {
+        availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts() } }.getOrDefault(emptyList())
+        if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
+    }
     var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
@@ -7006,9 +7014,25 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                            if (isSale && initialPaymentMethod == "Transferencia") {
-                                BankTransferAccountsPaymentInfo()
-                            }
+                            if (initialPaymentMethod == "Transferencia") {
+                                val selectedBankAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
+                                Box {
+                                    OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
+                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                                            ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                    DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                                        availableBankAccounts.filter { it.active }.forEach { account ->
+                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                                                onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
+                                        }
+                                    }
+                                }
+                                if (availableBankAccounts.none { it.active }) Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+                            } else selectedBankAccountId = ""
                             val creditDueDateError = if (creditMode && !occasionalSale) {
                                 when {
                                     due.isBlank() -> "La fecha de vencimiento es obligatoria para registrar a crédito."
@@ -7020,7 +7044,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null, onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
@@ -7049,11 +7073,11 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     uiStage = "PREPARE_PAYMENT"
                                     val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
                                     uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
-                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
+                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod, selectedBankAccountId.takeIf { initialPaymentMethod == "Transferencia" })
                                     if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
                                     uiStage = "RESET_FORM"
                                     cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
+                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; selectedBankAccountId = ""; creditMode = false; due = ""
                                     operationId = UUID.randomUUID().toString()
                                 } catch (e: CancellationException) {
                                     throw e
