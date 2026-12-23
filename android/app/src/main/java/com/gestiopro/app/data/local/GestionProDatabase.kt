@@ -847,8 +847,27 @@ abstract class GestionProDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_account_opening_balances_bankAccountId_businessDate ON bank_account_opening_balances(bankAccountId, businessDate)")
-                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN sourceBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
-                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN destinationBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
+                // Some legacy backup-recovery paths may already contain these nullable
+                // columns even when their recorded Room version is older. Make this
+                // migration safe for both pristine v37 databases and those recovered files.
+                fun hasColumn(table: String, column: String): Boolean =
+                    db.query("PRAGMA table_info(`$table`)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                if (!hasColumn("cash_bank_transfers", "sourceBankAccountId")) {
+                    db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN sourceBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
+                }
+                if (!hasColumn("cash_bank_transfers", "destinationBankAccountId")) {
+                    db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN destinationBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
+                }
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_sourceBankAccountId ON cash_bank_transfers(sourceBankAccountId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_destinationBankAccountId ON cash_bank_transfers(destinationBankAccountId)")
             }
