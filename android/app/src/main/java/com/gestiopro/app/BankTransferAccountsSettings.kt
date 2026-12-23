@@ -2,7 +2,6 @@ package com.gestiopro.app
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,10 +18,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,86 +33,54 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gestiopro.app.data.local.BankAccountEntity
+import com.gestiopro.app.data.local.GestionProDatabase
+import java.time.LocalDateTime
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 
-private data class BankTransferAccount(
-    val bank: String,
-    val holder: String,
-    val number: String,
-    val type: String,
-    val currency: String
-)
-
-private fun shareBankAccountOnWhatsApp(context: Context, account: BankTransferAccount) {
+private fun shareBankAccountOnWhatsApp(context: Context, account: BankAccountEntity) {
     val message = buildString {
         appendLine("Datos para transferencia bancaria")
-        appendLine("Banco: ${account.bank}")
-        appendLine("Titular: ${account.holder}")
-        appendLine("Número de cuenta: ${account.number}")
-        appendLine("Tipo: ${account.type}")
+        appendLine("Banco: ${account.bankName}")
+        appendLine("Titular: ${account.accountName}")
+        appendLine("Número de cuenta: ${account.accountNumber}")
+        appendLine("Tipo: ${account.accountType}")
         append("Moneda: ${if (account.currency == "DOP") "RD$ (DOP)" else "US$ (USD)"}")
     }
-    val whatsappIntent = Intent(Intent.ACTION_SEND).apply {
+    val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, message)
     }
     try {
-        whatsappIntent.setPackage("com.whatsapp")
-        context.startActivity(whatsappIntent)
+        intent.setPackage("com.whatsapp")
+        context.startActivity(intent)
     } catch (_: Exception) {
         try {
-            whatsappIntent.setPackage("com.whatsapp.w4b")
-            context.startActivity(whatsappIntent)
+            intent.setPackage("com.whatsapp.w4b")
+            context.startActivity(intent)
         } catch (_: Exception) {
-            whatsappIntent.setPackage(null)
-            context.startActivity(Intent.createChooser(whatsappIntent, "Compartir datos de cuenta"))
+            intent.setPackage(null)
+            context.startActivity(Intent.createChooser(intent, "Compartir datos de cuenta"))
         }
     }
 }
 
-private object BankTransferAccountStore {
-    private const val PREFS = "primordiasyn_transfer_accounts"
-    private const val KEY = "accounts"
-
-    fun load(context: Context): List<BankTransferAccount> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
-        val array = JSONArray(raw)
-        return (0 until array.length()).mapNotNull { index ->
-            val item = array.optJSONObject(index) ?: return@mapNotNull null
-            val account = BankTransferAccount(
-                bank = item.optString("bank").trim(),
-                holder = item.optString("holder").trim(),
-                number = item.optString("number").trim(),
-                type = item.optString("type", "Ahorro"),
-                currency = item.optString("currency", "DOP")
-            )
-            account.takeIf { it.bank.isNotBlank() && it.holder.isNotBlank() && it.number.isNotBlank() &&
-                it.type in setOf("Ahorro", "Corriente") && it.currency in setOf("DOP", "USD") }
-        }
-    }
-
-    fun save(context: Context, accounts: List<BankTransferAccount>) {
-        val array = JSONArray()
-        accounts.forEach { account ->
-            array.put(JSONObject()
-                .put("bank", account.bank)
-                .put("holder", account.holder)
-                .put("number", account.number)
-                .put("type", account.type)
-                .put("currency", account.currency))
-        }
-        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).commit()) {
-            "No se pudieron guardar las cuentas bancarias."
-        }
-    }
-}
-
+/**
+ * The Centro de Control is the single owner of bank-account identity.
+ * The legacy SharedPreferences payload is imported once into Room; all operational
+ * selectors already read bank_accounts and therefore use this same registry.
+ */
 @Composable
 fun BankTransferAccountsSettings() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val accounts = remember(context) { mutableStateListOf<BankTransferAccount>().apply { addAll(BankTransferAccountStore.load(context)) } }
+    val scope = rememberCoroutineScope()
+    val dao = remember(context) { GestionProDatabase.getInstance(context).gestionProDao() }
+    var accounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bank by remember { mutableStateOf("") }
     var holder by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
@@ -120,9 +88,59 @@ fun BankTransferAccountsSettings() {
     var currency by remember { mutableStateOf("DOP") }
     var typeMenu by remember { mutableStateOf(false) }
     var currencyMenu by remember { mutableStateOf(false) }
-    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var expandedIds by remember { mutableStateOf(emptySet<String>()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var expandedAccounts by remember { mutableStateOf(setOf<Int>()) }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun refreshAndImportLegacy() {
+        var current = withContext(Dispatchers.IO) { dao.activeBankAccounts() }
+        val prefs = context.getSharedPreferences("primordiasyn_transfer_accounts", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("room_import_complete", false)) {
+            val raw = prefs.getString("accounts", "[]") ?: "[]"
+            val legacy = runCatching {
+                val array = JSONArray(raw)
+                (0 until array.length()).mapNotNull { i ->
+                    val item = array.optJSONObject(i) ?: return@mapNotNull null
+                    val b = item.optString("bank").trim()
+                    val h = item.optString("holder").trim()
+                    val n = item.optString("number").trim().replace(" ", "")
+                    val t = item.optString("type", "Ahorro")
+                    val cur = item.optString("currency", "DOP")
+                    if (b.isBlank() || h.isBlank() || n.length !in 4..34 ||
+                        t !in setOf("Ahorro", "Corriente") || cur !in setOf("DOP", "USD")) null
+                    else BankAccountEntity(
+                        id = UUID.nameUUIDFromBytes("$b|$h|$n|$cur".toByteArray()).toString(),
+                        bankName = b, accountName = h, accountNumber = n,
+                        accountType = t, currency = cur, active = true,
+                        createdAt = LocalDateTime.now().toString(),
+                        updatedAt = LocalDateTime.now().toString()
+                    )
+                }
+            }.getOrDefault(emptyList())
+            withContext(Dispatchers.IO) {
+                legacy.forEach { candidate ->
+                    val duplicate = current.any {
+                        it.bankName.equals(candidate.bankName, true) &&
+                            it.accountName.equals(candidate.accountName, true) &&
+                            it.accountNumber == candidate.accountNumber &&
+                            it.currency == candidate.currency
+                    }
+                    if (!duplicate) runCatching { dao.createBankAccount(candidate) }
+                }
+            }
+            check(prefs.edit().putBoolean("room_import_complete", true).commit()) {
+                "No se pudo confirmar la importación de las cuentas anteriores."
+            }
+            current = withContext(Dispatchers.IO) { dao.activeBankAccounts() }
+        }
+        accounts = current
+    }
+
+    LaunchedEffect(dao) {
+        runCatching { refreshAndImportLegacy() }
+            .onFailure { error = it.message ?: "No se pudieron cargar las cuentas bancarias." }
+    }
 
     val fieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Color(0xFF08DFFF),
@@ -143,173 +161,113 @@ fun BankTransferAccountsSettings() {
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.55f))
     ) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("CUENTAS PARA TRANSFERENCIAS", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold)
+            Text("CUENTAS BANCARIAS DEL NEGOCIO", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold)
             Text(
-                "Guarda una o varias cuentas para que tus clientes puedan consultarlas. Los números permanecen ocultos hasta que pulses Mostrar cuenta.",
+                "Estas son las mismas cuentas que utilizan Ventas, cobros, pagos, gastos, devoluciones y Flujo de efectivo. Registra cada cuenta una sola vez.",
                 color = Color(0xFFB9C9E8),
                 style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
             )
-            OutlinedTextField(
-                value = bank, onValueChange = { bank = it; error = null },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
-                colors = fieldColors, label = { Text("Banco") }
-            )
-            OutlinedTextField(
-                value = holder, onValueChange = { holder = it; error = null },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
-                colors = fieldColors, label = { Text("Titular de la cuenta") }
-            )
-            OutlinedTextField(
-                value = number, onValueChange = { number = it; error = null },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
-                colors = fieldColors, label = { Text("Número de cuenta") }
-            )
+            OutlinedTextField(bank, { bank = it; error = null }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors, label = { Text("Banco") })
+            OutlinedTextField(holder, { holder = it; error = null }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors, label = { Text("Titular de la cuenta") })
+            OutlinedTextField(number, { number = it; error = null }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true, shape = RoundedCornerShape(12.dp), colors = fieldColors, label = { Text("Número de cuenta") })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Tipo: $type", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
-                        listOf("Ahorro", "Corriente").forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { type = option; typeMenu = false })
+                    OutlinedButton(onClick = { typeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Tipo: $type", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    DropdownMenu(typeMenu, { typeMenu = false }) {
+                        listOf("Ahorro", "Corriente").forEach {
+                            DropdownMenuItem(text = { Text(it) }, onClick = { type = it; typeMenu = false })
                         }
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) { Text(if (currency == "DOP") "Moneda: RD$" else "Moneda: US$", maxLines = 1) }
-                    DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                    OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (currency == "DOP") "Moneda: RD$" else "Moneda: US$", maxLines = 1)
+                    }
+                    DropdownMenu(currencyMenu, { currencyMenu = false }) {
                         DropdownMenuItem(text = { Text("RD$ · DOP") }, onClick = { currency = "DOP"; currencyMenu = false })
                         DropdownMenuItem(text = { Text("US$ · USD") }, onClick = { currency = "USD"; currencyMenu = false })
                     }
                 }
             }
             Button(
+                enabled = !busy && bank.isNotBlank() && holder.isNotBlank() && number.trim().replace(" ", "").length in 4..34,
                 onClick = {
+                    busy = true
+                    error = null
+                    val now = LocalDateTime.now().toString()
                     val normalizedNumber = number.trim().replace(" ", "")
-                    if (bank.isBlank() || holder.isBlank() || normalizedNumber.length !in 4..34) {
-                        error = "Completa el banco, el titular y un número de cuenta válido."
-                        return@Button
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val id = editingId
+                                if (id == null) {
+                                    dao.createBankAccount(BankAccountEntity(
+                                        id = UUID.randomUUID().toString(),
+                                        bankName = bank.trim(), accountName = holder.trim(),
+                                        accountNumber = normalizedNumber, accountType = type,
+                                        currency = currency, active = true, createdAt = now, updatedAt = now
+                                    ))
+                                } else {
+                                    dao.updateBankAccount(id, bank.trim(), holder.trim(), normalizedNumber, type, currency, now)
+                                }
+                            }
+                            bank = ""; holder = ""; number = ""; type = "Ahorro"; currency = "DOP"; editingId = null
+                            refreshAndImportLegacy()
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "No se pudo guardar la cuenta bancaria." }
+                        finally { busy = false }
                     }
-                    val item = BankTransferAccount(bank.trim(), holder.trim(), normalizedNumber, type, currency)
-                    val previous = accounts.toList()
-                    val index = editingIndex
-                    if (index == null) accounts.add(item) else accounts[index] = item
-                    runCatching { BankTransferAccountStore.save(context, accounts.toList()) }
-                        .onSuccess {
-                            bank = ""; holder = ""; number = ""; type = "Ahorro"; currency = "DOP"; editingIndex = null; error = null
-                        }
-                        .onFailure {
-                            accounts.clear()
-                            accounts.addAll(previous)
-                            error = it.message ?: "No se pudo guardar la cuenta."
-                        }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FA8))
-            ) {
-                Text(if (editingIndex == null) "Guardar cuenta bancaria" else "Guardar cambios", color = Color.White)
+            ) { Text(if (editingId == null) "Guardar cuenta bancaria" else "Guardar cambios", color = Color.White) }
+            if (editingId != null) {
+                OutlinedButton(onClick = {
+                    bank = ""; holder = ""; number = ""; type = "Ahorro"; currency = "DOP"; editingId = null
+                }, modifier = Modifier.fillMaxWidth()) { Text("Cancelar edición") }
             }
-            if (editingIndex != null) {
-                OutlinedButton(onClick = { bank = ""; holder = ""; number = ""; type = "Ahorro"; currency = "DOP"; editingIndex = null; error = null }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Cancelar edición")
-                }
-            }
-            if (error != null) Text(error.orEmpty(), color = Color(0xFFFF8A80), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            if (error != null) Text(error.orEmpty(), color = Color(0xFFFF8A80),
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
 
             if (accounts.isNotEmpty()) {
-                Text("CUENTAS GUARDADAS · ${accounts.size}", color = Color.White, fontWeight = FontWeight.SemiBold)
-                accounts.forEachIndexed { index, account ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF102744))
-                    ) {
+                Text("CUENTAS REGISTRADAS · ${accounts.size}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                accounts.forEach { account ->
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF102744))) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Text(account.bank, color = Color.White, fontWeight = FontWeight.Bold, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                            Text("${account.holder} · ${account.type} · ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
-                            if (index in expandedAccounts) {
-                                Text("Número: ${account.number}", color = Color.White)
-                                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Copiar número (opcional)")
-                                }
+                            Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold,
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                            Text("${account.accountName} · ${account.accountType} · ${account.currency}",
+                                color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                            if (account.id in expandedIds) {
+                                Text("Número: ${account.accountNumber}", color = Color.White)
+                                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.accountNumber)) },
+                                    modifier = Modifier.fillMaxWidth()) { Text("Copiar número") }
                             }
-                            Button(
-                                onClick = { shareBankAccountOnWhatsApp(context, account) },
+                            OutlinedButton(onClick = {
+                                expandedIds = if (account.id in expandedIds) expandedIds - account.id else expandedIds + account.id
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (account.id in expandedIds) "Ocultar cuenta" else "Mostrar cuenta")
+                            }
+                            Button(onClick = { shareBankAccountOnWhatsApp(context, account) },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))
-                            ) { Text("Compartir cuenta por WhatsApp", color = Color.White) }
-                            Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = { expandedAccounts = if (index in expandedAccounts) expandedAccounts - index else expandedAccounts + index },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text(if (index in expandedAccounts) "Ocultar cuenta" else "Mostrar cuenta", maxLines = 1) }
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(
-                                        onClick = { bank = account.bank; holder = account.holder; number = account.number; type = account.type; currency = account.currency; editingIndex = index; error = null },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text("Editar", maxLines = 1) }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val previous = accounts.toList()
-                                            accounts.removeAt(index)
-                                            runCatching { BankTransferAccountStore.save(context, accounts.toList()) }
-                                                .onFailure { accounts.clear(); accounts.addAll(previous); error = it.message }
-                                            expandedAccounts = expandedAccounts - index
-                                            if (editingIndex == index) editingIndex = null
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) { Text("Eliminar", maxLines = 1) }
-                                }
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))) {
+                                Text("Compartir cuenta por WhatsApp", color = Color.White)
                             }
+                            OutlinedButton(onClick = {
+                                bank = account.bankName; holder = account.accountName; number = account.accountNumber
+                                type = account.accountType; currency = account.currency; editingId = account.id; error = null
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Editar cuenta") }
                         }
                     }
                 }
             } else {
-                Text("Todavía no has agregado cuentas bancarias.", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
-
-@Composable
-fun BankTransferAccountsPaymentInfo() {
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val accounts = remember(context) { BankTransferAccountStore.load(context) }
-    var expanded by remember { mutableStateOf(false) }
-    if (accounts.isNotEmpty()) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(15.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF0B203A)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.45f))
-        ) {
-            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("DATOS PARA REALIZAR LA TRANSFERENCIA", color = Color(0xFF08DFFF), fontWeight = FontWeight.Bold)
-                Text("Comparte estos datos con el cliente para que pueda completar el pago.", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (expanded) "Ocultar cuentas" else "Mostrar cuentas bancarias")
-                }
-                if (expanded) {
-                    accounts.forEach { account ->
-                        Column(
-                            Modifier.fillMaxWidth().background(Color(0xFF102744), RoundedCornerShape(12.dp)).padding(11.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(account.bank, color = Color.White, fontWeight = FontWeight.Bold)
-                            Text("Titular: ${account.holder}", color = Color.White)
-                            Text("Tipo: ${account.type} · Moneda: ${account.currency}", color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                            Text("Cuenta: ${account.number}", color = Color.White)
-                            Button(
-                                onClick = { shareBankAccountOnWhatsApp(context, account) },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168A54))
-                            ) { Text("Compartir cuenta por WhatsApp", color = Color.White) }
-                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(account.number)) }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Copiar número (opcional)")
-                            }
-                        }
-                    }
-                }
+                Text("Todavía no hay cuentas bancarias registradas.", color = Color(0xFFB9C9E8))
             }
         }
     }
