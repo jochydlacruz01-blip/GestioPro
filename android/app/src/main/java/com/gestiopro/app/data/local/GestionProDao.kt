@@ -272,6 +272,39 @@ abstract class GestionProDao {
         ))
     }
 
+    @Query("UPDATE bank_accounts SET bankName = :bankName, accountName = :accountName, accountNumber = :accountNumber, accountType = :accountType, currency = :currency, updatedAt = :updatedAt WHERE id = :accountId AND active = 1")
+    abstract suspend fun updateBankAccountDetails(
+        accountId: String,
+        bankName: String,
+        accountName: String,
+        accountNumber: String,
+        accountType: String,
+        currency: String,
+        updatedAt: String
+    ): Int
+
+    @Transaction
+    open suspend fun updateBankAccount(
+        accountId: String,
+        bankName: String,
+        accountName: String,
+        accountNumber: String,
+        accountType: String,
+        currency: String,
+        updatedAt: String
+    ) {
+        require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
+        require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
+        require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
+        require(currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        val changed = updateBankAccountDetails(
+            accountId, bankName.trim(), accountName.trim(),
+            accountNumber.trim().replace(" ", ""), accountType, currency, updatedAt
+        )
+        require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
+    }
+
     @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
     abstract suspend fun activeBankAccounts(): List<BankAccountEntity>
 
