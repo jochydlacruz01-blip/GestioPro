@@ -447,7 +447,7 @@ data class BankAccountEntity(
         childColumns = ["bankAccountId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index(value = ["bankAccountId", "businessDate", "createdAt"])]
+    indices = [Index(value = ["bankAccountId", "businessDate"], unique = true)]
 )
 data class BankAccountOpeningBalanceEntity(
     @PrimaryKey val id: String,
