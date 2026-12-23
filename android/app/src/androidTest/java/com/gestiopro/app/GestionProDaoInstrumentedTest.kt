@@ -3625,9 +3625,10 @@ class GestionProDaoInstrumentedTest {
     fun retryingSameManualStockAdjustmentOperationDoesNotApplyInventoryTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         val operationId = "manual-adjustment-operation-1"
+        val occurredAt = now()
 
-        dao.adjustStock("product-1", 250L, "Conteo físico", now(), operationId)
-        dao.adjustStock("product-1", 250L, "Conteo físico", now(), operationId)
+        dao.adjustStock("product-1", 250L, "Conteo físico", occurredAt, operationId)
+        dao.adjustStock("product-1", 250L, "Conteo físico", occurredAt, operationId)
 
         assertEquals(1_250L, dao.findProduct("product-1")!!.stockMilliUnits)
         val adjustments = dao.stockMovementsForProduct("product-1").filter {
