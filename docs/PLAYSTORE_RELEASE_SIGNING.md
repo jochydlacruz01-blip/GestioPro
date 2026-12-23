@@ -32,3 +32,22 @@ Para cada publicación, establecer explícitamente `PLAYSTORE_VERSION_CODE` y `P
 ## Estado
 
 La configuración Gradle admite ahora firma Release protegida y versionado fijado. No se ha generado ni guardado una clave de producción y el AAB auditado de CI permanece sin firmar. Antes de crear el primer AAB firmado, confirmar que Play Console está creado, que el package `com.gestiopro.app` está reservado y que el titular ha guardado de forma segura la clave y su recuperación.
+
+## Flujo protegido de GitHub Actions
+
+El workflow de Android acepta una ejecución manual de firma únicamente cuando se ejecuta desde la rama `playstore-production`. Para habilitarla, el titular debe crear en **Settings → Secrets and variables → Actions** los siguientes Repository/Environment Secrets, preferiblemente asociados a un Environment protegido llamado `playstore-production`:
+
+- `PLAYSTORE_KEYSTORE_BASE64`: contenido Base64 del archivo JKS/PKCS12 de carga.
+- `PLAYSTORE_KEYSTORE_PASSWORD`: contraseña del almacén.
+- `PLAYSTORE_KEY_ALIAS`: alias de la clave de carga.
+- `PLAYSTORE_KEY_PASSWORD`: contraseña de la clave.
+
+No enviar estos valores por el chat ni guardarlos en el repositorio. La clave se decodifica en `$RUNNER_TEMP`, con permisos restrictivos, y se elimina al terminar el runner efímero. El workflow falla si falta un secreto o si el alias/contraseña no abren el almacén.
+
+Después de configurar los secretos, ejecutar **GestiónPro Android → Run workflow** desde `playstore-production` y proporcionar:
+- `version_code`: entero mayor que el último versionCode aceptado por Play Console.
+- `version_name`: versión comercial confirmada.
+
+El workflow exige firma en esa ejecución, construye el AAB Release con el paquete de producción, verifica la firma y publica un artefacto privado de CI con el AAB, certificado y SHA-256. Las ejecuciones normales siguen produciendo únicamente el AAB sin firmar para revisión.
+
+El paso de firma no crea ni recupera la clave. El titular debe generarla y custodiarla fuera de GitHub, confirmar la huella del certificado y configurar la opción de Play App Signing en Play Console. La cuenta de Play Console y la clave real no se han verificado desde este repositorio.
