@@ -305,9 +305,23 @@ abstract class GestionProDao {
         require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
         require(currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
         require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
+        val existing = bankAccountById(accountId)
+            ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
+        val normalizedNumber = accountNumber.trim().replace(" ", "")
+        val hasOpeningHistory = bankAccountOpeningBalances(accountId).isNotEmpty()
+        val hasLedgerHistory = bankAccountMovementsBefore(accountId, "9999-12-31T23:59:59").isNotEmpty()
+        val hasTransferHistory = cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59")
+            .any { it.sourceBankAccountId == accountId || it.destinationBankAccountId == accountId }
+        val hasFinancialHistory = hasOpeningHistory || hasLedgerHistory || hasTransferHistory
+        require(!hasFinancialHistory || existing.currency == currency) {
+            "No se puede cambiar la moneda de una cuenta con movimientos o saldos. Registra otra cuenta bancaria."
+        }
+        require(!hasFinancialHistory || existing.accountNumber.isBlank() || existing.accountNumber == normalizedNumber) {
+            "No se puede cambiar el número de una cuenta con historial. Registra otra cuenta bancaria."
+        }
         val changed = updateBankAccountDetails(
             accountId, bankName.trim(), accountName.trim(),
-            accountNumber.trim().replace(" ", ""), accountType, currency, updatedAt
+            normalizedNumber, accountType, currency, updatedAt
         )
         require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
     }
