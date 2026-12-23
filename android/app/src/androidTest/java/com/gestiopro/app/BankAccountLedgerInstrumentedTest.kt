@@ -437,6 +437,48 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun canonicalBankAccountStoresAndUpdatesNumberTypeAndCurrency() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val account = BankAccountEntity(
+                id = UUID.randomUUID().toString(),
+                bankName = "Banco de Prueba",
+                accountName = "Titular de Prueba",
+                accountNumber = "123456789012",
+                accountType = "Corriente",
+                currency = "DOP",
+                active = true,
+                createdAt = now,
+                updatedAt = now
+            )
+            dao.createBankAccount(account)
+            val saved = dao.bankAccountById(account.id)!!
+            assertEquals("123456789012", saved.accountNumber)
+            assertEquals("Corriente", saved.accountType)
+            assertEquals("DOP", saved.currency)
+
+            dao.updateBankAccount(
+                account.id, "Banco Actualizado", "Titular Actualizado",
+                "987654321098", "Ahorro", "USD", LocalDateTime.now().plusSeconds(1).toString()
+            )
+            val updated = dao.bankAccountById(account.id)!!
+            assertEquals("Banco Actualizado", updated.bankName)
+            assertEquals("Titular Actualizado", updated.accountName)
+            assertEquals("987654321098", updated.accountNumber)
+            assertEquals("Ahorro", updated.accountType)
+            assertEquals("USD", updated.currency)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
