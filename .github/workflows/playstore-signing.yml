@@ -107,7 +107,15 @@ jobs:
           grep -q 'PAGE_ALIGNMENT_16K' "$RUNNER_TEMP/primordiasyn-bundle-config.txt"
           java -jar "$bundletool" dump manifest --bundle="$aab" --module=base > "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
           grep -q 'package="com.gestiopro.app"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
+          grep -Eq 'versionCode="$PLAYSTORE_VERSION_CODE"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
           grep -Eq 'targetSdkVersion="36"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
+          actual_permissions="$(grep -oE '<uses-permission(-sdk-23)?[^>]*android:name="[^"]+"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml" | sed -E 's/.*android:name="([^"]+)".*/\1/' | sort -u || true)"
+          expected_permissions="$(printf '%s\n' 'android.permission.ACCESS_NETWORK_STATE' 'android.permission.FOREGROUND_SERVICE' 'android.permission.INTERNET' 'android.permission.POST_NOTIFICATIONS' 'android.permission.RECEIVE_BOOT_COMPLETED' 'android.permission.USE_BIOMETRIC' 'android.permission.USE_FINGERPRINT' 'android.permission.WAKE_LOCK' 'com.android.vending.BILLING' 'com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' | sort -u)"
+          if [ "$actual_permissions" != "$expected_permissions" ]; then
+            echo "::error::El manifiesto del AAB firmado no coincide con la lista de permisos auditada."
+            printf 'Esperados:\n%s\nEncontrados:\n%s\n' "$expected_permissions" "$actual_permissions"
+            exit 1
+          fi
           sha256sum "$aab" | tee "$RUNNER_TEMP/primordiasyn-signed-aab.sha256"
 
       - name: Upload signed production AAB and verification evidence
