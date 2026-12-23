@@ -7844,52 +7844,235 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
     }
 }
 @Composable
+private fun BankAccountsLedgerSettings(
+    accounts: List<BankAccountEntity>,
+    create: suspend (BankAccountEntity) -> Unit,
+    deactivate: suspend (String) -> Unit
+) {
+    var bankName by rememberSaveable { mutableStateOf("") }
+    var accountName by rememberSaveable { mutableStateOf("") }
+    var currency by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var currencyMenu by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    CollapsibleEditorCard(
+        "Cuentas bancarias",
+        "Registra todas tus cuentas. Cada una conserva su moneda y sus movimientos; las cuentas antiguas no se asignan automáticamente.",
+        expanded,
+        { expanded = it }
+    ) {
+        Field("Banco *", bankName, { bankName = it; error = null })
+        Field("Nombre o referencia de la cuenta *", accountName, { accountName = it; error = null })
+        Box {
+            OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Moneda de la cuenta: $currency")
+            }
+            DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                DropdownMenuItem(text = { Text("DOP · Peso dominicano") }, onClick = { currency = "DOP"; currencyMenu = false })
+                DropdownMenuItem(text = { Text("USD · Dólar estadounidense") }, onClick = { currency = "USD"; currencyMenu = false })
+            }
+        }
+        if (error != null) Text(error.orEmpty(), color = Red, fontSize = 13.sp)
+        Button(
+            enabled = !busy && bankName.isNotBlank() && accountName.isNotBlank(),
+            onClick = {
+                busy = true
+                error = null
+                val now = LocalDateTime.now().toString()
+                val account = BankAccountEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankName = bankName.trim(),
+                    accountName = accountName.trim(),
+                    currency = currency,
+                    active = true,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                scope.launch {
+                    try {
+                        create(account)
+                        bankName = ""
+                        accountName = ""
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar la cuenta bancaria."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Agregar cuenta bancaria", fontWeight = FontWeight.Bold) }
+
+        if (accounts.isEmpty()) {
+            Text("Todavía no hay cuentas bancarias activas.", color = Muted, fontSize = 12.sp)
+        } else {
+            Text("CUENTAS ACTIVAS · ${accounts.size}", color = Blue, fontWeight = FontWeight.Bold)
+            accounts.forEach { account ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("${account.accountName} · ${account.currency}", color = Muted, fontSize = 12.sp)
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    deactivate(account.id)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                catch (failure: Exception) {
+                                    error = failure.message ?: "No se pudo desactivar la cuenta."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("Desactivar", color = Gold) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BankAccountPicker(
+    label: String,
+    accounts: List<BankAccountEntity>,
+    selectedId: String?,
+    onSelected: (String) -> Unit,
+    enabled: Boolean = true
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val selected = accounts.firstOrNull { it.id == selectedId }
+    Box {
+        OutlinedButton(
+            onClick = { menuExpanded = true },
+            enabled = enabled && accounts.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                selected?.let { "$label: ${it.bankName} · ${it.accountName} (${it.currency})" }
+                    ?: if (accounts.isEmpty()) "No hay cuentas disponibles" else "Seleccionar $label",
+                maxLines = 2,
+                softWrap = true
+            )
+        }
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            accounts.forEach { account ->
+                DropdownMenuItem(
+                    text = { Text("${account.bankName} · ${account.accountName} (${account.currency})") },
+                    onClick = { onSelected(account.id); menuExpanded = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CashBankTransferEditor(
-    save: suspend (String, String, String, String) -> Unit
+    accounts: List<BankAccountEntity>,
+    save: suspend (String, String, String, String, String?, String?) -> Unit
 ) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var direction by rememberSaveable { mutableStateOf("CASH_TO_BANK") }
+    var sourceAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var destinationAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val needsSource = direction == "BANK_TO_CASH" || direction == "BANK_TO_BANK"
+    val needsDestination = direction == "CASH_TO_BANK" || direction == "BANK_TO_BANK"
+    val sourceAccount = accounts.firstOrNull { it.id == sourceAccountId }
+    val cashCurrencyAccounts = accounts.filter { it.currency == BusinessCurrency.code }
+    val sourceOptions = if (direction == "BANK_TO_BANK") accounts else cashCurrencyAccounts
+    val destinationOptions = if (direction == "BANK_TO_BANK" && sourceAccount != null) {
+        accounts.filter { it.currency == sourceAccount.currency && it.id != sourceAccount.id }
+    } else if (direction == "CASH_TO_BANK") cashCurrencyAccounts else emptyList()
+    val accountSelectionValid =
+        (!needsSource || sourceAccountId != null) &&
+        (!needsDestination || destinationAccountId != null) &&
+        (direction != "BANK_TO_BANK" || sourceAccountId != destinationAccountId)
+
     CollapsibleEditorCard(
-        "Depósito y retiro entre caja y banco",
-        "Registra transferencias internas. El importe sale de una cuenta y entra en la otra; no se contabiliza como venta, ingreso, gasto ni utilidad.",
+        "Depósitos y transferencias entre cuentas",
+        "Selecciona las cuentas implicadas. Los movimientos internos no se contabilizan como ventas, ingresos, gastos ni utilidad.",
         expanded,
         { expanded = it }
     ) {
         Text("Tipo de movimiento", color = Muted, fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
-                onClick = { direction = "CASH_TO_BANK" },
+                onClick = { direction = "CASH_TO_BANK"; sourceAccountId = null; destinationAccountId = null; error = null },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "CASH_TO_BANK") Green else Muted),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (direction == "CASH_TO_BANK") Green else Muted.copy(alpha = 0.35f))
-            ) { Text("Depositar en banco", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "CASH_TO_BANK") Green else Muted)
+            ) { Text("Caja → banco", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             OutlinedButton(
-                onClick = { direction = "BANK_TO_CASH" },
+                onClick = { direction = "BANK_TO_CASH"; sourceAccountId = null; destinationAccountId = null; error = null },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_CASH") Gold else Muted),
-                border = androidx.compose.foundation.BorderStroke(1.dp, if (direction == "BANK_TO_CASH") Gold else Muted.copy(alpha = 0.35f))
-            ) { Text("Retirar a caja", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_CASH") Gold else Muted)
+            ) { Text("Banco → caja", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        }
+        OutlinedButton(
+            onClick = { direction = "BANK_TO_BANK"; sourceAccountId = null; destinationAccountId = null; error = null },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_BANK") Blue else Muted)
+        ) { Text("Transferencia entre bancos", maxLines = 1) }
+
+        if (needsSource) {
+            Text("Cuenta de origen", color = Muted, fontSize = 12.sp)
+            BankAccountPicker(
+                "Origen",
+                sourceOptions,
+                sourceAccountId,
+                { sourceAccountId = it; destinationAccountId = null; error = null }
+            )
+        }
+        if (needsDestination) {
+            Text("Cuenta de destino", color = Muted, fontSize = 12.sp)
+            BankAccountPicker(
+                "Destino",
+                destinationOptions,
+                destinationAccountId,
+                { destinationAccountId = it; error = null },
+                enabled = direction != "BANK_TO_BANK" || sourceAccount != null
+            )
+        }
+        if (direction == "BANK_TO_BANK" && sourceAccount != null && destinationOptions.isEmpty()) {
+            Text("No hay otra cuenta activa en ${sourceAccount.currency} para recibir esta transferencia.", color = Gold, fontSize = 12.sp)
+        }
+        if (direction != "BANK_TO_BANK" && cashCurrencyAccounts.isEmpty()) {
+            Text("Registra una cuenta bancaria en ${BusinessCurrency.code} para continuar.", color = Gold, fontSize = 12.sp)
         }
         Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
         Field("Nota o referencia (opcional)", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
-            enabled = !busy && amount.isNotBlank() && runCatching { cents(amount) > 0L }.getOrDefault(false),
+            enabled = !busy && accountSelectionValid && amount.isNotBlank() && runCatching { cents(amount) > 0L }.getOrDefault(false),
             onClick = {
                 busy = true
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, direction, amount, note)
+                        save(operationId, direction, amount, note, sourceAccountId, destinationAccountId)
                         operationId = UUID.randomUUID().toString()
+                        sourceAccountId = null
+                        destinationAccountId = null
                         amount = ""
                         note = ""
                         expanded = false
@@ -7905,7 +8088,14 @@ private fun CashBankTransferEditor(
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
         ) {
-            Text(if (busy) "Registrando…" else if (direction == "CASH_TO_BANK") "Registrar depósito" else "Registrar retiro", fontWeight = FontWeight.Bold)
+            Text(
+                if (busy) "Registrando…" else when (direction) {
+                    "CASH_TO_BANK" -> "Registrar depósito"
+                    "BANK_TO_CASH" -> "Registrar retiro"
+                    else -> "Registrar transferencia entre bancos"
+                },
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
