@@ -31,6 +31,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             id = id,
             bankName = "Banco de prueba",
             accountName = "Cuenta $id",
+            accountNumber = "TEST" + id.filter { it.isLetterOrDigit() }.take(12).padEnd(4, '0'),
+            accountType = "Ahorro",
             currency = "DOP",
             active = true,
             createdAt = timestamp,
