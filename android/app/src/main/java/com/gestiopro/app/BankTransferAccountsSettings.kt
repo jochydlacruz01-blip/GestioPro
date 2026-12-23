@@ -94,7 +94,7 @@ fun BankTransferAccountsSettings() {
     var busy by remember { mutableStateOf(false) }
 
     suspend fun refreshAndImportLegacy() {
-        var current = withContext(Dispatchers.IO) { dao.activeBankAccounts() }
+        var current = withContext(Dispatchers.IO) { dao.activeBankAccountsForManagement() }
         val prefs = context.getSharedPreferences("primordiasyn_transfer_accounts", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("room_import_complete", false)) {
             val raw = prefs.getString("accounts", "[]") ?: "[]"
@@ -164,7 +164,7 @@ fun BankTransferAccountsSettings() {
             check(prefs.edit().putBoolean("room_import_complete", true).commit()) {
                 "No se pudo confirmar la importación de las cuentas anteriores."
             }
-            current = withContext(Dispatchers.IO) { dao.activeBankAccounts() }
+            current = withContext(Dispatchers.IO) { dao.activeBankAccountsForManagement() }
         }
         accounts = current
     }
