@@ -479,6 +479,55 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun accountIdentityCannotReassignCurrencyOrNumberAfterFinancialHistoryExists() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val account = account("Banco Histórico", "Cuenta protegida", "DOP", now)
+            dao.createBankAccount(account)
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankAccountId = account.id,
+                    businessDate = LocalDateTime.now().toLocalDate().toString(),
+                    amountCents = 50000L,
+                    note = "Saldo inicial",
+                    createdAt = now
+                )
+            )
+            val currencyChange = runCatching {
+                dao.updateBankAccount(
+                    account.id, account.bankName, account.accountName,
+                    account.accountNumber, account.accountType, "USD", now
+                )
+            }
+            assertTrue("Una cuenta con saldo histórico no debe cambiar de moneda.", currencyChange.isFailure)
+
+            val numberChange = runCatching {
+                dao.updateBankAccount(
+                    account.id, account.bankName, account.accountName,
+                    "NEWACCOUNT123", account.accountType, "DOP", now
+                )
+            }
+            assertTrue("Una cuenta con historial no debe cambiar de número.", numberChange.isFailure)
+
+            val unchanged = dao.bankAccountById(account.id)!!
+            assertEquals("DOP", unchanged.currency)
+            assertEquals(account.accountNumber, unchanged.accountNumber)
+            assertEquals(50000L, dao.bankAccountBalancesAt(
+                LocalDateTime.now().toLocalDate().plusDays(1).toString()
+            ).single { it.accountId == account.id }.availableCents)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
