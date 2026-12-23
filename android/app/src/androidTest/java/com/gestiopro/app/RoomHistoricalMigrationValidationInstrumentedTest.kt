@@ -30,41 +30,43 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             emptyList(),
             FrameworkSQLiteOpenHelperFactory()
         )
-        val databaseName = "room-v28-schema-validation-${java.util.UUID.randomUUID()}.db"
-        val legacy = helper.createDatabase(databaseName, 28)
-        legacy.close()
+        listOf(26, 27, 28).forEach { sourceVersion ->
+            val databaseName = "room-v${sourceVersion}-schema-validation-${java.util.UUID.randomUUID()}.db"
+            val legacy = helper.createDatabase(databaseName, sourceVersion)
+            legacy.close()
 
-        try {
-            val migrated = helper.runMigrationsAndValidate(
-                databaseName,
-                37,
-                true,
-                *GestionProDatabase.registeredMigrations()
-            )
             try {
-                migrated.query("PRAGMA user_version").use { cursor ->
-                    assertTrue(cursor.moveToFirst())
-                    assertEquals(37, cursor.getInt(0))
-                }
-                migrated.query(
-                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
-                        "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines')"
-                ).use { cursor ->
-                    assertTrue(cursor.moveToFirst())
-                    assertEquals(4, cursor.getInt(0))
-                }
-                migrated.query("PRAGMA integrity_check").use { cursor ->
-                    assertTrue(cursor.moveToFirst())
-                    assertEquals("ok", cursor.getString(0))
-                }
-                migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                    assertTrue("La migración Room v28→v37 no debe crear referencias rotas.", !cursor.moveToFirst())
+                val migrated = helper.runMigrationsAndValidate(
+                    databaseName,
+                    37,
+                    true,
+                    *GestionProDatabase.registeredMigrations()
+                )
+                try {
+                    migrated.query("PRAGMA user_version").use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(37, cursor.getInt(0))
+                    }
+                    migrated.query(
+                        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
+                            "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines')"
+                    ).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(4, cursor.getInt(0))
+                    }
+                    migrated.query("PRAGMA integrity_check").use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals("ok", cursor.getString(0))
+                    }
+                    migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                        assertTrue("La migración Room v${sourceVersion}→v37 no debe crear referencias rotas.", !cursor.moveToFirst())
+                    }
+                } finally {
+                    migrated.close()
                 }
             } finally {
-                migrated.close()
+                instrumentation.targetContext.deleteDatabase(databaseName)
             }
-        } finally {
-            instrumentation.targetContext.deleteDatabase(databaseName)
         }
     }
 
@@ -81,7 +83,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         val databaseName = "room-v28-financial-backup-${java.util.UUID.randomUUID()}.db"
         val legacy = helper.createDatabase(databaseName, 28)
         val isolated = IsolatedRoomMigrationBackupContext(targetContext)
-        val pin = "R28-Backup-93".toCharArray()
+        val pin = "R28B9C".toCharArray()
         var backupBytes: ByteArray? = null
 
         try {
@@ -169,8 +171,8 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             backupBytes = encrypted.toByteArray()
             assertTrue("El respaldo cifrado v28 no debe estar vacío.", backupBytes!!.isNotEmpty())
 
-            DatabaseTransfer.verifyBackup(isolated, ByteArrayInputStream(backupBytes!!), "R28-Backup-93".toCharArray())
-            DatabaseTransfer.restore(isolated, ByteArrayInputStream(backupBytes!!), "R28-Backup-93".toCharArray())
+            DatabaseTransfer.verifyBackup(isolated, ByteArrayInputStream(backupBytes!!), "R28B9C".toCharArray())
+            DatabaseTransfer.restore(isolated, ByteArrayInputStream(backupBytes!!), "R28B9C".toCharArray())
 
             val restored = GestionProDatabase.getInstance(isolated)
             val database = restored.openHelper.readableDatabase
