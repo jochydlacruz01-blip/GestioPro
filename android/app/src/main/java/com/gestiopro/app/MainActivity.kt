@@ -7014,7 +7014,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                 }
                             }
-                            if (initialPaymentMethod == "Transferencia") {
+                            if (initialPaymentMethod == "Transferencia" && (!creditMode || occasionalSale || runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L)) {
                                 val selectedBankAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
                                 Box {
                                     OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
@@ -7044,7 +7044,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
                             if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
                                 busy = true; error = null
                                 scope.launch {
                                     var uiStage = "PARSE_DISCOUNT"
