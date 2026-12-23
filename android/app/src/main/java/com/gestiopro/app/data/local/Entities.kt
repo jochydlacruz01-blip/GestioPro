@@ -502,7 +502,7 @@ data class CashBankTransferEntity(
         Index("bankAccountId"),
         Index("occurredAt"),
         Index(value = ["referenceType", "referenceId", "movementType"], unique = true),
-        Index("reversalOfMovementId")
+        Index(value = ["reversalOfMovementId"], unique = true)
     ]
 )
 data class BankAccountMovementEntity(
