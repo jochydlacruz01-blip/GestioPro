@@ -4046,7 +4046,8 @@ LIMIT :limit OFFSET :offset
         initialPaymentCents: Long,
         paidAt: String,
         paymentMethod: String = "Efectivo",
-        serviceLines: List<SaleServiceLineEntity> = emptyList()
+        serviceLines: List<SaleServiceLineEntity> = emptyList(),
+        bankAccountId: String? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -4064,7 +4065,8 @@ LIMIT :limit OFFSET :offset
                 stage = "RECORD_INITIAL_COLLECTION_AND_UPDATE_RECEIVABLE"
                 val result = registerPayment(
                     sale.id, initialPaymentCents, paidAt, "Pago inicial",
-                    paymentMethod = paymentMethod
+                    paymentMethod = paymentMethod,
+                    bankAccountId = bankAccountId
                 )
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el cobro inicial del cliente."
@@ -4096,7 +4098,8 @@ LIMIT :limit OFFSET :offset
         initialPaymentCents: Long,
         paidAt: String,
         paymentMethod: String = "Efectivo",
-        serviceLines: List<SaleServiceLineEntity> = emptyList()
+        serviceLines: List<SaleServiceLineEntity> = emptyList(),
+        bankAccountId: String? = null
     ): Boolean {
         require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
         require(sale.id == idempotencyKey) {
@@ -4145,7 +4148,10 @@ LIMIT :limit OFFSET :offset
                     savedInitialPayments.size == 1 &&
                         savedInitialPayments.single().amountCents == initialPaymentCents &&
                         savedInitialPayments.single().paidAt == paidAt &&
-                        savedInitialPayments.single().paymentMethod == paymentMethod
+                        savedInitialPayments.single().paymentMethod == paymentMethod &&
+                        bankAccountMovementByReference(
+                            "SALE_PAYMENT", savedInitialPayments.single().id, "SALE_PAYMENT"
+                        )?.bankAccountId == bankAccountId
                 ) {
                     "La clave de esta venta ya fue utilizada con otros datos de cobro inicial."
                 }
@@ -4158,7 +4164,8 @@ LIMIT :limit OFFSET :offset
             initialPaymentCents = initialPaymentCents,
             paidAt = paidAt,
             paymentMethod = paymentMethod,
-            serviceLines = serviceLines
+            serviceLines = serviceLines,
+            bankAccountId = bankAccountId
         )
         return true
     }
@@ -4170,7 +4177,8 @@ LIMIT :limit OFFSET :offset
         lines: List<PurchaseLineEntity>,
         initialPaymentCents: Long,
         paidAt: String,
-        paymentMethod: String = "Efectivo"
+        paymentMethod: String = "Efectivo",
+        bankAccountId: String? = null
     ) {
         var stage = "VALIDATE_INPUT"
         try {
@@ -4187,7 +4195,8 @@ LIMIT :limit OFFSET :offset
                 stage = "RECORD_INITIAL_PAYMENT_AND_UPDATE_SUPPLIER_BALANCE"
                 val result = registerSupplierPayment(
                     purchase.id, initialPaymentCents, paidAt, "Pago inicial",
-                    paymentMethod = paymentMethod
+                    paymentMethod = paymentMethod,
+                    bankAccountId = bankAccountId
                 )
                 check(result is PaymentValidation.Accepted) {
                     "No se pudo registrar el pago inicial al proveedor."
