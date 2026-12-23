@@ -9614,7 +9614,7 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
         add("Centro de Acción" to "En Inicio consulta alertas calculadas a partir de los datos registrados: productos agotados o bajo reposición, cuentas por cobrar y por pagar vencidas o que vencen hoy. Selecciona una alerta para abrir el módulo donde puedes revisarla.")
         add("Moneda del negocio" to "En Datos del negocio puedes elegir pesos dominicanos (DOP) o dólares estadounidenses (USD) antes de registrar operaciones. Cuando ya existen operaciones financieras, el cambio se bloquea para proteger los importes históricos.")
         if (BuildConfig.DEBUG) {
-            add("Cuenta y licencia" to "En el entorno sandbox puedes iniciar sesión con Google y activar una licencia de demostración mediante Firebase. Esta función no sustituye las compras de Google Play.")
+            add("Cuenta y licencia" to "La gestión de cuenta y licencia aún no está disponible en esta versión. No necesitas configurar servicios externos para utilizar las funciones actuales de PrimordiaSyn.")
         } else {
             add("Cuenta y licencia" to "La compra y gestión de suscripciones mediante Google Play todavía no está habilitada en esta versión.")
         }
