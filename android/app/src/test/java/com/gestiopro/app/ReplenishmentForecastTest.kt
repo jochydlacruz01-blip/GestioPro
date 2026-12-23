@@ -112,4 +112,39 @@ class ReplenishmentForecastTest {
         assertEquals(0L, forecast.suggestedOrderMilliUnits)
         assertNull(forecast.daysOfCover)
     }
+
+    @Test
+    fun inventoryAvailabilityCountsProductsWithStockForZeroOneTwoAndFiveOfFive() {
+        assertEquals(0, calculateInventoryAvailabilityPercent(activeProductCount = 5, inStockProductCount = 0))
+        assertEquals(20, calculateInventoryAvailabilityPercent(activeProductCount = 5, inStockProductCount = 1))
+        assertEquals(40, calculateInventoryAvailabilityPercent(activeProductCount = 5, inStockProductCount = 2))
+        assertEquals(100, calculateInventoryAvailabilityPercent(activeProductCount = 5, inStockProductCount = 5))
+    }
+
+    @Test
+    fun oneProductAvailabilityDependsOnWhetherStockIsPositiveNotItsUnitQuantity() {
+        assertEquals(0, calculateInventoryAvailabilityPercent(activeProductCount = 1, inStockProductCount = 0))
+        listOf(1L, 2L, 5L).forEach { positiveStock ->
+            assertEquals(
+                "Un producto sigue disponible tanto si tiene 1, 2 o 5 unidades.",
+                100,
+                calculateInventoryAvailabilityPercent(activeProductCount = 1, inStockProductCount = 1)
+            )
+            assertEquals(false, com.gestiopro.app.domain.isOutOfStock(positiveStock))
+        }
+    }
+
+    @Test
+    fun inventoryAvailabilityAndReplenishmentHealthAreDifferentMetrics() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 5,
+            lowStockProductCount = 2,
+            outOfStockProductCount = 0,
+            notEvaluatedProductCount = 3
+        )
+
+        assertEquals(0, health.healthyPercent)
+        assertEquals(100, calculateInventoryAvailabilityPercent(activeProductCount = 5, inStockProductCount = 5))
+    }
+
 }
