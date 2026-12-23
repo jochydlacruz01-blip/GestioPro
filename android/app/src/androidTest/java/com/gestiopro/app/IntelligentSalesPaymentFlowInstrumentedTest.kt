@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.CustomerEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import com.gestiopro.app.data.local.ProductEntity
@@ -25,6 +26,19 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
     private lateinit var database: GestionProDatabase
     private val dao get() = database.gestionProDao()
 
+    private suspend fun createTestBankAccount(id: String, timestamp: String): String {
+        dao.createBankAccount(BankAccountEntity(
+            id = id,
+            bankName = "Banco de prueba",
+            accountName = "Cuenta $id",
+            currency = "DOP",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        return id
+    }
+
     @Before
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(
@@ -42,6 +56,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
     @Test
     fun discountedDeliverySaleTracksCashAndTransferCollectionsAndInventoryAtomically() = runBlocking {
         val createdAt = now()
+        val bankAccountId = createTestBankAccount("bank-pos-mixed-payments", createdAt)
         dao.createCustomerWithOpeningBalance(
             CustomerEntity(id = "customer-1", name = "Cliente de prueba", createdAt = createdAt)
         )
@@ -70,7 +85,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
 
         dao.createSaleWithInitialPayment(
             sale = sale, lines = listOf(line), initialPaymentCents = 7_000L,
-            paidAt = createdAt, paymentMethod = "Transferencia"
+            paidAt = createdAt, paymentMethod = "Transferencia", bankAccountId = bankAccountId
         )
 
         val cashResult = dao.registerPayment(
@@ -81,7 +96,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
 
         val transferResult = dao.registerPayment(
             saleId = sale.id, amountCents = 8_000L, paidAt = now(),
-            note = "Cobro combinado", paymentMethod = "Transferencia"
+            note = "Cobro combinado", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         )
         assertTrue(transferResult is PaymentValidation.Accepted)
 
@@ -109,6 +124,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
     @Test
     fun retryingTheSameSaleIdempotencyKeyDoesNotDuplicateSalePaymentOrStockMovement() = runBlocking {
         val createdAt = now()
+        val bankAccountId = createTestBankAccount("bank-pos-idempotency-conflict", createdAt)
         dao.createCustomerWithOpeningBalance(
             CustomerEntity(id = "customer-idem", name = "Cliente idempotente", createdAt = createdAt)
         )
@@ -236,7 +252,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
         val differentMethodRejected = runCatching {
             dao.createSaleWithInitialPaymentIdempotent(
                 idempotencyKey = sale.id, sale = sale, lines = listOf(line),
-                initialPaymentCents = 1_000L, paidAt = createdAt, paymentMethod = "Transferencia"
+                initialPaymentCents = 1_000L, paidAt = createdAt, paymentMethod = "Transferencia",
+                bankAccountId = bankAccountId
             )
         }.isFailure
 
