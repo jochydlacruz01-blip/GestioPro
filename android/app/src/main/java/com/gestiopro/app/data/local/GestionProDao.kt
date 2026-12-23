@@ -1355,10 +1355,28 @@ abstract class GestionProDao {
         check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
             "No se pudo anular el gasto."
         }
+        // Reverse only an explicitly account-linked bank movement. Older expenses
+        // remain unassigned because their original bank account cannot be inferred.
+        val bankMovement = bankAccountMovementByReference("EXPENSE", expenseId, "EXPENSE")
+        if (bankMovement != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "expense-reversal:$expenseId",
+                    bankAccountId = bankMovement.bankAccountId,
+                    movementType = "EXPENSE_REVERSAL",
+                    referenceType = "EXPENSE_REVERSAL",
+                    referenceId = expenseId,
+                    amountCents = -bankMovement.amountCents,
+                    occurredAt = voidedAt,
+                    createdAt = voidedAt,
+                    reversalOfMovementId = bankMovement.id
+                )
+            )
+        }
     }
 
     @Transaction
-    open suspend fun recordExpense(expense: ExpenseEntity) {
+    open suspend fun recordExpense(expense: ExpenseEntity, bankAccountId: String? = null) {
         require(expense.category.isNotBlank()) { "Selecciona una categoría para el gasto." }
         require(expense.description.isNotBlank()) { "Describe el gasto." }
         require(expense.amountCents > 0L) { "El gasto debe ser mayor que cero." }
@@ -1381,7 +1399,35 @@ abstract class GestionProDao {
             return
         }
         requireOpenPeriod(expense.occurredAt)
+        if (normalized.paymentMethod == "Transferencia") {
+            require(!bankAccountId.isNullOrBlank()) {
+                "Selecciona la cuenta bancaria desde la que se pagó el gasto."
+            }
+        } else {
+            require(bankAccountId == null) {
+                "Solo los gastos pagados por transferencia deben asociarse a una cuenta bancaria."
+            }
+        }
+        if (bankAccountId != null) {
+            val account = bankAccountById(bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+            require(account.active) { "No se pueden registrar gastos en una cuenta bancaria inactiva." }
+        }
         insertExpense(normalized)
+        if (bankAccountId != null) {
+            recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "expense:" + normalized.id,
+                    bankAccountId = bankAccountId,
+                    movementType = "EXPENSE",
+                    referenceType = "EXPENSE",
+                    referenceId = normalized.id,
+                    amountCents = -normalized.amountCents,
+                    occurredAt = normalized.occurredAt,
+                    createdAt = normalized.createdAt
+                )
+            )
+        }
     }
 
     @Query("""
