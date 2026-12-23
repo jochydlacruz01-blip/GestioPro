@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.BankAccountMovementEntity
 import com.gestiopro.app.data.local.CashBankTransferEntity
+import com.gestiopro.app.data.local.ExpenseEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -226,6 +227,47 @@ class BankAccountLedgerInstrumentedTest {
             val saved = dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59")
             assertEquals(2, saved.size)
             assertEquals(0L, saved.sumOf { it.amountCents })
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun bankPaidExpenseUpdatesSelectedAccountAndVoidAppendsExactReversal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val account = account("Banco", "Cuenta de gastos", "DOP", now)
+            dao.createBankAccount(account)
+            val expense = ExpenseEntity(
+                id = "expense-bank-ledger-test",
+                category = "Transporte",
+                description = "Pago de prueba",
+                amountCents = 42000L,
+                occurredAt = now,
+                paymentMethod = "Transferencia",
+                note = "",
+                createdAt = now
+            )
+            dao.recordExpense(expense, account.id)
+            val afterExpense = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                .single { it.accountId == account.id }
+            assertEquals(-42000L, afterExpense.availableCents)
+
+            val voidedAt = LocalDateTime.now().plusMinutes(1).toString()
+            dao.voidExpense(expense.id, "Registro de prueba anulado", voidedAt)
+            val afterVoid = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                .single { it.accountId == account.id }
+            assertEquals(0L, afterVoid.availableCents)
+            val movements = dao.bankAccountMovementsBefore(account.id, "9999-12-31T23:59:59")
+            assertEquals(2, movements.size)
+            assertEquals(-42000L, movements.first { it.movementType == "EXPENSE" }.amountCents)
+            assertEquals(42000L, movements.first { it.movementType == "EXPENSE_REVERSAL" }.amountCents)
         } finally {
             database.close()
         }
