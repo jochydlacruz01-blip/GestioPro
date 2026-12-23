@@ -12,6 +12,15 @@ on:
       - "android/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: "versionCode confirmado para esta publicación (debe superar el último de Play Console)"
+        required: true
+        type: number
+      version_name:
+        description: "Versión comercial visible (por ejemplo 1.0.0)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -167,6 +176,47 @@ jobs:
             done <<< "$load_segments"
           done
           echo "All packaged native libraries pass 16 KB ELF LOAD alignment."
+      - name: Prepare protected Play production signing
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/playstore-production'
+        env:
+          PLAYSTORE_KEYSTORE_BASE64: ${{ secrets.PLAYSTORE_KEYSTORE_BASE64 }}
+          PLAYSTORE_KEYSTORE_PASSWORD: ${{ secrets.PLAYSTORE_KEYSTORE_PASSWORD }}
+          PLAYSTORE_KEY_ALIAS: ${{ secrets.PLAYSTORE_KEY_ALIAS }}
+          PLAYSTORE_KEY_PASSWORD: ${{ secrets.PLAYSTORE_KEY_PASSWORD }}
+          PLAYSTORE_VERSION_CODE: ${{ inputs.version_code }}
+          PLAYSTORE_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          for name in PLAYSTORE_KEYSTORE_BASE64 PLAYSTORE_KEYSTORE_PASSWORD PLAYSTORE_KEY_ALIAS PLAYSTORE_KEY_PASSWORD PLAYSTORE_VERSION_CODE PLAYSTORE_VERSION_NAME; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Falta el secreto o parámetro protegido $name. No se generará un AAB de publicación sin firma."
+              exit 1
+            fi
+          done
+          case "$PLAYSTORE_VERSION_CODE" in
+            ''|*[!0-9]*) echo "::error::versionCode debe ser un entero positivo."; exit 1 ;;
+          esac
+          if [ "$PLAYSTORE_VERSION_CODE" -le 0 ]; then
+            echo "::error::versionCode debe ser mayor que cero."
+            exit 1
+          fi
+          key_dir="$RUNNER_TEMP/primordiasyn-play-signing"
+          install -d -m 700 "$key_dir"
+          key_file="$key_dir/upload-key.jks"
+          printf '%s' "$PLAYSTORE_KEYSTORE_BASE64" | base64 --decode > "$key_file"
+          chmod 600 "$key_file"
+          test -s "$key_file"
+          keytool -list -keystore "$key_file" -storepass "$PLAYSTORE_KEYSTORE_PASSWORD" -alias "$PLAYSTORE_KEY_ALIAS" >/dev/null
+          {
+            echo "PLAYSTORE_KEYSTORE_PATH=$key_file"
+            echo "PLAYSTORE_STORE_PASSWORD=$PLAYSTORE_KEYSTORE_PASSWORD"
+            echo "PLAYSTORE_KEY_ALIAS=$PLAYSTORE_KEY_ALIAS"
+            echo "PLAYSTORE_KEY_PASSWORD=$PLAYSTORE_KEY_PASSWORD"
+            echo "PLAYSTORE_VERSION_CODE=$PLAYSTORE_VERSION_CODE"
+            echo "PLAYSTORE_VERSION_NAME=$PLAYSTORE_VERSION_NAME"
+            echo "REQUIRE_PLAYSTORE_SIGNING=true"
+          } >> "$GITHUB_ENV"
+          echo "Clave de carga de producción preparada en RUNNER_TEMP; no se copia al repositorio ni al artefacto."
       - name: Build unsigned release AAB and run release lint
         working-directory: android
         run: gradle :app:lintRelease :app:bundleRelease
@@ -245,10 +295,34 @@ jobs:
           fi
           echo "Bundletool validation passed and AAB requests PAGE_ALIGNMENT_16K."
       - name: Upload unsigned release AAB for review only
+        if: github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/playstore-production'
         uses: actions/upload-artifact@v4
         with:
           name: primordiasyn-unsigned-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify signed Play production AAB
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/playstore-production'
+        working-directory: android
+        run: |
+          set -euo pipefail
+          aab="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$aab"
+          jarsigner -verify "$aab"
+          keytool -printcert -jarfile "$aab" > "$RUNNER_TEMP/primordiasyn-upload-certificate.txt"
+          grep -q 'Signer' "$RUNNER_TEMP/primordiasyn-upload-certificate.txt"
+          sha256sum "$aab" | tee "$RUNNER_TEMP/primordiasyn-signed-aab.sha256"
+          echo "AAB firmado verificado. El certificado y el hash quedan disponibles como evidencia de CI."
+      - name: Upload signed Play production AAB and signing evidence
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/playstore-production'
+        uses: actions/upload-artifact@v4
+        with:
+          name: primordiasyn-signed-release-aab
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            ${{ runner.temp }}/primordiasyn-upload-certificate.txt
+            ${{ runner.temp }}/primordiasyn-signed-aab.sha256
           if-no-files-found: error
           retention-days: 14
       - name: Upload signed debug APK for internal testing
