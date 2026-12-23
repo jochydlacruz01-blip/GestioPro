@@ -119,8 +119,9 @@ fun BankTransferAccountsSettings() {
                 }
             }.getOrDefault(emptyList())
             withContext(Dispatchers.IO) {
+                val workingAccounts = current.toMutableList()
                 legacy.forEach { candidate ->
-                    val exact = current.any {
+                    val exact = workingAccounts.any {
                         it.bankName.equals(candidate.bankName, true) &&
                             it.accountName.equals(candidate.accountName, true) &&
                             it.accountNumber == candidate.accountNumber &&
@@ -129,7 +130,7 @@ fun BankTransferAccountsSettings() {
                     if (!exact) {
                         // Preserve an existing ledger account and its balance when its
                         // identity matches uniquely; never guess if more than one candidate exists.
-                        val legacyMatches = current.filter {
+                        val legacyMatches = workingAccounts.filter {
                             it.bankName.equals(candidate.bankName, true) &&
                                 it.accountName.equals(candidate.accountName, true) &&
                                 it.currency == candidate.currency &&
@@ -143,8 +144,13 @@ fun BankTransferAccountsSettings() {
                                     candidate.accountNumber, candidate.accountType,
                                     candidate.currency, LocalDateTime.now().toString()
                                 )
+                                val index = workingAccounts.indexOfFirst { it.id == existing.id }
+                                if (index >= 0) workingAccounts[index] = candidate.copy(id = existing.id, createdAt = existing.createdAt)
                             }
-                            0 -> runCatching { dao.createBankAccount(candidate) }
+                            0 -> runCatching {
+                                dao.createBankAccount(candidate)
+                                workingAccounts.add(candidate)
+                            }
                             else -> Unit // ambiguous legacy accounts remain untouched
                         }
                     }
