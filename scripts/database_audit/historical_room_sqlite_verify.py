@@ -41,7 +41,10 @@ def migration_sql(a,b):
     m=re.search(pat,DB_SOURCE,re.S)
     if not m: raise RuntimeError(f"Migration Kotlin block {a}->{b} not found")
     block=m.group(1); sql=[]
-    rx=r'db\.execSQL\("""(.*?)"""\)|db\.execSQL\("([^"]*)"\)'
+    # Room migrations commonly call execSQL on a triple-quoted Kotlin
+    # string followed by .trimIndent(); accept that suffix so the table DDL
+    # is not skipped and later index statements are not misordered.
+    rx=r'db\.execSQL\("""(.*?)"""\s*(?:\.trimIndent\(\))?\)|db\.execSQL\("([^"]*)"\)'
     for q in re.finditer(rx,block,re.S):
         raw=q.group(1) if q.group(1) is not None else q.group(2)
         if q.group(2) is not None: raw=bytes(raw,"utf-8").decode("unicode_escape")
