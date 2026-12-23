@@ -120,13 +120,34 @@ fun BankTransferAccountsSettings() {
             }.getOrDefault(emptyList())
             withContext(Dispatchers.IO) {
                 legacy.forEach { candidate ->
-                    val duplicate = current.any {
+                    val exact = current.any {
                         it.bankName.equals(candidate.bankName, true) &&
                             it.accountName.equals(candidate.accountName, true) &&
                             it.accountNumber == candidate.accountNumber &&
                             it.currency == candidate.currency
                     }
-                    if (!duplicate) runCatching { dao.createBankAccount(candidate) }
+                    if (!exact) {
+                        // Preserve an existing ledger account and its balance when its
+                        // identity matches uniquely; never guess if more than one candidate exists.
+                        val legacyMatches = current.filter {
+                            it.bankName.equals(candidate.bankName, true) &&
+                                it.accountName.equals(candidate.accountName, true) &&
+                                it.currency == candidate.currency &&
+                                it.accountNumber.isBlank()
+                        }
+                        when (legacyMatches.size) {
+                            1 -> runCatching {
+                                val existing = legacyMatches.single()
+                                dao.updateBankAccount(
+                                    existing.id, candidate.bankName, candidate.accountName,
+                                    candidate.accountNumber, candidate.accountType,
+                                    candidate.currency, LocalDateTime.now().toString()
+                                )
+                            }
+                            0 -> runCatching { dao.createBankAccount(candidate) }
+                            else -> Unit // ambiguous legacy accounts remain untouched
+                        }
+                    }
                 }
             }
             check(prefs.edit().putBoolean("room_import_complete", true).commit()) {
