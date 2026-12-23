@@ -3282,6 +3282,12 @@ LIMIT :limit OFFSET :offset
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            val existingMovement = bankAccountMovementByReference(
+                "SALE_REFUND", returnId, "SALE_REFUND"
+            )
+            require(existingMovement?.bankAccountId == bankAccountId) {
+                "El reembolso ya está vinculado a otra cuenta bancaria."
+            }
             return
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
@@ -3366,6 +3372,12 @@ LIMIT :limit OFFSET :offset
         if (refund.refundStatus == "completed") {
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
+            }
+            val existingMovement = bankAccountMovementByReference(
+                "PURCHASE_REFUND", returnId, "PURCHASE_REFUND"
+            )
+            require(existingMovement?.bankAccountId == bankAccountId) {
+                "El reembolso ya está vinculado a otra cuenta bancaria."
             }
             return
         }
