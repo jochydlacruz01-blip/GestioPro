@@ -68,8 +68,34 @@ class BankAccountLedgerInstrumentedTest {
             }
             assertTrue("Una cuenta no puede ser origen y destino a la vez.", sameAccount.isFailure)
 
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankAccountId = dopA.id,
+                    businessDate = LocalDateTime.now().toLocalDate().toString(),
+                    amountCents = 100000L,
+                    note = "Apertura A",
+                    createdAt = now
+                )
+            )
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankAccountId = dopB.id,
+                    businessDate = LocalDateTime.now().toLocalDate().toString(),
+                    amountCents = 200000L,
+                    note = "Apertura B",
+                    createdAt = now
+                )
+            )
             val bankTransfer = transfer("BANK_TO_BANK", now, source = dopA.id, destination = dopB.id)
             dao.recordBankAccountTransfer(bankTransfer, "DOP")
+            val accountBalances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            val balanceA = accountBalances.single { it.accountId == dopA.id }
+            val balanceB = accountBalances.single { it.accountId == dopB.id }
+            assertEquals(87500L, balanceA.availableCents)
+            assertEquals(212500L, balanceB.availableCents)
+            assertEquals(300000L, balanceA.availableCents + balanceB.availableCents)
             val saved = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
             assertEquals(1, saved.size)
             assertEquals(dopA.id, saved.single().sourceBankAccountId)
