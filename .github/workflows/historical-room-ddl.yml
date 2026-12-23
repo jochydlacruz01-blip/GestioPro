@@ -56,7 +56,9 @@ jobs:
           while read -r version sha; do
             echo "::group::Room compiler export v${version} @ ${sha}"
             git fetch origin "${sha}"
-            git checkout --detach "${sha}"
+            worktree="/tmp/room-audit/worktree-v${version}"
+            git worktree add --detach "${worktree}" "${sha}"
+            cd "${worktree}"
             python3 - "${version}" <<'PY'
           from pathlib import Path
           import sys
@@ -77,6 +79,8 @@ jobs:
             test -s "${schema}"
             cp "${schema}" "/tmp/room-audit/input/v${version}.json"
             echo "Room schema export OK: v${version}"
+            cd "$GITHUB_WORKSPACE"
+            git worktree remove --force "${worktree}"
             echo "::endgroup::"
           done <<'VERSIONS'
           8 204befcdf33d87da0a9ee4bb7bc2fa8bc3f93799
