@@ -2261,7 +2261,7 @@
       },
       {
         "tableName": "bank_accounts",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `bankName` TEXT NOT NULL, `accountName` TEXT NOT NULL, `accountNumber` TEXT NOT NULL DEFAULT '', `accountType` TEXT NOT NULL DEFAULT 'Ahorro', `currency` TEXT NOT NULL, `active` INTEGER NOT NULL DEFAULT 1, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `bankName` TEXT NOT NULL, `accountName` TEXT NOT NULL, `accountNumber` TEXT NOT NULL DEFAULT '', `accountType` TEXT NOT NULL DEFAULT 'Sin especificar', `currency` TEXT NOT NULL, `active` INTEGER NOT NULL DEFAULT 1, `createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -2293,7 +2293,7 @@
             "columnName": "accountType",
             "affinity": "TEXT",
             "notNull": true,
-            "defaultValue": "'Ahorro'"
+            "defaultValue": "'Sin especificar'"
           },
           {
             "fieldPath": "currency",
