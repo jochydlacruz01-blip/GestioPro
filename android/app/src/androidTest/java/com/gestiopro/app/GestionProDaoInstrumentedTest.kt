@@ -4838,7 +4838,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(37, cursor.getInt(0))
+                assertEquals(38, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
@@ -8173,7 +8173,7 @@ class GestionProDaoInstrumentedTest {
 
             val migrations = GestionProDatabase.registeredMigrations()
                 .associateBy { it.startVersion to it.endVersion }
-            for (version in 26 until 37) {
+            for (version in 26 until 38) {
                 val migration = migrations[version to (version + 1)]
                     ?: throw AssertionError("Falta migración $version a ${version + 1}")
                 migration.migrate(migrated)
@@ -8327,7 +8327,7 @@ class GestionProDaoInstrumentedTest {
 
             val migrations = GestionProDatabase.registeredMigrations()
                 .associateBy { it.startVersion to it.endVersion }
-            for (version in 28 until 37) {
+            for (version in 28 until 38) {
                 val migration = migrations[version to (version + 1)]
                     ?: throw AssertionError("Falta migración $version a ${version + 1}")
                 migration.migrate(migrated)
@@ -8415,7 +8415,7 @@ class GestionProDaoInstrumentedTest {
             emptyList(),
             FrameworkSQLiteOpenHelperFactory()
         )
-        val databaseName = "migration-28-37-${java.util.UUID.randomUUID()}.db"
+        val databaseName = "migration-28-38-${java.util.UUID.randomUUID()}.db"
         val migrated = helper.createDatabase(databaseName, 28)
         try {
             val migrations = GestionProDatabase.registeredMigrations()
