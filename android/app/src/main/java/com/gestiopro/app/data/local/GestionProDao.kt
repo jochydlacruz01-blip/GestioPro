@@ -352,6 +352,19 @@ abstract class GestionProDao {
                 ), '0001-01-01T00:00:00')
                   AND transfer.occurredAt < :endExclusive
                   AND (transfer.sourceBankAccountId = account.id OR transfer.destinationBankAccountId = account.id)
+            ), 0) + COALESCE((
+                SELECT SUM(movement.amountCents)
+                FROM bank_account_movements movement
+                WHERE movement.bankAccountId = account.id
+                  AND movement.occurredAt >= COALESCE((
+                    SELECT opening.businessDate || 'T00:00:00'
+                    FROM bank_account_opening_balances opening
+                    WHERE opening.bankAccountId = account.id
+                      AND opening.businessDate < :endExclusive
+                    ORDER BY opening.businessDate DESC, opening.createdAt DESC
+                    LIMIT 1
+                  ), '0001-01-01T00:00:00')
+                  AND movement.occurredAt < :endExclusive
             ), 0) AS availableCents
         FROM bank_accounts account
         ORDER BY account.currency, account.bankName COLLATE NOCASE, account.accountName COLLATE NOCASE
@@ -1395,6 +1408,14 @@ abstract class GestionProDao {
         if (existing != null) {
             require(existing == normalized) {
                 "La referencia del gasto ya existe con datos diferentes."
+            }
+            val recordedMovement = bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+            require(
+                if (bankAccountId == null) recordedMovement == null
+                else recordedMovement?.bankAccountId == bankAccountId &&
+                    recordedMovement.amountCents == -normalized.amountCents
+            ) {
+                "El gasto ya existe vinculado a otra cuenta bancaria o sin la vinculación solicitada."
             }
             return
         }
