@@ -2093,7 +2093,8 @@ abstract class GestionProDao {
                    CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN transfer.amountCents ELSE 0 END,
                    0, 'registrado'
             FROM cash_bank_transfers transfer
-            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+            WHERE transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_CASH')
+              AND transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
         )
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
