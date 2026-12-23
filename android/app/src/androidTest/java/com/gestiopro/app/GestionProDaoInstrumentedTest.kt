@@ -8603,9 +8603,21 @@ class GestionProDaoInstrumentedTest {
             externalReference = "service-ledger-payment-1", paymentMethod = "Efectivo"
         )
         assertTrue(first is PaymentValidation.Accepted)
+        val serviceBankAccount = com.gestiopro.app.data.local.BankAccountEntity(
+            id = "service-ledger-bank-account",
+            bankName = "Banco de prueba",
+            accountName = "Cuenta de servicios",
+            currency = "DOP",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        )
+        dao.createBankAccount(serviceBankAccount)
         val second = dao.registerServicePayment(
             charge.id, 7_000L, timestamp, "Pago final",
-            externalReference = "service-ledger-payment-2", paymentMethod = "Transferencia"
+            externalReference = "service-ledger-payment-2",
+            paymentMethod = "Transferencia",
+            bankAccountId = serviceBankAccount.id
         )
         assertTrue(second is PaymentValidation.Accepted)
         assertEquals("paid", dao.serviceChargeById(charge.id)?.status)
