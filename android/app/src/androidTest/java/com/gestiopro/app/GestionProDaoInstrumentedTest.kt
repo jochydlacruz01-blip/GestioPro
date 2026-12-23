@@ -38,6 +38,8 @@ class GestionProDaoInstrumentedTest {
             id = id,
             bankName = "Banco de prueba",
             accountName = "Cuenta $id",
+            accountNumber = "TEST" + id.filter { it.isLetterOrDigit() }.take(12).padEnd(4, '0'),
+            accountType = "Ahorro",
             currency = "DOP",
             active = true,
             createdAt = timestamp,
@@ -62,8 +64,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(38, migrations.size)
-        for (version in 1 until 39) {
+        assertEquals(39, migrations.size)
+        for (version in 1 until 40) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -8716,6 +8718,8 @@ class GestionProDaoInstrumentedTest {
             id = "service-ledger-bank-account",
             bankName = "Banco de prueba",
             accountName = "Cuenta de servicios",
+            accountNumber = "TESTSERVICE123",
+            accountType = "Corriente",
             currency = "DOP",
             active = true,
             createdAt = timestamp,
