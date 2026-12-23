@@ -59,7 +59,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v37 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v38 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -67,6 +67,58 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             } finally {
                 instrumentation.targetContext.deleteDatabase(databaseName)
             }
+        }
+    }
+
+    @Test
+    fun migrationThirtySevenToThirtyEightPreservesLegacyTransfersAsUnassigned() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v37-bank-transfer-preservation-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 37)
+        legacy.execSQL("""
+            INSERT INTO cash_bank_transfers(id, direction, amountCents, occurredAt, note, createdAt)
+            VALUES('legacy-bank-transfer', 'CASH_TO_BANK', 12500,
+                '2026-12-20T10:00:00', 'Movimiento histórico sin cuenta asignada',
+                '2026-12-20T10:00:00')
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName,
+                38,
+                true,
+                *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("""
+                    SELECT direction, amountCents, sourceBankAccountId, destinationBankAccountId
+                    FROM cash_bank_transfers WHERE id = 'legacy-bank-transfer'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("CASH_TO_BANK", cursor.getString(0))
+                    assertEquals(12500L, cursor.getLong(1))
+                    assertTrue(cursor.isNull(2))
+                    assertTrue(cursor.isNull(3))
+                }
+                migrated.query("SELECT COUNT(*) FROM bank_accounts").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(0, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue("Los movimientos históricos sin cuenta no deben producir referencias rotas.", !cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
         }
     }
 
@@ -178,7 +230,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v37.", 37, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v38.", 38, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
