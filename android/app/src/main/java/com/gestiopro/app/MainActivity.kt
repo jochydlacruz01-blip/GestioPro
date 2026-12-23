@@ -7854,17 +7854,28 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
 @Composable
 private fun BankAccountsLedgerSettings(
     accounts: List<BankAccountEntity>,
+    balances: List<BankAccountBalanceRow>,
     create: suspend (BankAccountEntity) -> Unit,
-    deactivate: suspend (String) -> Unit
+    deactivate: suspend (String) -> Unit,
+    recordOpeningBalance: suspend (BankAccountOpeningBalanceEntity) -> Unit
 ) {
     var bankName by rememberSaveable { mutableStateOf("") }
     var accountName by rememberSaveable { mutableStateOf("") }
+    var openingAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openingDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var openingAmount by rememberSaveable { mutableStateOf("") }
+    var openingNote by rememberSaveable { mutableStateOf("") }
     var currency by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
     var currencyMenu by remember { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(accounts) {
+        if (accounts.none { it.id == openingAccountId }) {
+            openingAccountId = accounts.firstOrNull()?.id
+        }
+    }
 
     CollapsibleEditorCard(
         "Cuentas bancarias",
@@ -7948,6 +7959,56 @@ private fun BankAccountsLedgerSettings(
                     ) { Text("Desactivar", color = Gold) }
                 }
             }
+            Text("SALDOS POR CUENTA", color = Blue, fontWeight = FontWeight.Bold)
+            balances.forEach { balance ->
+                val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
+                PanelCard(
+                    "${balance.bankName} · ${balance.accountName}",
+                    "Saldo vinculado: ${balance.currency} $formatted" +
+                        (balance.openingBusinessDate?.let { "\nApertura: $it" } ?: "\nSin saldo inicial propio")
+                )
+            }
+            Text(
+                "Este saldo considera las aperturas y transferencias internas asignadas a cada cuenta. Los cobros, pagos y reembolsos aún no se distribuyen por cuenta; se mantienen sin asignar hasta completar esa integración.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+            Text("REGISTRAR SALDO INICIAL DE UNA CUENTA", color = Blue, fontWeight = FontWeight.Bold)
+            BankAccountPicker("Cuenta", accounts, openingAccountId, { openingAccountId = it })
+            Field("Fecha de apertura (AAAA-MM-DD)", openingDate, { openingDate = it.take(10) })
+            Field("Saldo inicial (${BusinessCurrency.symbol()})", openingAmount, { openingAmount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+            Field("Nota (opcional)", openingNote, { openingNote = it })
+            Button(
+                enabled = !busy && openingAccountId != null && openingDate.isNotBlank() && openingAmount.isNotBlank() &&
+                    runCatching { cents(openingAmount) >= 0L }.getOrDefault(false),
+                onClick = {
+                    val now = LocalDateTime.now().toString()
+                    val entry = BankAccountOpeningBalanceEntity(
+                        id = UUID.randomUUID().toString(),
+                        bankAccountId = openingAccountId!!,
+                        businessDate = openingDate,
+                        amountCents = cents(openingAmount),
+                        note = openingNote,
+                        createdAt = now
+                    )
+                    busy = true
+                    scope.launch {
+                        try {
+                            recordOpeningBalance(entry)
+                            openingAmount = ""
+                            openingNote = ""
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text("Guardar saldo inicial", fontWeight = FontWeight.Bold) }
         }
     }
 }
