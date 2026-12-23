@@ -170,6 +170,9 @@ class BankAccountLedgerInstrumentedTest {
             assertTrue("Una cuenta inactiva no debe recibir nuevos movimientos.", result.isFailure)
             assertTrue(dao.activeBankAccounts().isEmpty())
             assertNotNull(dao.bankAccountById(account.id))
+            val historicalBalance = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(1, historicalBalance.size)
+            assertEquals(false, historicalBalance.single().active)
         } finally {
             database.close()
         }
