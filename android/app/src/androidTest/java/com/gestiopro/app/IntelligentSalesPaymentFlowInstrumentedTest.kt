@@ -213,6 +213,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
     @Test
     fun reusingSaleIdempotencyKeyWithDifferentInitialPaymentIsRejected() = runBlocking {
         val createdAt = now()
+        val bankAccountId = createTestBankAccount("bank-pos-payment-conflict", createdAt)
         dao.createCustomerWithOpeningBalance(
             CustomerEntity(id = "customer-payment-conflict", name = "Cliente pago", createdAt = createdAt)
         )
