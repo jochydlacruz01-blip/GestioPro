@@ -187,7 +187,70 @@ data class DashboardSummary(
 )
 
 @Dao
+
 abstract class GestionProDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertBankAccountMovement(movement: BankAccountMovementEntity)
+
+    @Query("SELECT * FROM bank_account_movements WHERE id = :movementId LIMIT 1")
+    abstract suspend fun bankAccountMovementById(movementId: String): BankAccountMovementEntity?
+
+    @Query("SELECT * FROM bank_account_movements WHERE bankAccountId = :accountId AND occurredAt < :endExclusive ORDER BY occurredAt, createdAt, id")
+    abstract suspend fun bankAccountMovementsBefore(accountId: String, endExclusive: String): List<BankAccountMovementEntity>
+
+    @Query("SELECT * FROM bank_account_movements WHERE referenceType = :referenceType AND referenceId = :referenceId AND movementType = :movementType LIMIT 1")
+    abstract suspend fun bankAccountMovementByReference(
+        referenceType: String, referenceId: String, movementType: String
+    ): BankAccountMovementEntity?
+
+    /**
+     * Persists an explicitly account-linked movement. Callers must invoke this
+     * inside the same @Transaction as the originating financial operation.
+     * Legacy operations are intentionally not backfilled because their account is unknown.
+     */
+    @Transaction
+    open suspend fun recordBankAccountMovement(movement: BankAccountMovementEntity) {
+        require(movement.id.isNotBlank() && movement.bankAccountId.isNotBlank()) {
+            "El identificador del movimiento y la cuenta bancaria son obligatorios."
+        }
+        require(movement.movementType.isNotBlank() && movement.referenceType.isNotBlank() &&
+            movement.referenceId.isNotBlank()) { "La referencia del movimiento bancario es obligatoria." }
+        require(movement.amountCents != 0L) { "El importe del movimiento bancario no puede ser cero." }
+        require(movement.occurredAt.isNotBlank() && movement.createdAt.isNotBlank()) {
+            "Las fechas del movimiento bancario son obligatorias."
+        }
+        val account = bankAccountById(movement.bankAccountId)
+            ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+        require(account.active) { "No se pueden registrar movimientos en una cuenta inactiva." }
+        val existing = bankAccountMovementByReference(
+            movement.referenceType, movement.referenceId, movement.movementType
+        )
+        if (existing != null) {
+            require(existing.bankAccountId == movement.bankAccountId &&
+                existing.amountCents == movement.amountCents &&
+                existing.occurredAt == movement.occurredAt &&
+                existing.reversalOfMovementId == movement.reversalOfMovementId) {
+                "La referencia bancaria ya existe con datos diferentes."
+            }
+            return
+        }
+        if (movement.reversalOfMovementId != null) {
+            val original = bankAccountMovementById(movement.reversalOfMovementId)
+                ?: throw IllegalArgumentException("No existe el movimiento bancario original que se desea revertir.")
+            require(original.reversalOfMovementId == null) {
+                "No se permite revertir una reversión bancaria."
+            }
+            require(original.bankAccountId == movement.bankAccountId &&
+                original.amountCents == -movement.amountCents) {
+                "La reversión debe compensar exactamente el movimiento original en la misma cuenta."
+            }
+            require(movement.occurredAt >= original.occurredAt) {
+                "La reversión no puede tener fecha anterior al movimiento original."
+            }
+        }
+        insertBankAccountMovement(movement)
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankAccount(account: BankAccountEntity)
 
