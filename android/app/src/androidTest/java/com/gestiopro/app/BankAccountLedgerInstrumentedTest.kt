@@ -484,6 +484,8 @@ class BankAccountLedgerInstrumentedTest {
             id = UUID.randomUUID().toString(),
             bankName = bank,
             accountName = name,
+            accountNumber = "TEST" + UUID.randomUUID().toString().take(8),
+            accountType = "Ahorro",
             currency = currency,
             active = true,
             createdAt = now,
