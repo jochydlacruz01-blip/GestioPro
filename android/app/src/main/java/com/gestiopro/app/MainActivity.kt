@@ -3560,17 +3560,47 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            CashBankTransferEditor { operationId, direction, amount, note ->
+                            BankAccountsLedgerSettings(
+                                accounts = bankAccounts,
+                                create = { account ->
+                                    withContext(Dispatchers.IO) { database.gestionProDao().createBankAccount(account) }
+                                    message = "Cuenta bancaria registrada."
+                                    refresh++
+                                },
+                                deactivate = { accountId ->
+                                    withContext(Dispatchers.IO) {
+                                        check(database.gestionProDao().deactivateBankAccount(accountId, LocalDateTime.now().toString()) == 1) {
+                                            "No se pudo desactivar la cuenta bancaria."
+                                        }
+                                    }
+                                    message = "Cuenta bancaria desactivada. Su historial se conserva."
+                                    refresh++
+                                }
+                            )
+                        }
+                        item {
+                            CashBankTransferEditor(accounts = bankAccounts) { operationId, direction, amount, note, sourceAccountId, destinationAccountId ->
                                 val occurredAt = LocalDateTime.now().toString()
                                 withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordCashBankTransfer(
-                                        CashBankTransferEntity(operationId, direction, cents(amount), occurredAt, note, occurredAt)
+                                    database.gestionProDao().recordBankAccountTransfer(
+                                        CashBankTransferEntity(
+                                            id = operationId,
+                                            direction = direction,
+                                            amountCents = cents(amount),
+                                            occurredAt = occurredAt,
+                                            note = note,
+                                            createdAt = occurredAt,
+                                            sourceBankAccountId = sourceAccountId,
+                                            destinationBankAccountId = destinationAccountId
+                                        ),
+                                        BusinessCurrency.code
                                     )
                                 }
-                                message = if (direction == "CASH_TO_BANK")
-                                    "Depósito registrado. Se redujo caja y aumentó banco por el mismo importe."
-                                else
-                                    "Retiro registrado. Se redujo banco y aumentó caja por el mismo importe."
+                                message = when (direction) {
+                                    "CASH_TO_BANK" -> "Depósito registrado en la cuenta bancaria seleccionada."
+                                    "BANK_TO_CASH" -> "Retiro registrado desde la cuenta bancaria seleccionada."
+                                    else -> "Transferencia entre cuentas bancarias registrada."
+                                }
                                 refresh++
                             }
                         }
