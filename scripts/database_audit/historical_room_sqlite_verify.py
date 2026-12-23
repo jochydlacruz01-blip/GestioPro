@@ -97,15 +97,15 @@ def verify_schema_matches_room(db, expected):
         expected_columns={f["columnName"] for f in entity["fields"]}
         if actual_columns != expected_columns:
             differences["columns"][table]={"missing":sorted(expected_columns-actual_columns),"extra":sorted(actual_columns-expected_columns)}
-        actual_indices={r[1] for r in db.execute(f'PRAGMA index_list("{table}")')}
+        actual_indices={r[1] for r in db.execute("PRAGMA index_list('%s')" % table) if r[3] != "pk"}
         expected_indices={i["name"] for i in entity.get("indices",[])}
         if actual_indices != expected_indices:
             differences["indices"][table]={"missing":sorted(expected_indices-actual_indices),"extra":sorted(actual_indices-expected_indices)}
-        actual_fks=sorted((r[2],r[3],r[4],r[5].upper(),r[6].upper()) for r in db.execute(f'PRAGMA foreign_key_list("{table}")'))
+        actual_fks=sorted((r[2],r[3],r[4],r[5].upper().replace("_"," "),r[6].upper().replace("_"," ")) for r in db.execute("PRAGMA foreign_key_list('%s')" % table))
         expected_fks=[]
         for fk in entity.get("foreignKeys",[]):
             for source,target in zip(fk["columnNames"],fk["referencedColumns"]):
-                expected_fks.append((fk["referencedTable"],source,target,fk["onUpdate"].upper(),fk["onDelete"].upper()))
+                expected_fks.append((fk["referencedTable"],source,target,fk["onUpdate"].upper().replace("_"," "),fk["onDelete"].upper().replace("_"," ")))
         if actual_fks != sorted(expected_fks):
             differences["foreignKeys"][table]={"expected":sorted(expected_fks),"actual":actual_fks}
     return differences
