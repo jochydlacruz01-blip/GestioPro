@@ -322,6 +322,7 @@ private fun GestionProApp(
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
+    var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
@@ -921,10 +922,15 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                dao.cashOpeningBalancesPage(10, 0) to dao.bankOpeningBalancesPage(10, 0)
+                Triple(
+                    dao.cashOpeningBalancesPage(10, 0),
+                    dao.bankOpeningBalancesPage(10, 0),
+                    dao.activeBankAccounts()
+                )
             }
             cashOpeningHistory = loadedOpeningHistory.first
             bankOpeningHistory = loadedOpeningHistory.second
+            bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
