@@ -6,9 +6,9 @@ Esta sección sustituye los estados anteriores de la cabecera. El resto del docu
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - Rama única autorizada para publicación: `playstore-production`, SHA `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`; no modificada.
-- Candidata: `integration/primordiasyn-release-candidate`, HEAD `14baf13773670a5d5dd0588525148d7b475ce946`.
+- Candidata: `integration/primordiasyn-release-candidate`, HEAD `5477ba425e625014bb85ed0fd33dfcfd6c00c7c0`.
 - PR #11: `integration/primordiasyn-release-candidate` → `playstore-production`; abierto, draft, no mergeado.
-- Delta actual: 729 commits ahead, 0 behind; 86 archivos diferentes.
+- Delta actual: 760 commits ahead, 0 behind; 80 archivos diferentes (comparación directa con `playstore-production`).
 - `main` permanece intacta en `12cbfc82119ca545769122f833145b43fcbe8c70`.
 - `develop` y `enterprise-development` están excluidas y no se incorporan.
 - Se crearon puntos de recuperación antes de cambios de CI, perfil/factura y aislamiento de pruebas: `backup/primordiasyn-candidate-98897ad`, `backup/primordiasyn-candidate-05ec515`, `backup/primordiasyn-candidate-d1169b0`, `backup/primordiasyn-candidate-2874d82` y `backup/primordiasyn-candidate-14baf137`.
@@ -21,12 +21,12 @@ Esta sección sustituye los estados anteriores de la cabecera. El resto del docu
 | `feature/cash-bank-deposits` | YA INCORPORADA | Entidad, migración 36→37, DAO, UI y pruebas ya existen en candidata; no copiar sus commits divergentes. |
 | `feature/bank-transfer-accounts` | YA INCORPORADA | 0 commits exclusivos respecto a candidata. |
 | `feature/primordiasyn-settings-center` | YA INCORPORADA | 0 commits exclusivos respecto a candidata. |
-| `ui/complete-visual-pass` | YA INCORPORADA | Agenda adaptativa, campos, FlowRow y cuentas de transferencia están presentes; no reimportar. |
+| `ui/complete-visual-pass` | YA INCORPORADA / PR #10 CERRADO | Agenda adaptativa, campos, FlowRow y cuentas de transferencia están presentes; no reimportar ni duplicar. |
 | `ui/final-redesign-audit` | YA INCORPORADA | Mejoras de diálogos, formularios, sidebar y selectores ya están presentes en versión posterior. |
 | `fix/abono-inicial-ui` | YA INCORPORADA | Texto de abono inicial está presente con padding y espaciado mejorados. |
 | `fix/six-audit-findings` | YA INCORPORADA | 0 commits exclusivos respecto a candidata. |
-| `firebase/demo-hardening` | PENDIENTE / no integrar a Release | Mejora funciones Demo y trial, pero añade gate de licencia Firebase en arranque Android, App Check/configuración Google Services y workflow de despliegue; requiere flavors Demo/Release y pruebas de producto. |
-| `android-native` | RECHAZAR | Divergente/obsoleta: 6 ahead, 2215 behind; no copiar. |
+| `firebase/demo-hardening` | PR #8 CERRADO / fuera de Release | Firebase Demo fue retirado por completo de la candidata; el gate Demo no forma parte de la licencia Play Billing. |
+| `android-native` | PR #1 CERRADO / RECHAZAR | Divergente y obsoleta; su arquitectura no debe copiarse sobre la candidata. |
 | `release/playstore-readiness` | YA INCORPORADA | Idéntica a `playstore-production`. |
 | `release/playstore-readiness-full` | DUPLICADA | Repite el delta de `ui/complete-visual-pass`. |
 | `develop` / `enterprise-development` | EXCLUIDAS | No pertenecen al flujo de PrimordiaSyn. |
@@ -37,30 +37,24 @@ Esta sección sustituye los estados anteriores de la cabecera. El resto del docu
 - Se detectó que algunas pruebas instrumentadas podían borrar preferencias reales o restaurar respaldos sobre la base de datos instalada. Se aislaron contexto, Room, archivos, preferencias, WorkManager y caché; las pruebas que usan Room en memoria ya no cierran la instancia global de la aplicación.
 - El editor de transferencias caja↔banco registra movimientos internos sin afectar ventas, compras, gastos o utilidad. Las pruebas instrumentadas verifican saldos y neutralidad de reportes. Sin embargo, `CashBankTransferEntity` no guarda ID de cuenta bancaria; las operaciones no están conciliadas por cuenta individual. Selección de banco por operación, pagos mixtos por cuenta y conciliación individual siguen pendientes.
 - El reporte de movimientos tiene una prueba que exige una sola fila por venta y que el abono inicial no aparezca como cobro duplicado. Otra prueba verifica descuento, delivery, cobros mixtos y stock; delivery se incluye en la factura y no aumenta el costo bruto del inventario.
-- Room candidata es v37. La cadena de migraciones está registrada consecutivamente desde 1→2 hasta 36→37. La evidencia instrumentada más reciente cubre el fixture Room 28→37 y algunas tablas/índices nuevos; no demuestra aún pruebas con datos representativos desde cada versión 1–27 ni validación exhaustiva de todas las columnas/índices y relaciones.
-- Respaldo/restauración cubre cifrado, fotos, perfil y comprobaciones SQLite/FK; falta un ciclo exhaustivo de restauración cifrada con todos los tipos de datos y fixtures históricos.
-- Firebase Demo sigue visible desde el centro de configuración y sus dependencias están en el módulo Android general. `activateDemoLicense` en el código base usa App Check no obligatorio. No se ha demostrado aislamiento del AAB Release. No eliminar dependencias a ciegas ni desplegar Demo.
+- Room candidata es v37 y la cadena 1→2 a 36→37 está registrada. Se recuperó el snapshot generado 37.json (33 entidades; identityHash `7f39209e309b1968e9cbc5337803e98a`) desde el artefacto CI; existe prueba instrumentada secuencial 28→37 que valida datos, tablas, índices e `integrity_check`. Aún falta `MigrationTestHelper.runMigrationsAndValidate` contra el snapshot 37 y backup/restore cifrado sobre una base migrada con movimientos financieros.
+- Respaldo/restauración cubre cifrado, fotos, perfil y comprobaciones SQLite/FK; falta un ciclo exhaustivo sobre fixtures históricos y una base migrada 28→37 con movimientos financieros, reversos y datos de varias cuentas.
+- Firebase Demo fue retirado del árbol de la candidata: se eliminaron pantallas, gate de licencia, autenticador Google exclusivo de Demo, Google Services, dependencias Firebase de Android y workflow de despliegue. CI verificó que Release excluye los SDKs Demo. Se conserva `firebase-admin` únicamente en backend para validar la identidad Firebase usada por el contrato de Billing; no implica que Billing esté desplegado.
 - El backend Play Billing tiene contratos, validación de tokens y RTDN, y pruebas PostgreSQL; no hay integración Android `BillingClient` conectada a la UI ni backend desplegado/credenciales de producción. No anunciar trial, compra, restauración, renovación ni licencias operativas.
-- Defectos que aún requieren QA funcional/manual en dispositivo: flujo de venta de producto creado por receta/producción después de editar precio y su reflejo en caja; semántica final del indicador de disponibilidad/salud de inventario; conciliación por cuentas bancarias individuales; auditoría completa de proveedores/fechas de vencimiento. No se declara cerrada ninguna incidencia sin prueba correspondiente.
+- QA funcional/manual aún pendiente: confirmar en dispositivo el reflejo en caja de una venta de producto de receta/producción después de editar su precio; verificar visualmente el indicador de disponibilidad corregido por PR #18; conciliación bancaria por cuenta individual; auditoría completa de proveedores/fechas de vencimiento. La prueba automatizada de regresión de caja de PR #17 y CI de PR #18 pasan, pero no sustituyen estas comprobaciones físicas.
 
-## CI y artefactos — actualizado 22 dic 2026
+## CI y artefactos — HEAD actual `5477ba425e625014bb85ed0fd33dfcfd6c00c7c0`
 
-Validación completa del HEAD `3c682336f1ddadb2a03c2d328248975747ee7fa9`:
-
-- Android Push run `50973416091`: SUCCESS.
-- Android Pull Request run `50973425393`: SUCCESS.
-- En ambos runs terminaron SUCCESS los jobs `android-build`, `android-instrumented-tests` y `android-16kb-runtime-tests`.
-- Android Build ejecutó unit tests, compilación de instrumentadas, exportación/verificación Room, Android Lint, inventario de dependencias, APK Debug QA, ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del manifiesto y Bundletool con alineación PAGE_ALIGNMENT_16K.
-- Los emuladores instrumentados Android 16 y Android 15 con páginas de 16 KB terminaron SUCCESS. No se reportan fallos de infraestructura en estos dos runs.
-- Backend Billing PR run `50973425286`: SUCCESS.
-- Firebase Demo PR run `50973425381`: SUCCESS; pruebas únicamente, sin despliegue.
-- Artefactos del Android PR run: `primordiasyn-unsigned-release-aab` (23,263,550 bytes), `primordiasyn-release-dependency-inventory`, Room schemas, unit-test reports, instrumentación Android 16, runtime Android 15 16 KB y APK Debug QA. Los artefactos expiran el 23 dic 2026.
-- El AAB de revisión fue validado por Bundletool y 16 KB, pero es **unsigned / review-only**. No existe AAB Release firmado con la clave propia de PrimordiaSyn.
+- Android PR run `51210996963`: SUCCESS. `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15 / páginas 16 KB) terminaron SUCCESS.
+- Billing Backend PR run `51210996869`: SUCCESS (`backend-unit-and-postgres-tests`).
+- `Publish resolved Gradle dependency graph` y `commit-room-schemas` aparecen como SKIPPED en este evento; no se contabilizan como ejecutados.
+- La compilación valida unit tests, instrumentadas, lint, auditoría de dependencias Release, APK QA, AAB Release sin firma, manifiesto y alineación 16 KB mediante Bundletool.
+- El AAB generado por CI es **unsigned / review-only**. No existe AAB Release firmado con la clave propia de PrimordiaSyn.
 - `applicationId` Release: `com.gestiopro.app`; Debug conserva sufijo `.sandbox`; `minSdk 26`, `targetSdk 36`, `versionName 0.1.0`. Falta fijar versionCode/versionName comerciales y configurar firma Release propia.
 
 ## Estado de publicación
 
-**NO APTO PARA PUBLICACIÓN.** CI Android y Backend/Demo están verdes para el HEAD citado, pero no equivalen a aprobación integral de Release. Siguen pendientes separación efectiva Firebase Demo/Release, migración/restauración histórica exhaustiva, QA funcional de caja/inventario/proveedores, conciliación bancaria individual, Billing de extremo a extremo si se decide ofrecer suscripciones, firma propia y AAB firmado, privacidad/Data Safety y ficha Play Console. No fusionar PR #11. `playstore-production` y `main` permanecen sin cambios.
+**NO APTO PARA PUBLICACIÓN.** CI Android y Billing Backend están verdes para el HEAD actual, pero la compra/licencia todavía no funciona de extremo a extremo: `BillingClient` no está conectado a la UI y el backend no está desplegado/configurado. Siguen pendientes las pruebas finales de migración/restauración, QA física de caja/inventario/proveedores, conciliación bancaria individual, firma propia y AAB firmado, privacidad/Data Safety y ficha Play Console. PR #11 debe permanecer draft y sin merge. `playstore-production` y `main` siguen intactas.
 
 # Auditoría integral de integración — PrimordiaSyn
 
