@@ -424,15 +424,62 @@ data class BankOpeningBalanceEntity(
     val createdAt: String
 )
 
-@Entity(tableName = "cash_bank_transfers", indices = [Index("occurredAt")])
+@Entity(
+    tableName = "bank_accounts",
+    indices = [Index("active"), Index("currency")]
+)
+data class BankAccountEntity(
+    @PrimaryKey val id: String,
+    val bankName: String,
+    val accountName: String,
+    /** ISO currency code; balances from different currencies are never combined. */
+    val currency: String,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+@Entity(
+    tableName = "bank_account_opening_balances",
+    foreignKeys = [ForeignKey(
+        entity = BankAccountEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["bankAccountId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index(value = ["bankAccountId", "businessDate", "createdAt"])]
+)
+data class BankAccountOpeningBalanceEntity(
+    @PrimaryKey val id: String,
+    val bankAccountId: String,
+    val businessDate: String,
+    val amountCents: Long,
+    val note: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "cash_bank_transfers",
+    foreignKeys = [
+        ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["sourceBankAccountId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["destinationBankAccountId"], onDelete = ForeignKey.RESTRICT)
+    ],
+    indices = [
+        Index("occurredAt"),
+        Index("sourceBankAccountId"),
+        Index("destinationBankAccountId")
+    ]
+)
 data class CashBankTransferEntity(
     @PrimaryKey val id: String,
-    /** CASH_TO_BANK moves cash into the bank; BANK_TO_CASH moves bank funds into cash. */
+    /** CASH_TO_BANK, BANK_TO_CASH or BANK_TO_BANK. Null account IDs are retained only for legacy movements. */
     val direction: String,
     val amountCents: Long,
     val occurredAt: String,
     val note: String,
-    val createdAt: String
+    val createdAt: String,
+    val sourceBankAccountId: String? = null,
+    val destinationBankAccountId: String? = null
 )
 
 @Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
