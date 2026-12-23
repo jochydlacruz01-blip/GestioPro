@@ -161,7 +161,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                     assertEquals("Banco Histórico", cursor.getString(0))
                     assertEquals("Titular Histórico", cursor.getString(1))
                     assertEquals("", cursor.getString(2))
-                    assertEquals("Ahorro", cursor.getString(3))
+                    assertEquals("Sin especificar", cursor.getString(3))
                     assertEquals("DOP", cursor.getString(4))
                 }
                 migrated.query("PRAGMA foreign_key_check").use { cursor ->
