@@ -1,0 +1,94 @@
+package com.gestiopro.app
+
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.gestiopro.app.data.local.DatabaseTransfer
+import com.gestiopro.app.data.local.GestionProDatabase
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DatabaseTransferSchemaBoundaryInstrumentedTest {
+
+    @Test
+    fun rejectsSchemaImmediatelyBelowMinimumWithoutTouchingSourceFile() {
+        assertUnsupportedSchemaRejected(23)
+    }
+
+    @Test
+    fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
+        assertUnsupportedSchemaRejected(40)
+    }
+
+    @Test
+    fun acceptsCompleteCurrentVersionThirtyNineDatabase() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "backup-schema-v39-${java.util.UUID.randomUUID()}.db"
+        val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .build()
+        val file = context.getDatabasePath(name)
+        try {
+            database.openHelper.writableDatabase
+            database.close()
+            assertTrue("La base v39 de Room debe existir.", file.isFile)
+            DatabaseTransfer.validate(file)
+            val check = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+            try {
+                assertEquals(39, check.version)
+                check.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+            } finally {
+                check.close()
+            }
+        } finally {
+            runCatching { database.close() }
+            context.deleteDatabase(name)
+        }
+    }
+
+    private fun assertUnsupportedSchemaRejected(version: Int) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File(context.cacheDir, "unsupported-schema-v$version-${java.util.UUID.randomUUID()}.db")
+        val database = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            database.version = version
+            database.execSQL("CREATE TABLE boundary_probe(id INTEGER PRIMARY KEY, value TEXT NOT NULL)")
+            database.close()
+
+            var failure: IllegalStateException? = null
+            try {
+                DatabaseTransfer.validate(file)
+            } catch (error: IllegalStateException) {
+                failure = error
+            }
+            assertTrue("El esquema v$version debe rechazarse explícitamente.", failure != null)
+            assertTrue(
+                "El error debe identificar el intervalo admitido.",
+                failure!!.message.orEmpty().contains("24 a 39")
+            )
+
+            val unchanged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+            try {
+                assertEquals("La validación no debe modificar user_version.", version, unchanged.version)
+                unchanged.rawQuery("SELECT COUNT(*) FROM boundary_probe", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(0, cursor.getInt(0))
+                }
+            } finally {
+                unchanged.close()
+            }
+        } finally {
+            runCatching { database.close() }
+            file.delete()
+        }
+    }
+}

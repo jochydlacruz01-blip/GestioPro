@@ -56,6 +56,6 @@ No debe existir un bloqueo que impida recuperar los datos locales o crear un res
 
 ## Estado comprobado del repositorio
 
-La rama Android de publicación utiliza el identificador `com.gestiopro.app`, `minSdk 26` y `targetSdk 36`. La configuración actual no contiene un flujo de facturación/licencias implementado ni un backend de validación. Por tanto, no debe anunciarse todavía que la prueba de 30 días o las licencias ya funcionan.
+La rama Android de publicación utiliza el identificador `com.gestiopro.app`, `minSdk 26` y `targetSdk 36`. El repositorio contiene un transporte Android aislado (`PlayBillingGateway`) para consultar el producto, iniciar el flujo de compra con un `offerToken` vigente y consultar suscripciones existentes; también contiene un autenticador Google Credential Manager/Firebase aislado. Ninguno está conectado a la interfaz principal. No existe todavía endpoint backend desplegado ni reconciliación autoritativa, y el cliente no concede licencias ni reconoce compras. Por tanto, no debe anunciarse todavía que la prueba de 30 días, la compra/restauración integral o las licencias ya funcionan.
 
 La APK Debug no es el artefacto de publicación. La publicación requiere un AAB Release firmado, validación en Play Console y pruebas de compra en el track correspondiente.

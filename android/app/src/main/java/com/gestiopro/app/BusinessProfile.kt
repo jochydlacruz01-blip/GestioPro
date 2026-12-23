@@ -42,10 +42,14 @@ data class BusinessProfile(
     val email: String = "",
     val taxId: String = "",
     val currencyCode: String = "DOP",
-    val productionModuleEnabled: Boolean = false
+    val productionModuleEnabled: Boolean = false,
+    val defaultSaleEntryMode: String = "CATALOG",
+    val defaultPurchaseEntryMode: String = "MANUAL"
 ) {
     fun save(context: Context) {
         require(currencyCode in setOf("DOP", "USD")) { "Selecciona una moneda válida." }
+        require(defaultSaleEntryMode in setOf("CATALOG", "BARCODE")) { "Selecciona una modalidad de venta válida." }
+        require(defaultPurchaseEntryMode in setOf("MANUAL", "BARCODE")) { "Selecciona una modalidad de compra válida." }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
             .putString("businessName", businessName.trim())
             .putString("ownerName", ownerName.trim())
@@ -56,6 +60,8 @@ data class BusinessProfile(
             .putString("taxId", taxId.trim())
             .putString("currencyCode", currencyCode)
             .putBoolean("productionModuleEnabled", productionModuleEnabled)
+            .putString("defaultSaleEntryMode", defaultSaleEntryMode)
+            .putString("defaultPurchaseEntryMode", defaultPurchaseEntryMode)
 
             .commit()
             .also { check(it) { "No se pudieron guardar los datos del negocio." } }
@@ -78,6 +84,8 @@ data class BusinessProfile(
                 .put("taxId", profile.taxId)
                 .put("currencyCode", profile.currencyCode)
                 .put("productionModuleEnabled", profile.productionModuleEnabled)
+                .put("defaultSaleEntryMode", profile.defaultSaleEntryMode)
+                .put("defaultPurchaseEntryMode", profile.defaultPurchaseEntryMode)
                 .toString()
                 .also { require(it.length <= 32_768) { "Los datos del negocio superan el tamaño permitido para el respaldo." } }
         }
@@ -94,7 +102,9 @@ data class BusinessProfile(
                 email = json.optString("email"),
                 taxId = json.optString("taxId"),
                 currencyCode = json.optString("currencyCode", "DOP").takeIf { it in setOf("DOP", "USD") } ?: "DOP",
-                productionModuleEnabled = json.optBoolean("productionModuleEnabled", false)
+                productionModuleEnabled = json.optBoolean("productionModuleEnabled", false),
+                defaultSaleEntryMode = json.optString("defaultSaleEntryMode", "CATALOG").takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
+                defaultPurchaseEntryMode = json.optString("defaultPurchaseEntryMode", "MANUAL").takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
             )
             listOf(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId)
                 .forEach { require(it.length <= 2_048) { "Un dato del negocio supera el tamaño permitido." } }
@@ -121,7 +131,9 @@ data class BusinessProfile(
                 email = preferences.getString("email", "").orEmpty(),
                 taxId = preferences.getString("taxId", "").orEmpty(),
                 currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { it in setOf("DOP", "USD") } ?: "DOP",
-                productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false)
+                productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false),
+                defaultSaleEntryMode = preferences.getString("defaultSaleEntryMode", "CATALOG").orEmpty().takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
+                defaultPurchaseEntryMode = preferences.getString("defaultPurchaseEntryMode", "MANUAL").orEmpty().takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
             )
         }
     }
@@ -129,15 +141,14 @@ data class BusinessProfile(
 
 @Composable
 fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boolean = true, onSave: (BusinessProfile) -> Unit) {
-    var businessName by remember(profile) { mutableStateOf(profile.businessName) }
-    var ownerName by remember(profile) { mutableStateOf(profile.ownerName) }
-    var phone by remember(profile) { mutableStateOf(profile.phone) }
-    var whatsapp by remember(profile) { mutableStateOf(profile.whatsapp) }
-    var address by remember(profile) { mutableStateOf(profile.address) }
-    var email by remember(profile) { mutableStateOf(profile.email) }
-    var taxId by remember(profile) { mutableStateOf(profile.taxId) }
-    var productionModuleEnabled by remember(profile) { mutableStateOf(profile.productionModuleEnabled) }
-    var currencyCode by remember(profile) { mutableStateOf(profile.currencyCode) }
+    var businessName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.businessName) }
+    var ownerName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.ownerName) }
+    var phone by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.phone) }
+    var whatsapp by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.whatsapp) }
+    var address by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.address) }
+    var email by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.email) }
+    var taxId by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.taxId) }
+    var currencyCode by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.currencyCode) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
 
     var validationError by remember { mutableStateOf<String?>(null) }
@@ -181,25 +192,30 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
             isError = validationError != null
         )
         OutlinedTextField(
-            ownerName, { ownerName = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Nombre del propietario (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            ownerName, { ownerName = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Propietario (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            phone, { phone = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Teléfono (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            phone, { phone = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Teléfono") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("WhatsApp con código de país (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            whatsapp, { whatsapp = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("WhatsApp") }, supportingText = { Text("Incluye el código de país.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            address, { address = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Dirección (Opcional)") }, modifier = Modifier.fillMaxWidth())
+            address, { address = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Dirección") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
-            email, { email = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Correo electrónico (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            email, { email = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Correo electrónico") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
-            taxId, { taxId = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("RNC / identificación fiscal (Opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            taxId, { taxId = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("RNC / identificación fiscal (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         androidx.compose.material3.Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF07172F)),
-            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.72f)),
-            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 7.dp)
+            shape = RoundedCornerShape(19.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.82f)),
+            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 9.dp)
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color(0xFF15506A), Color(0xFF142849), Color(0xFF201B46))))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("MONEDA DEL NEGOCIO", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleMedium)
                 Text("Se aplicará a precios, ventas, compras, caja, saldos, reportes y recibos.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
                 Box {
@@ -232,37 +248,6 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 }
             }
         }
-        androidx.compose.material3.Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(19.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = Color(0xFF101A36)),
-            border = BorderStroke(1.dp, Color(0xFFB98CFF).copy(alpha = 0.82f)),
-            elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(Brush.linearGradient(listOf(Color(0xFF172B50), Color(0xFF101B38), Color(0xFF24183F))))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("MÓDULOS OPCIONALES", style = MaterialTheme.typography.titleMedium, color = Color(0xFFB98CFF))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Producción propia", color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Activa fabricación por lotes, recetas y consumo de ingredientes. Al desactivarla se oculta el módulo; los registros se conservan.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
-                    }
-                    androidx.compose.material3.Switch(checked = productionModuleEnabled, onCheckedChange = {
-                        productionModuleEnabled = it
-                        saveError = null
-                        saveSuccess = null
-                    })
-                }
-            }
-        }
         if (validationError != null) {
             Text(validationError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -279,7 +264,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 return@Button
             }
             try {
-                onSave(BusinessProfile(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = taxId.trim(), currencyCode = currencyCode, productionModuleEnabled = productionModuleEnabled))
+                onSave(profile.copy(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = taxId.trim(), currencyCode = currencyCode))
                 validationError = null
                 saveError = null
                 saveSuccess = "✓ Datos del negocio guardados correctamente."

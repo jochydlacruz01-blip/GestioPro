@@ -1,0 +1,56 @@
+name: PrimordiaSyn Billing Backend
+
+on:
+  push:
+    branches: [demo-estable]
+    paths:
+      - "backend/**"
+      - ".github/workflows/billing-backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/billing-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-unit-and-postgres-tests:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: primordiasyn_test
+          POSTGRES_PASSWORD: test_only_password
+          POSTGRES_DB: primordiasyn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U primordiasyn_test -d primordiasyn_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgres://primordiasyn_test:test_only_password@localhost:5432/primordiasyn_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev
+      - name: Check JavaScript syntax
+        run: npm run check
+      - name: Run unit and PostgreSQL integration tests
+        run: npm test
+      - name: Build hardened container image (no push)
+        run: docker build --pull -t primordiasyn-billing:ci .

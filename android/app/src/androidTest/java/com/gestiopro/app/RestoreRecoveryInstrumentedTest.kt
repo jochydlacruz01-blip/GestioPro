@@ -397,11 +397,35 @@ class RestoreRecoveryInstrumentedTest {
     fun fullBackupVerificationAndRestoreRoundTripsDatabaseProfileAndPhotos() = runBlocking {
         try {
             val database = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-            database.gestionProDao().insertCustomer(
+            val dao = database.gestionProDao()
+            val createdAt = java.time.LocalDateTime.now().toString()
+            dao.insertCustomer(
                 com.gestiopro.app.data.local.CustomerEntity(
                     id = "backup-original",
                     name = "Cliente guardado",
-                    createdAt = java.time.LocalDateTime.now().toString()
+                    createdAt = createdAt
+                )
+            )
+            val bankAccount = com.gestiopro.app.data.local.BankAccountEntity(
+                id = "backup-bank-account",
+                bankName = "Banco de respaldo",
+                accountName = "Cuenta de prueba",
+                currency = "DOP",
+                active = true,
+                createdAt = createdAt,
+                updatedAt = createdAt
+            )
+            dao.createBankAccount(bankAccount)
+            dao.recordBankAccountMovement(
+                com.gestiopro.app.data.local.BankAccountMovementEntity(
+                    id = "backup-bank-movement",
+                    bankAccountId = bankAccount.id,
+                    movementType = "SALE_PAYMENT",
+                    referenceType = "SALE_PAYMENT",
+                    referenceId = "backup-bank-reference",
+                    amountCents = 12_500L,
+                    occurredAt = createdAt,
+                    createdAt = createdAt
                 )
             )
 
@@ -447,8 +471,15 @@ class RestoreRecoveryInstrumentedTest {
             )
 
             val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
-            val restoredCustomers = restored.gestionProDao().allCustomers()
+            val restoredDao = restored.gestionProDao()
+            val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
+            assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
+            val restoredBankMovement = restoredDao.bankAccountMovementByReference(
+                "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
+            )
+            assertEquals("backup-bank-account", restoredBankMovement?.bankAccountId)
+            assertEquals(12_500L, restoredBankMovement?.amountCents)
             assertEquals("Negocio original", BusinessProfile.load(context).businessName)
             assertEquals("Propietario original", BusinessProfile.load(context).ownerName)
             assertEquals("photo-original", File(photoDirectory, photoName).readText())
@@ -503,6 +534,12 @@ class RestoreRecoveryInstrumentedTest {
                 legacySchema.execSQL(
                     "ALTER TABLE supplier_opening_balance_payments DROP COLUMN reversalOfPaymentId"
                 )
+                legacySchema.execSQL("DROP INDEX IF EXISTS index_sales_returns_refundCompletedAt")
+                legacySchema.execSQL("DROP INDEX IF EXISTS index_purchase_returns_refundCompletedAt")
+                legacySchema.execSQL("ALTER TABLE sales_returns DROP COLUMN refundCompletedAt")
+                legacySchema.execSQL("ALTER TABLE sales_returns DROP COLUMN refundStatus")
+                legacySchema.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundCompletedAt")
+                legacySchema.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundStatus")
                 legacySchema.execSQL("PRAGMA user_version = 24")
             } finally {
                 legacySchema.close()
@@ -570,6 +607,12 @@ class RestoreRecoveryInstrumentedTest {
             )
             try {
                 legacy.execSQL("DROP INDEX IF EXISTS index_products_supplierId")
+                legacy.execSQL("DROP INDEX IF EXISTS index_sales_returns_refundCompletedAt")
+                legacy.execSQL("DROP INDEX IF EXISTS index_purchase_returns_refundCompletedAt")
+                legacy.execSQL("ALTER TABLE sales_returns DROP COLUMN refundCompletedAt")
+                legacy.execSQL("ALTER TABLE sales_returns DROP COLUMN refundStatus")
+                legacy.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundCompletedAt")
+                legacy.execSQL("ALTER TABLE purchase_returns DROP COLUMN refundStatus")
                 legacy.execSQL("PRAGMA user_version = 25")
                 // Reproduce the exact legacy Room identity hash observed in the user's
                 // failing backup, not the current v26 hash inherited from the snapshot.
@@ -598,7 +641,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(28, cursor.getInt(0))
+                    assertEquals(39, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()
@@ -809,9 +852,9 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE purchase_lines (id TEXT PRIMARY KEY)",
                 "CREATE TABLE supplier_payments (id TEXT PRIMARY KEY)",
                 "CREATE TABLE stock_movements (id TEXT PRIMARY KEY)",
-                "CREATE TABLE sales_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL)",
+                "CREATE TABLE sales_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL, refundStatus TEXT NOT NULL, refundCompletedAt TEXT)",
                 "CREATE TABLE sale_return_lines (id TEXT PRIMARY KEY)",
-                "CREATE TABLE purchase_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL)",
+                "CREATE TABLE purchase_returns (id TEXT PRIMARY KEY, paymentMethod TEXT NOT NULL, refundStatus TEXT NOT NULL, refundCompletedAt TEXT)",
                 "CREATE TABLE purchase_return_lines (id TEXT PRIMARY KEY)",
                 "CREATE TABLE period_closings (id TEXT PRIMARY KEY, profitReliable INTEGER NOT NULL, grossProfitCents INTEGER NOT NULL, expensesTotalCents INTEGER NOT NULL, netCashFlowCents INTEGER NOT NULL, refundsTotalCents INTEGER NOT NULL)",
                 "CREATE TABLE expenses (id TEXT PRIMARY KEY, voidedAt TEXT, voidReason TEXT)",
@@ -820,18 +863,54 @@ class RestoreRecoveryInstrumentedTest {
                 "CREATE TABLE customer_opening_balance_payments (id TEXT PRIMARY KEY, customerId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE supplier_opening_balance_payments (id TEXT PRIMARY KEY, supplierId TEXT NOT NULL, amountCents INTEGER NOT NULL, paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT, paymentMethod TEXT NOT NULL, reversalOfPaymentId TEXT)",
                 "CREATE TABLE production_batches (id TEXT PRIMARY KEY, additionalCostCents INTEGER NOT NULL)",
-                "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)"
+                "CREATE TABLE production_consumptions (id TEXT PRIMARY KEY)",
+                "CREATE TABLE product_barcodes (id TEXT PRIMARY KEY)",
+                "CREATE TABLE services (id TEXT PRIMARY KEY, categoryId TEXT)",
+                "CREATE TABLE appointments (id TEXT PRIMARY KEY)",
+                "CREATE TABLE service_categories (id TEXT PRIMARY KEY)",
+                "CREATE TABLE service_charges (id TEXT PRIMARY KEY, appointmentId TEXT, serviceId TEXT, customerId TEXT, description TEXT, performedAt TEXT, amountCents INTEGER, costCents INTEGER, status TEXT, createdAt TEXT, updatedAt TEXT)",
+                "CREATE TABLE service_payments (id TEXT PRIMARY KEY, chargeId TEXT, amountCents INTEGER, paymentMethod TEXT, paidAt TEXT, note TEXT, externalReference TEXT, reversedAt TEXT, reversalReason TEXT)",
+                "CREATE TABLE sale_service_lines (id TEXT PRIMARY KEY, saleId TEXT, serviceId TEXT, description TEXT, quantityMilliUnits INTEGER, unitPriceCents INTEGER, lineTotalCents INTEGER, unitCostCents INTEGER, legacyChargeId TEXT)",
+                "CREATE TABLE business_notes (id TEXT PRIMARY KEY)",
+                "CREATE TABLE module_feature_settings (id TEXT PRIMARY KEY, agendaMode TEXT NOT NULL DEFAULT 'BOTH')"
             )
             tables.forEach(sqlite::execSQL)
             sqlite.execSQL("PRAGMA application_id = 1196707655")
-            sqlite.execSQL("PRAGMA user_version = 25")
+            sqlite.execSQL("PRAGMA user_version = 35")
         } finally {
             sqlite.close()
         }
 
         try {
-            // Schema 24 backups remain valid and are upgraded by the restore migration path.
+            // Current v35 backups must include Services, Agenda and the selected agenda mode.
             com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
+            val missingFeatureTable = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                missingFeatureTable.execSQL("DROP TABLE services")
+            } finally {
+                missingFeatureTable.close()
+            }
+            assertTrue(
+                "Un respaldo v29 sin el catálogo de servicios debe rechazarse.",
+                runCatching { com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot) }.isFailure
+            )
+            val restoreFeatureTable = android.database.sqlite.SQLiteDatabase.openDatabase(
+                snapshot.absolutePath,
+                null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            )
+            try {
+                restoreFeatureTable.execSQL("CREATE TABLE services (id TEXT PRIMARY KEY, categoryId TEXT)")
+            } finally {
+                restoreFeatureTable.close()
+            }
+            com.gestiopro.app.data.local.DatabaseTransfer.validate(snapshot)
+
+            // Schema 24 backups remain valid and are upgraded by the restore migration path.
             val versioned = android.database.sqlite.SQLiteDatabase.openDatabase(
                 snapshot.absolutePath,
                 null,
@@ -881,6 +960,144 @@ class RestoreRecoveryInstrumentedTest {
             )
         } finally {
             snapshot.delete()
+        }
+    }
+
+    @Test
+    fun interruptedRealSqlCipherSwapBeforeIncomingInstallRestoresPreviousDatabase() {
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val workspace = File(context.cacheDir, "real-sqlcipher-recovery-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val previous = File(workspace, "previous.db")
+        val replacement = File(workspace, "replacement.db")
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        try {
+            createSqlCipherRecoveryFixture(previous, key, listOf("customer-before"))
+            createSqlCipherRecoveryFixture(replacement, key, listOf("customer-after"))
+
+            previous.copyTo(databaseRollback, overwrite = true)
+            replacement.copyTo(incoming, overwrite = true)
+            restoreInProgress.writeText("database-old-moved-before-incoming-install")
+
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertTrue("La base anterior debe volver a su ruta original.", database.isFile)
+            assertFalse("La base entrante no debe quedar pendiente.", incoming.exists())
+            assertFalse("El marcador debe limpiarse.", restoreInProgress.exists())
+            assertSqlCipherRecoveryRows(database, key, listOf("customer-before"))
+            assertFalse("El rollback debe consumirse tras recuperar.", databaseRollback.exists())
+        } finally {
+            key.fill(0)
+            workspace.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedRealSqlCipherSwapAfterInstallWithoutCommitRollsBackDatabaseAndPhotos() {
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val workspace = File(context.cacheDir, "real-sqlcipher-recovery-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val previous = File(workspace, "previous.db")
+        val replacement = File(workspace, "replacement.db")
+        val restoreInProgress = File(databaseDirectory, "gestiopro-local.db.restore.in_progress")
+        try {
+            createSqlCipherRecoveryFixture(previous, key, listOf("ledger-before"))
+            createSqlCipherRecoveryFixture(replacement, key, listOf("ledger-after"))
+
+            previous.copyTo(databaseRollback, overwrite = true)
+            replacement.copyTo(database, overwrite = true)
+            photos.mkdirs()
+            File(photos, "new-photo.jpg").writeText("new-photo")
+            photoRollback.mkdirs()
+            File(photoRollback, "old-photo.jpg").writeText("old-photo")
+            restoreInProgress.writeText("new-database-installed-before-durable-commit")
+
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertSqlCipherRecoveryRows(database, key, listOf("ledger-before"))
+            assertEquals("old-photo", File(photos, "old-photo.jpg").readText())
+            assertFalse(File(photos, "new-photo.jpg").exists())
+            assertFalse(databaseRollback.exists())
+            assertFalse(photoRollback.exists())
+            assertFalse(restoreInProgress.exists())
+        } finally {
+            key.fill(0)
+            workspace.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun durableCommitAfterRealSqlCipherInstallKeepsReplacementDatabaseAndPhotos() {
+        val key = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
+        val workspace = File(context.cacheDir, "real-sqlcipher-recovery-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val previous = File(workspace, "previous.db")
+        val replacement = File(workspace, "replacement.db")
+        val restoreCommitted = File(databaseDirectory, "gestiopro-local.db.restore.committed")
+        try {
+            createSqlCipherRecoveryFixture(previous, key, listOf("ledger-before"))
+            createSqlCipherRecoveryFixture(replacement, key, listOf("ledger-after"))
+
+            previous.copyTo(databaseRollback, overwrite = true)
+            replacement.copyTo(database, overwrite = true)
+            photoRollback.mkdirs()
+            File(photoRollback, "old-photo.jpg").writeText("old-photo")
+            stagedPhotos.mkdirs()
+            File(stagedPhotos, "new-photo.jpg").writeText("new-photo")
+            restoreCommitted.writeText("durable-commit")
+
+            ProductPhotoSharing.recoverInterruptedRestore(context)
+
+            assertSqlCipherRecoveryRows(database, key, listOf("ledger-after"))
+            assertEquals("new-photo", File(photos, "new-photo.jpg").readText())
+            assertFalse(File(photos, "old-photo.jpg").exists())
+            assertFalse(databaseRollback.exists())
+            assertFalse(photoRollback.exists())
+            assertFalse(restoreCommitted.exists())
+        } finally {
+            key.fill(0)
+            workspace.deleteRecursively()
+        }
+    }
+
+    private fun createSqlCipherRecoveryFixture(file: File, key: ByteArray, values: List<String>) {
+        val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            file.absolutePath,
+            key,
+            null,
+            net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE or
+                net.zetetic.database.sqlcipher.SQLiteDatabase.CREATE_IF_NECESSARY,
+            null,
+            null
+        )
+        try {
+            db.execSQL("CREATE TABLE recovery_probe (value TEXT NOT NULL)")
+            values.forEach { value ->
+                db.execSQL("INSERT INTO recovery_probe(value) VALUES (?)", arrayOf(value))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun assertSqlCipherRecoveryRows(file: File, key: ByteArray, expected: List<String>) {
+        val db = net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+            file.absolutePath,
+            key,
+            null,
+            net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READONLY,
+            null,
+            null
+        )
+        try {
+            db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                assertTrue("SQLCipher debe devolver integrity_check.", cursor.moveToFirst())
+                assertEquals("ok", cursor.getString(0))
+            }
+            db.rawQuery("SELECT value FROM recovery_probe ORDER BY value", null).use { cursor ->
+                val actual = mutableListOf<String>()
+                while (cursor.moveToNext()) actual += cursor.getString(0)
+                assertEquals(expected, actual)
+            }
+        } finally {
+            db.close()
         }
     }
 

@@ -115,17 +115,23 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, 
         appendCsvLine("Efectivo disponible," + csvTextCell(report.cashOpeningBusinessDate ?: "NO CONFIGURADO") + "," + if (report.cashOpeningConfigured) amount(report.cashAvailableCents) else csvCell("NO CONFIGURADO"))
         appendCsvLine("Utilidad bruta estimada," + csvTextCell(month) + "," + if (profit.profitReliable) amount(profit.grossProfitCents) else csvCell("NO DISPONIBLE"))
         appendCsvLine("Resultado después de gastos registrados," + csvTextCell(month) + "," + if (profit.profitReliable) amount(calculateOperatingResultCents(profit.grossProfitCents, report.expensesCents)) else csvCell("NO DISPONIBLE"))
-        appendCsvLine("Saldo actual por cobrar,," + amount(report.receivablesCents))
-        appendCsvLine("Saldo actual por pagar,," + amount(report.payablesCents))
+        appendCsvLine("Saldo por cobrar al cierre del período," + csvTextCell(month) + "," + amount(report.receivablesCents))
+        appendCsvLine("Saldo por pagar al cierre del período," + csvTextCell(month) + "," + amount(report.payablesCents))
         appendCsvLine("Nota," + csvCell("Resultado después de gastos no incluye impuestos ni costos no registrados; utilidad no disponible si faltan costos históricos") + ",")
     }
 }
 
 /** CSV export for audited stock movements; quantities remain numeric cells. */
-fun inventoryMovementsCsv(rows: List<InventoryMovementReportRow>, currencyCode: String = "DOP"): String {
+fun inventoryMovementsCsv(
+    rows: List<InventoryMovementReportRow>,
+    currencyCode: String = "DOP",
+    includeHeader: Boolean = true
+): String {
     fun quantity(milliUnits: Long) = BigDecimal.valueOf(milliUnits, 3).stripTrailingZeros().toPlainString()
     return buildString {
-        appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (${currencyCode}),Costo posterior (${currencyCode})")
+        if (includeHeader) {
+            appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (${currencyCode}),Costo posterior (${currencyCode})")
+        }
         rows.forEach { row ->
             appendCsvLine(listOf(
                 row.createdAt, row.productName, row.sku, row.movementType, row.direction,

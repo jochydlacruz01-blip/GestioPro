@@ -29,10 +29,8 @@ fun forecastNextMonth(monthlySalesCents: List<Long>): SalesForecast? {
     val margin = maxOf(mean * 0.20, deviation)
 
     fun boundedLong(value: Double): Long {
-        require(value.isFinite() && value <= Long.MAX_VALUE.toDouble()) {
-            "La predicción supera el límite permitido."
-        }
-        return value.coerceAtLeast(0.0).toLong()
+        require(value.isFinite()) { "La predicción no es un número válido." }
+        return value.coerceIn(0.0, Long.MAX_VALUE.toDouble()).toLong()
     }
 
     return SalesForecast(
@@ -50,24 +48,45 @@ data class InventoryHealth(
     val healthyProducts: Int,
     val lowStockProducts: Int,
     val outOfStockProducts: Int,
+    val notEvaluatedProducts: Int,
     val healthyPercent: Int
 )
 
 /**
- * Counts low-stock and out-of-stock products separately. The percentage represents
- * products above their reorder point, not simply products with a positive balance.
+ * Keeps products without positive net demand in the selected demand window out of
+ * the "healthy" category. No sales history is not evidence that stock is sufficient.
+ * Out-of-stock products remain evaluated because zero stock is always actionable.
  */
 fun calculateInventoryHealth(
     activeProductCount: Int,
     lowStockProductCount: Int,
-    outOfStockProductCount: Int
+    outOfStockProductCount: Int,
+    notEvaluatedProductCount: Int = 0
 ): InventoryHealth {
     require(activeProductCount >= 0)
-    require(lowStockProductCount >= 0 && outOfStockProductCount >= 0)
-    require(lowStockProductCount + outOfStockProductCount <= activeProductCount)
-    val healthy = activeProductCount - lowStockProductCount - outOfStockProductCount
-    val percent = if (activeProductCount == 0) 0 else healthy * 100 / activeProductCount
-    return InventoryHealth(healthy, lowStockProductCount, outOfStockProductCount, percent)
+    require(lowStockProductCount >= 0 && outOfStockProductCount >= 0 && notEvaluatedProductCount >= 0)
+    require(
+        lowStockProductCount.toLong() + outOfStockProductCount.toLong() +
+            notEvaluatedProductCount.toLong() <= activeProductCount.toLong()
+    )
+    val evaluated = activeProductCount - notEvaluatedProductCount
+    val healthy = evaluated - lowStockProductCount - outOfStockProductCount
+    val percent = if (evaluated == 0) 0 else
+        (healthy.toLong() * 100L / evaluated.toLong()).toInt()
+    return InventoryHealth(
+        healthy, lowStockProductCount, outOfStockProductCount, notEvaluatedProductCount, percent
+    )
+}
+
+/**
+ * Percentage of active products that have a positive stock balance.
+ * Reorder-point health is reported separately and must not be used as availability.
+ */
+fun calculateInventoryAvailabilityPercent(activeProductCount: Int, inStockProductCount: Int): Int {
+    require(activeProductCount >= 0)
+    require(inStockProductCount >= 0 && inStockProductCount <= activeProductCount)
+    return if (activeProductCount == 0) 0 else
+        (inStockProductCount.toLong() * 100L / activeProductCount.toLong()).toInt()
 }
 
 data class ReplenishmentForecast(
@@ -98,8 +117,8 @@ fun isBelowReorderPoint(
         currentStockMilliUnits <= forecast.reorderPointMilliUnits
 }
 
-/** A product is out of stock only when its recorded balance is exactly zero. */
-fun isOutOfStock(currentStockMilliUnits: Long): Boolean = currentStockMilliUnits == 0L
+/** A product is unavailable when its recorded balance is zero or negative. */
+fun isOutOfStock(currentStockMilliUnits: Long): Boolean = currentStockMilliUnits <= 0L
 
 
 /**
@@ -118,30 +137,37 @@ fun forecastReplenishment(
     require(leadTimeDays in 1..365 && safetyStockDays in 0..365)
     require(planningHorizonDays in 1..365 && bufferPercent in 0..100)
 
-    val dailyDemand = java.math.BigDecimal.valueOf(soldLast90DaysMilliUnits)
-        .divide(java.math.BigDecimal.valueOf(90L), 12, java.math.RoundingMode.HALF_UP)
-    fun roundedUp(value: java.math.BigDecimal): Long =
-        value.setScale(0, java.math.RoundingMode.CEILING)
-            .min(java.math.BigDecimal.valueOf(Long.MAX_VALUE))
-            .longValueExact()
+    // Keep the 90-day rate as an exact rational value. Rounding the daily
+    // demand to a fixed decimal scale before applying ceil/floor can move an
+    // exact integer threshold by one unit for some valid sales histories.
+    val numerator = java.math.BigInteger.valueOf(soldLast90DaysMilliUnits)
+    val longMax = java.math.BigInteger.valueOf(Long.MAX_VALUE)
+    fun boundedLong(value: java.math.BigInteger): Long =
+        value.min(longMax).toLong()
+    fun ceilDivide(value: java.math.BigInteger, divisor: java.math.BigInteger): java.math.BigInteger {
+        if (value.signum() == 0) return java.math.BigInteger.ZERO
+        return value.add(divisor).subtract(java.math.BigInteger.ONE).divide(divisor)
+    }
 
     val reorderDays = leadTimeDays + safetyStockDays
     val targetDays = leadTimeDays + safetyStockDays + planningHorizonDays
-    val reorderPoint = roundedUp(dailyDemand.multiply(java.math.BigDecimal.valueOf(reorderDays.toLong())))
-    val target = roundedUp(
-        dailyDemand.multiply(java.math.BigDecimal.valueOf(targetDays.toLong()))
-            .multiply(java.math.BigDecimal.valueOf(100L + bufferPercent))
-            .divide(java.math.BigDecimal.valueOf(100L), 12, java.math.RoundingMode.HALF_UP)
-    )
+    val reorderPoint = boundedLong(ceilDivide(
+        numerator.multiply(java.math.BigInteger.valueOf(reorderDays.toLong())),
+        java.math.BigInteger.valueOf(90L)
+    ))
+    val target = boundedLong(ceilDivide(
+        numerator.multiply(java.math.BigInteger.valueOf(targetDays.toLong()))
+            .multiply(java.math.BigInteger.valueOf(100L + bufferPercent)),
+        java.math.BigInteger.valueOf(9_000L)
+    ))
     val suggested = if (currentStockMilliUnits <= reorderPoint) {
         (target - currentStockMilliUnits).coerceAtLeast(0L)
     } else 0L
-    val cover = if (dailyDemand.signum() == 0) null else {
-        java.math.BigDecimal.valueOf(currentStockMilliUnits)
-            .divide(dailyDemand, 0, java.math.RoundingMode.FLOOR)
-            .min(java.math.BigDecimal.valueOf(Long.MAX_VALUE))
-            .longValueExact()
-    }
+    val cover = if (soldLast90DaysMilliUnits == 0L) null else boundedLong(
+        java.math.BigInteger.valueOf(currentStockMilliUnits)
+            .multiply(java.math.BigInteger.valueOf(90L))
+            .divide(numerator)
+    )
     return ReplenishmentForecast(reorderPoint, target, suggested, cover)
 }
 

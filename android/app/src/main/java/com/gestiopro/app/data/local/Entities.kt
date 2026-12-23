@@ -233,6 +233,27 @@ data class SupplierOpeningBalancePaymentEntity(
     val reversalOfPaymentId: String? = null
 )
 
+/**
+ * Immutable audit record for every edit to a customer's or supplier's opening balance.
+ * Account type is CUSTOMER or SUPPLIER; accountId is intentionally retained even if
+ * the related account is later deactivated.
+ */
+@Entity(
+    tableName = "opening_balance_adjustments",
+    indices = [Index(value = ["accountType", "accountId", "changedAt"])]
+)
+data class OpeningBalanceAdjustmentEntity(
+    @PrimaryKey val id: String,
+    val accountType: String,
+    val accountId: String,
+    val previousAmountCents: Long,
+    val newAmountCents: Long,
+    val previousBusinessDate: String?,
+    val newBusinessDate: String?,
+    val reason: String,
+    val changedAt: String
+)
+
 @Entity(
     tableName = "stock_movements",
     foreignKeys = [ForeignKey(
@@ -267,7 +288,7 @@ data class StockMovementEntity(
         childColumns = ["saleId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("saleId"), Index("createdAt")]
+    indices = [Index("saleId"), Index("createdAt"), Index("refundCompletedAt")]
 )
 data class SaleReturnEntity(
     @PrimaryKey val id: String,
@@ -277,7 +298,9 @@ data class SaleReturnEntity(
     val settlement: String,
     val reason: String,
     val createdAt: String,
-    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar",
+    @ColumnInfo(defaultValue = "'not_applicable'") val refundStatus: String = if (settlement == "refund") "pending" else "not_applicable",
+    val refundCompletedAt: String? = null
 )
 
 @Entity(
@@ -315,7 +338,7 @@ data class SaleReturnLineEntity(
         childColumns = ["purchaseId"],
         onDelete = ForeignKey.RESTRICT
     )],
-    indices = [Index("purchaseId"), Index("createdAt")]
+    indices = [Index("purchaseId"), Index("createdAt"), Index("refundCompletedAt")]
 )
 data class PurchaseReturnEntity(
     @PrimaryKey val id: String,
@@ -325,7 +348,9 @@ data class PurchaseReturnEntity(
     val settlement: String,
     val reason: String,
     val createdAt: String,
-    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar"
+    @ColumnInfo(defaultValue = "'Sin clasificar'") val paymentMethod: String = "Sin clasificar",
+    @ColumnInfo(defaultValue = "'not_applicable'") val refundStatus: String = if (settlement == "refund") "pending" else "not_applicable",
+    val refundCompletedAt: String? = null
 )
 
 @Entity(
@@ -397,6 +422,101 @@ data class BankOpeningBalanceEntity(
     val amountCents: Long,
     val note: String,
     val createdAt: String
+)
+
+@Entity(
+    tableName = "bank_accounts",
+    indices = [Index("active"), Index("currency")]
+)
+data class BankAccountEntity(
+    @PrimaryKey val id: String,
+    val bankName: String,
+    val accountName: String,
+    /** ISO currency code; balances from different currencies are never combined. */
+    val currency: String,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+@Entity(
+    tableName = "bank_account_opening_balances",
+    foreignKeys = [ForeignKey(
+        entity = BankAccountEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["bankAccountId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index(value = ["bankAccountId", "businessDate"], unique = true)]
+)
+data class BankAccountOpeningBalanceEntity(
+    @PrimaryKey val id: String,
+    val bankAccountId: String,
+    val businessDate: String,
+    val amountCents: Long,
+    val note: String,
+    val createdAt: String
+)
+
+@Entity(
+    tableName = "cash_bank_transfers",
+    foreignKeys = [
+        ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["sourceBankAccountId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["destinationBankAccountId"], onDelete = ForeignKey.RESTRICT)
+    ],
+    indices = [
+        Index("occurredAt"),
+        Index("sourceBankAccountId"),
+        Index("destinationBankAccountId")
+    ]
+)
+data class CashBankTransferEntity(
+    @PrimaryKey val id: String,
+    /** CASH_TO_BANK, BANK_TO_CASH or BANK_TO_BANK. Null account IDs are retained only for legacy movements. */
+    val direction: String,
+    val amountCents: Long,
+    val occurredAt: String,
+    val note: String,
+    val createdAt: String,
+    val sourceBankAccountId: String? = null,
+    val destinationBankAccountId: String? = null
+)
+
+@Entity(
+    tableName = "bank_account_movements",
+    foreignKeys = [
+        ForeignKey(
+            entity = BankAccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bankAccountId"],
+            onDelete = ForeignKey.RESTRICT
+        ),
+        ForeignKey(
+            entity = BankAccountMovementEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["reversalOfMovementId"],
+            onDelete = ForeignKey.RESTRICT
+        )
+    ],
+    indices = [
+        Index("bankAccountId"),
+        Index("occurredAt"),
+        Index(value = ["referenceType", "referenceId", "movementType"], unique = true),
+        Index(value = ["reversalOfMovementId"], unique = true)
+    ]
+)
+data class BankAccountMovementEntity(
+    @PrimaryKey val id: String,
+    val bankAccountId: String,
+    /** Stable domain category, e.g. EXPENSE, CUSTOMER_PAYMENT, SUPPLIER_PAYMENT or REFUND. */
+    val movementType: String,
+    val referenceType: String,
+    val referenceId: String,
+    /** Signed cents: incoming is positive, outgoing is negative. */
+    val amountCents: Long,
+    val occurredAt: String,
+    val createdAt: String,
+    val reversalOfMovementId: String? = null
 )
 
 @Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
@@ -481,4 +601,174 @@ data class ProductBarcodeEntity(
     val barcode: String,
     val productId: String,
     val createdAt: String
+)
+
+
+
+/** Financial charge created only after a service is actually performed. */
+@Entity(
+    tableName = "service_charges",
+    foreignKeys = [
+        ForeignKey(entity = AppointmentEntity::class, parentColumns = ["id"], childColumns = ["appointmentId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.RESTRICT)
+    ],
+    indices = [Index(value = ["appointmentId"], unique = true), Index("customerId"), Index("performedAt"), Index("status")]
+)
+data class ServiceChargeEntity(
+    @PrimaryKey val id: String,
+    val appointmentId: String?,
+    val serviceId: String?,
+    val customerId: String?,
+    val description: String,
+    val performedAt: String,
+    val amountCents: Long,
+    /** Null means the historical cost is unknown, not zero. */
+    val costCents: Long?,
+    /** open, partially_paid, paid, voided */
+    val status: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** Payment history is retained; reversals mark rather than delete the original row. */
+@Entity(
+    tableName = "service_payments",
+    foreignKeys = [ForeignKey(entity = ServiceChargeEntity::class, parentColumns = ["id"], childColumns = ["chargeId"], onDelete = ForeignKey.RESTRICT)],
+    indices = [Index("chargeId"), Index("paidAt"), Index("reversedAt")]
+)
+data class ServicePaymentEntity(
+    @PrimaryKey val id: String,
+    val chargeId: String,
+    val amountCents: Long,
+    val paymentMethod: String,
+    val paidAt: String,
+    val note: String = "",
+    val externalReference: String? = null,
+    val reversedAt: String? = null,
+    val reversalReason: String? = null
+)
+
+/** A service line belongs to the same invoice as product lines and never references inventory. */
+@Entity(
+    tableName = "sale_service_lines",
+    foreignKeys = [
+        ForeignKey(
+            entity = SaleEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["saleId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = AppointmentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["appointmentId"],
+            onDelete = ForeignKey.RESTRICT
+        )
+    ],
+    indices = [
+        Index("saleId"),
+        Index("serviceId"),
+        Index(value = ["legacyChargeId"], unique = true),
+        Index(value = ["appointmentId"], unique = true)
+    ]
+)
+data class SaleServiceLineEntity(
+    @PrimaryKey val id: String,
+    val saleId: String,
+    /** Nullable so historical invoices survive service catalog archival/removal. */
+    val serviceId: String?,
+    val description: String,
+    val quantityMilliUnits: Long,
+    val unitPriceCents: Long,
+    val lineTotalCents: Long,
+    /** Null means the service cost was not known when the invoice was created. */
+    val unitCostCents: Long?,
+    /** Links a converted legacy charge exactly once; null for new sales. */
+    val legacyChargeId: String? = null,
+    /** Links a performed appointment to its single unified invoice service line. */
+    val appointmentId: String? = null
+)
+
+/** User-managed service categories; archived categories remain available to historical services. */
+@Entity(
+    tableName = "service_categories",
+    indices = [Index(value = ["name"], unique = true)]
+)
+data class ServiceCategoryEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    val description: String,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** Optional service catalog entry. Services never own or mutate physical stock. */
+@Entity(tableName = "services", indices = [Index("active"), Index("category"), Index("categoryId")])
+data class ServiceEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val category: String,
+    val description: String,
+    val priceCents: Long,
+    val estimatedCostCents: Long?,
+    val durationMinutes: Int,
+    @ColumnInfo(defaultValue = "1") val active: Boolean = true,
+    val createdAt: String,
+    val updatedAt: String,
+    val categoryId: String? = null
+)
+
+/** A booking is operational only; it does not create a sale or a payment. */
+@Entity(
+    tableName = "appointments",
+    foreignKeys = [
+        ForeignKey(entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = ServiceEntity::class, parentColumns = ["id"], childColumns = ["serviceId"], onDelete = ForeignKey.RESTRICT)
+    ],
+    indices = [Index("customerId"), Index("serviceId"), Index("scheduledAt"), Index("status")]
+)
+data class AppointmentEntity(
+    @PrimaryKey val id: String,
+    val customerId: String?,
+    val serviceId: String?,
+    val title: String,
+    val scheduledAt: String,
+    val durationMinutes: Int,
+    val agreedPriceCents: Long,
+    /** pending, confirmed, completed, cancelled */
+    val status: String,
+    val notes: String,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** General, customer-linked, or appointment-linked notes. */
+@Entity(
+    tableName = "business_notes",
+    foreignKeys = [
+        ForeignKey(entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = AppointmentEntity::class, parentColumns = ["id"], childColumns = ["appointmentId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("customerId"), Index("appointmentId"), Index("createdAt")]
+)
+data class BusinessNoteEntity(
+    @PrimaryKey val id: String,
+    val customerId: String?,
+    val appointmentId: String?,
+    val title: String,
+    val content: String,
+    val reminderAt: String?,
+    val createdAt: String,
+    val updatedAt: String
+)
+
+/** Independent feature switches; disabling a module never deletes its records. */
+@Entity(tableName = "module_feature_settings")
+data class ModuleFeatureSettingsEntity(
+    @PrimaryKey val id: String = "default",
+    @ColumnInfo(defaultValue = "0") val servicesEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val agendaEnabled: Boolean = false,
+    @ColumnInfo(defaultValue = "'BOTH'") val agendaMode: String = "BOTH",
+    val updatedAt: String
 )

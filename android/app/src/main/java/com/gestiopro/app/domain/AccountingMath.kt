@@ -8,9 +8,11 @@ fun calculateNetCashFlowCents(
     expensesCents: Long,
     supplierRefundsCents: Long = 0L
 ): Long {
-    require(collectionsCents >= 0L && refundsCents >= 0L &&
-        supplierPaymentsCents >= 0L && expensesCents >= 0L && supplierRefundsCents >= 0L) {
-        "Los movimientos de caja no pueden ser negativos."
+    // Collections, supplier payments and expenses are net period flows: a reversal
+    // or a void recorded in this period may legitimately make any of them negative.
+    // Refund categories are stored as positive outflows/inflows and remain non-negative.
+    require(refundsCents >= 0L && supplierRefundsCents >= 0L) {
+        "Los reembolsos no pueden ser negativos."
     }
     return Math.addExact(
         Math.subtractExact(

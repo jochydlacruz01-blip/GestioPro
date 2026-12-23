@@ -2,14 +2,15 @@ name: GestiónPro Android
 
 on:
   push:
-    branches: [android-native, playstore-production]
+    branches: [playstore-production, demo-estable, fix/abono-inicial-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
   pull_request:
-    branches: [develop, main]
+    branches: [playstore-production, demo-estable, 'integration/**']
     paths:
       - "android/**"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,12 @@ jobs:
   android-build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      QA_KEYSTORE_PATH: ${{ github.workspace }}/.qa-signing/primordiasyn-qa.jks
+      QA_KEYSTORE_PASSWORD: ${{ secrets.QA_KEYSTORE_PASSWORD }}
+      QA_KEY_ALIAS: ${{ secrets.QA_KEY_ALIAS }}
+      QA_KEY_PASSWORD: ${{ secrets.QA_KEY_PASSWORD }}
+      QA_KEYSTORE_BASE64: ${{ secrets.QA_KEYSTORE_BASE64 }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,11 +39,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Gradle 8.13
+      - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
           cache-read-only: false
+      - name: Install and pin Gradle 8.13
+        run: |
+          set -euo pipefail
+          gradle_archive="$RUNNER_TEMP/gradle-8.13-bin.zip"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://services.gradle.org/distributions/gradle-8.13-bin.zip" \
+            --output "$gradle_archive"
+          unzip -q "$gradle_archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
       - name: Run unit tests
         working-directory: android
         run: gradle :app:testDebugUnitTest
@@ -47,9 +63,14 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/27.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/39.json"
           test -s "$schema"
-          echo "Room schema v27 exported: $schema"
+          grep -q '"bank_accounts"' "$schema"
+          grep -q '"bank_account_opening_balances"' "$schema"
+          grep -q '"bank_account_movements"' "$schema"
+          grep -q '"sourceBankAccountId"' "$schema"
+          grep -q '"destinationBankAccountId"' "$schema"
+          echo "Room schema v39 exported with append-only per-account bank movements: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -57,7 +78,7 @@ jobs:
           name: primordiasyn-room-schemas
           path: android/app/schemas/
           if-no-files-found: warn
-          retention-days: 1
+          retention-days: 14
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -76,6 +97,21 @@ jobs:
         run: |
           mkdir -p app/build/reports
           gradle :app:dependencies --configuration releaseRuntimeClasspath > app/build/reports/primordiasyn-release-runtime-dependencies.txt
+      - name: Verify Release excludes Firebase Demo SDKs
+        if: success()
+        working-directory: android
+        run: |
+          report=app/build/reports/primordiasyn-release-runtime-dependencies.txt
+          test -s "$report"
+          # ML Kit Code Scanner brings Firebase encoders/components transitively; those are not Demo services.
+          for module in firebase-auth firebase-firestore firebase-functions; do
+            if grep -Fq "com.google.firebase:$module:" "$report"; then
+              echo "::error::Firebase Demo module $module is present in releaseRuntimeClasspath."
+              grep -F "com.google.firebase:$module:" "$report" | head -20
+              exit 1
+            fi
+          done
+          echo "Release runtime dependency graph excludes Firebase Demo Auth, Firestore, and Functions SDKs."
       - name: Upload resolved dependency inventory
         if: always()
         uses: actions/upload-artifact@v4
@@ -84,8 +120,19 @@ jobs:
           path: android/app/build/reports/primordiasyn-release-runtime-dependencies.txt
           if-no-files-found: warn
           retention-days: 1
+      - name: Prepare stable QA signing key
+        if: (github.ref == 'refs/heads/demo-estable' || github.ref == 'refs/heads/integration/primordiasyn-release-candidate' || github.base_ref == 'demo-estable' || github.base_ref == 'integration/primordiasyn-release-candidate' || github.base_ref == 'playstore-production') && env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != ''
+        run: |
+          set -euo pipefail
+          if [ -z "${QA_KEYSTORE_BASE64:-}" ] || [ -z "${QA_KEYSTORE_PASSWORD:-}" ] || [ -z "${QA_KEY_ALIAS:-}" ] || [ -z "${QA_KEY_PASSWORD:-}" ]; then
+            echo "::warning::Stable QA signing secrets are not configured; APK will be built for CI validation but will not be published as an installable artifact."
+            exit 0
+          fi
+          mkdir -p "$(dirname "$QA_KEYSTORE_PATH")"
+          printf "%s" "$QA_KEYSTORE_BASE64" | base64 --decode > "$QA_KEYSTORE_PATH"
+          test -s "$QA_KEYSTORE_PATH"
+          echo "Stable QA keystore prepared outside the repository workspace."
       - name: Assemble debug APK
-        if: always()
         working-directory: android
         run: gradle :app:assembleDebug
       - name: Verify 16 KB ZIP and native ELF alignment
@@ -133,9 +180,13 @@ jobs:
           actual_permissions="$(grep -oE '<uses-permission(-sdk-23)?[^>]*android:name="[^"]+"' "$manifest" | sed -E 's/.*android:name="([^"]+)".*/\1/' | sort -u || true)"
           expected_permissions="$(printf '%s\n' \
             'android.permission.ACCESS_NETWORK_STATE' \
+            'android.permission.FOREGROUND_SERVICE' \
             'android.permission.INTERNET' \
+            'android.permission.POST_NOTIFICATIONS' \
+            'android.permission.RECEIVE_BOOT_COMPLETED' \
             'android.permission.USE_BIOMETRIC' \
             'android.permission.USE_FINGERPRINT' \
+            'android.permission.WAKE_LOCK' \
             'com.android.vending.BILLING' \
             'com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' | sort -u)"
           if [ "$actual_permissions" != "$expected_permissions" ]; then
@@ -146,7 +197,7 @@ jobs:
             printf '%s\n' "$actual_permissions"
             exit 1
           fi
-          echo "Release manifest permission allowlist verified (BiometricPrompt compatibility and signature-protected AndroidX receiver permission only)."
+          echo "Release manifest permission allowlist verified; Firebase Demo messaging/configuration permissions are absent."
       - name: Verify unsigned release AAB and native 16 KB alignment
         working-directory: android
         run: |
@@ -200,7 +251,8 @@ jobs:
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
-      - name: Upload debug APK for internal testing
+      - name: Upload signed debug APK for internal testing
+        if: github.ref != 'refs/heads/demo-estable' || (env.QA_KEYSTORE_BASE64 != '' && env.QA_KEYSTORE_PASSWORD != '' && env.QA_KEY_ALIAS != '' && env.QA_KEY_PASSWORD != '')
         uses: actions/upload-artifact@v4
         with:
           name: gestiopro-android-debug
@@ -218,22 +270,30 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Gradle 8.13
+      - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
           cache-read-only: false
+      - name: Install and pin Gradle 8.13
+        run: |
+          set -euo pipefail
+          gradle_archive="$RUNNER_TEMP/gradle-8.13-bin.zip"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://services.gradle.org/distributions/gradle-8.13-bin.zip" \
+            --output "$gradle_archive"
+          unzip -q "$gradle_archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
       - name: Enable KVM for Android emulator
         run: |
-          if [ ! -e /dev/kvm ]; then
-            echo "::error::GitHub runner does not expose /dev/kvm; hardware-accelerated Android emulator cannot start."
-            exit 1
-          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sudo chmod 0666 /dev/kvm
           ls -l /dev/kvm
+      - name: Free disk space for Android system image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -248,7 +308,7 @@ jobs:
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
-            cd android && { set +e; gradle :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
+            cd android && { set +e; gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest; test_status=$?; adb logcat -b all -d -v threadtime > ../android-instrumented-logcat.txt; adb shell dumpsys activity processes > ../android-instrumented-processes.txt; exit "$test_status"; }
       - name: Upload Android 16 instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -271,21 +331,30 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Gradle 8.13
+      - name: Configure Gradle cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
           cache-read-only: false
+      - name: Install and pin Gradle 8.13
+        run: |
+          set -euo pipefail
+          gradle_archive="$RUNNER_TEMP/gradle-8.13-bin.zip"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://services.gradle.org/distributions/gradle-8.13-bin.zip" \
+            --output "$gradle_archive"
+          unzip -q "$gradle_archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-8.13/bin/gradle" --version
       - name: Enable KVM for Android emulator
         run: |
-          if [ ! -e /dev/kvm ]; then
-            echo "::error::GitHub runner does not expose /dev/kvm; 16 KB Android emulator cannot start."
-            exit 1
-          fi
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          sudo chmod 0666 /dev/kvm
+          ls -l /dev/kvm
+      - name: Free disk space for Android system image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
+          df -h /
       - name: Execute instrumented tests on Android 15 16 KB emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -296,16 +365,18 @@ jobs:
           profile: pixel_2
           cores: 2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
+          emulator-options: -memory 4096 -no-window -gpu angle_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           disable-animations: true
           disable-linux-hw-accel: false
           script: |
             set -eu
             adb wait-for-device
+            adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
             adb shell getprop ro.build.version.sdk
-            adb wait-for-device
-            echo "The instrumented app process will assert the 16 KB page size; the dedicated ps16k image supplies the runtime."
-            cd android && gradle :app:connectedDebugAndroidTest
+            adb shell getconf PAGE_SIZE
+            echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
+            adb logcat -c || true
+            { set +e; (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -314,11 +385,20 @@ jobs:
           path: |
             android/app/build/reports/androidTests/connected/
             android/app/build/outputs/androidTest-results/connected/
+            android-15-16kb-logcat.txt
+            android-15-16kb-activity-services.txt
+            android-15-16kb-getprop.txt
           if-no-files-found: warn
           retention-days: 7
 
   commit-room-schemas:
-    if: always() && needs.android-build.result == 'success' && github.ref == 'refs/heads/playstore-production' && github.event_name != 'pull_request'
+    if: >-
+      always() &&
+      needs.android-build.result == 'success' &&
+      needs.android-instrumented-tests.result == 'success' &&
+      needs.android-16kb-runtime-tests.result == 'success' &&
+      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/integration/primordiasyn-release-candidate') &&
+      github.event_name != 'pull_request'
     needs:
       - android-build
       - android-instrumented-tests
@@ -330,7 +410,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: playstore-production
+          ref: ${{ github.ref_name }}
       - name: Download generated Room schema snapshots
         uses: actions/download-artifact@v4
         with:
@@ -339,14 +419,15 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          test -s android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/27.json
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/39.json"
+          test -s "$schema"
           git add android/app/schemas/
           if git diff --cached --quiet; then
             echo "Room schema snapshots are already up to date."
             exit 0
           fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
-          git push origin "HEAD:playstore-production"
+          git push origin "HEAD:$GITHUB_REF_NAME"
 
   release-dependency-submission:
     name: Publish resolved Gradle dependency graph

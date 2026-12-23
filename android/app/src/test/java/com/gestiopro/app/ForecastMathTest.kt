@@ -67,6 +67,32 @@ class ForecastMathTest {
     }
 
     @Test
+    fun productsWithoutDemandHistoryAreNotCountedAsHealthy() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 5,
+            lowStockProductCount = 1,
+            outOfStockProductCount = 1,
+            notEvaluatedProductCount = 2
+        )
+        assertEquals(1, health.healthyProducts)
+        assertEquals(2, health.notEvaluatedProducts)
+        assertEquals(33, health.healthyPercent)
+    }
+
+    @Test
+    fun allProductsWithoutDemandHistoryHaveNoEvaluableHealthPercentage() {
+        val health = calculateInventoryHealth(
+            activeProductCount = 2,
+            lowStockProductCount = 0,
+            outOfStockProductCount = 0,
+            notEvaluatedProductCount = 2
+        )
+        assertEquals(0, health.healthyProducts)
+        assertEquals(2, health.notEvaluatedProducts)
+        assertEquals(0, health.healthyPercent)
+    }
+
+    @Test
     fun emptyInventoryHasZeroHealthyPercent() {
         val health = calculateInventoryHealth(0, 0, 0)
         assertEquals(0, health.healthyPercent)
@@ -80,6 +106,54 @@ class ForecastMathTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             calculateInventoryHealth(-1, 0, 0)
+        }
+    }
+
+    @Test
+    fun availabilityPercentUsesPositiveStockNotReorderPoint() {
+        assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+        assertEquals(50, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(4, 2))
+        assertEquals(40, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(5, 2))
+        assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(5, 0))
+    }
+
+    @Test
+    fun inventoryHealthIsNotTheSameAsPhysicalAvailability() {
+        val lowStockHealth = calculateInventoryHealth(
+            activeProductCount = 1,
+            lowStockProductCount = 1,
+            outOfStockProductCount = 0
+        )
+        assertEquals(0, lowStockHealth.healthyPercent)
+        // A positive quantity (1, 2 or 5 units) is physically available,
+        // even when its replenishment health is low.
+        listOf(1_000L, 2_000L, 5_000L).forEach { stock ->
+            assertEquals(false, isOutOfStock(stock))
+            assertEquals(100, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 1))
+        }
+        assertEquals(true, isOutOfStock(0L))
+        assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(1, 0))
+    }
+
+    @Test
+    fun inventoryAvailabilityAndOutOfStockHandleZeroOneTwoAndFiveUnits() {
+        // One product is exhausted; the other three have 1, 2 and 5 units.
+        assertEquals(true, isOutOfStock(0L))
+        assertEquals(false, isOutOfStock(1_000L))
+        assertEquals(false, isOutOfStock(2_000L))
+        assertEquals(false, isOutOfStock(5_000L))
+        assertEquals(75, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(4, 3))
+    }
+
+    @Test
+    fun emptyInventoryHasZeroAvailabilityPercent() {
+        assertEquals(0, com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(0, 0))
+    }
+
+    @Test
+    fun availabilityPercentRejectsInvalidCounts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            com.gestiopro.app.domain.calculateInventoryAvailabilityPercent(2, 3)
         }
     }
 

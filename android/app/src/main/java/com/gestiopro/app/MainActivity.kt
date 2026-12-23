@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfDocument
 import androidx.activity.ComponentActivity
+import androidx.room.withTransaction
 import android.app.KeyguardManager
 import android.content.Intent
 import android.provider.Settings
@@ -20,14 +21,19 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -61,6 +67,7 @@ import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
 import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateInventoryHealth
+import com.gestiopro.app.domain.calculateInventoryAvailabilityPercent
 import com.gestiopro.app.domain.isBelowReorderPoint
 import com.gestiopro.app.domain.isOutOfStock
 import com.gestiopro.app.domain.calculateNetCashFlowCents
@@ -88,6 +95,14 @@ private val Muted = Color(0xFFAFC7E8)
 private val Green = Color(0xFF25E69A)
 private val Red = Color(0xFFFF526D)
 private const val HISTORY_PAGE_SIZE = 25
+private const val LEDGER_PAGE_SIZE = 50
+
+internal fun <T> historyPage(items: List<T>, pageIndex: Int, pageSize: Int = LEDGER_PAGE_SIZE): List<T> {
+    require(pageIndex >= 0) { "El número de página no puede ser negativo." }
+    require(pageSize > 0) { "El tamaño de página debe ser mayor que cero." }
+    val offset = Math.multiplyExact(pageIndex, pageSize)
+    return items.drop(offset).take(pageSize)
+}
 
 internal fun findProductByBarcode(products: List<ProductEntity>, scannedCode: String): ProductEntity? {
     val normalizedCode = scannedCode.trim()
@@ -101,11 +116,20 @@ internal fun findProductWithSku(products: List<ProductEntity>, scannedCode: Stri
     return products.firstOrNull { it.sku.trim().equals(normalizedCode, ignoreCase = true) }
 }
 
+internal fun generateUniqueProductSku(products: List<ProductEntity>): String {
+    val existingSkus = products.map { it.sku.trim().uppercase(Locale.ROOT) }.toSet()
+    var candidate: String
+    do {
+        candidate = "PS-" + UUID.randomUUID().toString().take(8).uppercase(Locale.ROOT)
+    } while (candidate in existingSkus)
+    return candidate
+}
+
 internal fun shouldShowWelcomeIntro(welcomeAlreadySeen: Boolean, businessName: String): Boolean =
     !welcomeAlreadySeen && businessName.isBlank()
 
 
-private enum class Section { HOME, CUSTOMERS, PRODUCTS, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
+private enum class Section { HOME, CUSTOMERS, PRODUCTS, SERVICES, AGENDA, SUPPLIERS, SALES, PURCHASES, RETURNS, PURCHASE_RETURNS, RECEIVABLES, PAYABLES, EXPENSES, CASH_FLOW, REPORTS, PRODUCTION, BUSINESS_PROFILE, HELP }
 
 internal data class MainActivityRetainedState(
     val unlocked: Boolean,
@@ -255,6 +279,8 @@ catch (failure: Exception) {
 
 private data class DashboardLoad(
     val summary: DashboardSummary,
+    val receivablesAging: List<com.gestiopro.app.data.local.ReceivableAgingRow>,
+    val payablesAging: List<com.gestiopro.app.data.local.PayableAgingRow>,
     val customers: List<CustomerEntity>,
     val products: List<ProductEntity>,
     val suppliers: List<SupplierEntity>,
@@ -296,6 +322,8 @@ private fun GestionProApp(
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
+    var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
+    var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
     var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
@@ -310,6 +338,8 @@ private fun GestionProApp(
     var productStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var customerFilter by rememberSaveable { mutableStateOf("") }
     var supplierFilter by rememberSaveable { mutableStateOf("") }
+    var customerEditorExpanded by rememberSaveable { mutableStateOf(false) }
+    var supplierEditorExpanded by rememberSaveable { mutableStateOf(false) }
     var customerStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var supplierStatusFilter by rememberSaveable { mutableStateOf("ACTIVE") }
     var expandedCustomerStatementId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -323,6 +353,21 @@ private fun GestionProApp(
     var purchases by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
     var salesPageIndex by remember { mutableIntStateOf(0) }
     var purchasesPageIndex by remember { mutableIntStateOf(0) }
+    var salesHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var purchasesHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var inventoryHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var inventoryReportPage by rememberSaveable { mutableIntStateOf(0) }
+    var inventoryReportTotal by remember { mutableIntStateOf(0) }
+    var productionHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var bankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var cashMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
+    var reportAuxiliariesExpanded by rememberSaveable { mutableStateOf(false) }
+    var expenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
+    var voidedExpenseHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var salesTotal by remember { mutableIntStateOf(0) }
     var purchasesTotal by remember { mutableIntStateOf(0) }
     var expenses by remember { mutableStateOf(emptyList<ExpenseEntity>()) }
@@ -331,6 +376,8 @@ private fun GestionProApp(
     var expenseVoidReason by remember { mutableStateOf("") }
     var receivables by remember { mutableStateOf(emptyList<SaleEntity>()) }
     var payables by remember { mutableStateOf(emptyList<PurchaseEntity>()) }
+    var dashboardReceivablesAging by remember { mutableStateOf(emptyList<com.gestiopro.app.data.local.ReceivableAgingRow>()) }
+    var dashboardPayablesAging by remember { mutableStateOf(emptyList<com.gestiopro.app.data.local.PayableAgingRow>()) }
     var stockMovementHistory by remember { mutableStateOf(emptyList<StockMovementEntity>()) }
     var productionBatches by remember { mutableStateOf(emptyList<ProductionBatchEntity>()) }
     var productionPageIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -370,13 +417,60 @@ private fun GestionProApp(
     }
     val context = LocalContext.current
     var businessProfile by remember { mutableStateOf(BusinessProfile.load(context)) }
+    var moduleFeatureSettings by remember { mutableStateOf<ModuleFeatureSettingsEntity?>(null) }
+    LaunchedEffect(database, refresh) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { database.gestionProDao().moduleFeatureSettings() }
+            val normalized = when {
+                loaded == null -> ModuleFeatureSettingsEntity(
+                    servicesEnabled = true,
+                    agendaEnabled = true,
+                    agendaMode = "BOTH",
+                    updatedAt = LocalDateTime.now().toString()
+                )
+                loaded.updatedAt.isBlank() -> loaded.copy(
+                    servicesEnabled = true,
+                    agendaEnabled = true,
+                    agendaMode = "BOTH",
+                    updatedAt = LocalDateTime.now().toString()
+                )
+                loaded.agendaMode !in setOf("GENERAL", "SERVICES", "BOTH") ->
+                    loaded.copy(agendaMode = "BOTH", updatedAt = LocalDateTime.now().toString())
+                !loaded.servicesEnabled && loaded.agendaMode != "GENERAL" ->
+                    loaded.copy(agendaMode = "GENERAL", updatedAt = LocalDateTime.now().toString())
+                else -> loaded
+            }
+            if (loaded == null || normalized != loaded) {
+                withContext(Dispatchers.IO) { database.gestionProDao().saveModuleFeatureSettings(normalized) }
+            }
+            moduleFeatureSettings = normalized
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            failure = error.message ?: "No se pudieron cargar las preferencias de módulos."
+        }
+    }
+    LaunchedEffect(section, moduleFeatureSettings) {
+        val settings = moduleFeatureSettings ?: return@LaunchedEffect
+        if ((section == Section.SERVICES && !settings.servicesEnabled) ||
+            (section == Section.AGENDA && !settings.agendaEnabled)
+        ) {
+            section = Section.HOME
+            message = "Ese módulo está desactivado. Puedes volver a activarlo desde el Centro de Control."
+        }
+    }
     var currencyChangeAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(businessProfile.productionModuleEnabled, section) {
+        if (!businessProfile.productionModuleEnabled && section == Section.PRODUCTION) {
+            section = Section.HOME
+        }
+    }
     LaunchedEffect(businessProfile.currencyCode) { BusinessCurrency.code = businessProfile.currencyCode }
     LaunchedEffect(refresh) {
         currencyChangeAllowed = withContext(Dispatchers.IO) { database.gestionProDao().financialOperationCount() == 0 }
     }
-    LaunchedEffect(refresh, section, productionPageIndex) {
-        if (section == Section.PRODUCTION) {
+    LaunchedEffect(refresh, section, productionPageIndex, businessProfile.productionModuleEnabled) {
+        if (section == Section.PRODUCTION && businessProfile.productionModuleEnabled) {
             try {
                 val page = withContext(Dispatchers.IO) {
                     val dao = database.gestionProDao()
@@ -532,127 +626,25 @@ catch (error: Exception) {
                     try {
                         withContext(Dispatchers.IO) {
                             val (startDate, endDate) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
-                            val dao = database.gestionProDao()
-                            // Re-read both totals for the exact date range being exported.
-                            // UI state may still contain the previous range while its reload is running.
-                            val freshReport = dao.periodReport(startDate, endDate)
-                            val freshProfit = dao.periodProfit(startDate, endDate)
-                            val document = PdfDocument()
-                            try {
-                                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                    textSize = 12f
-                                    color = android.graphics.Color.BLACK
-                                }
-                                val summaryPage = document.startPage(
-                                    PdfDocument.PageInfo.Builder(595, 842, 1).create()
-                                )
-                                var y = 64f
-                                summaryPage.canvas.drawText("PrimordiaSyn - Reporte del período", 40f, y, paint)
-                                paint.textSize = 11f
-                                y += 30f
-                                summaryPage.canvas.drawText("Período: $selectedStartDate al $selectedEndDate", 40f, y, paint)
-                                y += 34f
-                                val rows = listOf(
-                                    "Ventas netas" to money(freshReport.salesCents),
-                                    "Cobros recibidos" to money(freshReport.collectionsCents),
-                                    "Compras netas (después de devoluciones)" to money(freshReport.purchasesCents),
-                                    "Pagos a proveedores" to money(freshReport.supplierPaymentsCents),
-                                    "Reembolsos de proveedores" to money(freshReport.supplierRefundsCents),
-                                    "Gastos operativos" to money(freshReport.expensesCents),
-                                    "Reembolsos a clientes" to money(freshReport.refundsCents)
-                                ) + periodCashBreakdown(freshReport).map { (label, cents) -> label to money(cents) } + listOf(
-                                    "Flujo neto de caja" to money(calculateNetCashFlowCents(
-                                        freshReport.cashCollectionsCents, freshReport.cashRefundsCents,
-                                        freshReport.cashSupplierPaymentsCents, freshReport.cashExpensesCents,
-                                        freshReport.cashSupplierRefundsCents
-                                    )),
-                                    "Saldo inicial de caja" to if (freshReport.cashOpeningConfigured) money(freshReport.cashOpeningBalanceCents) else "No configurado",
-                                    "Efectivo disponible" to if (freshReport.cashOpeningConfigured) money(freshReport.cashAvailableCents) else "No configurado",
-                                    "Utilidad bruta estimada" to if (freshProfit.profitReliable) money(freshProfit.grossProfitCents) else "No disponible",
-                                    "Resultado después de gastos registrados" to if (freshProfit.profitReliable) money(calculateOperatingResultCents(freshProfit.grossProfitCents, freshReport.expensesCents)) else "No disponible",
-                                    "Saldo actual por cobrar" to money(freshReport.receivablesCents),
-                                    "Saldo actual por pagar" to money(freshReport.payablesCents)
-                                )
-                                rows.forEach { (label, value) ->
-                                    val labelLines = wrapPdfReportText(label, 330f) { paint.measureText(it) }
-                                    val valueLines = wrapPdfReportText(value, 140f) { paint.measureText(it) }
-                                    val lineCount = maxOf(labelLines.size, valueLines.size, 1)
-                                    repeat(lineCount) { lineIndex ->
-                                        labelLines.getOrNull(lineIndex)?.let { line ->
-                                            summaryPage.canvas.drawText(line, 40f, y + lineIndex * 14f, paint)
+                            database.withTransaction {
+                                val dao = database.gestionProDao()
+                                // Summary, profit and every detail page share one SQLite read snapshot.
+                                val freshReport = dao.periodReport(startDate, endDate)
+                                val freshProfit = dao.periodProfit(startDate, endDate)
+                                context.contentResolver.openOutputStream(uri)?.use { output ->
+                                    writePeriodReportPdf(
+                                        outputStream = output,
+                                        selectedStartDate = selectedStartDate,
+                                        selectedEndDate = selectedEndDate,
+                                        report = freshReport,
+                                        profit = freshProfit,
+                                        currencyCode = BusinessCurrency.code,
+                                        money = { cents -> money(cents) },
+                                        transactionPage = { pageSize, offset ->
+                                            dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
                                         }
-                                        valueLines.getOrNull(lineIndex)?.let { line ->
-                                            summaryPage.canvas.drawText(line, 555f - paint.measureText(line), y + lineIndex * 14f, paint)
-                                        }
-                                    }
-                                    y += lineCount * 14f + 10f
-                                }
-                                y += 18f
-                                paint.textSize = 9f
-                                summaryPage.canvas.drawText("El resultado tras gastos no incluye impuestos ni costos no registrados.", 40f, y, paint)
-                                summaryPage.canvas.drawText("Los saldos por cobrar y pagar reflejan la situación actual.", 40f, y + 14f, paint)
-                                document.finishPage(summaryPage)
-
-                                var offset = 0
-                                var pageNumber = 2
-                                while (true) {
-                                    val pageRows = dao.periodTransactionsPage(startDate, endDate, 6, offset)
-                                    if (pageRows.isEmpty()) break
-                                    var detailPage = document.startPage(
-                                        PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
                                     )
-                                    var detailCanvas = detailPage.canvas
-                                    var rowY = 112f
-                                    fun drawDetailHeader() {
-                                        paint.textSize = 13f
-                                        detailCanvas.drawText("PrimordiaSyn - Detalle de operaciones", 40f, 55f, paint)
-                                        paint.textSize = 9f
-                                        detailCanvas.drawText("Período: $selectedStartDate al $selectedEndDate · Página $pageNumber", 40f, 75f, paint)
-                                    }
-                                    drawDetailHeader()
-                                    fun startNextDetailPage() {
-                                        document.finishPage(detailPage)
-                                        pageNumber++
-                                        detailPage = document.startPage(
-                                            PdfDocument.PageInfo.Builder(595, 842, pageNumber).create()
-                                        )
-                                        detailCanvas = detailPage.canvas
-                                        rowY = 112f
-                                        drawDetailHeader()
-                                    }
-                                    fun ensureDetailSpace(height: Float) {
-                                        if (rowY + height > 790f) startNextDetailPage()
-                                    }
-                                    fun drawWrappedText(value: String) {
-                                        wrapPdfReportText(value, 515f) { paint.measureText(it) }.forEach { line ->
-                                            ensureDetailSpace(12f)
-                                            detailCanvas.drawText(line, 40f, rowY, paint)
-                                            rowY += 12f
-                                        }
-                                    }
-                                    pageRows.forEach { operation ->
-                                        paint.textSize = 9f
-                                        ensureDetailSpace(30f)
-                                        drawWrappedText(
-                                            "${operation.occurredAt.take(16)} · ${operation.operationType} · ${operation.referenceId}"
-                                        )
-                                        rowY += 2f
-                                        drawWrappedText("${operation.counterparty} · ${currencyDetails(operation.details, BusinessCurrency.code)}")
-                                        rowY += 3f
-                                        drawWrappedText(
-                                            "Importe ${money(operation.amountCents)} · Caja ${money(operation.cashImpactCents)} · Saldo/ajuste ${money(operation.balanceImpactCents)} · ${operation.status}"
-                                        )
-                                        rowY += 14f
-                                    }
-                                    document.finishPage(detailPage)
-                                    pageNumber++
-                                    offset = Math.addExact(offset, pageRows.size)
-                                    if (!hasMoreReportPages(pageRows.size, 6)) break
-                                }
-                                context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
-                                    ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
-                            } finally {
-                                document.close()
+                                } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
                             }
                         }
                         message = "Reporte PDF con resumen y detalle completo exportado correctamente."
@@ -682,26 +674,28 @@ catch (error: Exception) {
                     try {
                         withContext(Dispatchers.IO) {
                             val (start, end) = exclusiveReportDateRange(selectedStartDate, selectedEndDate)
-                            val dao = database.gestionProDao()
-                            // Re-read summary and detail for one identical date range.
-                            val freshReport = dao.periodReport(start, end)
-                            val freshProfit = dao.periodProfit(start, end)
-                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
-                                var offset = 0
-                                var headerWritten = false
-                                while (true) {
-                                    val page = dao.periodTransactionsPage(start, end, 500, offset)
-                                    if (page.isEmpty()) {
-                                        if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
-                                        break
+                            database.withTransaction {
+                                val dao = database.gestionProDao()
+                                // Summary, profit and every detail page share one SQLite read snapshot.
+                                val freshReport = dao.periodReport(start, end)
+                                val freshProfit = dao.periodProfit(start, end)
+                                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
+                                    var offset = 0
+                                    var headerWritten = false
+                                    while (true) {
+                                        val page = dao.periodTransactionsPage(start, end, 500, offset)
+                                        if (page.isEmpty()) {
+                                            if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
+                                            break
+                                        }
+                                        writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
+                                        headerWritten = true
+                                        offset = Math.addExact(offset, page.size)
+                                        if (page.size < 500) break
                                     }
-                                    writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
-                                    headerWritten = true
-                                    offset = Math.addExact(offset, page.size)
-                                    if (page.size < 500) break
-                                }
-                            } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                                } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
+                            }
                         }
                         message = "Reporte CSV con resumen y detalle de operaciones exportado correctamente."
                         failure = null
@@ -724,26 +718,41 @@ catch (error: Exception) {
             transferScope.launch {
                 transferBusy = true
                 try {
-                    val rows = withContext(Dispatchers.IO) {
+                    val movementCount = withContext(Dispatchers.IO) {
                         val startDate = LocalDate.parse(start)
                         val endDate = LocalDate.parse(end)
                         require(!endDate.isBefore(startDate) && !endDate.isAfter(LocalDate.now())) {
                             "El rango del auxiliar de inventario no es válido."
                         }
-                        val freshRows = database.gestionProDao().inventoryMovementsReport(
-                            startDate.toString() + "T00:00:00",
-                            endDate.plusDays(1).toString() + "T00:00:00"
-                        )
-                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(inventoryMovementsCsv(freshRows, BusinessCurrency.code))
-                        } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
-                        freshRows
+                        val startInclusive = startDate.toString() + "T00:00:00"
+                        val endExclusive = endDate.plusDays(1).toString() + "T00:00:00"
+                        database.withTransaction {
+                            val dao = database.gestionProDao()
+                            val count = dao.inventoryMovementsReportCount(startInclusive, endExclusive, null)
+                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                                var offset = 0
+                                var headerWritten = false
+                                while (true) {
+                                    val page = dao.inventoryMovementsReportPage(
+                                        startInclusive, endExclusive, null, 500, offset
+                                    )
+                                    if (page.isEmpty()) {
+                                        if (!headerWritten) writer.write(inventoryMovementsCsv(emptyList(), BusinessCurrency.code))
+                                        break
+                                    }
+                                    writer.write(inventoryMovementsCsv(page, BusinessCurrency.code, includeHeader = !headerWritten))
+                                    headerWritten = true
+                                    offset = Math.addExact(offset, page.size)
+                                    if (page.size < 500) break
+                                }
+                            } ?: throw IllegalStateException("No se pudo abrir el archivo de inventario.")
+                            count
+                        }
                     }
-                    inventoryReportRows = rows
-                    message = if (rows.isEmpty()) {
+                    message = if (movementCount == 0) {
                         "El auxiliar de inventario se generó; no hay movimientos en el rango seleccionado."
                     } else {
-                        "Auxiliar de inventario exportado correctamente (" + rows.size + " movimientos)."
+                        "Auxiliar de inventario exportado correctamente (" + movementCount + " movimientos)."
                     }
                     failure = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -861,6 +870,8 @@ catch (error: Exception) {
                 val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
+                    receivablesAging = dao.receivablesAging(today.toString()),
+                    payablesAging = dao.payablesAging(today.toString()),
                     customers = dao.allCustomers(),
                     products = dao.allProducts(),
                     suppliers = dao.allSuppliers(),
@@ -879,6 +890,8 @@ catch (error: Exception) {
                 )
             }
             summary = loaded.summary
+            dashboardReceivablesAging = loaded.receivablesAging
+            dashboardPayablesAging = loaded.payablesAging
             customers = loaded.customers
             products = loaded.products
             suppliers = loaded.suppliers
@@ -910,11 +923,17 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                dao.cashOpeningBalancesPage(10, 0) to dao.bankOpeningBalancesPage(10, 0)
+                Triple(
+                    dao.cashOpeningBalancesPage(10, 0),
+                    dao.bankOpeningBalancesPage(10, 0),
+                    dao.activeBankAccounts()
+                )
             }
             cashOpeningHistory = loadedOpeningHistory.first
             bankOpeningHistory = loadedOpeningHistory.second
+            bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
+            bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
             bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
@@ -922,7 +941,11 @@ catch (error: Exception) {
         }
     }
 
-    LaunchedEffect(refresh, reportStartDate, reportEndDate, section) {
+    LaunchedEffect(reportStartDate, reportEndDate) {
+        inventoryReportPage = 0
+    }
+
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, section, inventoryReportPage) {
         if (section == Section.REPORTS) {
             val start = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
             val end = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
@@ -936,16 +959,20 @@ catch (error: Exception) {
                 try {
                     val dao = database.gestionProDao()
                     val loaded = withContext(Dispatchers.IO) {
+                        val startInclusive = start.toString() + "T00:00:00"
+                        val endExclusive = end.plusDays(1).toString() + "T00:00:00"
+                        val inventoryPage = dao.inventoryMovementsReportPage(
+                            startInclusive, endExclusive, null, 100, inventoryReportPage * 100
+                        )
+                        val inventoryCount = dao.inventoryMovementsReportCount(startInclusive, endExclusive, null)
                         Triple(
-                            dao.inventoryMovementsReport(
-                                start.toString() + "T00:00:00",
-                                end.plusDays(1).toString() + "T00:00:00"
-                            ),
+                            inventoryPage to inventoryCount,
                             dao.receivablesAging(LocalDate.now().toString()),
                             dao.payablesAging(LocalDate.now().toString())
                         )
                     }
-                    inventoryReportRows = loaded.first
+                    inventoryReportRows = loaded.first.first
+                    inventoryReportTotal = loaded.first.second
                     receivablesAgingRows = loaded.second
                     payablesAgingRows = loaded.third
                     failure = null
@@ -961,6 +988,8 @@ catch (error: Exception) {
 
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+        bankMovementPageIndex = 0
+        cashMovementPageIndex = 0
         val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
         val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
         if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
@@ -1008,9 +1037,13 @@ catch (error: Exception) {
         try {
             val dao = database.gestionProDao()
             val result = withContext(Dispatchers.IO) {
-                val rows = if (section == Section.RETURNS) dao.salesForReturnSelection()
-                    else dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
-                rows to dao.salesCount()
+                val rows = if (section == Section.RETURNS) {
+                    dao.salesForReturnSelectionPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
+                } else {
+                    dao.salesPage(HISTORY_PAGE_SIZE, salesPageIndex * HISTORY_PAGE_SIZE)
+                }
+                val count = if (section == Section.RETURNS) dao.salesForReturnSelectionCount() else dao.salesCount()
+                rows to count
             }
             sales = result.first
             salesTotal = result.second
@@ -1024,9 +1057,13 @@ catch (error: Exception) {
         try {
             val dao = database.gestionProDao()
             val result = withContext(Dispatchers.IO) {
-                val rows = if (section == Section.PURCHASE_RETURNS) dao.purchasesForReturnSelection()
-                    else dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
-                rows to dao.purchasesCount()
+                val rows = if (section == Section.PURCHASE_RETURNS) {
+                    dao.purchasesForReturnSelectionPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
+                } else {
+                    dao.purchasesPage(HISTORY_PAGE_SIZE, purchasesPageIndex * HISTORY_PAGE_SIZE)
+                }
+                val count = if (section == Section.PURCHASE_RETURNS) dao.purchasesForReturnSelectionCount() else dao.purchasesCount()
+                rows to count
             }
             purchases = result.first
             purchasesTotal = result.second
@@ -1136,11 +1173,13 @@ catch (error: Exception) {
                                 "Gastos" to Section.EXPENSES,
                                 "Flujo de efectivo" to Section.CASH_FLOW,
                                 "Reportes" to Section.REPORTS,
-                                "Datos del negocio" to Section.BUSINESS_PROFILE
-                            ) + listOf("Producción propia" to Section.PRODUCTION, "Ayuda y soporte" to Section.HELP)
+                                "Centro de Control" to Section.BUSINESS_PROFILE
+                            ) + (if (moduleFeatureSettings?.servicesEnabled == true) listOf("Servicios" to Section.SERVICES) else emptyList()) + (if (moduleFeatureSettings?.agendaEnabled == true) listOf("Agenda" to Section.AGENDA) else emptyList()) + (if (businessProfile.productionModuleEnabled) listOf("Producción propia" to Section.PRODUCTION) else emptyList()) + listOf("Ayuda y soporte" to Section.HELP)
                             moreEntries.forEach { (label, destination) ->
                                 val menuIcon = when (destination) {
                                     Section.CUSTOMERS -> Icons.Filled.People
+                                    Section.SERVICES -> Icons.Filled.Build
+                                    Section.AGENDA -> Icons.Filled.Event
                                     Section.SUPPLIERS -> Icons.Filled.Store
                                     Section.PURCHASES -> Icons.Filled.ShoppingBag
                                     Section.RETURNS -> Icons.Filled.Undo
@@ -1220,7 +1259,7 @@ catch (error: Exception) {
                 color = Color.Transparent
             ) {
                 Row(Modifier.fillMaxSize()) {
-                    if (wideLayout) PrimordiaSynSidebar(section, businessProfile.productionModuleEnabled, onSelect = { section = it })
+                    if (wideLayout) PrimordiaSynSidebar(section, businessProfile.productionModuleEnabled, moduleFeatureSettings?.servicesEnabled == true, moduleFeatureSettings?.agendaEnabled == true, onSelect = { section = it })
                     LazyColumn(
                     Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1231,58 +1270,349 @@ catch (error: Exception) {
                 when (section) {
                     Section.HOME -> {
                         item {
-                            val compactWelcome = LocalConfiguration.current.screenWidthDp < 420
+                            val actionToday = LocalDate.now().toString()
+                            val actionDemandByProduct = productDemand.associate { it.productId to it.soldMilliUnits }
+                            val actionLowStockCount = products.count { product ->
+                                product.active && (
+                                    isOutOfStock(product.stockMilliUnits) ||
+                                        run {
+                                            val sold = actionDemandByProduct[product.id] ?: 0L
+                                            sold > 0L && isBelowReorderPoint(
+                                                sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays
+                                            )
+                                        }
+                                    )
+                            }
+                            val actionReceivablesOverdue = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.overdueDays > 0
+                            }
+                            val actionReceivablesDueToday = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.overdueDays == 0 && receivable.dueDate?.take(10) == actionToday
+                            }
+                            val actionReceivablesDueTomorrow = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.dueDate?.take(10) == LocalDate.now().plusDays(1).toString()
+                            }
+                            val actionReceivablesDueInThreeDays = dashboardReceivablesAging.count { receivable ->
+                                receivable.balanceCents > 0L && receivable.dueDate?.take(10) == LocalDate.now().plusDays(3).toString()
+                            }
+                            val actionPayablesOverdue = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.overdueDays > 0
+                            }
+                            val actionPayablesDueToday = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.overdueDays == 0 && payable.dueDate?.take(10) == actionToday
+                            }
+                            val actionPayablesDueTomorrow = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.dueDate?.take(10) == LocalDate.now().plusDays(1).toString()
+                            }
+                            val actionPayablesDueInThreeDays = dashboardPayablesAging.count { payable ->
+                                payable.balanceCents > 0L && payable.dueDate?.take(10) == LocalDate.now().plusDays(3).toString()
+                            }
+                            val actionTotalCount = actionLowStockCount + actionReceivablesOverdue +
+                                actionReceivablesDueToday + actionReceivablesDueTomorrow + actionReceivablesDueInThreeDays +
+                                actionPayablesOverdue + actionPayablesDueToday + actionPayablesDueTomorrow + actionPayablesDueInThreeDays
+                            val actionHasOverdue = actionReceivablesOverdue + actionPayablesOverdue > 0
+                            val actionStatusColor = when {
+                                actionHasOverdue -> Red
+                                actionTotalCount > 0 -> Gold
+                                else -> Green
+                            }
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(containerColor = Panel),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.7f)),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    actionStatusColor.copy(alpha = 0.55f)
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                             ) {
-                                Row(
+                                Column(
                                     Modifier.fillMaxWidth().background(
                                         androidx.compose.ui.graphics.Brush.linearGradient(
-                                            listOf(Color(0xFF07152F), Color(0xFF0B3C78), Color(0xFF211052))
+                                            listOf(Color(0xFF10294A), Color(0xFF101B3A), Color(0xFF171638))
                                         )
-                                    ).padding(horizontal = if (compactWelcome) 14.dp else 18.dp, vertical = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    ).padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(11.dp)
                                 ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(
-                                            "Hola, ${businessProfile.ownerName.ifBlank { "bienvenido" }}",
-                                            color = Color.White,
-                                            fontSize = if (compactWelcome) 20.sp else 25.sp,
-                                            lineHeight = if (compactWelcome) 24.sp else 30.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            maxLines = 2,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.NotificationsActive,
+                                            contentDescription = null,
+                                            tint = actionStatusColor,
+                                            modifier = Modifier.size(23.dp)
                                         )
-                                        Text("Tu negocio, bajo control.", color = Muted, fontSize = if (compactWelcome) 12.sp else 14.sp)
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Centro de acción", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("Lo que requiere tu atención hoy", color = Muted, fontSize = 11.sp)
+                                        }
                                         Text(
-                                            businessProfile.businessName.ifBlank { "Panel de gestión" },
-                                            color = Blue,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                            when {
+                                                actionHasOverdue -> "VENCIDO"
+                                                actionTotalCount > 0 -> "PENDIENTE"
+                                                else -> "AL DÍA"
+                                            },
+                                            color = actionStatusColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    Box(
-                                        Modifier.size(if (compactWelcome) 44.dp else 52.dp).background(
-                                            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF08DFFF), Color(0xFF8A42FF))),
-                                            RoundedCornerShape(16.dp)
-                                        ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (compactWelcome) 24.dp else 29.dp))
+                                    if (actionTotalCount == 0) {
+                                        Row(
+                                            Modifier.fillMaxWidth().background(Color(0xFF123D35), RoundedCornerShape(13.dp)).padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Green)
+                                            Text("Todo al día en tu negocio", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        }
+                                    } else {
+                                        if (actionLowStockCount > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PRODUCTS }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Inventory2, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionLowStockCount productos necesitan reposición", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Incluye agotados y productos bajo el punto de reposición", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir inventario", tint = Gold)
+                                            }
+                                        }
+                                        if (actionReceivablesOverdue > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF48262C))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Warning, contentDescription = null, tint = Red)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesOverdue cuentas por cobrar vencidas", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Revisa los saldos atrasados de tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Red)
+                                            }
+                                        }
+                                        if (actionPayablesOverdue > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF48262C))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Warning, contentDescription = null, tint = Red)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesOverdue cuentas por pagar vencidas", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Revisa las obligaciones atrasadas con proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Red)
+                                            }
+                                        }
+                                        if (actionReceivablesDueToday > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth()
+                                                    .clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueToday facturas por cobrar vencen hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Consulta los saldos pendientes de tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
+                                            }
+                                        }
+                                        if (actionPayablesDueToday > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueToday cuentas por pagar vencen hoy", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Consulta los pagos pendientes a proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
+                                            }
+                                        }
+                                        if (actionReceivablesDueTomorrow > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueTomorrow cuentas por cobrar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Prepara el seguimiento del cobro", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Gold)
+                                            }
+                                        }
+                                        if (actionPayablesDueTomorrow > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF3A2B22))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.EventAvailable, contentDescription = null, tint = Gold)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueTomorrow cuentas por pagar vencen mañana", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Prepara los pagos pendientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Gold)
+                                            }
+                                        }
+                                        if (actionReceivablesDueInThreeDays > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF24364A))
+                                                    .clickable { section = Section.RECEIVABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionReceivablesDueInThreeDays cuentas por cobrar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Aviso preventivo para dar seguimiento a tus clientes", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por cobrar", tint = Blue)
+                                            }
+                                        }
+                                        if (actionPayablesDueInThreeDays > 0) {
+                                            Row(
+                                                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+                                                    .background(Color(0xFF24364A))
+                                                    .clickable { section = Section.PAYABLES }
+                                                    .padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Event, contentDescription = null, tint = Blue)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("$actionPayablesDueInThreeDays cuentas por pagar vencen en 3 días", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text("Aviso preventivo para organizar pagos a proveedores", color = Muted, fontSize = 10.sp)
+                                                }
+                                                Icon(Icons.Filled.ChevronRight, contentDescription = "Abrir cuentas por pagar", tint = Blue)
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                         item {
-                            Text("Resumen de tu negocio", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                            Text("Indicadores calculados a partir de tus operaciones registradas.", color = Muted, fontSize = 12.sp)
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.42f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().background(
+                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            listOf(Color(0xFF0B2B4D), Color(0xFF14234B), Color(0xFF211747))
+                                        )
+                                    ).padding(horizontal = 15.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        Modifier.size(40.dp).background(
+                                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                                listOf(Color(0xFF08DFFF).copy(alpha = 0.25f), Color(0xFF9B70FF).copy(alpha = 0.28f))
+                                            ),
+                                            RoundedCornerShape(12.dp)
+                                        ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color(0xFF08DFFF), modifier = Modifier.size(22.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Resumen de tu negocio", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                        Text("Indicadores de tus operaciones registradas", color = Color(0xFFC2D5EE), fontSize = 11.sp)
+                                    }
+                                    Box(Modifier.size(7.dp).background(Color(0xFF24E6A0), androidx.compose.foundation.shape.CircleShape))
+                                }
+                            }
+                        }
+                        item {
+                            val today = LocalDate.now()
+                            val todayKey = today.toString()
+                            val receivableOverdue = dashboardReceivablesAging.filter { it.balanceCents > 0L && it.overdueDays > 0 }
+                            val receivableUpcoming = dashboardReceivablesAging.filter {
+                                it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
+                            }
+                            val payableOverdue = dashboardPayablesAging.filter { it.balanceCents > 0L && it.overdueDays > 0 }
+                            val payableUpcoming = dashboardPayablesAging.filter {
+                                it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
+                            }
+                            val pendingEntries = listOf(
+                                Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
+                                Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Pendiente de gestionar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("Tus cobros y compromisos, reunidos en una sola vista.", color = Muted, fontSize = 11.sp)
+                                if (wideLayout) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pendingEntries.forEach { (main, breakdown) ->
+                                            PendingManagementCard(
+                                                title = main.first,
+                                                amount = main.second,
+                                                destination = main.third,
+                                                overdue = breakdown.first,
+                                                upcoming = breakdown.second,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { section = main.third }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pendingEntries.forEach { (main, breakdown) ->
+                                            PendingManagementCard(
+                                                title = main.first,
+                                                amount = main.second,
+                                                destination = main.third,
+                                                overdue = breakdown.first,
+                                                upcoming = breakdown.second,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                onClick = { section = main.third }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         item {
                             val activeProducts = products.filter { it.active }
@@ -1292,19 +1622,10 @@ catch (error: Exception) {
                                 Triple("Ventas de hoy", summary?.let { money(it.salesTodayCents) } ?: "—", Color(0xFF08CFFF)),
                                 Triple("Ganancia bruta", profit?.takeIf { it.profitReliable }?.let { money(it.grossProfitCents) } ?: "No disponible", Color(0xFF24E6A0))
                             )
-                            val financialReceivablesPayables = listOf(
-                                Triple("Por cobrar", summary?.let { money(it.receivablesCents) } ?: "—", Color(0xFF9A70FF)),
-                                Triple("Por pagar", summary?.let { money(it.payablesCents) } ?: "—", Gold)
-                            )
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     firstRow.forEach { (label, value, accent) ->
                                         Metric(label, value, Modifier.weight(1f), accent, compact = compactDashboardMetrics)
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    financialReceivablesPayables.forEach { (label, value, accent) ->
-                                        Metric(label, value, Modifier.weight(1f), accent)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -1324,16 +1645,31 @@ catch (error: Exception) {
                         }
                         item {
                             val activeProducts = products.filter { it.active }
+                            val demandByProduct = productDemand.associate { it.productId to it.soldMilliUnits }
                             val lowStock = activeProducts.filter { product ->
                                 !isOutOfStock(product.stockMilliUnits) && run {
-                                    val sold = productDemand.firstOrNull { it.productId == product.id }?.soldMilliUnits ?: 0L
-                                    isBelowReorderPoint(sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays)
+                                    val sold = demandByProduct[product.id] ?: 0L
+                                    sold > 0L && isBelowReorderPoint(
+                                        sold, product.stockMilliUnits, product.leadTimeDays, product.safetyStockDays
+                                    )
                                 }
                             }
                             val outOfStock = activeProducts.count { isOutOfStock(it.stockMilliUnits) }
-                            val available = (activeProducts.size - outOfStock).coerceAtLeast(0)
-                            val inventoryHealth = calculateInventoryHealth(activeProducts.size, lowStock.size, outOfStock)
-                            val availabilityPercent = inventoryHealth.healthyPercent
+                            val available = activeProducts.count { it.stockMilliUnits > 0L }
+                            val notEvaluated = activeProducts.count {
+                                it.stockMilliUnits > 0L && (demandByProduct[it.id] ?: 0L) <= 0L
+                            }
+                            val evaluatedProductCount = activeProducts.size - notEvaluated
+                            val inventoryHealth = calculateInventoryHealth(
+                                activeProducts.size, lowStock.size, outOfStock, notEvaluated
+                            )
+                            val healthPercent = inventoryHealth.healthyPercent
+                            val healthValue = if (evaluatedProductCount == 0) "—" else "$healthPercent%"
+                            val availabilityPercent = calculateInventoryAvailabilityPercent(
+                                activeProducts.size, available
+                            )
+                            val availabilityValue = if (activeProducts.isEmpty()) "—" else "$availabilityPercent%"
+                            var showInventoryDetails by rememberSaveable { mutableStateOf(false) }
                             Card(
                                 shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = Panel),
@@ -1354,20 +1690,41 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Porcentaje de productos activos según su punto de reposición", color = Muted, fontSize = 12.sp)
+                                            Text("Productos con existencia positiva", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text("$availabilityPercent%", color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("Sobre punto de reposición", color = Muted, fontSize = 12.sp)
+                                            Text(availabilityValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("disponibilidad", color = Muted, fontSize = 12.sp)
+                                            Text(
+                                                "Salud de reposición: $healthValue · ${inventoryHealth.healthyProducts}/$evaluatedProductCount saludables",
+                                                color = Muted, fontSize = 11.sp, maxLines = 2, softWrap = true,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                            )
                                         }
                                     }
+                                    Text(
+                                        "Con existencia: $available de ${activeProducts.size} productos · Agotados: $outOfStock",
+                                        color = Muted,
+                                        fontSize = 12.sp
+                                    )
+                                    TextButton(
+                                        onClick = { showInventoryDetails = !showInventoryDetails },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) {
+                                        Text(
+                                            if (showInventoryDetails) "Ocultar detalles" else "Ver detalles",
+                                            color = Blue,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (showInventoryDetails) {
                                     Box(
                                         Modifier.fillMaxWidth().height(9.dp)
                                             .background(Color(0xFF203B69), RoundedCornerShape(50))
                                     ) {
-                                        if (availabilityPercent > 0) {
+                                        if (evaluatedProductCount > 0 && healthPercent > 0) {
                                             Box(
-                                                Modifier.fillMaxWidth(availabilityPercent / 100f).fillMaxHeight()
+                                                Modifier.fillMaxWidth(healthPercent / 100f).fillMaxHeight()
                                                     .background(
                                                         androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF16D9FF), Color(0xFF25E69A))),
                                                         RoundedCornerShape(50)
@@ -1375,13 +1732,20 @@ catch (error: Exception) {
                                             )
                                         }
                                     }
+                                    if (notEvaluated > 0) {
+                                        Text(
+                                            "$notEvaluated productos con existencia no tienen ventas netas registradas en los últimos 90 días; su nivel de reposición aún no se puede evaluar.",
+                                            color = Muted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Column(
                                             Modifier.weight(1f).background(Color(0xFF123D3A), RoundedCornerShape(14.dp)).padding(10.dp),
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
-                                            Text("${inventoryHealth.healthyProducts}", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                            Text("Sobre reposición", color = Color(0xFFD4E8E4), fontSize = 12.sp)
+                                            Text("$available", color = Green, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                            Text("Con existencia", color = Color(0xFFD4E8E4), fontSize = 12.sp)
                                         }
                                         Column(
                                             Modifier.weight(1f).background(Color(0xFF49351D), RoundedCornerShape(14.dp)).padding(10.dp),
@@ -1413,7 +1777,7 @@ catch (error: Exception) {
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Box(Modifier.size(7.dp).background(Gold, RoundedCornerShape(50)))
-                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                                    Text(product.name, color = Color(0xFFEAF4FF), fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                                     Text("Revisar", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                                 }
                                             }
@@ -1427,6 +1791,7 @@ catch (error: Exception) {
                                             color = Green,
                                             fontSize = 12.sp
                                         )
+                                    }
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                         TextButton(onClick = { section = Section.PRODUCTS }) {
@@ -1445,8 +1810,29 @@ catch (error: Exception) {
                                 Column(Modifier.fillMaxWidth().background(
                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF071A35), Color(0xFF15143A), Color(0xFF09213D)))
                                 ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                    Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 12.sp)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                    ) {
+                                        Box(
+                                            Modifier.size(39.dp).background(
+                                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                                    listOf(Color(0xFF8C55FF).copy(alpha = 0.34f), Color(0xFF08DFFF).copy(alpha = 0.18f))
+                                                ),
+                                                RoundedCornerShape(12.dp)
+                                            ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Insights, contentDescription = null, tint = Color(0xFFB99AFF), modifier = Modifier.size(22.dp))
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text("Resumen financiero", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                            Text("Ventas y compras · últimos 6 meses", color = Muted, fontSize = 12.sp)
+                                        }
+                                        Text("6M", color = Color(0xFFB99AFF), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                                            modifier = Modifier.background(Color(0xFF8C55FF).copy(alpha = 0.16f), RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp))
+                                    }
                                     val salesByMonth = monthlySalesHistory.associateBy { it.month }
                                     val purchasesByMonth = monthlyPurchaseHistory.associateBy { it.month }
                                     val months = (5 downTo 0).map { LocalDate.now().withDayOfMonth(1).minusMonths(it.toLong()).toString().take(7) }
@@ -1461,11 +1847,43 @@ catch (error: Exception) {
                             }
                         }
                         item {
-                            Text("Accesos rápidos", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF0B2948), Color(0xFF142044), Color(0xFF17183B))
+                                        ),
+                                        RoundedCornerShape(15.dp)
+                                    )
+                                    .border(1.dp, Color(0xFF54C7FF).copy(alpha = 0.28f), RoundedCornerShape(15.dp))
+                                    .padding(horizontal = 13.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFF54C7FF).copy(alpha = 0.30f), Color(0xFF7898FF).copy(alpha = 0.12f))
+                                        ),
+                                        RoundedCornerShape(11.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.DashboardCustomize, contentDescription = null, tint = Color(0xFF70DFFF), modifier = Modifier.size(21.dp))
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Accesos rápidos", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("Tus módulos principales, a un toque", color = Muted, fontSize = 11.sp)
+                                }
+                                Icon(Icons.Filled.Bolt, contentDescription = null, tint = Color(0xFFFFC15A), modifier = Modifier.size(19.dp))
+                            }
                             val shortcuts = listOf(
                                 Triple("Nueva venta", Icons.Filled.AddShoppingCart, Section.SALES),
                                 Triple("Nueva compra", Icons.Filled.ShoppingBag, Section.PURCHASES),
                                 Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+                                Triple("Servicios", Icons.Filled.Build, Section.SERVICES),
+                                Triple("Agenda", Icons.Filled.EventAvailable, Section.AGENDA),
+                                Triple("Producción propia", Icons.Filled.Factory, Section.PRODUCTION),
                                 Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
                                 Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
                                 Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
@@ -1476,19 +1894,34 @@ catch (error: Exception) {
                                 Triple("Devoluciones a proveedor", Icons.Filled.AssignmentReturn, Section.PURCHASE_RETURNS),
                                 Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW)
                             )
+                            var showAllShortcuts by remember { mutableStateOf(false) }
                             val shortcutScreenWidth = LocalConfiguration.current.screenWidthDp
                             val shortcutColumns = when {
                                 shortcutScreenWidth < 400 -> 2
                                 shortcutScreenWidth >= 1100 -> 4
                                 else -> 3
                             }
-                            shortcuts.chunked(shortcutColumns).forEach { group ->
+                            val availableShortcuts = shortcuts.filter { shortcut ->
+                                when (shortcut.third) {
+                                    Section.SERVICES -> moduleFeatureSettings?.servicesEnabled == true
+                                    Section.AGENDA -> moduleFeatureSettings?.agendaEnabled == true
+                                    Section.PRODUCTION -> businessProfile.productionModuleEnabled
+                                    else -> true
+                                }
+                            }
+                            val initialShortcutCount = if (moduleFeatureSettings?.agendaEnabled == true || businessProfile.productionModuleEnabled) 6 else 4
+                            val visibleShortcuts = if (showAllShortcuts) availableShortcuts else availableShortcuts.take(initialShortcutCount)
+                            visibleShortcuts.chunked(shortcutColumns).forEach { group ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     group.forEach { (label, symbol, destination) ->
                                         ModuleShortcut(label, symbol, Modifier.weight(1f)) { section = destination }
                                     }
                                     repeat(shortcutColumns - group.size) { Spacer(Modifier.weight(1f)) }
                                 }
+                            }
+                            TextButton(onClick = { showAllShortcuts = !showAllShortcuts }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (showAllShortcuts) "Mostrar menos accesos" else "Ver todos los módulos", color = Blue, fontWeight = FontWeight.SemiBold)
+                                Icon(if (showAllShortcuts) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = null, tint = Blue)
                             }
                         }
                         item {
@@ -1612,12 +2045,34 @@ catch (error: Exception) {
                         }
                         item { ReportSectionHeader("Directorio de clientes") }
                         item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D203D)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB45C).copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF173A5A), Color(0xFF142344), Color(0xFF261C46)))).padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Clientes", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Registra un cliente cuando lo necesites.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { customerEditorExpanded = !customerEditorExpanded }) {
+                                        Text(if (customerEditorExpanded) "Cerrar" else "＋ Nuevo", color = Color(0xFFFFB45C), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        if (customerEditorExpanded) item {
                             CustomerEditor { name, doc, phone, address, openingBalance, openingBalanceDate ->
                                 try {
                                     withContext(Dispatchers.IO) {
                                         val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                         val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                        database.gestionProDao().insertCustomer(CustomerEntity(
+                                        database.gestionProDao().createCustomerWithOpeningBalance(CustomerEntity(
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -1625,6 +2080,7 @@ catch (error: Exception) {
                                         ))
                                     }
                                     message = "Cliente guardado."
+                                    customerEditorExpanded = false
                                     refresh++
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) {
@@ -1634,12 +2090,24 @@ catch (e: Exception) {
                             }
                         }
                         item {
-                            Text("Clientes: ${customers.size} · Activos: ${customers.count { it.active }} · Archivados: ${customers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric("Total", customers.size.toString(), Modifier.weight(1f), Color(0xFFFFB45C), compact = true)
+                                Metric("Activos", customers.count { it.active }.toString(), Modifier.weight(1f), Color(0xFF35D4A0), compact = true)
+                                Metric("Archivados", customers.count { !it.active }.toString(), Modifier.weight(1f), Color(0xFF8A9BB8), compact = true)
+                            }
                             OutlinedTextField(
                                 value = customerFilter,
                                 onValueChange = { customerFilter = it },
-                                label = { Text("Buscar por nombre, documento o teléfono") },
+                                label = { Text("Buscar cliente") },
+                                placeholder = { Text("Nombre, documento o teléfono") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (customerFilter.isNotBlank()) {
+                                        IconButton(onClick = { customerFilter = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -1661,9 +2129,9 @@ catch (e: Exception) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                FilterChip(selected = customerStatusFilter == "ACTIVE", onClick = { customerStatusFilter = "ACTIVE" }, label = { Text("Activos (${customers.count { it.active }})") })
-                                FilterChip(selected = customerStatusFilter == "ARCHIVED", onClick = { customerStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${customers.count { !it.active }})") })
-                                FilterChip(selected = customerStatusFilter == "ALL", onClick = { customerStatusFilter = "ALL" }, label = { Text("Todos (${customers.size})") })
+                                FilterChip(selected = customerStatusFilter == "ACTIVE", onClick = { customerStatusFilter = "ACTIVE" }, label = { Text("Activos (${customers.count { it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = customerStatusFilter == "ARCHIVED", onClick = { customerStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${customers.count { !it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = customerStatusFilter == "ALL", onClick = { customerStatusFilter = "ALL" }, label = { Text("Todos (${customers.size})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
                             }
                         }
                         item { Text("Mostrando ${visibleCustomers.size} de ${customers.size} clientes", color = Color.White, fontWeight = FontWeight.Bold) }
@@ -1677,7 +2145,7 @@ catch (e: Exception) {
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { editingCustomerId = c.id }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF))) { Text("Editar", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         onClick = { expandedCustomerStatementId = if (expandedCustomerStatementId == c.id) null else c.id },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue)
@@ -1699,7 +2167,7 @@ catch (e: Exception) {
 catch (error: Exception) { failure = error.message ?: "No se pudo abrir WhatsApp." }
                                         },
                                         colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)
-                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    ) { Text("Presentación del negocio", fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                     TextButton(
                                         enabled = c.phone.isNotBlank() && products.any { it.active },
                                         onClick = {
@@ -1751,6 +2219,17 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             }
                         }
                     }
+                    Section.SERVICES -> {
+                        if (moduleFeatureSettings?.servicesEnabled == true) {
+                            item { ServicesCatalogScreen(database.gestionProDao(), refresh) { refresh++ } }
+                        }
+                    }
+                    Section.AGENDA -> {
+                        val settings = moduleFeatureSettings
+                        if (settings?.agendaEnabled == true) {
+                            item { AgendaScreen(database.gestionProDao(), refresh, settings.agendaMode, settings.servicesEnabled) { refresh++ } }
+                        }
+                    }
                     Section.PRODUCTS -> {
                         item { ReportSectionHeader("Inventario y existencias") }
                         val normalizedProductFilter = productFilter.trim().lowercase(Locale.ROOT)
@@ -1778,16 +2257,65 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                             }
                         }
                         item {
-                            Text(
-                                "Historial de movimientos · ${stockMovementTotal} registros",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                softWrap = true,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(17.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF081A34)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF35D4C5).copy(alpha = 0.58f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF123B4A), Color(0xFF10294A), Color(0xFF111A39))
+                                            )
+                                        )
+                                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        Modifier.size(38.dp)
+                                            .background(Color(0xFF35D4C5).copy(alpha = 0.17f), RoundedCornerShape(12.dp))
+                                            .border(1.dp, Color(0xFF35D4C5).copy(alpha = 0.34f), RoundedCornerShape(12.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.History, contentDescription = null, tint = Color(0xFF65E7D8), modifier = Modifier.size(21.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Historial de movimientos", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                        Text("Entradas, salidas y ajustes de existencias", color = Color(0xFFC2D5E8), fontSize = 11.sp)
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF35D4C5).copy(alpha = 0.15f),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF35D4C5).copy(alpha = 0.35f))
+                                    ) {
+                                        Text(
+                                            stockMovementTotal.toString(),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                            color = Color(0xFF8AF0E5),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { inventoryHistoryExpanded = !inventoryHistoryExpanded },
+                                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(if (inventoryHistoryExpanded) "Ocultar" else "Ver", color = Color(0xFF65E7D8), fontWeight = FontWeight.Bold)
+                                        Icon(
+                                            if (inventoryHistoryExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = null,
+                                            tint = Color(0xFF65E7D8),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        items(stockMovementHistory, key = { it.id }) { movement ->
+                        if (inventoryHistoryExpanded) items(stockMovementHistory, key = { it.id }) { movement ->
                             val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
                             val movementDetail = if (movement.movementType == "COST_ADJUSTMENT") {
                                 "Costo promedio: " + money(movement.costBeforeCents ?: 0L) + " → " + money(movement.costAfterCents ?: 0L)
@@ -1804,7 +2332,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     quantity(movement.balanceAfterMilliUnits)
                             )
                         }
-                        item {
+                        if (inventoryHistoryExpanded) item {
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1887,6 +2415,13 @@ catch (e: Exception) {
                                 label = { Text("Buscar producto") },
                                 placeholder = { Text("Nombre, SKU o descripción") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (productFilter.isNotBlank()) {
+                                        IconButton(onClick = { productFilter = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -1911,17 +2446,23 @@ catch (e: Exception) {
                                 FilterChip(
                                     selected = productStatusFilter == "ACTIVE",
                                     onClick = { productStatusFilter = "ACTIVE" },
-                                    label = { Text("Activos (" + products.count { it.active } + ")") }
+                                    label = { Text("Activos (" + products.count { it.active } + ")") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted)
                                 )
                                 FilterChip(
                                     selected = productStatusFilter == "ARCHIVED",
                                     onClick = { productStatusFilter = "ARCHIVED" },
-                                    label = { Text("Archivados (" + products.count { !it.active } + ")") }
+                                    label = { Text("Archivados (" + products.count { !it.active } + ")") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted)
                                 )
                                 FilterChip(
                                     selected = productStatusFilter == "ALL",
                                     onClick = { productStatusFilter = "ALL" },
-                                    label = { Text("Todos (" + products.size + ")") }
+                                    label = { Text("Todos (" + products.size + ")") },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted)
                                 )
                             }
                         }
@@ -1988,7 +2529,7 @@ catch (error: Exception) {
 catch (error: Exception) {
                                                     failure = error.message ?: "No se pudo compartir la fotografía."
                                                 }
-                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                            }, colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted)) { Text("Publicar en estado de WhatsApp", fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                         TextButton(
                                             colors = ButtonDefaults.textButtonColors(contentColor = if (p.active) Red else Color(0xFF35D4A0)),onClick = {
                                             transferScope.launch {
@@ -2022,11 +2563,33 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         }
                         item { ReportSectionHeader("Directorio de proveedores") }
                         item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0D203D)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF45D6A4).copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF173A5A), Color(0xFF142344), Color(0xFF261C46)))).padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Proveedores", color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text("Registra un proveedor cuando lo necesites.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    TextButton(onClick = { supplierEditorExpanded = !supplierEditorExpanded }) {
+                                        Text(if (supplierEditorExpanded) "Cerrar" else "＋ Nuevo", color = Color(0xFF45D6A4), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                        if (supplierEditorExpanded) item {
                             SupplierEditor { name, document, phone, address, openingBalance, openingBalanceDate ->
                                 withContext(Dispatchers.IO) {
                                     val openingCents = if (openingBalance.isBlank()) 0L else cents(openingBalance)
                                     val openingDate = validateOpeningBalanceDate(openingCents, openingBalanceDate)
-                                    database.gestionProDao().insertSupplier(SupplierEntity(
+                                    database.gestionProDao().createSupplierWithOpeningBalance(SupplierEntity(
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
@@ -2034,16 +2597,29 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                     ))
                                 }
                                 message = "Proveedor guardado."
+                                supplierEditorExpanded = false
                                 refresh++
                             }
                         }
                         item {
-                            Text("Proveedores: ${suppliers.size} · Activos: ${suppliers.count { it.active }} · Archivados: ${suppliers.count { !it.active }}", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Metric("Total", suppliers.size.toString(), Modifier.weight(1f), Color(0xFF45D6A4), compact = true)
+                                Metric("Activos", suppliers.count { it.active }.toString(), Modifier.weight(1f), Color(0xFF35D4A0), compact = true)
+                                Metric("Archivados", suppliers.count { !it.active }.toString(), Modifier.weight(1f), Color(0xFF8A9BB8), compact = true)
+                            }
                             OutlinedTextField(
                                 value = supplierFilter,
                                 onValueChange = { supplierFilter = it },
-                                label = { Text("Buscar por nombre, documento o teléfono") },
+                                label = { Text("Buscar proveedor") },
+                                placeholder = { Text("Nombre, documento o teléfono") },
                                 singleLine = true,
+                                trailingIcon = {
+                                    if (supplierFilter.isNotBlank()) {
+                                        IconButton(onClick = { supplierFilter = "" }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda", tint = Muted)
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -2065,9 +2641,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                FilterChip(selected = supplierStatusFilter == "ACTIVE", onClick = { supplierStatusFilter = "ACTIVE" }, label = { Text("Activos (${suppliers.count { it.active }})") })
-                                FilterChip(selected = supplierStatusFilter == "ARCHIVED", onClick = { supplierStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${suppliers.count { !it.active }})") })
-                                FilterChip(selected = supplierStatusFilter == "ALL", onClick = { supplierStatusFilter = "ALL" }, label = { Text("Todos (${suppliers.size})") })
+                                FilterChip(selected = supplierStatusFilter == "ACTIVE", onClick = { supplierStatusFilter = "ACTIVE" }, label = { Text("Activos (${suppliers.count { it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = supplierStatusFilter == "ARCHIVED", onClick = { supplierStatusFilter = "ARCHIVED" }, label = { Text("Archivados (${suppliers.count { !it.active }})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+                                FilterChip(selected = supplierStatusFilter == "ALL", onClick = { supplierStatusFilter = "ALL" }, label = { Text("Todos (${suppliers.size})") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
                             }
                         }
                         item { Text("Mostrando ${visibleSuppliers.size} de ${suppliers.size} proveedores", color = Color.White, fontWeight = FontWeight.Bold) }
@@ -2108,7 +2684,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                     Section.SALES -> {
                         item { ReportSectionHeader("Registrar y consultar ventas") }
                         item {
-                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            MultiItemTransactionEditor("Registrar venta", customers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, true, database.gestionProDao(), businessName = businessProfile.businessName, servicesEnabled = moduleFeatureSettings?.servicesEnabled == true, agendaEnabled = moduleFeatureSettings?.agendaEnabled == true, defaultSaleEntryMode = businessProfile.defaultSaleEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
@@ -2118,9 +2694,39 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 val total = Math.addExact(subtotal - discountCents, deliveryCents)
                                 val now = LocalDateTime.now().toString()
                                 val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
-                                val lines = cart.map { item -> SaleLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents, item.product.costCents, true) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createSaleWithInitialPayment(sale, lines, cents(initialPayment), now, paymentMethod) }
-                                message = "Venta registrada; inventario descontado."
+                                val lines = cart.mapNotNull { item ->
+                                    item.product?.let { product ->
+                                        SaleLineEntity(
+                                            UUID.randomUUID().toString(), id, product.id, item.description,
+                                            item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents,
+                                            product.costCents, product.costCents > 0L
+                                        )
+                                    }
+                                }
+                                val serviceLines = cart.filter { it.serviceId != null }.map { item ->
+                                    SaleServiceLineEntity(
+                                        id = UUID.randomUUID().toString(), saleId = id,
+                                        serviceId = item.serviceId, description = item.description,
+                                        quantityMilliUnits = item.quantityMilliUnits,
+                                        unitPriceCents = item.unitPriceCents,
+                                        lineTotalCents = item.lineTotalCents,
+                                        unitCostCents = item.unitCostCents,
+                                        appointmentId = item.appointmentId
+                                    )
+                                }
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().createSaleWithInitialPaymentIdempotent(
+                                        idempotencyKey = operationId,
+                                        sale = sale,
+                                        lines = lines,
+                                        initialPaymentCents = cents(initialPayment),
+                                        paidAt = now,
+                                        paymentMethod = paymentMethod,
+                                        serviceLines = serviceLines,
+                                         bankAccountId = bankAccountId
+                                    )
+                                }
+                                message = "Venta registrada; productos descontados y servicios incluidos."
                                 salesPageIndex = 0
                                 refresh++
                             }
@@ -2128,22 +2734,35 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Historial de ventas · $salesTotal registros", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { salesHistoryExpanded = !salesHistoryExpanded }) {
+                                    Text(if (salesHistoryExpanded) "Ocultar" else "Mostrar", color = Blue)
+                                }
                             }
                         }
                         item {
-                            HistoryPaginationBar(pageIndex = salesPageIndex, total = salesTotal, onPrevious = { salesPageIndex-- }, onNext = { salesPageIndex++ })
+                            if (salesHistoryExpanded) HistoryPaginationBar(pageIndex = salesPageIndex, total = salesTotal, onPrevious = { salesPageIndex-- }, onNext = { salesPageIndex++ })
                         }
-                        items(sales, key = { it.id }) { sale ->
+                        items(if (salesHistoryExpanded) sales else emptyList(), key = { it.id }) { sale ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val saleCustomer = customers.firstOrNull { it.id == sale.customerId }
                                 PanelCard("Venta " + sale.id.take(8) + " · " + (saleCustomer?.name ?: "Venta directa"), "Total " + money(sale.totalCents) + " · Saldo " + money(sale.balanceCents) + " · " + sale.status)
                                 SaleReturnHistoryInline(sale.id, database.gestionProDao())
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = {
+                                TextButton(
+                                    onClick = {
                                         transferScope.launch {
                                             try {
-                                                val lines = withContext(Dispatchers.IO) { database.gestionProDao().saleLinesForSale(sale.id) }
-                                                val detail = lines.joinToString("\n") { line -> "• ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}" }
+                                                val dao = database.gestionProDao()
+                                                val (lines, serviceLines) = withContext(Dispatchers.IO) {
+                                                    dao.saleLinesForSale(sale.id) to dao.saleServiceLinesForSale(sale.id)
+                                                }
+                                                val detail = buildList {
+                                                    addAll(lines.map { line ->
+                                                        "• Producto · ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}"
+                                                    })
+                                                    addAll(serviceLines.map { line ->
+                                                        "• Servicio · ${line.description}: ${quantity(line.quantityMilliUnits)} × ${money(line.unitPriceCents)} = ${money(line.lineTotalCents)}"
+                                                    })
+                                                }.joinToString("\n")
                                                 val invoice = saleInvoiceMessage(
                                                     businessName = businessProfile.businessName,
                                                     ownerName = businessProfile.ownerName,
@@ -2173,27 +2792,62 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar la factura para WhatsApp." }
                                         }
-                                    }) { Text("Enviar factura por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Enviar factura por WhatsApp", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (sale.status != "cancelled") {
-                                    TextButton(onClick = { saleCancelTarget = sale }, enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { saleCancelTarget = sale }, modifier = Modifier.fillMaxWidth(), enabled = sale.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular venta sin pagos", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
 
                     }
                     Section.PURCHASES -> {
-                        item { ReportSectionHeader("Registrar y consultar compras") }
                         item {
-                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao()) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB18CFF).copy(alpha = 0.38f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF172B50), Color(0xFF29204B), Color(0xFF102A3D))
+                                        ))
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(46.dp)
+                                            .background(Color(0xFFB18CFF).copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = Color(0xFFD2B8FF), modifier = Modifier.size(25.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Compras y abastecimiento", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text("Registra entradas, consulta el historial y conserva el control de tus proveedores.", color = Color(0xFFC2CDE0), fontSize = 12.sp, lineHeight = 17.sp)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            MultiItemTransactionEditor("Registrar compra", suppliers.filter { it.active }.map { it.id to it.name }, products.filter { it.active }, false, database.gestionProDao(), defaultPurchaseEntryMode = businessProfile.defaultPurchaseEntryMode, bankAccountsRefreshKey = refresh) { operationId, partyId, cart, discount, delivery, initialPayment, due, paymentMethod, bankAccountId ->
                                 val id = operationId
                                 val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
                                 val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
-                                val lines = cart.map { item -> PurchaseLineEntity(UUID.randomUUID().toString(), id, item.product.id, item.product.name, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents) }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod) }
+                                val lines = cart.map { item ->
+                                    val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
+                                    PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
+                                }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
@@ -2202,18 +2856,21 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Historial de compras · $purchasesTotal registros", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { purchasesHistoryExpanded = !purchasesHistoryExpanded }) {
+                                    Text(if (purchasesHistoryExpanded) "Ocultar" else "Mostrar", color = Blue)
+                                }
                             }
                         }
                         item {
-                            HistoryPaginationBar(pageIndex = purchasesPageIndex, total = purchasesTotal, onPrevious = { purchasesPageIndex-- }, onNext = { purchasesPageIndex++ })
+                            if (purchasesHistoryExpanded) HistoryPaginationBar(pageIndex = purchasesPageIndex, total = purchasesTotal, onPrevious = { purchasesPageIndex-- }, onNext = { purchasesPageIndex++ })
                         }
-                        items(purchases, key = { it.id }) { purchase ->
+                        items(if (purchasesHistoryExpanded) purchases else emptyList(), key = { it.id }) { purchase ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 PanelCard("Compra " + purchase.id.take(8) + " · " + (suppliers.firstOrNull { it.id == purchase.supplierId }?.name ?: "Sin proveedor"), "Total " + money(purchase.totalCents) + " · Saldo " + money(purchase.balanceCents) + " · " + purchase.status)
                                 PurchaseLineHistoryInline(purchase.id, database.gestionProDao())
                                 PurchaseReturnHistoryInline(purchase.id, database.gestionProDao())
                                 if (purchase.status != "cancelled") {
-                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                    TextButton(onClick = { purchaseCancelTarget = purchase }, enabled = purchase.paidCents == 0L, colors = ButtonDefaults.textButtonColors(contentColor = Red, disabledContentColor = Muted)) { Text("Anular compra sin pagos", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
                         }
@@ -2224,6 +2881,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             SaleReturnEditor(
                                 sales = sales.filter { it.status != "cancelled" },
+                                bankAccounts = bankAccounts,
                                 loadLines = { saleId ->
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
@@ -2241,6 +2899,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     withContext(Dispatchers.IO) {
                                         database.gestionProDao().saleReturnsForSale(saleId)
                                     }
+                                },
+                                completeRefund = { returnId, method, bankAccountId ->
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().completeSaleRefund(returnId, LocalDateTime.now().toString(), method, bankAccountId)
+                                    }
+                                    message = "Reembolso de venta confirmado."
+                                    refresh++
                                 },
                                 save = { operationId, createdAt, sale, drafts, reason, settlement, paymentMethod ->
                                     val id = operationId
@@ -2266,6 +2931,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         item {
                             PurchaseReturnEditor(
                                 purchases = purchases.filter { it.status != "cancelled" },
+                                bankAccounts = bankAccounts,
                                 loadLines = { purchaseId ->
                                     withContext(Dispatchers.IO) {
                                         val dao = database.gestionProDao()
@@ -2284,6 +2950,13 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     withContext(Dispatchers.IO) {
                                         database.gestionProDao().purchaseReturnsForPurchase(purchaseId)
                                     }
+                                },
+                                completeRefund = { returnId, method, bankAccountId ->
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().completePurchaseRefund(returnId, LocalDateTime.now().toString(), method, bankAccountId)
+                                    }
+                                    message = "Reembolso del proveedor confirmado."
+                                    refresh++
                                 },
                                 save = { operationId, createdAt, purchase, drafts, reason, settlement, paymentMethod ->
                                     val id = operationId
@@ -2308,9 +2981,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                         if (businessProfile.productionModuleEnabled) {
                             item { ReportSectionHeader("Registrar producción") }
                             item {
-                                ProductionModuleEditor(products = products) { batch, ingredients ->
+                                ProductionModuleEditor(products = products) { batch, ingredients, newProduct ->
                                     withContext(Dispatchers.IO) {
-                                        database.gestionProDao().registerProductionBatch(batch, ingredients)
+                                        database.gestionProDao().registerProductionBatch(batch, ingredients, newProduct)
                                     }
                                     message = "Producción registrada. El inventario y el costo promedio se actualizaron correctamente."
                                     failure = null
@@ -2319,12 +2992,15 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 }
                             }
                             item {
-                                ReportSectionHeader("Historial de producción · $productionTotal lotes")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Historial de producción · $productionTotal lotes", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { productionHistoryExpanded = !productionHistoryExpanded }) { Text(if (productionHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                                }
                             }
-                            item {
+                            if (productionHistoryExpanded) item {
                                 HistoryPaginationBar(pageIndex = productionPageIndex, total = productionTotal, onPrevious = { productionPageIndex-- }, onNext = { productionPageIndex++ })
                             }
-                            item {
+                            if (productionHistoryExpanded) item {
                                 if (productionBatches.isEmpty()) {
                                     PanelCard("Todavía no hay lotes", "Cuando registres una fabricación, aparecerá aquí con su costo y fecha.")
                                 } else {
@@ -2337,8 +3013,10 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto"
                                             Card(
                                                 modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                                                colors = CardDefaults.cardColors(containerColor = Panel),
-                                                shape = RoundedCornerShape(14.dp)
+                                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFA86B).copy(alpha = 0.62f)),
+                                                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                                             ) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
@@ -2430,8 +3108,10 @@ catch (error: Exception) {
                                             val productName = products.firstOrNull { it.id == batch.productId }?.name ?: "Producto archivado"
                                             Card(
                                                 modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                                                colors = CardDefaults.cardColors(containerColor = Panel),
-                                                shape = RoundedCornerShape(14.dp)
+                                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFA86B).copy(alpha = 0.62f)),
+                                                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
                                             ) {
                                                 Column(Modifier.fillMaxWidth().background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF102B4C), Color(0xFF17183D), Color(0xFF0A1730)))
@@ -2461,7 +3141,83 @@ catch (error: Exception) {
                         }
                     }
                     Section.BUSINESS_PROFILE -> {
-                        item { ReportSectionHeader("Perfil y configuración del negocio") }
+                        item { ReportSectionHeader("Centro de Control y personalización") }
+                        item {
+                            PrimordiaSynSettingsCenter(
+                                profile = businessProfile,
+                                moduleSettings = moduleFeatureSettings ?: ModuleFeatureSettingsEntity(servicesEnabled = true, agendaEnabled = true, agendaMode = "BOTH", updatedAt = ""),
+                                onModuleSettingsChange = { updated ->
+                                    transferScope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { database.gestionProDao().saveModuleFeatureSettings(updated) }
+                                            moduleFeatureSettings = updated
+                                            message = when {
+                                                updated.agendaEnabled && updated.agendaMode == "GENERAL" -> "Agenda independiente activada."
+                                                updated.agendaEnabled && updated.agendaMode == "SERVICES" -> "Agenda de servicios configurada."
+                                                updated.agendaEnabled && updated.agendaMode == "BOTH" -> "Agenda en ambas modalidades."
+                                                !updated.agendaEnabled -> "Agenda desactivada. Tus citas y anotaciones se conservan."
+                                                !updated.servicesEnabled -> "Servicios desactivados. El historial se conserva."
+                                                else -> "Preferencias de módulos guardadas."
+                                            }
+                                            failure = null
+                                        } catch (cancelled: CancellationException) { throw cancelled }
+                                        catch (error: Exception) {
+                                            failure = error.message ?: "No se pudo guardar la preferencia del módulo."
+                                        }
+                                    }
+                                },
+                                onPresetChange = { updated, productionEnabled ->
+                                    val previousSettings = moduleFeatureSettings
+                                        ?: ModuleFeatureSettingsEntity(servicesEnabled = true, agendaEnabled = true, agendaMode = "BOTH", updatedAt = "")
+                                    transferScope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                database.gestionProDao().saveModuleFeatureSettings(updated)
+                                            }
+                                            val updatedProfile = businessProfile.copy(productionModuleEnabled = productionEnabled)
+                                            updatedProfile.save(context)
+                                            moduleFeatureSettings = updated
+                                            businessProfile = updatedProfile
+                                            message = "Perfil aplicado y guardado correctamente."
+                                            failure = null
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            val rollbackError = runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    database.gestionProDao().saveModuleFeatureSettings(previousSettings)
+                                                }
+                                            }.exceptionOrNull()
+                                            failure = if (rollbackError == null) {
+                                                error.message ?: "No se pudo aplicar el perfil. Se restauró la configuración anterior."
+                                            } else {
+                                                "No se pudo aplicar el perfil y tampoco restaurar las preferencias anteriores: " + rollbackError.message
+                                            }
+                                        }
+                                    }
+                                },
+                                onProfileChange = { updated ->
+                                    try {
+                                        val productionChanged = updated.productionModuleEnabled != businessProfile.productionModuleEnabled
+                                        updated.save(context)
+                                        businessProfile = updated
+                                        message = if (productionChanged) {
+                                            if (updated.productionModuleEnabled) "Producción propia activada." else "Producción propia ocultada. Tus recetas y registros se conservan."
+                                        } else {
+                                            "Preferencia del Centro de Control guardada correctamente."
+                                        }
+                                        failure = null
+                                        null
+                                    } catch (error: Exception) {
+                                        message = null
+                                        val errorMessage = error.message ?: "No se pudo guardar la preferencia. Inténtalo nuevamente."
+                                        failure = errorMessage
+                                        errorMessage
+                                    }
+                                }
+                            )
+                        }
+                        item { ReportSectionHeader("Datos del negocio") }
                         item {
                             BusinessProfileEditor(profile = businessProfile, currencyChangeAllowed = currencyChangeAllowed) { updated ->
                                 require(currencyChangeAllowed || updated.currencyCode == businessProfile.currencyCode) { "No se puede cambiar la moneda después de registrar operaciones." }
@@ -2483,13 +3239,14 @@ catch (error: Exception) {
                                 dao = database.gestionProDao(),
                                 customerAccount = true,
                                 refreshKey = refresh
-                            ) { accountId, amount, note, method, operationKey ->
+                             ) { accountId, amount, note, method, operationKey, bankAccountId ->
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
                                         dao.registerCustomerOpeningBalancePayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -2510,13 +3267,14 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            PaymentEditor(receivables, customers) { saleId, amount, note, method, operationKey ->
+                            PaymentEditor(receivables, customers, bankAccounts) { saleId, amount, note, method, operationKey, bankAccountId ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     try {
                                         dao.registerPayment(
                                             saleId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -2564,7 +3322,7 @@ catch (failure: Exception) {
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recordatorio del catálogo." }
                                     }
-                                ) { Text("Recordar catálogo por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                ) { Text("Recordar catálogo por WhatsApp", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
@@ -2586,7 +3344,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el mensaje de cobro." }
                                     }
-                                ) { Text("Solicitar pago del saldo por WhatsApp", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                ) { Text("Solicitar pago del saldo por WhatsApp", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                                 TextButton(
                                     enabled = !customer?.phone.isNullOrBlank(),
                                     onClick = {
@@ -2612,7 +3370,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el me
 catch (error: Exception) { failure = error.message ?: "No se pudo preparar el recibo." }
                                         }
                                     }
-                                ) { Text("Enviar recibo del último abono", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+                                ) { Text("Enviar recibo del último abono", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }
                             }
                         }
                     }
@@ -2624,13 +3382,14 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                 dao = database.gestionProDao(),
                                 customerAccount = false,
                                 refreshKey = refresh
-                            ) { accountId, amount, note, method, operationKey ->
+                            ) { accountId, amount, note, method, operationKey, bankAccountId ->
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
                                         dao.registerSupplierOpeningBalancePayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -2651,13 +3410,14 @@ catch (failure: Exception) {
                             }
                         }
                         item {
-                            SupplierPaymentEditor(payables, suppliers) { purchaseId, amount, note, method, operationKey ->
+                            SupplierPaymentEditor(payables, suppliers, bankAccounts) { purchaseId, amount, note, method, operationKey, bankAccountId ->
                                 val result = withContext(Dispatchers.IO) {
                                     val dao = database.gestionProDao()
                                     try {
                                         dao.registerSupplierPayment(
                                             purchaseId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -2689,7 +3449,34 @@ catch (failure: Exception) {
                         val validRange = selectedStart != null && selectedEnd != null &&
                             !selectedEnd.isBefore(selectedStart) && !selectedEnd.isAfter(LocalDate.now())
                         item {
-                            Text("Flujo de efectivo", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF42D9C8).copy(alpha = 0.38f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                            listOf(Color(0xFF0C3445), Color(0xFF123B4A), Color(0xFF172B4A))
+                                        ))
+                                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(46.dp)
+                                            .background(Color(0xFF42D9C8).copy(alpha = 0.16f), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = Color(0xFF7CE9DC), modifier = Modifier.size(25.dp))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Flujo de efectivo", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                        Text("Consulta entradas, salidas y movimientos del período.", color = Color(0xFFC2D9E2), fontSize = 12.sp, lineHeight = 17.sp)
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = reportStartDate,
                                 onValueChange = { reportStartDate = it.take(10) },
@@ -2762,7 +3549,7 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard(
-                                "Banco disponible al ${reportEndDate}",
+                                "Banco global (incluye saldo sin asignar) al ${reportEndDate}",
                                 bankBalanceSnapshot?.let { snapshot ->
                                     if (snapshot.openingConfigured)
                                         "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
@@ -2781,26 +3568,109 @@ catch (failure: Exception) {
                                 refresh++
                             }
                         }
-                        item { ReportSectionHeader("Movimientos bancarios · Transferencias") }
-                        if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                        else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                        items(bankTransactions.take(50), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                        item {
+                            BankAccountsLedgerSettings(
+                                accounts = bankAccounts,
+                                balances = bankAccountBalances,
+                                create = { account ->
+                                    withContext(Dispatchers.IO) { database.gestionProDao().createBankAccount(account) }
+                                    message = "Cuenta bancaria registrada."
+                                    refresh++
+                                },
+                                deactivate = { accountId ->
+                                    withContext(Dispatchers.IO) {
+                                        check(database.gestionProDao().deactivateBankAccount(accountId, LocalDateTime.now().toString()) == 1) {
+                                            "No se pudo desactivar la cuenta bancaria."
+                                        }
+                                    }
+                                    message = "Cuenta bancaria desactivada. Su historial se conserva."
+                                    refresh++
+                                },
+                                recordOpeningBalance = { opening ->
+                                    withContext(Dispatchers.IO) { database.gestionProDao().recordBankAccountOpeningBalance(opening) }
+                                    message = "Saldo inicial de la cuenta bancaria registrado."
+                                    refresh++
+                                }
+                            )
+                        }
+                        item {
+                            CashBankTransferEditor(accounts = bankAccounts) { operationId, direction, amount, note, sourceAccountId, destinationAccountId ->
+                                val occurredAt = LocalDateTime.now().toString()
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().recordBankAccountTransfer(
+                                        CashBankTransferEntity(
+                                            id = operationId,
+                                            direction = direction,
+                                            amountCents = cents(amount),
+                                            occurredAt = occurredAt,
+                                            note = note,
+                                            createdAt = occurredAt,
+                                            sourceBankAccountId = sourceAccountId,
+                                            destinationBankAccountId = destinationAccountId
+                                        ),
+                                        BusinessCurrency.code
+                                    )
+                                }
+                                message = when (direction) {
+                                    "CASH_TO_BANK" -> "Depósito registrado en la cuenta bancaria seleccionada."
+                                    "BANK_TO_CASH" -> "Retiro registrado desde la cuenta bancaria seleccionada."
+                                    else -> "Transferencia entre cuentas bancarias registrada."
+                                }
+                                refresh++
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Movimientos bancarios · Transferencias", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (bankHistoryExpanded) {
+                            if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
+                            else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
+                            items(historyPage(bankTransactions, bankMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
                             )
                         }
-                        item { ReportSectionHeader("Movimientos reales de efectivo") }
-                        if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                        else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
-                        items(cashTransactions.takeLast(50).asReversed(), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
+                        }
+                        if (bankHistoryExpanded && bankTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = bankMovementPageIndex,
+                                total = bankTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { bankMovementPageIndex = (bankMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { bankMovementPageIndex++ }
+                            )
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Movimientos reales de efectivo", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { cashHistoryExpanded = !cashHistoryExpanded }) { Text(if (cashHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (cashHistoryExpanded) {
+                            if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
+                            else if (cashTransactions.isEmpty()) item { PanelCard("Sin movimientos de efectivo", "No hay cobros, pagos, gastos ni reembolsos clasificados como efectivo en este período.") }
+                            items(historyPage(cashTransactions.asReversed(), cashMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
                                 "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents)}"
                             )
                         }
-                        item {
-                            Text("Se muestran los últimos 50 movimientos reales dentro del rango de fechas seleccionado. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos del historial del período. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
+                        if (cashHistoryExpanded && cashTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = cashMovementPageIndex,
+                                total = cashTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { cashMovementPageIndex = (cashMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { cashMovementPageIndex++ }
+                            )
+                        }
+                        if (cashHistoryExpanded) item {
+                            Text("Consulta todo el historial del rango seleccionado con Anterior y Siguiente. El saldo inicial se utiliza para calcular el efectivo disponible, pero no oculta pagos ni otros movimientos. Las transferencias y tarjetas no modifican el efectivo físico.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                             OutlinedButton(onClick = { refresh++ }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Actualizar flujo de efectivo", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                             OutlinedButton(onClick = { section = Section.REPORTS }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.75f)), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp)) { Text("Abrir reportes completos", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
@@ -2845,7 +3715,11 @@ catch (failure: Exception) {
                                     )
                                 }
                             }
-                            Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar muestran la situación actual.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                            ReportDateQuickRanges { start, end ->
+                                reportStartDate = start.toString()
+                                reportEndDate = end.toString()
+                            }
+                            Text("El rango incluye ambas fechas. Ventas, cobros, compras, pagos, gastos y utilidad se calculan dentro del período; los saldos por cobrar y pagar corresponden al cierre del último día seleccionado.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                             Text("Los archivos PDF y CSV incluyen el detalle de cada operación, sus artículos y el cliente o proveedor. En CSV puedes filtrar por columnas y revisar el historial completo.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
@@ -2854,18 +3728,64 @@ catch (failure: Exception) {
                                 if (validReportRange) "$reportStartDate al $reportEndDate" else "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura."
                             )
                         }
-                        item { Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue) }
-                        item { Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
-                        item { Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold) }
-                        item { Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
-                        item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
-                        item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
-                        item { Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green) }
-                        item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
-                        item { Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF)) }
-                        item { Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red) }
-                        item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+
+
+                        item { ReportSectionHeader("Indicadores clave del período") }
+                        item {
+                            val wideFinancialCards = LocalConfiguration.current.screenWidthDp >= 600
+                            if (wideFinancialCards) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
+                                        Metric("Cobros recibidos", r?.let { money(it.collectionsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.weight(1f), Gold, compact = true)
+                                        Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                        Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.weight(1f), Color(0xFF9C83FF), compact = true)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.fillMaxWidth(), Blue)
+                                    Metric("Cobros recibidos (todos los medios)", r?.let { money(it.collectionsCents) } ?: "—", Modifier.fillMaxWidth(), Green)
+                                    Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.fillMaxWidth(), Gold)
+                                    Metric("Pagos a proveedores (todos los medios)", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.fillMaxWidth(), Red)
+                                    Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.fillMaxWidth(), Green)
+                                    Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.fillMaxWidth(), Color(0xFF9C83FF))
+                                    Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.fillMaxWidth(), Red)
+                                }
+                            }
+                        }
+                        item { ReportSectionHeader("Conciliación y resultados") }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Desglose por medios de pago", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Consulta efectivo, transferencias y operaciones históricas sin clasificar.", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { reportBreakdownsExpanded = !reportBreakdownsExpanded }) {
+                                    Text(if (reportBreakdownsExpanded) "Ocultar" else "Ver detalle", color = Blue)
+                                }
+                            }
+                        }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
+
+
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
+
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
+
+
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
                         item {
                             val p = profit
                             val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
@@ -2979,6 +3899,18 @@ catch (error: Exception) {
                             }
                         }
                         item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Auxiliares y antigüedad de cartera", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("Inventario, cuentas por cobrar y cuentas por pagar.", color = Muted, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { reportAuxiliariesExpanded = !reportAuxiliariesExpanded }) {
+                                    Text(if (reportAuxiliariesExpanded) "Ocultar" else "Ver detalle", color = Blue)
+                                }
+                            }
+                        }
+                        if (reportAuxiliariesExpanded) {
+                        item {
                             ReportSectionHeader("Auxiliar de movimientos de inventario")
                             Text("Entradas y salidas registradas en el historial real de inventario, dentro del rango seleccionado.", color = Muted, fontSize = 12.sp)
                             if (reportAuxiliariesLoading) {
@@ -2992,10 +3924,11 @@ catch (error: Exception) {
                             val incoming = inventoryReportRows.filter { it.direction == "IN" }.sumOf { it.quantityMilliUnits }
                             val outgoing = inventoryReportRows.filter { it.direction == "OUT" }.sumOf { it.quantityMilliUnits }
                             PanelCard(
-                                "Resumen de inventario",
-                                "Entradas: " + quantity(incoming) + "\nSalidas: " + quantity(outgoing) +
-                                    "\nAjustes de costo sin cambio de unidades: " +
-                                    inventoryReportRows.count { it.direction == "NONE" }
+                                "Resumen de inventario · página " + (inventoryReportPage + 1),
+                                "Entradas en esta página: " + quantity(incoming) + "\nSalidas en esta página: " + quantity(outgoing) +
+                                    "\nAjustes de costo en esta página: " +
+                                    inventoryReportRows.count { it.direction == "NONE" } +
+                                    "\nMovimientos del período: " + inventoryReportTotal
                             )
                         }
                         if (!reportAuxiliariesLoading && inventoryReportRows.isEmpty()) item {
@@ -3021,6 +3954,29 @@ catch (error: Exception) {
                                     "\nExistencia: ${quantity(movement.balanceBeforeMilliUnits)} → ${quantity(movement.balanceAfterMilliUnits)}" +
                                     "\n${movement.reference}"
                             )
+                        }
+                        if (inventoryReportTotal > 100) item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = { inventoryReportPage = (inventoryReportPage - 1).coerceAtLeast(0) },
+                                    enabled = inventoryReportPage > 0,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Anterior") }
+                                Text(
+                                    "Página ${inventoryReportPage + 1} de ${(inventoryReportTotal + 99) / 100}",
+                                    color = Muted,
+                                    fontSize = 12.sp
+                                )
+                                OutlinedButton(
+                                    onClick = { inventoryReportPage++ },
+                                    enabled = (inventoryReportPage + 1) * 100 < inventoryReportTotal,
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Siguiente") }
+                            }
                         }
                         item {
                             ReportSectionHeader("Auxiliar de cuentas por cobrar (CxC)")
@@ -3107,14 +4063,22 @@ catch (error: Exception) {
                             }
                         }
 
-                        item { ReportSectionHeader("Historial de cierres") }
-                        if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
-                        items(closingHistory, key = { it.id }) { closing ->
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Historial de cierres · ${closingHistory.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { closingHistoryExpanded = !closingHistoryExpanded }) { Text(if (closingHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (closingHistoryExpanded) {
+                            if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
+                            items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
                                 closing.month,
                                 "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras netas: ${money(closing.purchasesTotalCents)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
                                     if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
                             )
+                        }
                         }
                         item {
                             ReportSectionHeader("Exportaciones del reporte")
@@ -3176,21 +4140,72 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                     Section.EXPENSES -> {
                         item { ReportSectionHeader("Registrar y consultar gastos") }
                         item {
-                            ExpenseEditor { operationId, category, description, amount, method, note ->
+                            val activeExpenseTotal = expenses.sumOf { it.amountCents }
+                            val voidedExpenseTotal = voidedExpenses.sumOf { it.amountCents }
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1B35)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.48f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(Color(0xFF3B2A24), Color(0xFF17243F), Color(0xFF101A35))
+                                            )
+                                        )
+                                        .padding(15.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        Icon(Icons.Filled.ReceiptLong, contentDescription = null, tint = Gold, modifier = Modifier.size(21.dp))
+                                        Text("Resumen de gastos registrados", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Vigentes", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(money(activeExpenseTotal), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 2)
+                                            Text("${expenses.size} registros", color = Color(0xFF65E6B5), fontSize = 10.sp)
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Anulados", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                            Text(money(voidedExpenseTotal), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2)
+                                            Text("${voidedExpenses.size} registros", color = Color(0xFFFFA08D), fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, bankAccountId ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
-                                    database.gestionProDao().recordExpense(ExpenseEntity(
-                                        operationId, category, description, cents(amount),
-                                        now, method, note, now
-                                    ))
+                                    database.gestionProDao().recordExpense(
+                                        ExpenseEntity(
+                                            operationId, category, description, cents(amount),
+                                            now, method, note, now
+                                        ),
+                                        bankAccountId
+                                    )
                                 }
                                 message = "Gasto registrado."
                                 refresh++
                             }
                         }
-                        item { ReportSectionHeader("Historial de gastos del mes · ${expenses.size}") }
-                        if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
-                        items(expenses, key = { it.id }) { expense ->
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Historial de gastos del mes · ${expenses.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { expenseHistoryExpanded = !expenseHistoryExpanded }) { Text(if (expenseHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (expenseHistoryExpanded) {
+                            if (expenses.isEmpty()) item { PanelCard("Sin gastos", "Registra aquí transporte, empaques, publicidad, servicios y otros costos operativos.") }
+                            items(expenses, key = { it.id }) { expense ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\n${expense.occurredAt.take(10)} · ${expense.paymentMethod}")
                                 TextButton(
@@ -3200,10 +4215,18 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
 
-                        item { ReportSectionHeader("Gastos anulados del mes") }
-                        if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
-                        items(voidedExpenses, key = { it.id }) { expense ->
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Gastos anulados del mes · ${voidedExpenses.size}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { voidedExpenseHistoryExpanded = !voidedExpenseHistoryExpanded }) { Text(if (voidedExpenseHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
+                            }
+                        }
+                        if (voidedExpenseHistoryExpanded) {
+                            if (voidedExpenses.isEmpty()) item { PanelCard("Sin anulaciones", "Los gastos anulados aparecerán aquí con su motivo.") }
+                            items(voidedExpenses, key = { it.id }) { expense ->
                             PanelCard(expense.description, "${expense.category} · ${money(expense.amountCents)}\nAnulado: ${expense.voidedAt?.take(10)} · Motivo: ${expense.voidReason}")
+                        }
                         }
                     }
                 }
@@ -3404,7 +4427,7 @@ catch (error: Exception) {
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showBackupPasswordDialog = false; backupPassword = ""; backupPasswordConfirm = "" },
-                title = { Text("Proteger copia de seguridad", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Proteger copia de seguridad", maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
@@ -3415,6 +4438,7 @@ catch (error: Exception) {
                             value = backupPassword,
                             onValueChange = { backupPassword = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("PIN del respaldo (6 caracteres)") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -3423,6 +4447,7 @@ catch (error: Exception) {
                             value = backupPasswordConfirm,
                             onValueChange = { backupPasswordConfirm = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' }.take(6) },
                             label = { Text("Confirmar contraseña") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -3455,7 +4480,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                 titleContentColor = Color.White,
                 textContentColor = Color(0xFFC2D5EE),
                 onDismissRequest = { showRestorePasswordDialog = false; restorePassword = "" },
-                title = { Text("Restaurar copia cifrada", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                title = { Text("Restaurar copia cifrada", maxLines = 2, softWrap = true, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()),
@@ -3466,6 +4491,7 @@ catch (error: Exception) { onExternalPickerFinished(); pendingTransferPassword =
                             value = restorePassword,
                             onValueChange = { restorePassword = it.take(64) },
                             label = { Text("Contraseña del respaldo") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
@@ -3556,12 +4582,20 @@ private fun PurchaseLineHistoryInline(purchaseId: String, dao: GestionProDao) {
 @Composable
 private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) {
     var returns by remember(purchaseId) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
+    var expanded by rememberSaveable(purchaseId) { mutableStateOf(false) }
     LaunchedEffect(purchaseId) {
         returns = withContext(Dispatchers.IO) { dao.purchaseReturnsForPurchase(purchaseId) }
     }
     if (returns.isNotEmpty()) {
-        Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        returns.forEach { item ->
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Devoluciones al proveedor (${returns.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (expanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        if (expanded) returns.forEach { item ->
             PanelCard(
                 "Devolución · ${item.createdAt.take(10)}",
                 money(item.amountCents) + " · " +
@@ -3576,6 +4610,8 @@ private fun PurchaseReturnHistoryInline(purchaseId: String, dao: GestionProDao) 
 private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, dao: GestionProDao, refreshKey: Int) {
     var payments by remember(sale.id) { mutableStateOf(emptyList<PaymentEntity>()) }
     var returns by remember(sale.id) { mutableStateOf(emptyList<SaleReturnEntity>()) }
+    var paymentsExpanded by rememberSaveable(sale.id) { mutableStateOf(false) }
+    var returnsExpanded by rememberSaveable(sale.id) { mutableStateOf(false) }
     LaunchedEffect(sale.id, refreshKey) {
         val history = withContext(Dispatchers.IO) {
             dao.paymentHistoryForSale(sale.id) to dao.saleReturnsForSale(sale.id)
@@ -3590,8 +4626,15 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
                 "\nSaldo: " + money(sale.balanceCents) + " · Vence: " + (sale.dueAt?.take(10) ?: "Sin fecha")
         )
         if (payments.isNotEmpty()) {
-            Text("Historial de abonos", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            payments.forEach { payment ->
+            Row(
+                Modifier.fillMaxWidth().clickable { paymentsExpanded = !paymentsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Abonos y reversiones (${payments.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (paymentsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (paymentsExpanded) payments.forEach { payment ->
                 PanelCard(
                     (if (payment.amountCents < 0L) "Reversión de abono · " else "Abono · ") + payment.paidAt.take(10),
                     money(kotlin.math.abs(payment.amountCents)) + " · " + payment.note.ifBlank { "Sin nota adicional" }
@@ -3599,8 +4642,15 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
             }
         }
         if (returns.isNotEmpty()) {
-            Text("Devoluciones registradas", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            returns.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clickable { returnsExpanded = !returnsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Devoluciones registradas (${returns.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (returnsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (returnsExpanded) returns.forEach { item ->
                 PanelCard(
                     "Devolución · ${item.createdAt.take(10)}",
                     money(item.amountCents) + " · " +
@@ -3616,6 +4666,8 @@ private fun SaleReceivableHistoryCard(sale: SaleEntity, customerName: String, da
 private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: String, dao: GestionProDao, refreshKey: Int) {
     var payments by remember(purchase.id) { mutableStateOf(emptyList<SupplierPaymentEntity>()) }
     var returns by remember(purchase.id) { mutableStateOf(emptyList<PurchaseReturnEntity>()) }
+    var paymentsExpanded by rememberSaveable(purchase.id) { mutableStateOf(false) }
+    var returnsExpanded by rememberSaveable(purchase.id) { mutableStateOf(false) }
     LaunchedEffect(purchase.id, refreshKey) {
         val history = withContext(Dispatchers.IO) {
             dao.supplierPaymentsForPurchase(purchase.id) to dao.purchaseReturnsForPurchase(purchase.id)
@@ -3630,8 +4682,15 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
                 "\nSaldo: " + money(purchase.balanceCents) + " · Vence: " + (purchase.dueAt?.take(10) ?: "Sin fecha")
         )
         if (payments.isNotEmpty()) {
-            Text("Historial de pagos", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            payments.forEach { payment ->
+            Row(
+                Modifier.fillMaxWidth().clickable { paymentsExpanded = !paymentsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Pagos y reversiones (${payments.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (paymentsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (paymentsExpanded) payments.forEach { payment ->
                 PanelCard(
                     "Pago · ${payment.paidAt.take(10)}",
                     money(payment.amountCents) + " · " + payment.note.ifBlank { "Sin nota adicional" }
@@ -3639,8 +4698,15 @@ private fun SupplierPayableHistoryCard(purchase: PurchaseEntity, supplierName: S
             }
         }
         if (returns.isNotEmpty()) {
-            Text("Devoluciones al proveedor", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            returns.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().clickable { returnsExpanded = !returnsExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Devoluciones al proveedor (${returns.size})", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (returnsExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (returnsExpanded) returns.forEach { item ->
                 PanelCard(
                     "Devolución · ${item.createdAt.take(10)}",
                     money(item.amountCents) + " · " +
@@ -3661,8 +4727,13 @@ private fun AccountStatementPanel(
     supplierId: String? = null,
     onChanged: () -> Unit
 ) {
-    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementRow>()) }
+    var rows by remember(title, customerId, supplierId) { mutableStateOf(emptyList<AccountStatementPageRow>()) }
+    var statementPageIndex by rememberSaveable(title, customerId, supplierId) { mutableIntStateOf(0) }
     var reversedPaymentIds by remember(title, customerId, supplierId) { mutableStateOf(emptySet<String>()) }
+    var totalRows by remember(title, customerId, supplierId) { mutableIntStateOf(0) }
+    var totalDebits by remember(title, customerId, supplierId) { mutableLongStateOf(0L) }
+    var totalCredits by remember(title, customerId, supplierId) { mutableLongStateOf(0L) }
+    var openingAdjustments by remember(title, customerId, supplierId) { mutableStateOf(emptyList<OpeningBalanceAdjustmentEntity>()) }
     var loading by remember(title, customerId, supplierId) { mutableStateOf(true) }
     var loadError by remember(title, customerId, supplierId) { mutableStateOf<String?>(null) }
     var pendingReversal by remember { mutableStateOf<AccountStatementRow?>(null) }
@@ -3670,29 +4741,34 @@ private fun AccountStatementPanel(
     var reversalError by remember { mutableStateOf<String?>(null) }
     var reversing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(customerId, supplierId, refreshKey) {
+    LaunchedEffect(customerId, supplierId, refreshKey) { statementPageIndex = 0 }
+    LaunchedEffect(customerId, supplierId, refreshKey, statementPageIndex) {
         loading = true
         loadError = null
         try {
             val result = withContext(Dispatchers.IO) {
                 if (customerId != null) {
-                    dao.customerAccountStatement(customerId) to (
-                        dao.customerOpeningBalancePaymentHistory(customerId)
-                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allPaymentsForCustomer(customerId)
-                            .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
-                    )
+                    val page = dao.customerAccountStatementPage(customerId, LEDGER_PAGE_SIZE, statementPageIndex * LEDGER_PAGE_SIZE)
+                    val reversed = dao.customerReversedPaymentIds(customerId).toSet()
+                    Triple(page, reversed, page.firstOrNull())
                 } else if (supplierId != null) {
-                    dao.supplierAccountStatement(supplierId) to (
-                        dao.supplierOpeningBalancePaymentHistory(supplierId)
-                            .mapNotNull { it.reversalOfPaymentId }.toSet() +
-                        dao.allSupplierPaymentsForSupplier(supplierId)
-                            .mapNotNull { it.externalReference?.takeIf { ref -> ref.startsWith("REVERSAL:") }?.removePrefix("REVERSAL:") }
-                    )
-                } else emptyList<AccountStatementRow>() to emptySet()
+                    val page = dao.supplierAccountStatementPage(supplierId, LEDGER_PAGE_SIZE, statementPageIndex * LEDGER_PAGE_SIZE)
+                    val reversed = dao.supplierReversedPaymentIds(supplierId).toSet()
+                    Triple(page, reversed, page.firstOrNull())
+                } else Triple(emptyList<AccountStatementPageRow>(), emptySet(), null)
             }
             rows = result.first
             reversedPaymentIds = result.second
+            totalRows = result.third?.totalRows ?: 0
+            totalDebits = result.third?.totalDebitsCents ?: 0L
+            totalCredits = result.third?.totalCreditsCents ?: 0L
+            openingAdjustments = withContext(Dispatchers.IO) {
+                when {
+                    customerId != null -> dao.openingBalanceAdjustmentHistory("CUSTOMER", customerId)
+                    supplierId != null -> dao.openingBalanceAdjustmentHistory("SUPPLIER", supplierId)
+                    else -> emptyList()
+                }
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             loadError = error.message ?: "No se pudo cargar el estado de cuenta."
@@ -3700,9 +4776,7 @@ catch (error: Exception) {
             loading = false
         }
     }
-    val totalDebits = rows.sumOf { it.debitCents }
-    val totalCredits = rows.sumOf { it.creditCents }
-    val finalBalance = rows.sumOf { it.debitCents - it.creditCents }
+    val finalBalance = totalDebits - totalCredits
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         PanelCard(
             "Estado de cuenta · " + title,
@@ -3710,38 +4784,50 @@ catch (error: Exception) {
                 "\nSaldo acumulado: " + money(finalBalance) +
                 "\nLos saldos iniciales y sus abonos se muestran por separado de las facturas."
         )
+
+        if (openingAdjustments.isNotEmpty()) {
+            PanelCard(
+                "Trazabilidad del saldo inicial",
+                openingAdjustments.joinToString("\n\n") { adjustment ->
+                    adjustment.changedAt.replace('T', ' ') +
+                        "\nAnterior: " + money(adjustment.previousAmountCents) +
+                        " · Nuevo: " + money(adjustment.newAmountCents) +
+                        "\nFecha anterior: " + (adjustment.previousBusinessDate ?: "Sin fecha") +
+                        " · Fecha nueva: " + (adjustment.newBusinessDate ?: "Sin fecha") +
+                        "\nMotivo: " + adjustment.reason
+                }
+            )
+        }
         when {
             loading -> PanelCard("Cargando historial", "Consultando los movimientos de la cuenta…")
             loadError != null -> PanelCard("No se pudo cargar", loadError!!)
             rows.isEmpty() -> PanelCard("Sin movimientos", "Todavía no hay ventas/compras, abonos/pagos ni devoluciones a crédito para esta cuenta.")
             else -> {
-                var runningBalance = 0L
-                val withBalances = rows.map { row ->
-                    runningBalance = Math.addExact(runningBalance, Math.subtractExact(row.debitCents, row.creditCents))
-                    row to runningBalance
-                }
-                withBalances.takeLast(50).asReversed().forEach { (row, balance) ->
+                HistoryPaginationBar(
+                    pageIndex = statementPageIndex,
+                    total = totalRows,
+                    pageSize = LEDGER_PAGE_SIZE,
+                    onPrevious = { statementPageIndex = (statementPageIndex - 1).coerceAtLeast(0) },
+                    onNext = { statementPageIndex++ }
+                )
+                rows.forEach { row ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         PanelCard(
                             row.operationType + " · " + row.occurredAt.replace('T', ' '),
                             (row.description.ifBlank { row.referenceId }) +
                                 "\nDebe: " + money(row.debitCents) + " · Haber: " + money(row.creditCents) +
-                                "\nSaldo: " + money(balance)
+                                "\nSaldo: " + money(row.balanceAfterCents)
                         )
                         if ((row.operationType == "Abono saldo inicial" || row.operationType == "Abono" ||
                                 (supplierId != null && row.operationType == "Pago")) &&
                             !reversedPaymentIds.contains(row.referenceId)) {
                             TextButton(onClick = {
-                                pendingReversal = row
+                                pendingReversal = AccountStatementRow(row.occurredAt, row.operationType, row.referenceId, row.description, row.debitCents, row.creditCents)
                                 reversalReason = ""
                                 reversalError = null
                             }) { Text("Revertir abono / pago", color = Red, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                         }
                     }
-                }
-                if (rows.size > 50) {
-                    Text("Se muestran los 50 movimientos más recientes de " + rows.size +
-                        "; los totales y el saldo incluyen el historial completo.", color = Muted, fontSize = 12.sp)
                 }
             }
         }
@@ -3755,7 +4841,7 @@ catch (error: Exception) {
             onDismissRequest = { if (!reversing) pendingReversal = null },
             title = { Text("Confirmar reversión", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Se registrará un movimiento compensatorio de ${money(row.creditCents)}. El original permanecerá en el historial y se restaurará el saldo pendiente.")
                     Text("El movimiento también corregirá la caja o el banco según el método del pago original.", color = Muted)
                     OutlinedTextField(
@@ -3820,10 +4906,39 @@ catch (failure: Exception) {
 
 @Composable
 private fun NavItem(label: String, selected: Boolean, modifier: Modifier, click: () -> Unit) {
-    if (selected) Button(onClick = click, modifier = modifier, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-    } else TextButton(onClick = click, modifier = modifier, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 11.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    val accent = if (selected) Blue else Color(0xFF5579A8)
+    Surface(
+        onClick = click,
+        modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(13.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = accent.copy(alpha = if (selected) 0.96f else 0.38f)
+        ),
+        shadowElevation = if (selected) 7.dp else 1.dp
+    ) {
+        Box(
+            Modifier.fillMaxWidth()
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        if (selected) listOf(Blue.copy(alpha = 0.34f), Color(0xFF12375A), Color(0xFF171B43))
+                        else listOf(Color(0xFF102849), Color(0xFF0A1730))
+                    )
+                )
+                .padding(horizontal = 9.dp, vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label,
+                color = if (selected) Color.White else Color(0xFFB9C9E8),
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -3844,8 +4959,10 @@ private data class SaleReturnDraftLine(
 @Composable
 private fun SaleReturnEditor(
     sales: List<SaleEntity>,
+    bankAccounts: List<BankAccountEntity>,
     loadLines: suspend (String) -> List<SaleReturnOption>,
     loadReturns: suspend (String) -> List<SaleReturnEntity>,
+    completeRefund: suspend (String, String, String?) -> Unit,
     save: suspend (String, String, SaleEntity, List<SaleReturnDraftLine>, String, String, String) -> Unit
 ) {
     var saleId by rememberSaveable { mutableStateOf("") }
@@ -3860,6 +4977,8 @@ private fun SaleReturnEditor(
     var settlement by rememberSaveable { mutableStateOf("credit") }
     var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
+    var selectedRefundBankAccountId by rememberSaveable { mutableStateOf("") }
+    var refundBankExpanded by remember { mutableStateOf(false) }
     var condition by rememberSaveable { mutableStateOf("restock") }
     var drafts by rememberSaveable(
         stateSaver = listSaver<List<SaleReturnDraftLine>, String>(
@@ -3888,6 +5007,7 @@ private fun SaleReturnEditor(
     var saleExpanded by remember { mutableStateOf(false) }
     var lineExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var servicePriceDrafts by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val sale = sales.firstOrNull { it.id == saleId }
@@ -4051,19 +5171,7 @@ catch (e: Exception) {
             )
         }
         if (settlement == "refund") {
-            Box {
-                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                    Text("Método del reembolso: $refundPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = {
-                            refundPaymentMethod = method
-                            refundMethodExpanded = false
-                        })
-                    }
-                }
-            }
+            PanelCard("Reembolso pendiente", "La devolución se registrará ahora. La caja o el banco solo se actualizarán cuando confirmes la entrega real del dinero.")
         }
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
@@ -4073,7 +5181,7 @@ catch (e: Exception) {
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, operationCreatedAt, sale!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, operationCreatedAt, sale!!, drafts, reason, settlement, "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
@@ -4096,15 +5204,33 @@ catch (e: Exception) {
         if (history.isNotEmpty()) {
             Text("Devoluciones anteriores", color = Color.White, fontWeight = FontWeight.Bold)
             history.forEach { item ->
-                val settlementLabel = if (item.settlement == "credit") {
-                    "Crédito aplicado"
-                } else {
-                    "Reembolso en " + item.paymentMethod
-                }
+                val settlementLabel = if (item.settlement == "credit") "Crédito aplicado"
+                    else if (item.refundStatus == "completed") "Reembolsado en ${item.paymentMethod} · ${item.refundCompletedAt?.take(16)}"
+                    else "Reembolso pendiente"
                 PanelCard(
                     "${item.createdAt.take(10)} · ${money(item.amountCents)}",
                     settlementLabel + " · " + item.reason
                 )
+                if (item.settlement == "refund" && item.refundStatus == "pending") {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Entregado en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        Box {
+                            val activeAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+                            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
+                            OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria para el reembolso")
+                            }
+                            DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active && account.currency == BusinessCurrency.code } }); history = loadReturns(saleId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedRefundBankAccountId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Entregado por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    }
+                }
             }
         }
     }
@@ -4130,8 +5256,10 @@ private data class PurchaseReturnDraftLine(
 @Composable
 private fun PurchaseReturnEditor(
     purchases: List<PurchaseEntity>,
+    bankAccounts: List<BankAccountEntity>,
     loadLines: suspend (String) -> List<PurchaseReturnOption>,
     loadReturns: suspend (String) -> List<PurchaseReturnEntity>,
+    completeRefund: suspend (String, String, String?) -> Unit,
     save: suspend (String, String, PurchaseEntity, List<PurchaseReturnDraftLine>, String, String, String) -> Unit
 ) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
@@ -4146,6 +5274,8 @@ private fun PurchaseReturnEditor(
     var settlement by rememberSaveable { mutableStateOf("credit") }
     var refundPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var refundMethodExpanded by remember { mutableStateOf(false) }
+    var selectedRefundBankAccountId by rememberSaveable { mutableStateOf("") }
+    var refundBankExpanded by remember { mutableStateOf(false) }
     var drafts by rememberSaveable(
         stateSaver = listSaver<List<PurchaseReturnDraftLine>, String>(
             save = { lines -> lines.flatMap { draft ->
@@ -4328,19 +5458,7 @@ catch (e: Exception) {
             )
         }
         if (settlement == "refund") {
-            Box {
-                OutlinedButton(onClick = { refundMethodExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Método del reembolso recibido: $refundPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                }
-                DropdownMenu(expanded = refundMethodExpanded, onDismissRequest = { refundMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = {
-                            refundPaymentMethod = method
-                            refundMethodExpanded = false
-                        })
-                    }
-                }
-            }
+            PanelCard("Reembolso pendiente de recibir", "La devolución se registrará ahora. La caja o el banco solo se actualizarán cuando confirmes que el proveedor entregó el dinero.")
         }
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(
@@ -4350,7 +5468,7 @@ catch (e: Exception) {
                 error = null
                 scope.launch {
                     try {
-                        save(operationId, operationCreatedAt, purchase!!, drafts, reason, settlement, if (settlement == "refund") refundPaymentMethod else "Sin clasificar")
+                        save(operationId, operationCreatedAt, purchase!!, drafts, reason, settlement, "Sin clasificar")
                         drafts = emptyList()
                         reason = ""
                         operationId = UUID.randomUUID().toString()
@@ -4375,14 +5493,44 @@ catch (e: Exception) {
             history.forEach { item ->
                 PanelCard(
                     "${item.createdAt.take(10)} · ${money(item.amountCents)}",
-                    (if (item.settlement == "credit") "Crédito aplicado" else "Reembolso recibido en " + item.paymentMethod) + " · " + item.reason
+                    (if (item.settlement == "credit") "Crédito aplicado"
+                    else if (item.refundStatus == "completed") "Reembolso recibido en ${item.paymentMethod} · ${item.refundCompletedAt?.take(16)}"
+                    else "Reembolso pendiente de recibir") + " · " + item.reason
                 )
+                if (item.settlement == "refund" && item.refundStatus == "pending") {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { scope.launch { runCatching { completeRefund(item.id, "Efectivo", null); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } }, modifier = Modifier.fillMaxWidth()) { Text("Recibido en efectivo", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                        Box {
+                            val activeAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+                            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedRefundBankAccountId }
+                            OutlinedButton(onClick = { refundBankExpanded = true }, enabled = activeAccounts.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria donde se recibió")
+                            }
+                            DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { scope.launch { runCatching { completeRefund(item.id, "Transferencia", selectedRefundBankAccountId.takeIf { bankAccounts.any { account -> account.id == it && account.active && account.currency == BusinessCurrency.code } }); history = loadReturns(purchaseId) }.onFailure { error = it.message ?: "No se pudo completar el reembolso." } } },
+                            enabled = bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedRefundBankAccountId },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Recibido por transferencia", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                    }
+                }
             }
         }
     }
 }
 
-internal data class DraftTransactionLine(val product: ProductEntity, val quantityMilliUnits: Long, val unitPriceCents: Long) {
+internal data class DraftTransactionLine(
+    val product: ProductEntity?,
+    val quantityMilliUnits: Long,
+    val unitPriceCents: Long,
+    val serviceId: String? = null,
+    val description: String = product?.name.orEmpty(),
+    val unitCostCents: Long? = product?.costCents,
+    val appointmentId: String? = null
+) {
     val lineTotalCents: Long get() = com.gestiopro.app.domain.calculateLineTotalCents(quantityMilliUnits, unitPriceCents)
 }
 
@@ -4395,9 +5543,12 @@ internal fun appendDraftTransactionLine(
 ): List<DraftTransactionLine> {
     require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
     require(unitPriceCents > 0L) { "El precio debe ser mayor que cero." }
+    if (isSale) {
+        require(product.active) { "No se puede vender un producto inactivo." }
+    }
 
     val existingQuantity = cart.asSequence()
-        .filter { it.product.id == product.id }
+        .filter { it.product?.id == product.id }
         .fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
     val combinedQuantity = Math.addExact(existingQuantity, quantityMilliUnits)
     if (isSale) {
@@ -4407,7 +5558,7 @@ internal fun appendDraftTransactionLine(
     }
 
     val samePriceIndex = cart.indexOfFirst {
-        it.product.id == product.id && it.unitPriceCents == unitPriceCents
+        it.product?.id == product.id && it.unitPriceCents == unitPriceCents
     }
     if (samePriceIndex < 0) {
         return cart + DraftTransactionLine(product, quantityMilliUnits, unitPriceCents)
@@ -4421,134 +5572,376 @@ internal fun appendDraftTransactionLine(
     }
 }
 
+internal fun transactionEditorUsesSideBySideLayout(widthDp: Int): Boolean =
+    widthDp >= 840
+
+internal fun filterTransactionProducts(
+    products: List<ProductEntity>,
+    query: String,
+    isSale: Boolean
+): List<ProductEntity> {
+    val normalizedQuery = query.trim()
+    return products.asSequence()
+        .filter { !isSale || (it.active && it.stockMilliUnits > 0L) }
+        .filter {
+            normalizedQuery.isBlank() ||
+                it.name.contains(normalizedQuery, ignoreCase = true) ||
+                it.sku.contains(normalizedQuery, ignoreCase = true)
+        }
+        .sortedWith(
+            compareBy<ProductEntity> { it.name.trim().lowercase(Locale.ROOT) }
+                .thenBy { it.sku.lowercase(Locale.ROOT) }
+        )
+        .toList()
+}
+
+internal fun suggestedSaleProducts(
+    recentlySold: List<ProductEntity>,
+    cart: List<DraftTransactionLine>,
+    limit: Int = 8,
+    coPurchased: List<ProductEntity> = emptyList()
+): List<ProductEntity> {
+    require(limit >= 0) { "El límite de sugerencias no puede ser negativo." }
+    val productIdsInCart = cart.mapNotNullTo(HashSet()) { it.product?.id }
+    return (coPurchased.asSequence() + recentlySold.asSequence())
+        .filter { it.active && it.stockMilliUnits > 0L && it.id !in productIdsInCart }
+        .distinctBy { it.id }
+        .take(limit)
+        .toList()
+}
+
+internal fun previewInitialPaymentCents(totalCents: Long, rawInput: String): Long? {
+    if (totalCents < 0L) return null
+    return runCatching { cents(rawInput) }
+        .getOrNull()
+        ?.coerceAtMost(totalCents)
+}
+internal fun initialPaymentValidationError(totalCents: Long, rawInput: String): String? {
+    if (totalCents < 0L) return "El total de la venta no es válido."
+    val paymentCents = runCatching { cents(rawInput) }.getOrElse {
+        return "Introduce un abono válido y no negativo."
+    }
+    return if (paymentCents > totalCents) {
+        "El abono inicial no puede superar el total de la venta."
+    } else null
+}
+internal fun servicePriceDraftKey(serviceId: String?, appointmentId: String?): String =
+    "${serviceId.orEmpty()}:${appointmentId.orEmpty()}"
+
+internal fun hasInvalidServicePriceDraft(
+    cart: List<DraftTransactionLine>,
+    drafts: Map<String, String>
+): Boolean = cart.any { line ->
+    if (line.serviceId == null) return@any false
+    val raw = drafts[servicePriceDraftKey(line.serviceId, line.appointmentId)] ?: return@any false
+    val parsedCents = runCatching {
+        BigDecimal(raw.trim().replace(",", "."))
+            .setScale(2, RoundingMode.HALF_UP)
+            .movePointRight(2)
+            .longValueExact()
+    }.getOrNull()
+    parsedCents == null || parsedCents <= 0L || parsedCents != line.unitPriceCents
+}
+
+internal fun appendDraftServiceLine(
+    cart: List<DraftTransactionLine>,
+    service: ServiceEntity,
+    quantityMilliUnits: Long = 1000L,
+    unitPriceCents: Long = service.priceCents,
+    appointmentId: String? = null
+): List<DraftTransactionLine> {
+    require(quantityMilliUnits > 0L) { "La cantidad debe ser mayor que cero." }
+    require(unitPriceCents > 0L) { "El precio del servicio debe ser mayor que cero." }
+    // A completed appointment may be invoiced only once. Repeated UI actions,
+    // state restoration or retries must not increase its billed quantity.
+    if (appointmentId != null && cart.any { it.appointmentId == appointmentId }) {
+        return cart
+    }
+    val samePriceIndex = cart.indexOfFirst {
+        it.serviceId == service.id &&
+            it.unitPriceCents == unitPriceCents &&
+            it.appointmentId == appointmentId
+    }
+    if (samePriceIndex < 0) {
+        return cart + DraftTransactionLine(
+            product = null, quantityMilliUnits = quantityMilliUnits,
+            unitPriceCents = unitPriceCents, serviceId = service.id,
+            description = service.name, unitCostCents = service.estimatedCostCents,
+            appointmentId = appointmentId
+        )
+    }
+    return cart.toMutableList().also { lines ->
+        val previous = lines[samePriceIndex]
+        lines[samePriceIndex] = previous.copy(
+            quantityMilliUnits = Math.addExact(previous.quantityMilliUnits, quantityMilliUnits)
+        )
+    }
+}
+
+internal fun adjustDraftTransactionLineQuantity(
+    cart: List<DraftTransactionLine>,
+    lineIndex: Int,
+    deltaMilliUnits: Long,
+    isSale: Boolean
+): List<DraftTransactionLine> {
+    require(deltaMilliUnits == 1000L || deltaMilliUnits == -1000L) {
+        "El ajuste debe ser de una unidad."
+    }
+    require(lineIndex in cart.indices) { "El artículo ya no está en el carrito." }
+    val line = cart[lineIndex]
+    val updatedQuantity = Math.addExact(line.quantityMilliUnits, deltaMilliUnits)
+    if (updatedQuantity <= 0L) return cart.toMutableList().also { it.removeAt(lineIndex) }
+
+    if (isSale && line.product != null) {
+        require(line.product.active || deltaMilliUnits < 0L) {
+            "No se puede aumentar la cantidad de un producto inactivo."
+        }
+        val otherQuantity = cart.asSequence()
+            .filterIndexed { itemIndex, item -> itemIndex != lineIndex && item.product?.id == line.product.id }
+            .fold(0L) { total, item -> Math.addExact(total, item.quantityMilliUnits) }
+        require(Math.addExact(otherQuantity, updatedQuantity) <= line.product.stockMilliUnits) {
+            "La cantidad supera la existencia disponible."
+        }
+    }
+    return cart.toMutableList().also {
+        it[lineIndex] = line.copy(quantityMilliUnits = updatedQuantity)
+    }
+}
+
+internal fun adjustDraftTransactionLineQuantity(
+    cart: List<DraftTransactionLine>,
+    line: DraftTransactionLine,
+    deltaMilliUnits: Long,
+    isSale: Boolean
+): List<DraftTransactionLine> {
+    val index = cart.indexOf(line)
+    require(index >= 0) { "El artículo ya no está en el carrito." }
+    return adjustDraftTransactionLineQuantity(cart, index, deltaMilliUnits, isSale)
+}
+
 @Composable
 private fun BarcodeScanButton(
     products: List<ProductEntity>,
     dao: GestionProDao,
     onProductFound: (ProductEntity) -> Unit,
     onUnknownCode: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedProduct: ProductEntity? = null,
+    requireSelectionForScan: Boolean = false,
+    scanSessionKey: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanError by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    var scannedCodes by rememberSaveable(scanSessionKey) {
+        mutableStateOf(emptyList<String>())
+    }
+    var processingCodes by rememberSaveable(scanSessionKey) {
+        mutableStateOf(emptyList<String>())
+    }
+
     fun resolveBarcode(code: String) {
+        val normalizedCode = code.trim()
+        if (normalizedCode.isEmpty()) {
+            scanError = "El código leído está vacío. Intenta nuevamente."
+            return
+        }
+        if (scannedCodes.any { it.equals(normalizedCode, ignoreCase = true) } ||
+            processingCodes.any { it.equals(normalizedCode, ignoreCase = true) }
+        ) {
+            scanError = "Este código ya fue escaneado o se está procesando en esta compra."
+            return
+        }
+        processingCodes = processingCodes + normalizedCode
         scope.launch {
-            val product = withContext(Dispatchers.IO) { dao.findActiveProductByBarcode(code) }
-            if (product != null) {
-                onProductFound(product)
-                scanError = null
-            } else {
-                onUnknownCode(code)
-                scanError = "No se encontró un producto activo con ese código."
+            try {
+                val product = withContext(Dispatchers.IO) {
+                    dao.findActiveProductByBarcode(normalizedCode)
+                }
+                if (product != null) {
+                    if (selectedProduct != null && product.id != selectedProduct.id) {
+                        scanError = "Este código ya pertenece a ${product.name}, no a ${selectedProduct.name}."
+                    } else {
+                        scannedCodes = scannedCodes + normalizedCode
+                        onProductFound(selectedProduct ?: product)
+                        scanError = null
+                    }
+                } else if (selectedProduct != null) {
+                    withContext(Dispatchers.IO) {
+                        dao.associatePurchaseBarcode(selectedProduct.id, normalizedCode)
+                    }
+                    scannedCodes = scannedCodes + normalizedCode
+                    onProductFound(selectedProduct)
+                    scanError = null
+                } else {
+                    onUnknownCode(normalizedCode)
+                    scanError = "No se encontró un producto activo con ese código."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                scanError = failure.localizedMessage
+                    ?: "No se pudo consultar el producto. Intenta nuevamente."
+            } finally {
+                processingCodes = processingCodes.filterNot {
+                    it.equals(normalizedCode, ignoreCase = true)
+                }
             }
         }
     }
-    var externalCode by rememberSaveable { mutableStateOf("") }
-    fun processExternalCode() {
-        val code = externalCode.trim()
-        if (code.isNotEmpty()) {
-            externalCode = ""
-            resolveBarcode(code)
-        }
-    }
+
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            value = externalCode,
-            onValueChange = { externalCode = it.take(100) },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Código · lector USB/Bluetooth") },
-            placeholder = { Text("Escanea aquí con tu lector externo") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { processExternalCode() }),
-            trailingIcon = {
-                if (externalCode.isNotEmpty()) {
-                    IconButton(onClick = { processExternalCode() }) {
-                        Icon(Icons.Filled.Check, contentDescription = "Buscar código")
+        OutlinedButton(
+            onClick = {
+                if (!scanning) {
+                    scanError = null
+                    scanning = true
+                    try {
+                        GmsBarcodeScanning.getClient(context).startScan()
+                            .addOnSuccessListener { barcode ->
+                                val code = barcode.rawValue?.trim().orEmpty()
+                                if (code.isBlank()) {
+                                    scanError = "No se pudo leer el código. Intenta nuevamente."
+                                } else {
+                                    resolveBarcode(code)
+                                }
+                            }
+                            .addOnCanceledListener {
+                                // Cancelar el escáner es una acción normal del usuario.
+                                scanError = null
+                            }
+                            .addOnFailureListener { failure ->
+                                scanError = failure.localizedMessage
+                                    ?: "No se pudo iniciar el lector. Comprueba Google Play Services."
+                            }
+                            .addOnCompleteListener {
+                                scanning = false
+                            }
+                    } catch (cancelled: CancellationException) {
+                        scanning = false
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        scanning = false
+                        scanError = failure.localizedMessage
+                            ?: "No se pudo abrir la cámara. Comprueba Google Play Services e intenta nuevamente."
                     }
                 }
             },
-            shape = RoundedCornerShape(14.dp)
-        )
-        OutlinedButton(
-            onClick = {
-                scanError = null
-                GmsBarcodeScanning.getClient(context).startScan()
-                    .addOnSuccessListener { barcode ->
-                        val code = barcode.rawValue?.trim().orEmpty()
-                        if (code.isBlank()) {
-                            scanError = "No se pudo leer el código. Intenta nuevamente."
-                        } else {
-                            resolveBarcode(code)
-                        }
-                    }
-                    .addOnCanceledListener { }
-                    .addOnFailureListener { failure ->
-                        scanError = failure.localizedMessage ?: "No se pudo iniciar el lector. Comprueba Google Play Services."
-                    }
-            },
+            enabled = !scanning && (!requireSelectionForScan || selectedProduct != null),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
         ) {
             Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
             Spacer(Modifier.width(8.dp))
-            Text("Escanear con cámara")
+            Text(if (scanning) "Abriendo lector…" else if (selectedProduct != null) "Escanear unidad de este producto" else "Escanear con cámara")
         }
         if (scanError != null) Text(scanError!!, color = Red, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String) -> Unit) {
+private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String, String>>, products: List<ProductEntity>, isSale: Boolean, dao: GestionProDao, businessName: String = "", servicesEnabled: Boolean = true, agendaEnabled: Boolean = true, defaultSaleEntryMode: String = "CATALOG", defaultPurchaseEntryMode: String = "MANUAL", bankAccountsRefreshKey: Int = 0, save: suspend (String, String?, List<DraftTransactionLine>, String, String, String, String?, String, String?) -> Unit) {
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var purchaseEntryMode by rememberSaveable(isSale, defaultPurchaseEntryMode) { mutableStateOf(defaultPurchaseEntryMode) }
+    var saleEntryMode by rememberSaveable(isSale, defaultSaleEntryMode) { mutableStateOf(defaultSaleEntryMode) }
+    var showRecentProducts by rememberSaveable { mutableStateOf(false) }
+    var saleOptionsExpanded by rememberSaveable { mutableStateOf(false) }
     var partyId by rememberSaveable { mutableStateOf("") }
     var partyExpanded by remember { mutableStateOf(false) }
     var productId by rememberSaveable { mutableStateOf("") }
     var productExpanded by remember { mutableStateOf(false) }
     var productSearchQuery by rememberSaveable { mutableStateOf("") }
+    var serviceExpanded by remember { mutableStateOf(false) }
+    var serviceSearchQuery by rememberSaveable { mutableStateOf("") }
+    var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
+    var completedAppointments by remember { mutableStateOf(emptyList<AppointmentEntity>()) }
+    var appointmentServiceSelection by remember { mutableStateOf<ServiceEntity?>(null) }
     var qtyText by rememberSaveable { mutableStateOf("1") }
     var priceText by rememberSaveable { mutableStateOf("") }
     var discount by rememberSaveable { mutableStateOf("0") }
+    var discountExpanded by rememberSaveable { mutableStateOf(false) }
     var delivery by rememberSaveable { mutableStateOf("0") }
     var deliveryEnabled by rememberSaveable { mutableStateOf(false) }
     var initialPayment by rememberSaveable { mutableStateOf("0") }
     var initialPaymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var availableBankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
+    LaunchedEffect(dao, BusinessCurrency.code, bankAccountsRefreshKey) {
+        availableBankAccounts = runCatching { withContext(Dispatchers.IO) { dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code } } }.getOrDefault(emptyList())
+        if (availableBankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
+    }
     var creditMode by rememberSaveable { mutableStateOf(false) }
     var paymentMethodExpanded by remember { mutableStateOf(false) }
     var due by rememberSaveable { mutableStateOf("") }
-    // Persist the transaction draft as primitive identifiers/amounts. Product entities
-    // are resolved against the current catalog after Activity recreation.
+    // Persist both product and service snapshots so a draft survives Activity recreation.
     var cart by rememberSaveable(
         stateSaver = listSaver<List<DraftTransactionLine>, String>(
             save = { lines: List<DraftTransactionLine> ->
-                lines.flatMap { line ->
+                listOf("V2") + lines.flatMap { line ->
                     listOf(
-                        line.product.id,
+                        if (line.product != null) "PRODUCT" else "SERVICE",
+                        line.product?.id ?: line.serviceId.orEmpty(),
+                        line.description,
+                        line.unitCostCents?.toString().orEmpty(),
                         line.quantityMilliUnits.toString(),
-                        line.unitPriceCents.toString()
+                        line.unitPriceCents.toString(),
+                        line.appointmentId.orEmpty()
                     )
                 }
             },
             restore = { saved: List<String> ->
-                saved.chunked(3).mapNotNull { fields ->
-                    if (fields.size != 3) return@mapNotNull null
-                    val product = products.firstOrNull { it.id == fields[0] } ?: return@mapNotNull null
-                    val quantity = fields[1].toLongOrNull() ?: return@mapNotNull null
-                    val price = fields[2].toLongOrNull() ?: return@mapNotNull null
-                    DraftTransactionLine(product, quantity, price)
+                val versionTwo = saved.firstOrNull() == "V2"
+                val chunks = if (versionTwo) saved.drop(1).chunked(7) else saved.chunked(6)
+                chunks.mapNotNull { fields ->
+                    if (fields.size != (if (versionTwo) 7 else 6)) return@mapNotNull null
+                    val quantity = fields[4].toLongOrNull() ?: return@mapNotNull null
+                    val price = fields[5].toLongOrNull() ?: return@mapNotNull null
+                    val cost = fields[3].toLongOrNull()
+                    val appointmentId = if (versionTwo) fields[6].ifBlank { null } else null
+                    when (fields[0]) {
+                        "PRODUCT" -> {
+                            val product = products.firstOrNull { it.id == fields[1] } ?: return@mapNotNull null
+                            DraftTransactionLine(product, quantity, price)
+                        }
+                        "SERVICE" -> DraftTransactionLine(
+                            product = null, quantityMilliUnits = quantity, unitPriceCents = price,
+                            serviceId = fields[1], description = fields[2], unitCostCents = cost,
+                            appointmentId = appointmentId
+                        )
+                        else -> null
+                    }
                 }
             }
         )
     ) { mutableStateOf<List<DraftTransactionLine>>(emptyList()) }
+    var servicePriceDrafts by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var recentlySold by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
-    LaunchedEffect(isSale, products) {
+    // Cross-sell suggestions are derived from existing sale history; no parallel catalog or schema is introduced.
+    var coPurchasedProducts by remember { mutableStateOf<List<ProductEntity>>(emptyList()) }
+    LaunchedEffect(isSale, products, servicesEnabled, agendaEnabled) {
         recentlySold = if (isSale) withContext(Dispatchers.IO) {
             runCatching { dao.recentlySoldProducts(8) }.getOrDefault(emptyList())
+        } else emptyList()
+        services = if (isSale && servicesEnabled) withContext(Dispatchers.IO) {
+            runCatching { dao.allServices().filter { it.active } }.getOrDefault(emptyList())
+        } else emptyList()
+        completedAppointments = if (isSale && agendaEnabled) withContext(Dispatchers.IO) {
+            runCatching { dao.completedUnbilledAppointments() }.getOrDefault(emptyList())
+        } else emptyList()
+    }
+    val cartProductIds = cart.mapNotNull { it.product?.id }.distinct().sorted()
+    LaunchedEffect(isSale, cartProductIds) {
+        coPurchasedProducts = if (isSale && cartProductIds.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                runCatching { dao.productsOftenBoughtWith(cartProductIds, 8) }
+                    .getOrDefault(emptyList())
+            }
         } else emptyList()
     }
     val context = LocalContext.current
@@ -4556,9 +5949,15 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         try {
             val unitPrice = if (isSale) product.priceCents else product.costCents
             cart = appendDraftTransactionLine(cart, product, 1000L, unitPrice, isSale)
-            productId = ""
+            if (isSale) {
+                productId = ""
+                priceText = ""
+            } else {
+                // Keep the selected purchase product ready for the next unit scan.
+                productId = product.id
+                priceText = BigDecimal.valueOf(product.costCents, 2).toPlainString()
+            }
             qtyText = "1"
-            priceText = ""
             productExpanded = false
             productSearchQuery = ""
             error = null
@@ -4567,376 +5966,1182 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
         }
     }
     val selected = products.firstOrNull { it.id == productId }
-    val filteredProducts = remember(products, productSearchQuery) {
-        val query = productSearchQuery.trim()
-        products.asSequence()
-            .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) || it.sku.contains(query, ignoreCase = true) }
-            .sortedWith(compareBy<ProductEntity> { it.name.trim().lowercase(Locale.ROOT) }.thenBy { it.sku.lowercase(Locale.ROOT) })
-            .toList()
+    // Smart suggestions are advisory only: never suggest exhausted items or products already in this sale.
+    val suggestedProducts = remember(recentlySold, coPurchasedProducts, cart) {
+        suggestedSaleProducts(recentlySold, cart, coPurchased = coPurchasedProducts)
+    }
+    val filteredServices = remember(services, serviceSearchQuery) {
+        val query = serviceSearchQuery.trim()
+        services.filter {
+            query.isBlank() || it.name.contains(query, ignoreCase = true) ||
+                it.category.contains(query, ignoreCase = true) || it.description.contains(query, ignoreCase = true)
+        }
+            .sortedBy { it.name.lowercase(Locale.ROOT) }
+    }
+    val filteredProducts = remember(products, productSearchQuery, isSale) {
+        filterTransactionProducts(products, productSearchQuery, isSale)
     }
     val subtotal = cart.fold(0L) { sum, item -> Math.addExact(sum, item.lineTotalCents) }
-    EditorCard(title) {
-        Box {
-            OutlinedButton(onClick = { partyExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text(parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-            DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
-                DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
-                parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
+    val invalidServicePriceDraft = isSale && hasInvalidServicePriceDraft(cart, servicePriceDrafts)
+    // Keep the key amount visible even when the mobile cart is collapsed; this is preview-only UI state.
+    val compactDiscountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
+    val compactDeliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
+    val compactTotalPreview = runCatching { Math.addExact(subtotal - compactDiscountPreview, compactDeliveryPreview) }.getOrDefault(Long.MAX_VALUE)
+    EditorCard(if (isSale) "Venta inteligente" else title, maxWidth = if (isSale) 1200.dp else 760.dp) {
+        if (isSale) {
+            Column(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                Color(0xFF123B62),
+                                Color(0xFF182A50),
+                                Color(0xFF12434A)
+                            )
+                        )
+                    )
+                    .border(1.dp, Color(0xFF42CFFF).copy(alpha = 0.48f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    businessName.ifBlank { "Punto de venta" },
+                    color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "VENTA · Busca, agrega y cobra",
+                    color = Color(0xFF8EDBFF), fontSize = 10.sp, fontWeight = FontWeight.Bold
+                )
             }
         }
-        if (isSale) {
-            BarcodeScanButton(
-                products = products,
-                dao = dao,
-                onProductFound = { addScannedProduct(it) },
-                onUnknownCode = { code ->
-                    productSearchQuery = code
-                    productExpanded = true
-                    error = "No existe un producto activo con el código $code."
-                }
-            )
-            if (recentlySold.isNotEmpty()) {
-                Text("Últimos productos vendidos", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                FlowRow(
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Panel,
+            border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    recentlySold.forEach { recent ->
-                        AssistChip(
-                            onClick = { addScannedProduct(recent) },
-                            label = { Text(recent.name + " · " + money(recent.priceCents), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
+                    Text(if (isSale) "CLIENTE DE LA VENTA" else "PROVEEDOR DE LA COMPRA", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (partyId.isBlank()) "OCASIONAL" else "SELECCIONADO", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Box {
+                    OutlinedButton(
+                        onClick = { partyExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                    ) {
+                        Text(
+                            parties.firstOrNull { it.first == partyId }?.second ?: if (isSale) "Cliente ocasional" else "Sin proveedor",
+                            maxLines = 2,
+                            softWrap = true,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
+                    }
+                    DropdownMenu(expanded = partyExpanded, onDismissRequest = { partyExpanded = false }) {
+                        DropdownMenuItem(text = { Text(if (isSale) "Cliente ocasional" else "Sin proveedor", maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = ""; partyExpanded = false })
+                        parties.forEach { p -> DropdownMenuItem(text = { Text(p.second, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }, onClick = { partyId = p.first; partyExpanded = false }) }
                     }
                 }
             }
         }
-        OutlinedButton(
-            onClick = { productSearchQuery = ""; productExpanded = true },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = products.isNotEmpty(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
-        ) {
-            Text(selected?.name ?: "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        if (productExpanded) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = 620.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xFF0B1934),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
-                    shadowElevation = 20.dp
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val sideBySide = isSale && transactionEditorUsesSideBySideLayout(maxWidth.value.toInt())
+            val phoneLayout = maxWidth < 600.dp
+            var mobileCartExpanded by rememberSaveable(isSale, phoneLayout) {
+                // Keep the transaction summary visible while allowing more room for product entry on phones.
+                // Tablets retain the full cart beside the editor.
+                mutableStateOf(!phoneLayout)
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(if (sideBySide && mobileCartExpanded) 0.49f else 1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text("Seleccionar producto", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Busca por nombre o código SKU.", color = Muted, fontSize = 13.sp)
-                        OutlinedTextField(
-                            value = productSearchQuery,
-                            onValueChange = { productSearchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = { Text("Nombre del producto o código SKU") },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
-                            trailingIcon = {
-                                if (productSearchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { productSearchQuery = "" }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                            if (isSale) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { saleEntryMode = "CATALOG" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (saleEntryMode == "CATALOG") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (saleEntryMode == "CATALOG") Blue else Muted)
+                                    ) { Text("Buscar producto", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                                    OutlinedButton(
+                                        onClick = { saleEntryMode = "BARCODE" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (saleEntryMode == "BARCODE") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (saleEntryMode == "BARCODE") Blue else Muted)
+                                    ) { Text("Escanear código", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                                }
+                                if (saleEntryMode == "BARCODE") {
+                                    BarcodeScanButton(
+                                        products = products, dao = dao,
+                                        onProductFound = { addScannedProduct(it) },
+                                        onUnknownCode = { code ->
+                                            productSearchQuery = code
+                                            saleEntryMode = "CATALOG"
+                                            error = "No existe un producto activo con el código $code."
+                                        }
+                                    )
+                                    Text("Escanea el producto y se agregará directamente al carrito.", color = Muted, fontSize = 11.sp)
+                                } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Catálogo", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    OutlinedButton(
+                                        onClick = { serviceSearchQuery = ""; serviceExpanded = true },
+                                        enabled = services.isNotEmpty(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
+                                    ) {
+                                        Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(if (services.isEmpty()) "Sin servicios" else "Agregar servicio · ${services.size}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
-                            },
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        Text(
-                            "${filteredProducts.size} producto(s)",
-                            color = Blue,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (filteredProducts.isEmpty()) {
-                            Box(
-                                Modifier.fillMaxWidth().heightIn(min = 110.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("No se encontraron productos con ese nombre o SKU.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                items(filteredProducts, key = { it.id }) { product ->
-                                    TextButton(
-                                        onClick = {
-                                            productId = product.id
-                                            priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
-                                            productExpanded = false
-                                            productSearchQuery = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.textButtonColors(
-                                            contentColor = Color.White,
-                                            containerColor = if (product.id == productId) Blue.copy(alpha = 0.20f) else Color(0xFF102444)
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                                    ) {
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(
-                                                    product.name,
-                                                    color = Color.White,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    "SKU: ${product.sku.ifBlank { "Sin código" }}",
-                                                    color = if (product.id == productId) Blue else Muted,
-                                                    fontSize = 11.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                OutlinedTextField(
+                                    value = productSearchQuery,
+                                    onValueChange = { productSearchQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    placeholder = { Text("Buscar por nombre o código SKU") },
+                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
+                                    trailingIcon = {
+                                        if (productSearchQuery.isNotBlank()) {
+                                            IconButton(onClick = { productSearchQuery = "" }) {
+                                                Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
                                             }
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(
-                                                "Stock: ${quantity(product.stockMilliUnits)}",
-                                                color = Green,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                Text(
+                                    "${filteredProducts.size} producto(s) disponibles · toca uno para preparar la venta",
+                                    color = Muted,
+                                    fontSize = 11.sp
+                                )
+                                if (filteredProducts.isEmpty()) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Panel,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.22f))
+                                    ) {
+                                        Text(
+                                            "No hay productos activos con existencia que coincidan con la búsqueda.",
+                                            modifier = Modifier.padding(16.dp),
+                                            color = Muted,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                } else {
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Adaptive(minSize = if (phoneLayout) 148.dp else 148.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = if (phoneLayout) 400.dp else 480.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (phoneLayout) 6.dp else 7.dp),
+                                        contentPadding = PaddingValues(vertical = 2.dp)
+                                    ) {
+                                        items(filteredProducts, key = { it.id }) { product ->
+                                            IntelligentSalesProductCard(
+                                                product = product,
+                                                formattedPrice = money(product.priceCents),
+                                                formattedStock = quantity(product.stockMilliUnits),
+                                                formattedMargin = money(product.priceCents - product.costCents),
+                                                compact = phoneLayout,
+                                                onAdd = {
+                                                    if (isSale) {
+                                                        productId = product.id
+                                                        qtyText = "1"
+                                                        priceText = BigDecimal.valueOf(product.priceCents, 2).toPlainString()
+                                                        error = null
+                                                    } else {
+                                                        addScannedProduct(product)
+                                                    }
+                                                }
                                             )
                                         }
                                     }
-                                    HorizontalDivider(color = Blue.copy(alpha = 0.12f))
+                                }
+                                if (suggestedProducts.isNotEmpty()) {
+                                    TextButton(onClick = { showRecentProducts = !showRecentProducts }) {
+                                        Text(if (showRecentProducts) "Ocultar accesos rápidos" else "Mostrar productos recientes", color = Blue, fontSize = 12.sp)
+                                    }
+                                    if (showRecentProducts) {
+                                    Text(
+                                        if (coPurchasedProducts.isNotEmpty()) "Suelen comprarse junto a tu selección" else "Acceso rápido · recientes",
+                                        color = Muted,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        suggestedProducts.forEach { recent ->
+                                            AssistChip(
+                                                onClick = {
+                                                    if (isSale) {
+                                                        productId = recent.id
+                                                        qtyText = "1"
+                                                        priceText = BigDecimal.valueOf(recent.priceCents, 2).toPlainString()
+                                                        error = null
+                                                    } else {
+                                                        addScannedProduct(recent)
+                                                    }
+                                                },
+                                                label = {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                        Text(recent.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        Text(money(recent.priceCents), maxLines = 1, fontSize = 10.sp, color = Muted)
+                                                    }
+                                                },
+                                                leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) }
+                                            )
+                                        }
+                                    }
+                                }
+                                }
                                 }
                             }
-                        }
-                        TextButton(
-                            onClick = { productExpanded = false; productSearchQuery = "" },
-                            modifier = Modifier.align(Alignment.End)
-                        ) { Text("Cerrar", color = Blue) }
-                    }
+                            if (!isSale) {
+                                Text("¿Cómo quieres registrar esta compra?", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { purchaseEntryMode = "MANUAL" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (purchaseEntryMode == "MANUAL") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (purchaseEntryMode == "MANUAL") Blue else Muted)
+                                    ) { Text("Manual", fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = { purchaseEntryMode = "BARCODE" }, modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (purchaseEntryMode == "BARCODE") Blue.copy(alpha = 0.20f) else Color.Transparent, contentColor = if (purchaseEntryMode == "BARCODE") Blue else Muted)
+                                    ) { Text("Con código de barras", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                                }
+                                Text(if (purchaseEntryMode == "MANUAL") "Añade productos indicando cantidad y costo." else "Selecciona un producto y escanea cada unidad recibida.", color = Muted, fontSize = 11.sp)
+                            }
+                            if (!isSale) OutlinedButton(
+                                onClick = { productSearchQuery = ""; productExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = products.isNotEmpty(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                            ) {
+                                Text(selected?.name ?: if (isSale) "Elegir producto para preparar venta" else "Buscar y seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                            if (!isSale && productExpanded) {
+                                androidx.compose.ui.window.Dialog(onDismissRequest = { productExpanded = false }) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.76f).coerceIn(260f, 620f).dp),
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = Navy,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f)),
+                                        shadowElevation = 20.dp
+                                    ) {
+                                        Column(
+                                            Modifier.fillMaxWidth().padding(18.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text("Seleccionar producto", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                            Text("Busca por nombre o código SKU.", color = Muted, fontSize = 13.sp)
+                                            OutlinedTextField(
+                                                value = productSearchQuery,
+                                                onValueChange = { productSearchQuery = it },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                singleLine = true,
+                                                placeholder = { Text("Nombre del producto o código SKU") },
+                                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Blue) },
+                                                trailingIcon = {
+                                                    if (productSearchQuery.isNotEmpty()) {
+                                                        IconButton(onClick = { productSearchQuery = "" }) {
+                                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                                                        }
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            Text(
+                                                "${filteredProducts.size} producto(s)",
+                                                color = Blue,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            if (filteredProducts.isEmpty()) {
+                                                Box(
+                                                    Modifier.fillMaxWidth().heightIn(min = 110.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text("No se encontraron productos con ese nombre o SKU.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                }
+                                            } else {
+                                                LazyColumn(
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(120f, 390f).dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    items(filteredProducts, key = { it.id }) { product ->
+                                                        TextButton(
+                                                            onClick = {
+                                                                productId = product.id
+                                                                priceText = BigDecimal.valueOf(if (isSale) product.priceCents else product.costCents, 2).toPlainString()
+                                                                productExpanded = false
+                                                                productSearchQuery = ""
+                                                            },
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            colors = ButtonDefaults.textButtonColors(
+                                                                contentColor = Color.White,
+                                                                containerColor = if (product.id == productId) Blue.copy(alpha = 0.20f) else Color(0xFF102444)
+                                                            ),
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                                        ) {
+                                                            Row(
+                                                                Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                    Text(
+                                                                        product.name,
+                                                                        color = Color.White,
+                                                                        fontSize = 14.sp,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        maxLines = 2,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    Text(
+                                                                        "SKU: ${product.sku.ifBlank { "Sin código" }}",
+                                                                        color = if (product.id == productId) Blue else Muted,
+                                                                        fontSize = 11.sp,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                                Spacer(Modifier.width(12.dp))
+                                                                Text(
+                                                                    "Stock: ${quantity(product.stockMilliUnits)}",
+                                                                    color = Green,
+                                                                    fontSize = 12.sp,
+                                                                    fontWeight = FontWeight.Medium
+                                                                )
+                                                            }
+                                                        }
+                                                        HorizontalDivider(color = Blue.copy(alpha = 0.12f))
+                                                    }
+                                                }
+                                            }
+                                            TextButton(
+                                                onClick = { productExpanded = false; productSearchQuery = "" },
+                                                modifier = Modifier.align(Alignment.End)
+                                            ) { Text("Cerrar", color = Blue) }
+                                        }
+                                    }
+                                }
+                            }
+                            appointmentServiceSelection?.let { pendingService ->
+                                val eligibleAppointments = completedAppointments.filter { appointment ->
+                                    (appointment.customerId == null ||
+                                        (partyId.isNotBlank() && appointment.customerId == partyId)) &&
+                                        (appointment.serviceId == null || appointment.serviceId == pendingService.id) &&
+                                        cart.none { it.appointmentId == appointment.id }
+                                }
+                                AlertDialog(
+                                    onDismissRequest = { appointmentServiceSelection = null },
+                                    shape = RoundedCornerShape(22.dp),
+                                    containerColor = Color(0xFF101D3A),
+                                    titleContentColor = Color.White,
+                                    textContentColor = Color(0xFFC2D5EE),
+                                    title = { Text("Vincular una cita realizada", color = Color.White) },
+                                    text = {
+                                        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                "El servicio se factura desde Ventas. La Agenda solo administra citas y recordatorios; no realiza cobros.",
+                                                color = Muted, fontSize = 13.sp
+                                            )
+                                            if (eligibleAppointments.isEmpty()) {
+                                                Text("No hay citas completadas y disponibles para este cliente y servicio.", color = Muted, fontSize = 12.sp)
+                                            } else {
+                                                eligibleAppointments.take(8).forEach { appointment ->
+                                                    TextButton(
+                                                        onClick = {
+                                                            runCatching {
+                                                                cart = appendDraftServiceLine(cart, pendingService, appointmentId = appointment.id)
+                                                                error = null
+                                                            }.onFailure { error = it.message ?: "No se pudo vincular la cita." }
+                                                            appointmentServiceSelection = null
+                                                            serviceExpanded = false
+                                                            serviceSearchQuery = ""
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(appointment.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                                            Text(
+                                                                "${appointment.scheduledAt.replace('T', ' ')} · ${appointment.durationMinutes} min",
+                                                                color = Muted, fontSize = 11.sp
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    confirmButton = {
+                                        TextButton(onClick = {
+                                            runCatching { cart = appendDraftServiceLine(cart, pendingService); error = null }
+                                                .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                            appointmentServiceSelection = null
+                                            serviceExpanded = false
+                                            serviceSearchQuery = ""
+                                        }) { Text("Agregar sin vincular", color = Color(0xFF08DFFF)) }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { appointmentServiceSelection = null }) { Text("Cancelar", color = Muted) }
+                                    }
+                                )
+                            }
+                            if (isSale) {
+                                if (serviceExpanded) {
+                                    androidx.compose.ui.window.Dialog(onDismissRequest = { serviceExpanded = false }) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.76f).coerceIn(260f, 620f).dp),
+                                            shape = RoundedCornerShape(24.dp),
+                                            color = Navy,
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.65f)),
+                                            shadowElevation = 20.dp
+                                        ) {
+                                            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                Text("Seleccionar servicio", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                                Text("Busca por nombre, categoría o descripción. Se agrega a la misma venta que los productos.", color = Muted, fontSize = 13.sp)
+                                                OutlinedTextField(
+                                                    value = serviceSearchQuery,
+                                                    onValueChange = { serviceSearchQuery = it },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    singleLine = true,
+                                                    placeholder = { Text("Nombre, categoría o descripción del servicio") },
+                                                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF08DFFF)) },
+                                                    trailingIcon = {
+                                                        if (serviceSearchQuery.isNotEmpty()) IconButton(onClick = { serviceSearchQuery = "" }) {
+                                                            Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(14.dp)
+                                                )
+                                                Text("${filteredServices.size} servicio(s)", color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                if (filteredServices.isEmpty()) {
+                                                    Box(Modifier.fillMaxWidth().heightIn(min = 110.dp), contentAlignment = Alignment.Center) {
+                                                        Text("No se encontraron servicios con ese criterio.", color = Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                    }
+                                                } else {
+                                                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(120f, 390f).dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        items(filteredServices, key = { it.id }) { service ->
+                                                            TextButton(
+                                                                onClick = {
+                                                                    val appointmentsForService = completedAppointments.filter {
+                                                                        it.serviceId == null || it.serviceId == service.id
+                                                                    }
+                                                                    if (partyId.isBlank() && appointmentsForService.any { it.customerId != null }) {
+                                                                        error = "Selecciona el cliente antes de vincular una cita realizada."
+                                                                    } else {
+                                                                        val matchingAppointments = appointmentsForService.filter {
+                                                                            it.customerId == null || it.customerId == partyId
+                                                                        }
+                                                                        val eligibleAppointments = matchingAppointments.filter { appointment ->
+                                                                            cart.none { it.appointmentId == appointment.id }
+                                                                        }
+                                                                        if (matchingAppointments.isNotEmpty()) {
+                                                                            if (eligibleAppointments.isNotEmpty()) {
+                                                                                appointmentServiceSelection = service
+                                                                            } else {
+                                                                                error = "La cita correspondiente ya está vinculada a una venta."
+                                                                            }
+                                                                        } else {
+                                                                            runCatching { cart = appendDraftServiceLine(cart, service); error = null }
+                                                                                .onFailure { error = it.message ?: "No se pudo agregar el servicio." }
+                                                                            serviceExpanded = false
+                                                                            serviceSearchQuery = ""
+                                                                        }
+                                                                    }
+                                                                },
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                colors = ButtonDefaults.textButtonColors(contentColor = Color.White, containerColor = Color(0xFF102444)),
+                                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                                                            ) {
+                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                                        Text(service.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                                        Text("${service.category} · ${service.durationMinutes} min", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                    }
+                                                                    Spacer(Modifier.width(12.dp))
+                                                                    Text(money(service.priceCents), color = Color(0xFF08DFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                                }
+                                                            }
+                                                            HorizontalDivider(color = Color(0xFF08DFFF).copy(alpha = 0.12f))
+                                                        }
+                                                    }
+                                                }
+                                                TextButton(onClick = { serviceExpanded = false; serviceSearchQuery = "" }, modifier = Modifier.align(Alignment.End)) { Text("Cerrar", color = Color(0xFF08DFFF)) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                                                                        if (isSale) {
+                            }
+                            if (selected != null) {
+                                Text(
+                                    "Seleccionado: ${selected.name} · Existencia: ${quantity(selected.stockMilliUnits)}",
+                                    color = Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (!isSale && purchaseEntryMode == "BARCODE") {
+                                val scannedUnits = cart.filter { it.product?.id == selected?.id }
+                                    .sumOf { it.quantityMilliUnits } / 1000L
+                                BarcodeScanButton(
+                                    products = products,
+                                    dao = dao,
+                                    onProductFound = { addScannedProduct(it) },
+                                    onUnknownCode = { code ->
+                                        error = "Selecciona primero el producto al que pertenece el código $code."
+                                    },
+                                    selectedProduct = selected,
+                                    requireSelectionForScan = true,
+                                    scanSessionKey = operationId,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    if (selected == null) "1. Selecciona el producto recibido. 2. Escanea sus unidades; cada lectura suma una unidad automáticamente." 
+                                    else "Producto listo · $scannedUnits unidad(es) añadidas. Escanea la siguiente; no necesitas pulsar «Agregar al detalle».",
+                                    color = Muted, fontSize = 11.sp
+                                )
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color(0xFF0A1D35),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF42CFFF).copy(alpha = 0.28f)),
+                                shadowElevation = 5.dp
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            if (isSale) "CONFIGURAR ARTÍCULO" else "ENTRADA DE COMPRA",
+                                            color = Color(0xFF8FCBFF),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
+                                        )
+                                        Text(
+                                            if (isSale) "VENTA" else "COMPRA",
+                                            color = Color(0xFF08DFFF),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    if (isSale || purchaseEntryMode == "MANUAL") {
+                                        Field(if (isSale) "Cantidad a vender (editable)" else "Cantidad recibida", qtyText, { qtyText = it }, KeyboardType.Decimal)
+                                    }
+                                    val linePreview = if (isSale) runCatching {
+                                        com.gestiopro.app.domain.calculateLineTotalCents(milli(qtyText), cents(priceText))
+                                    }.getOrNull() else null
+                                    if (isSale) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
+                                                    qtyText = quantity((current - 1000L).coerceAtLeast(1000L))
+                                                },
+                                                enabled = selected != null, modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) { Text("− 1 unidad") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val current = runCatching { milli(qtyText) }.getOrDefault(1000L)
+                                                    qtyText = quantity(Math.addExact(current, 1000L))
+                                                },
+                                                enabled = selected != null, modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) { Text("+ 1 unidad") }
+                                        }
+                                        Field("Precio por unidad (editable)", priceText, { priceText = it }, KeyboardType.Decimal)
+                                        if (linePreview != null && selected != null) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = Color(0xFF102D43),
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.38f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("Importe de esta línea", color = Color(0xFFB9D5E8), fontSize = 12.sp)
+                                                    Text(money(linePreview), color = Gold, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                                                }
+                                            }
+                                        }
+                                    } else if (purchaseEntryMode == "MANUAL") {
+                                        Field("Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
+                                    }
+                                    if (isSale || purchaseEntryMode == "MANUAL") {
+                                        Button(
+                                            enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(),
+                                            onClick = {
+                                                try {
+                                                    val qty = milli(qtyText)
+                                                    val price = cents(priceText)
+                                                    cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
+                                                    // Keep the selected item and its price ready for another quantity entry.
+                                                    // This avoids reselecting the same product after every manual purchase line.
+                                                    qtyText = "1"
+                                                    error = null
+                                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                                catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                                        ) {
+                                            Text(if (isSale) "Agregar al carrito · ${linePreview?.let(::money) ?: "—"}" else "Añadir al detalle de compra", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        }
+                                    }
+                                }
+                            }
                 }
-            }
-        }
-        Field("Cantidad", qtyText, { qtyText = it }, KeyboardType.Decimal)
-        Field(if (isSale) "Precio unitario (${BusinessCurrency.symbol()})" else "Costo unitario (${BusinessCurrency.symbol()})", priceText, { priceText = it }, KeyboardType.Decimal)
-        Button(enabled = selected != null && qtyText.isNotBlank() && priceText.isNotBlank(), onClick = {
-            try {
-                val qty = milli(qtyText); val price = cents(priceText)
-                cart = appendDraftTransactionLine(cart, selected!!, qty, price, isSale)
-                productId = ""; qtyText = "1"; priceText = ""; error = null
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) { error = e.message ?: "Revisa los datos del artículo." }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Agregar al detalle", fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-        if (cart.isEmpty()) Text("Agrega uno o más productos para continuar.", color = Muted)
-        cart.forEach { item ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = Navy.copy(alpha = 0.72f)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.34f))
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(item.product.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
-                            color = Muted,
-                            fontSize = 13.sp,
-                            maxLines = 2,
-                            softWrap = true,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            money(item.lineTotalCents),
-                            color = Color(0xFF08DFFF),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(
-                            onClick = { cart = cart - item },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) { Text("Quitar", color = Red, fontSize = 12.sp) }
-                    }
-                }
-            }
-        }
-        Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
-        if (isSale) {
-            FilterChip(
-                selected = deliveryEnabled,
-                onClick = {
-                    deliveryEnabled = !deliveryEnabled
-                    if (!deliveryEnabled) delivery = "0"
-                },
-                label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
-            )
-            if (deliveryEnabled) {
-                Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
-                Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
-            }
-        }
-        val occasionalSale = isSale && partyId.isBlank()
-        val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
-        val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
-        val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
-        if (isSale && deliveryPreview > 0L) {
-            Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
-        }
-        if (occasionalSale) {
-            Text(
-                "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
-                color = Gold,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
-            Box {
-                OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                    listOf("Efectivo", "Transferencia").forEach { method ->
-                        DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
-                    }
-                }
-            }
-        } else {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = !creditMode,
-                    onClick = {
-                        creditMode = false
-                        initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
-                    },
-                    label = { Text("Contado") },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
-                )
-                FilterChip(
-                    selected = creditMode,
-                    onClick = {
-                        creditMode = true
-                        initialPayment = "0"
-                    },
-                    label = { Text("A crédito") },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
-                )
-            }
-            if (creditMode) {
-                Text(
-                    if (isSale) "El saldo quedará pendiente en CxC del cliente." else "El saldo quedará pendiente en CxP del proveedor.",
-                    color = Gold,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Field("Abono inicial (${BusinessCurrency.symbol()} · opcional; 0 = 100 % a crédito)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
-                if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
-                    Box {
-                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método del abono: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                        DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                            listOf("Efectivo", "Transferencia").forEach { method ->
-                                DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                Surface(
+                        modifier = Modifier.fillMaxWidth().background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF102B4A), Color(0xFF10243F), Color(0xFF123A43))
+                            ),
+                            RoundedCornerShape(18.dp)
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color.Transparent,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF42CFFF).copy(alpha = 0.42f)),
+                        shadowElevation = 3.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(if (isSale) "Carrito · ${cart.size} líneas" else "Detalle de compra · ${cart.size} líneas", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                if (isSale) {
+                                    Text("Subtotal · ${money(subtotal)}", color = Color(0xFF8FCBFF), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text("Total estimado · ${money(compactTotalPreview)}", color = Gold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                } else {
+                                    Text(money(subtotal), color = Color(0xFF8FCBFF), fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Button(
+                                onClick = { mobileCartExpanded = !mobileCartExpanded },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    if (mobileCartExpanded) "Ocultar" else if (isSale) "Ver carrito" else "Ver detalle",
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
+                if (mobileCartExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(if (sideBySide) 0.49f else 1f)
+                        .background(Navy, RoundedCornerShape(18.dp))
+                        .border(1.dp, Blue.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                            Text(
+                                if (isSale) "Carrito de venta" else "Detalle de compra",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                if (cart.isEmpty()) "Carrito · vacío" else "Carrito · ${cart.size} línea(s) · ${cart.sumOf { it.quantityMilliUnits }.let(::quantity)} unidades",
+                                color = if (cart.isEmpty()) Muted else Blue,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (cart.isEmpty()) Text(if (isSale) "Agrega productos o servicios para comenzar la venta." else "Agrega productos para comenzar la compra.", color = Muted, fontSize = 12.sp)
+                            cart.forEachIndexed { itemIndex, item ->
+                                val servicePriceKey = servicePriceDraftKey(item.serviceId, item.appointmentId)
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF16D9FF).copy(alpha = 0.26f))
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF123D62), Color(0xFF111D3C), Color(0xFF172B4B)))).padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(item.description, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                if (item.product != null) "Producto · inventario"
+                                                else if (item.appointmentId != null) "Servicio · cita vinculada"
+                                                else "Servicio · sin descuento de existencias",
+                                                color = Muted, fontSize = 10.sp
+                                            )
+                                            if (isSale && item.serviceId != null) {
+                                                val servicePriceText = servicePriceDrafts[servicePriceKey]
+                                                    ?: BigDecimal.valueOf(item.unitPriceCents, 2).toPlainString()
+                                                OutlinedTextField(
+                                                    value = servicePriceText,
+                                                    onValueChange = { raw ->
+                                                        servicePriceDrafts = servicePriceDrafts + (servicePriceKey to raw)
+                                                        runCatching {
+                                                            val adjustedPrice = cents(raw)
+                                                            require(adjustedPrice > 0L) { "El precio del servicio debe ser mayor que cero." }
+                                                            cart = cart.mapIndexed { index, line ->
+                                                                if (index == itemIndex) line.copy(
+                                                                    unitPriceCents = adjustedPrice
+                                                                ) else line
+                                                            }
+                                                            error = null
+                                                        }.onFailure { error = it.message ?: "Precio de servicio inválido." }
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    singleLine = true,
+                                                    label = { Text("Precio del servicio (${BusinessCurrency.symbol()})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    quantity(item.quantityMilliUnits) + " × " + money(item.unitPriceCents),
+                                                    color = Muted,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 2,
+                                                    softWrap = true,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                money(item.lineTotalCents),
+                                                color = Color(0xFF08DFFF),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                TextButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            cart = adjustDraftTransactionLineQuantity(cart, itemIndex, -1000L, isSale)
+                                                            error = null
+                                                        }.onFailure { error = it.message ?: "No se pudo reducir la cantidad." }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                                                ) { Text("−", color = Color.White, fontSize = 18.sp) }
+                                                TextButton(
+                                                    onClick = {
+                                                        runCatching {
+                                                            cart = adjustDraftTransactionLineQuantity(cart, itemIndex, 1000L, isSale)
+                                                            error = null
+                                                        }.onFailure { error = it.message ?: "No se pudo aumentar la cantidad." }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                                                ) { Text("+", color = Blue, fontSize = 18.sp) }
+                                                TextButton(
+                                                    onClick = {
+                                                        cart = cart.toMutableList().also { it.removeAt(itemIndex) }
+                                                        if (item.serviceId != null) {
+                                                            servicePriceDrafts = servicePriceDrafts - servicePriceKey
+                                                        }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                                                ) { Text("Quitar", color = Red, fontSize = 11.sp) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Text("Subtotal: " + money(subtotal), color = Color.White, fontWeight = FontWeight.Bold)
+                            val discountPreviewForToggle = runCatching { cents(discount) }.getOrDefault(0L).coerceAtLeast(0L)
+                            if (isSale) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    TextButton(onClick = { saleOptionsExpanded = !saleOptionsExpanded }) {
+                                        Text(
+                                            when {
+                                                saleOptionsExpanded -> "Ocultar opciones"
+                                                discountPreviewForToggle > 0L || deliveryEnabled -> "Opciones aplicadas · editar"
+                                                else -> "Más opciones"
+                                            },
+                                            color = Blue,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                            if (!isSale || saleOptionsExpanded) {
+                                FilterChip(
+                                    selected = discountExpanded || discountPreviewForToggle > 0L,
+                                    onClick = { discountExpanded = !discountExpanded },
+                                    label = {
+                                        Text(
+                                            if (discountPreviewForToggle > 0L) "Descuento aplicado · ${money(discountPreviewForToggle)}"
+                                            else if (discountExpanded) "Ocultar descuento"
+                                            else "Agregar descuento"
+                                        )
+                                    },
+                                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Blue.copy(alpha = 0.22f),
+                                        selectedLabelColor = Color.White,
+                                        labelColor = Muted
+                                    )
+                                )
+                                if (discountExpanded || discountPreviewForToggle > 0L) {
+                                    Field("Descuento (${BusinessCurrency.symbol()})", discount, { discount = it }, KeyboardType.Decimal)
+                                }
+                                if (isSale) {
+                                    FilterChip(
+                                        selected = deliveryEnabled,
+                                        onClick = {
+                                            deliveryEnabled = !deliveryEnabled
+                                            if (!deliveryEnabled) delivery = "0"
+                                        },
+                                        label = { Text("Venta con delivery", maxLines = 2, softWrap = true) },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    )
+                                    if (deliveryEnabled) {
+                                        Field("Cargo de delivery (${BusinessCurrency.symbol()})", delivery, { delivery = it }, KeyboardType.Decimal)
+                                        Text("El cargo se suma al total que pagará el cliente y se mostrará separado en el recibo.", color = Muted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            val occasionalSale = isSale && partyId.isBlank()
+                            val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
+                            val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
+                            val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
+                            val initialPaymentError = if (isSale && creditMode && !occasionalSale) {
+                                initialPaymentValidationError(totalPreview, initialPayment)
+                            } else null
+                            if (isSale) {
+                                val missingCostLines = cart.filter { it.unitCostCents == null }
+                                val estimatedCostKnown = missingCostLines.isEmpty()
+                                val estimatedCostCents = if (estimatedCostKnown) runCatching {
+                                    cart.fold(0L) { accumulated, line ->
+                                        val cost = requireNotNull(line.unitCostCents)
+                                        val lineCost = com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, cost)
+                                        Math.addExact(accumulated, lineCost)
+                                    }
+                                }.getOrNull() else null
+                                val estimatedMarginCents = estimatedCostCents?.let { cost ->
+                                    runCatching { Math.subtractExact(subtotal - discountPreview, cost) }.getOrNull()
+                                }
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101B3A)),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.42f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF3A3020), Color(0xFF172744), Color(0xFF111D3C)))).padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Text("RESUMEN DE LA VENTA", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Subtotal", color = Muted)
+                                            Text(money(subtotal), color = Color.White)
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("Descuento", color = Muted)
+                                            Text("− " + money(discountPreview), color = Color.White)
+                                        }
+                                        if (deliveryPreview > 0L) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Delivery", color = Muted)
+                                                Text(money(deliveryPreview), color = Color.White)
+                                            }
+                                        }
+                                        HorizontalDivider(color = Blue.copy(alpha = 0.28f))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("TOTAL A COBRAR", color = Gold, fontWeight = FontWeight.ExtraBold)
+                                            Text(money(totalPreview), color = Gold, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                        if (saleOptionsExpanded) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("Margen bruto estimado", color = Muted, fontSize = 12.sp)
+                                                Text(
+                                                    if (estimatedCostKnown && estimatedMarginCents != null) money(estimatedMarginCents) else "No calculable",
+                                                    color = if (estimatedMarginCents != null && estimatedMarginCents >= 0L) Color(0xFF72E6B1) else if (estimatedMarginCents != null) Red else Gold,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                            if (estimatedCostKnown && estimatedMarginCents != null) {
+                                                Text("Estimación basada en el costo registrado de los artículos y servicios; no incluye el delivery.", color = Muted, fontSize = 10.sp)
+                                            } else {
+                                                val missingNames = missingCostLines.map { it.description }.distinct().joinToString(", ")
+                                                Text(
+                                                    "Registra el costo estimado de: $missingNames en el catálogo de servicios/productos para calcular el margen completo.",
+                                                    color = Gold,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (isSale && deliveryPreview > 0L) {
+                                Text("Cargo de delivery: " + money(deliveryPreview), color = Muted, fontSize = 12.sp)
+                            }
+                            if (occasionalSale) {
+                                Text(
+                                    "Cliente ocasional: esta venta debe pagarse completa al contado. Para otorgar crédito, registra primero al cliente.",
+                                    color = Gold,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text("Total al contado: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it })
+                            } else {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = !creditMode,
+                                        onClick = {
+                                            creditMode = false
+                                            initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
+                                        },
+                                        label = { Text("Contado") },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    )
+                                    FilterChip(
+                                        selected = creditMode,
+                                        onClick = {
+                                            creditMode = true
+                                            initialPayment = "0"
+                                        },
+                                        label = { Text("A crédito") },
+                                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
+                                    )
+                                }
+                                if (creditMode) {
+                                    Text(
+                                        if (isSale) "El saldo quedará pendiente en CxC del cliente." else "El saldo quedará pendiente en CxP del proveedor.",
+                                        color = Gold,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Field("Abono inicial (${BusinessCurrency.symbol()})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        "Opcional. Escribe 0 si toda la operación queda a crédito.",
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                        color = Muted,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                    val paymentPreview = previewInitialPaymentCents(totalPreview, initialPayment) ?: 0L
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Abonar ahora", color = Muted, fontSize = 12.sp)
+                                        Text(money(paymentPreview), color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Saldo pendiente", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            money(totalPreview - paymentPreview),
+                                            color = Gold,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    if (runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L) {
+                                        PaymentMethodSelector(value = initialPaymentMethod, onValueChange = { initialPaymentMethod = it }, label = "Método del abono")
+                                    }
+                                    Field("Vencimiento obligatorio (AAAA-MM-DD)", due, { due = it })
+                                    Text("Obligatorio para toda venta o compra a crédito que deje saldo pendiente.", color = Muted, fontSize = 11.sp)
+                                } else {
+                                    Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                    Box {
+                                        OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                                        DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
+                                            listOf("Efectivo", "Transferencia").forEach { method ->
+                                                DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (initialPaymentMethod == "Transferencia" && (!creditMode || occasionalSale || runCatching { cents(initialPayment) }.getOrDefault(0L) > 0L)) {
+                                val selectedBankAccount = availableBankAccounts.firstOrNull { it.id == selectedBankAccountId && it.active }
+                                Box {
+                                    OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = availableBankAccounts.any { it.active },
+                                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                        Text(selectedBankAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                                            ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    }
+                                    DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                                        availableBankAccounts.filter { it.active }.forEach { account ->
+                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                                                onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
+                                        }
+                                    }
+                                }
+                                if (availableBankAccounts.none { it.active }) Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+                            } else selectedBankAccountId = ""
+                            val creditDueDateError = if (creditMode && !occasionalSale) {
+                                when {
+                                    due.isBlank() -> "La fecha de vencimiento es obligatoria para registrar a crédito."
+                                    runCatching { LocalDate.parse(due) }.isFailure -> "Fecha de vencimiento inválida; usa AAAA-MM-DD."
+                                    else -> null
+                                }
+                            } else null
+                            if (creditDueDateError != null) Text(creditDueDateError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (invalidServicePriceDraft) Text("Corrige el precio de cada servicio: debe ser un importe válido mayor que cero y coincidir con el total mostrado.", color = Red, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (initialPaymentError != null) Text(initialPaymentError, color = Red, fontSize = 12.sp, lineHeight = 17.sp)
+                            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+                            Button(enabled = cart.isNotEmpty() && !busy && !invalidServicePriceDraft && initialPaymentError == null && creditDueDateError == null && (initialPaymentMethod != "Transferencia" || (creditMode && !occasionalSale && runCatching { cents(initialPayment) }.getOrDefault(0L) <= 0L) || availableBankAccounts.any { it.active && it.id == selectedBankAccountId }), onClick = {
+                                busy = true; error = null
+                                scope.launch {
+                                    var uiStage = "PARSE_DISCOUNT"
+                                    try {
+                                    require(!hasInvalidServicePriceDraft(cart, servicePriceDrafts)) { "Corrige los precios inválidos de los servicios antes de guardar." }
+                                    val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
+                                    uiStage = "PARSE_DELIVERY"
+                                    val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
+                                    require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
+                                    uiStage = "CALCULATE_TOTAL"
+                                    val total = Math.addExact(subtotal - off, deliveryAmount)
+                                    uiStage = "PARSE_INITIAL_PAYMENT"
+                                    val initial = when {
+                                        occasionalSale || !creditMode -> total
+                                        else -> cents(initialPayment)
+                                    }
+                                    require(initial <= total) { "El abono inicial supera el total." }
+                                    uiStage = "VALIDATE_CREDIT_CUSTOMER"
+                                    require(!creditMode || partyId.isNotBlank()) {
+                                        if (isSale) "Selecciona un cliente registrado para vender a crédito."
+                                        else "Selecciona un proveedor registrado para comprar a crédito."
+                                    }
+                                    uiStage = "VALIDATE_DUE_DATE"
+                                    require((occasionalSale || !creditMode) || due.isNotBlank()) { "Indica la fecha de vencimiento para registrar a crédito." }
+                                     require((occasionalSale || !creditMode) || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
+                                    uiStage = "PREPARE_PAYMENT"
+                                    val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
+                                    uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
+                                    save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod, selectedBankAccountId.takeIf { initialPaymentMethod == "Transferencia" })
+                                    if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
+                                    uiStage = "RESET_FORM"
+                                    cart = emptyList(); servicePriceDrafts = emptyMap(); mobileCartExpanded = false; partyId = ""; productId = ""; qtyText = "1"; priceText = ""
+                                    discount = "0"; discountExpanded = false; saleOptionsExpanded = false; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; selectedBankAccountId = ""; creditMode = false; due = ""
+                                    operationId = UUID.randomUUID().toString()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (e: Exception) {
+                                    val causes = generateSequence(e as Throwable?) { it.cause }.toList()
+                                    // Room/coroutine boundaries may wrap DAO exceptions. Search the full
+                                    // cause chain so the actionable transaction stage is not lost.
+                                    val purchaseFailure = causes.filterIsInstance<PurchaseSaveException>().firstOrNull()
+                                    val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
+                                    val transactionFailure = purchaseFailure ?: saleFailure
+                                    val root = transactionFailure?.cause ?: causes.last()
+                                    val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
+                                    // Keep diagnostics limited to operation metadata; never log exception
+                                    // messages or stack traces that may expose internal or business data.
+                                    Log.e(
+                                        "PrimordiaSynTransaction",
+                                        "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId"
+                                    )
+                                    error = when {
+                                        saleFailure != null ->
+                                            "No se pudo guardar la venta. Verifica los datos e inténtalo de nuevo."
+                                        purchaseFailure != null ->
+                                            "No se pudo guardar la compra. Verifica los datos e inténtalo de nuevo."
+                                        else -> "No se pudo guardar la operación. Inténtalo de nuevo."
+                                    }
+                                } finally { busy = false } }
+                            }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) { Text(if (busy) "Procesando…" else if (isSale) "Completar venta · ${money(totalPreview)}" else "Guardar compra · ${money(totalPreview)}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis) }
                 }
-                Field("Vencimiento AAAA-MM-DD (opcional)", due, { due = it })
-            } else {
-                Text("Total a pagar ahora: " + money(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
-                Box {
-                    OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
-                    DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
-                        listOf("Efectivo", "Transferencia").forEach { method ->
-                            DropdownMenuItem(text = { Text(method) }, onClick = { initialPaymentMethod = method; paymentMethodExpanded = false })
-                        }
-                    }
                 }
             }
         }
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = cart.isNotEmpty() && !busy, onClick = {
-            busy = true; error = null
-            scope.launch {
-                var uiStage = "PARSE_DISCOUNT"
-                try {
-                val off = cents(discount); require(off <= subtotal) { "El descuento supera el subtotal." }
-                uiStage = "PARSE_DELIVERY"
-                val deliveryAmount = if (isSale && deliveryEnabled) cents(delivery) else 0L
-                require(deliveryAmount >= 0L) { "El cargo de delivery no puede ser negativo." }
-                uiStage = "CALCULATE_TOTAL"
-                val total = Math.addExact(subtotal - off, deliveryAmount)
-                uiStage = "PARSE_INITIAL_PAYMENT"
-                val initial = when {
-                    occasionalSale || !creditMode -> total
-                    else -> cents(initialPayment)
-                }
-                require(initial <= total) { "El abono inicial supera el total." }
-                uiStage = "VALIDATE_CREDIT_CUSTOMER"
-                require(!creditMode || partyId.isNotBlank()) {
-                    if (isSale) "Selecciona un cliente registrado para vender a crédito."
-                    else "Selecciona un proveedor registrado para comprar a crédito."
-                }
-                uiStage = "VALIDATE_DUE_DATE"
-                require((occasionalSale || !creditMode) || due.isBlank() || runCatching { LocalDate.parse(due) }.isSuccess) { "Fecha inválida; usa AAAA-MM-DD." }
-                uiStage = "PREPARE_PAYMENT"
-                val paymentToSave = BigDecimal.valueOf(initial, 2).toPlainString()
-                uiStage = "DAO_CREATE_SALE_OR_PURCHASE"
-                save(operationId, partyId.ifBlank { null }, cart, discount, if (isSale && deliveryEnabled) delivery else "0", paymentToSave, if (creditMode && !occasionalSale) due.ifBlank { null } else null, initialPaymentMethod)
-                if (isSale) recentlySold = withContext(Dispatchers.IO) { runCatching { dao.recentlySoldProducts(8) }.getOrDefault(recentlySold) }
-                uiStage = "RESET_FORM"
-                cart = emptyList(); partyId = ""; productId = ""; qtyText = "1"; priceText = ""
-                discount = "0"; delivery = "0"; deliveryEnabled = false; initialPayment = "0"; initialPaymentMethod = "Efectivo"; creditMode = false; due = ""
-                operationId = UUID.randomUUID().toString()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) {
-                val causes = generateSequence(e as Throwable?) { it.cause }.toList()
-                // Room/coroutine boundaries may wrap DAO exceptions. Search the full
-                // cause chain so the actionable transaction stage is not lost.
-                val purchaseFailure = causes.filterIsInstance<PurchaseSaveException>().firstOrNull()
-                val saleFailure = causes.filterIsInstance<SaleSaveException>().firstOrNull()
-                val transactionFailure = purchaseFailure ?: saleFailure
-                val root = transactionFailure?.cause ?: causes.last()
-                val stage = purchaseFailure?.stage ?: saleFailure?.stage ?: uiStage
-                // Keep the full exception and stack trace in Logcat; never log customer,
-                // product, amount, or other business data.
-                Log.e(
-                    "PrimordiaSynTransaction",
-                    "Transaction save failed; type=${if (saleFailure != null) "SALE" else "PURCHASE"}; stage=$stage; exception=${e::class.java.name}; root=${root::class.java.name}; operationId=$operationId",
-                    e
-                )
-                error = when {
-                    saleFailure != null ->
-                        "No se pudo guardar la venta en la etapa ${saleFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                    purchaseFailure != null ->
-                        "No se pudo guardar la compra en la etapa ${purchaseFailure.stage}. ${root.message ?: root::class.java.simpleName}"
-                    else -> "Falló en $stage. " + (root.message ?: e.message ?: "No se pudo guardar la operación. Revisa el diagnóstico.")
-                }
-            } finally { busy = false } }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Guardar operación", fontWeight = FontWeight.Bold) }
+    }
+}
+@Composable
+private fun PaymentMethodSelector(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String = "Forma de pago"
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = value == "Efectivo",
+                onClick = { onValueChange("Efectivo") },
+                label = { Text("Efectivo") },
+                leadingIcon = { Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f),
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.24f), selectedLabelColor = Color.White, labelColor = Muted)
+            )
+            FilterChip(
+                selected = value == "Transferencia",
+                onClick = { onValueChange("Transferencia") },
+                label = { Text("Transferencia") },
+                leadingIcon = { Icon(Icons.Filled.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                modifier = Modifier.weight(1f),
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.24f), selectedLabelColor = Color.White, labelColor = Muted)
+            )
+        }
     }
 }
 @Composable
@@ -4944,6 +7149,7 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
+    var editorExpanded by rememberSaveable { mutableStateOf(false) }
     var increase by rememberSaveable { mutableStateOf(true) }
     var amount by rememberSaveable { mutableStateOf("") }
     var reason by rememberSaveable { mutableStateOf("") }
@@ -4951,16 +7157,21 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val selected = products.firstOrNull { it.id == selectedId }
-    EditorCard("Ajustar inventario") {
-        BarcodeScanButton(
-            products = products,
-            dao = dao,
-            onProductFound = { selectedId = it.id; expanded = false; error = null },
-            onUnknownCode = { error = "No existe un producto activo con el código $it." }
-        )
+    BarcodeScanButton(
+        products = products,
+        dao = dao,
+        onProductFound = {
+            selectedId = it.id
+            expanded = false
+            error = null
+            editorExpanded = true
+        },
+        onUnknownCode = { error = "No existe un producto activo con el código $it." }
+    )
+    CollapsibleEditorCard("Ajustar inventario", "Usa esto para corregir existencias iniciales, pérdidas o diferencias de conteo. También puedes escanear el producto. Las compras y ventas actualizan el stock automáticamente.", editorExpanded, { editorExpanded = it }) {
         Box {
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = products.isNotEmpty(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text(selected?.name ?: if (products.isEmpty()) "Registra primero un producto" else "Seleccionar producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(selected?.let { "${it.name} · Stock: ${quantity(it.stockMilliUnits)}" } ?: if (products.isEmpty()) "Registra primero un producto" else "Elegir producto", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 products.forEach { product ->
@@ -4973,11 +7184,11 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Entrada") })
-            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Salida") })
+            FilterChip(selected = increase, onClick = { increase = true }, label = { Text("Sumar stock") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
+            FilterChip(selected = !increase, onClick = { increase = false }, label = { Text("Restar stock") }, shape = RoundedCornerShape(12.dp), colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF123B50), selectedLabelColor = Color.White, labelColor = Muted))
         }
-        Field("Cantidad *", amount, { amount = it }, KeyboardType.Decimal)
-        Field("Motivo del ajuste *", reason, { reason = it })
+        Field(if (increase) "Unidades que vas a sumar *" else "Unidades que vas a restar *", amount, { amount = it }, KeyboardType.Decimal)
+        Field("Motivo (ej. conteo, daño o pérdida) *", reason, { reason = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = selected != null && amount.isNotBlank() && reason.isNotBlank() && !busy, onClick = {
             busy = true
@@ -4990,11 +7201,12 @@ private fun StockAdjustmentEditor(products: List<ProductEntity>, dao: GestionPro
                     operationId = UUID.randomUUID().toString()
                     amount = ""
                     reason = ""
+                    editorExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." }
                 finally { busy = false }
             }
-        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Guardando…" else "Guardar ajuste", fontWeight = FontWeight.Bold) }
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)) { Text(if (busy) "Aplicando…" else "Aplicar cambio de stock", fontWeight = FontWeight.Bold) }
     }
 }
 @Composable
@@ -5082,7 +7294,7 @@ private fun SupplierEditDialog(supplier: SupplierEntity, onDismiss: () -> Unit, 
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DialogField(name, { name = it }, "Nombre o razón social")
-                DialogField(document, { document = it }, "RNC / documento")
+                DialogField(document, { document = it }, "Documento (opcional)")
                 DialogField(phone, { phone = it }, "Teléfono", KeyboardType.Phone)
                 DialogField(address, { address = it }, "Dirección", singleLine = false)
                 DialogField(openingBalance, { openingBalance = it }, "Saldo inicial pendiente (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
@@ -5103,10 +7315,11 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
     var address by rememberSaveable { mutableStateOf("") }
     var openingBalance by rememberSaveable { mutableStateOf("") }
     var openingBalanceDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    EditorCard("Registrar cliente") {
+    CollapsibleEditorCard("Registrar cliente", "Añade un cliente cuando lo necesites. Documento, teléfono, dirección y saldo inicial siguen disponibles como datos opcionales.", formExpanded, { formExpanded = it }) {
         Field("Nombre completo *", name, { name = it })
         Field("Documento (opcional)", doc, { doc = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
@@ -5120,7 +7333,7 @@ private fun CustomerEditor(save: suspend (String, String, String, String, String
             scope.launch {
                 try {
                     save(name, doc, phone, address, openingBalance, openingBalanceDate)
-                    name = ""; doc = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
+                    name = ""; doc = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString(); formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo guardar el cliente." }
                 finally { busy = false }
@@ -5137,7 +7350,7 @@ private fun ProductEditor(
     onExternalPickerFinished: () -> Unit,
     save: suspend (String, List<String>, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
-    var sku by rememberSaveable { mutableStateOf("") }
+    var sku by rememberSaveable { mutableStateOf(generateUniqueProductSku(products)) }
     var additionalBarcodes by rememberSaveable { mutableStateOf(listOf<String>()) }
     var newBarcode by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
@@ -5187,11 +7400,31 @@ private fun ProductEditor(
         cameraUri = null
     }
     EditorCard("Registrar producto") {
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(Color(0xFF123B62), Color(0xFF182A50), Color(0xFF12434A))
+                    )
+                )
+                .border(1.dp, Color(0xFF42CFFF).copy(alpha = 0.42f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Icon(Icons.Filled.Inventory2, contentDescription = null, tint = Color(0xFF8DE5FF))
+                Text("Ficha del producto", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Text(
+                "Identificación, códigos, costos y existencias en una sola ficha.",
+                color = Color(0xFFD2EAF7), fontSize = 12.sp, lineHeight = 17.sp
+            )
+        }
         OutlinedTextField(
             value = sku,
             onValueChange = { sku = it.take(100); formError = null },
-            label = { Text("Código SKU / código de barras *") },
-            placeholder = { Text("Escribe el código o escanéalo") },
+            label = { Text("SKU interno automático (editable) *", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+            placeholder = { Text("Se genera automáticamente; puedes cambiarlo") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -5235,7 +7468,7 @@ private fun ProductEditor(
             }
         )
         Text(
-            "Puedes escanear la etiqueta con la cámara o introducir el código manualmente. También admite lectores USB/Bluetooth.",
+            "Este SKU se genera automáticamente y puedes editarlo. Si el producto tiene un código de barras impreso, escanéalo aquí para usarlo como SKU; también puedes añadir otros códigos abajo.",
             color = Muted,
             fontSize = 12.sp,
             lineHeight = 17.sp
@@ -5243,7 +7476,7 @@ private fun ProductEditor(
         OutlinedTextField(
             value = newBarcode,
             onValueChange = { newBarcode = it.take(100); formError = null },
-            label = { Text("Otro código de barras del mismo producto") },
+            label = { Text("Otro código de barras del mismo producto", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
             placeholder = { Text("Código adicional de la misma presentación") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -5391,7 +7624,7 @@ catch (error: Exception) {
             scope.launch {
                 try {
                     save(sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
-                    sku = ""; additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
@@ -5409,12 +7642,13 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
     var address by rememberSaveable { mutableStateOf("") }
     var openingBalance by rememberSaveable { mutableStateOf("") }
     var openingBalanceDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    EditorCard("Registrar proveedor") {
+    CollapsibleEditorCard("Registrar proveedor", "Añade un proveedor cuando lo necesites. Documento, teléfono, dirección y saldo inicial se mantienen disponibles como opciones.", formExpanded, { formExpanded = it }) {
         Field("Nombre o razón social *", name, { name = it })
-        Field("RNC / documento", document, { document = it })
+        Field("Documento (opcional)", document, { document = it })
         Field("Teléfono", phone, { phone = it }, KeyboardType.Phone)
         Field("Dirección", address, { address = it })
         Field("Saldo inicial pendiente (${BusinessCurrency.symbol()} · opcional)", openingBalance, { openingBalance = it }, KeyboardType.Decimal)
@@ -5426,7 +7660,7 @@ private fun SupplierEditor(save: suspend (String, String, String, String, String
             scope.launch {
                 try {
                     save(name, document, phone, address, openingBalance, openingBalanceDate)
-                    name = ""; document = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString()
+                    name = ""; document = ""; phone = ""; address = ""; openingBalance = ""; openingBalanceDate = LocalDate.now().toString(); formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
                 finally { busy = false }
@@ -5435,7 +7669,7 @@ catch (e: Exception) { error = e.message ?: "No se pudo guardar." }
     }
 }
 @Composable
-private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, save: suspend (String, String, String, String, String) -> Unit) {
+private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: List<SupplierEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
     var purchaseId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -5443,6 +7677,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -5484,13 +7720,50 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
+        if (paymentMethod == "Transferencia") {
+            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(
+                    onClick = { bankAccountExpanded = true },
+                    enabled = availableAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                ) {
+                    Text(
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                            ?: "Seleccionar cuenta bancaria *",
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    availableAccounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            onClick = {
+                                selectedBankAccountId = account.id
+                                bankAccountExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (availableAccounts.isEmpty()) {
+                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+            }
+        } else {
+            selectedBankAccountId = ""
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
+                try { save(purchaseId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); purchaseId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
                 finally { busy = false }
@@ -5498,6 +7771,158 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el pago." }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar pago", fontWeight = FontWeight.Bold) }
     }
 }
+@Composable
+private fun OpeningBalancePaymentEditor(
+    title: String,
+    dao: GestionProDao,
+    customerAccount: Boolean,
+    refreshKey: Int,
+    save: suspend (String, String, String, String, String, String?) -> Unit
+) {
+    var accounts by remember(title, refreshKey) { mutableStateOf(emptyList<OpeningBalanceAccountRow>()) }
+    var bankAccounts by remember(title, refreshKey) { mutableStateOf(emptyList<BankAccountEntity>()) }
+    var selectedBankAccountId by rememberSaveable(title) { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var accountId by rememberSaveable(title) { mutableStateOf("") }
+    var operationKey by rememberSaveable(title) { mutableStateOf(UUID.randomUUID().toString()) }
+    var expanded by remember { mutableStateOf(false) }
+    var amount by rememberSaveable(title) { mutableStateOf("") }
+    var note by rememberSaveable(title) { mutableStateOf("") }
+    var paymentMethod by rememberSaveable(title) { mutableStateOf("Efectivo") }
+    var methodExpanded by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(customerAccount, refreshKey) {
+        loading = true
+        try {
+            val loaded = withContext(Dispatchers.IO) {
+                Pair(
+                    if (customerAccount) dao.openCustomerOpeningBalances()
+                    else dao.openSupplierOpeningBalances(),
+                    dao.activeBankAccounts().filter { it.currency == BusinessCurrency.code }
+                )
+            }
+            accounts = loaded.first
+            bankAccounts = loaded.second
+            if (bankAccounts.none { it.id == selectedBankAccountId && it.currency == BusinessCurrency.code }) selectedBankAccountId = ""
+            if (accounts.none { it.id == accountId }) accountId = ""
+            error = null
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
+            error = failure.message ?: "No se pudieron cargar los saldos iniciales pendientes."
+        } finally {
+            loading = false
+        }
+    }
+
+    val selected = accounts.firstOrNull { it.id == accountId }
+    EditorCard(title) {
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = accounts.isNotEmpty() && !busy,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                if (selected == null) {
+                    Text(if (customerAccount) "Seleccionar cliente con saldo inicial pendiente" else "Seleccionar proveedor con saldo inicial pendiente", fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(selected.name, fontSize = 14.sp, maxLines = 3, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Deuda inicial: ${money(selected.openingBalanceCents)}", fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Pendiente: ${money(selected.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                accounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(account.name, fontSize = 14.sp, maxLines = 3, softWrap = true)
+                            Text("Pendiente: ${money(account.balanceCents)}", fontSize = 14.sp, color = Blue, fontWeight = FontWeight.Bold)
+                        } },
+                        onClick = { accountId = account.id; expanded = false }
+                    )
+                }
+            }
+        }
+        if (selected != null) {
+            Text(
+                "Saldo original: ${money(selected.openingBalanceCents)} · Abonado: ${money(selected.paidCents)} · Restante: ${money(selected.balanceCents)}",
+                color = Muted,
+                fontSize = 13.sp
+            )
+        }
+        Field("Importe del ${if (customerAccount) "abono" else "pago"} (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                Text("Método: $paymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                listOf("Efectivo", "Transferencia").forEach { method ->
+                    DropdownMenuItem(text = { Text(method) }, onClick = { paymentMethod = method; methodExpanded = false })
+                }
+            }
+        }
+        if (paymentMethod == "Transferencia") {
+            val selectedBank = bankAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = bankAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    bankAccounts.forEach { bank ->
+                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.currency}") },
+                            onClick = { selectedBankAccountId = bank.id; bankAccountExpanded = false })
+                    }
+                }
+            }
+            if (bankAccounts.isEmpty()) Text("Registra primero una cuenta bancaria activa.", color = Gold, fontSize = 12.sp)
+        } else selectedBankAccountId = ""
+        Field("Nota", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+        if (loading) {
+            Text("Consultando saldos iniciales pendientes…", color = Muted, fontSize = 12.sp)
+        } else if (accounts.isEmpty() && error == null) {
+            Text("No hay saldos iniciales pendientes en esta cuenta.", color = Muted, fontSize = 12.sp)
+        }
+        Button(
+            enabled = selected != null && amount.isNotBlank() && !busy &&
+                (paymentMethod != "Transferencia" || bankAccounts.any { it.id == selectedBankAccountId }),
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(accountId, amount, note, paymentMethod, operationKey,
+                            selectedBankAccountId.takeIf { paymentMethod == "Transferencia" })
+                        accountId = ""
+                        amount = ""
+                        note = ""
+                        paymentMethod = "Efectivo"
+                        selectedBankAccountId = ""
+                        operationKey = UUID.randomUUID().toString()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el movimiento."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (busy) "Registrando…" else if (customerAccount) "Registrar abono a deuda inicial" else "Registrar pago de deuda inicial") }
+    }
+}
+
 @Composable
 private fun OpeningBalancePaymentEditor(
     title: String,
@@ -5620,7 +8045,7 @@ catch (failure: Exception) {
 }
 
 @Composable
-private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, save: suspend (String, String, String, String, String) -> Unit) {
+private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntity>, bankAccounts: List<BankAccountEntity>, save: suspend (String, String, String, String, String, String?) -> Unit) {
     var saleId by rememberSaveable { mutableStateOf("") }
     var operationKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -5628,6 +8053,8 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -5670,13 +8097,50 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 }
             }
         }
+        if (paymentMethod == "Transferencia") {
+            val availableAccounts = bankAccounts.filter { it.active && it.currency == BusinessCurrency.code }
+            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(
+                    onClick = { bankAccountExpanded = true },
+                    enabled = availableAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                ) {
+                    Text(
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                            ?: "Seleccionar cuenta bancaria *",
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    availableAccounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            onClick = {
+                                selectedBankAccountId = account.id
+                                bankAccountExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (availableAccounts.isEmpty()) {
+                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+            }
+        } else {
+            selectedBankAccountId = ""
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(enabled = saleId.isNotBlank() && amount.isNotBlank() && !busy && (paymentMethod != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }), onClick = {
             busy = true
             error = null
             scope.launch {
-                try { save(saleId.trim(), amount, note, paymentMethod, operationKey); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; operationKey = UUID.randomUUID().toString() }
+                try { save(saleId.trim(), amount, note, paymentMethod, operationKey, selectedBankAccountId.takeIf { paymentMethod == "Transferencia" }); saleId = ""; amount = ""; note = ""; paymentMethod = "Efectivo"; selectedBankAccountId = ""; operationKey = UUID.randomUUID().toString() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
                 finally { busy = false }
@@ -5684,6 +8148,341 @@ catch (e: Exception) { error = e.message ?: "No se pudo registrar el abono." }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Registrando…" else "Registrar abono", fontWeight = FontWeight.Bold) }
     }
 }
+@Composable
+private fun BankAccountsLedgerSettings(
+    accounts: List<BankAccountEntity>,
+    balances: List<BankAccountBalanceRow>,
+    create: suspend (BankAccountEntity) -> Unit,
+    deactivate: suspend (String) -> Unit,
+    recordOpeningBalance: suspend (BankAccountOpeningBalanceEntity) -> Unit
+) {
+    var bankName by rememberSaveable { mutableStateOf("") }
+    var accountName by rememberSaveable { mutableStateOf("") }
+    var openingAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openingDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var openingAmount by rememberSaveable { mutableStateOf("") }
+    var openingNote by rememberSaveable { mutableStateOf("") }
+    var currency by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var currencyMenu by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val openingAccountCurrency = accounts.firstOrNull { it.id == openingAccountId }?.currency ?: BusinessCurrency.code
+    LaunchedEffect(accounts) {
+        if (accounts.none { it.id == openingAccountId }) {
+            openingAccountId = accounts.firstOrNull()?.id
+        }
+    }
+
+    CollapsibleEditorCard(
+        "Cuentas bancarias",
+        "Registra todas tus cuentas. Cada una conserva su moneda y sus movimientos; las cuentas antiguas no se asignan automáticamente.",
+        expanded,
+        { expanded = it }
+    ) {
+        Field("Banco *", bankName, { bankName = it; error = null })
+        Field("Nombre o referencia de la cuenta *", accountName, { accountName = it; error = null })
+        Box {
+            OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Moneda de la cuenta: $currency")
+            }
+            DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                DropdownMenuItem(text = { Text("DOP · Peso dominicano") }, onClick = { currency = "DOP"; currencyMenu = false })
+                DropdownMenuItem(text = { Text("USD · Dólar estadounidense") }, onClick = { currency = "USD"; currencyMenu = false })
+            }
+        }
+        if (error != null) Text(error.orEmpty(), color = Red, fontSize = 13.sp)
+        Button(
+            enabled = !busy && bankName.isNotBlank() && accountName.isNotBlank(),
+            onClick = {
+                busy = true
+                error = null
+                val now = LocalDateTime.now().toString()
+                val account = BankAccountEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankName = bankName.trim(),
+                    accountName = accountName.trim(),
+                    currency = currency,
+                    active = true,
+                    createdAt = now,
+                    updatedAt = now
+                )
+                scope.launch {
+                    try {
+                        create(account)
+                        bankName = ""
+                        accountName = ""
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar la cuenta bancaria."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) { Text(if (busy) "Guardando…" else "Agregar cuenta bancaria", fontWeight = FontWeight.Bold) }
+
+        if (accounts.isEmpty()) {
+            Text("Todavía no hay cuentas bancarias activas.", color = Muted, fontSize = 12.sp)
+        } else {
+            Text("CUENTAS ACTIVAS · ${accounts.size}", color = Blue, fontWeight = FontWeight.Bold)
+            accounts.forEach { account ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("${account.accountName} · ${account.currency}", color = Muted, fontSize = 12.sp)
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    deactivate(account.id)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                catch (failure: Exception) {
+                                    error = failure.message ?: "No se pudo desactivar la cuenta."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    ) { Text("Desactivar", color = Gold) }
+                }
+            }
+            Text("SALDOS POR CUENTA", color = Blue, fontWeight = FontWeight.Bold)
+            balances.forEach { balance ->
+                val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
+                PanelCard(
+                    "${balance.bankName} · ${balance.accountName}" + if (balance.active) "" else " · Inactiva",
+                    "Saldo vinculado: ${balance.currency} $formatted" +
+                        (balance.openingBusinessDate?.let { "\nApertura: $it" } ?: "\nSin saldo inicial propio")
+                )
+            }
+            Text(
+                "Este saldo incluye aperturas, depósitos, retiros, transferencias internas y movimientos vinculados de cobros, pagos, gastos y reembolsos. Los movimientos históricos que no tenían una cuenta identificada permanecen sin asignar.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
+            Text("REGISTRAR SALDO INICIAL DE UNA CUENTA", color = Blue, fontWeight = FontWeight.Bold)
+            BankAccountPicker("Cuenta", accounts, openingAccountId, { openingAccountId = it })
+            Field("Fecha de apertura (AAAA-MM-DD)", openingDate, { openingDate = it.take(10) })
+            Field("Saldo inicial ($openingAccountCurrency)", openingAmount, { openingAmount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+            Field("Nota (opcional)", openingNote, { openingNote = it })
+            Button(
+                enabled = !busy && openingAccountId != null && openingDate.isNotBlank() && openingAmount.isNotBlank() &&
+                    runCatching { cents(openingAmount) >= 0L }.getOrDefault(false),
+                onClick = {
+                    val now = LocalDateTime.now().toString()
+                    val entry = BankAccountOpeningBalanceEntity(
+                        id = UUID.randomUUID().toString(),
+                        bankAccountId = openingAccountId!!,
+                        businessDate = openingDate,
+                        amountCents = cents(openingAmount),
+                        note = openingNote,
+                        createdAt = now
+                    )
+                    busy = true
+                    scope.launch {
+                        try {
+                            recordOpeningBalance(entry)
+                            openingAmount = ""
+                            openingNote = ""
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text("Guardar saldo inicial", fontWeight = FontWeight.Bold) }
+        }
+        if (accounts.isEmpty() && balances.isNotEmpty()) {
+            Text("HISTORIAL DE CUENTAS INACTIVAS", color = Blue, fontWeight = FontWeight.Bold)
+            balances.forEach { balance ->
+                val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
+                PanelCard(
+                    "${balance.bankName} · ${balance.accountName} · Inactiva",
+                    "Saldo vinculado: ${balance.currency} $formatted"
+                )
+            }
+            Text(
+                "Las cuentas inactivas conservan sus movimientos y saldos históricos, pero no se pueden seleccionar en operaciones nuevas.",
+                color = Muted,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun BankAccountPicker(
+    label: String,
+    accounts: List<BankAccountEntity>,
+    selectedId: String?,
+    onSelected: (String) -> Unit,
+    enabled: Boolean = true
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val selected = accounts.firstOrNull { it.id == selectedId }
+    Box {
+        OutlinedButton(
+            onClick = { menuExpanded = true },
+            enabled = enabled && accounts.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                selected?.let { "$label: ${it.bankName} · ${it.accountName} (${it.currency})" }
+                    ?: if (accounts.isEmpty()) "No hay cuentas disponibles" else "Seleccionar $label",
+                maxLines = 2,
+                softWrap = true
+            )
+        }
+        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            accounts.forEach { account ->
+                DropdownMenuItem(
+                    text = { Text("${account.bankName} · ${account.accountName} (${account.currency})") },
+                    onClick = { onSelected(account.id); menuExpanded = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CashBankTransferEditor(
+    accounts: List<BankAccountEntity>,
+    save: suspend (String, String, String, String, String?, String?) -> Unit
+) {
+    var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var direction by rememberSaveable { mutableStateOf("CASH_TO_BANK") }
+    var sourceAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var destinationAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val needsSource = direction == "BANK_TO_CASH" || direction == "BANK_TO_BANK"
+    val needsDestination = direction == "CASH_TO_BANK" || direction == "BANK_TO_BANK"
+    val sourceAccount = accounts.firstOrNull { it.id == sourceAccountId }
+    val cashCurrencyAccounts = accounts.filter { it.currency == BusinessCurrency.code }
+    val sourceOptions = if (direction == "BANK_TO_BANK") accounts else cashCurrencyAccounts
+    val destinationOptions = if (direction == "BANK_TO_BANK" && sourceAccount != null) {
+        accounts.filter { it.currency == sourceAccount.currency && it.id != sourceAccount.id }
+    } else if (direction == "CASH_TO_BANK") cashCurrencyAccounts else emptyList()
+    val accountSelectionValid =
+        (!needsSource || sourceOptions.any { it.id == sourceAccountId }) &&
+        (!needsDestination || destinationOptions.any { it.id == destinationAccountId }) &&
+        (direction != "BANK_TO_BANK" || sourceAccountId != destinationAccountId)
+    val transferCurrency = if (direction == "BANK_TO_BANK") sourceAccount?.currency ?: BusinessCurrency.code else BusinessCurrency.code
+
+    CollapsibleEditorCard(
+        "Depósitos y transferencias entre cuentas",
+        "Selecciona las cuentas implicadas. Los movimientos internos no se contabilizan como ventas, ingresos, gastos ni utilidad.",
+        expanded,
+        { expanded = it }
+    ) {
+        Text("Tipo de movimiento", color = Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(
+                onClick = { direction = "CASH_TO_BANK"; sourceAccountId = null; destinationAccountId = null; error = null },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "CASH_TO_BANK") Green else Muted)
+            ) { Text("Caja → banco", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            OutlinedButton(
+                onClick = { direction = "BANK_TO_CASH"; sourceAccountId = null; destinationAccountId = null; error = null },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_CASH") Gold else Muted)
+            ) { Text("Banco → caja", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        }
+        OutlinedButton(
+            onClick = { direction = "BANK_TO_BANK"; sourceAccountId = null; destinationAccountId = null; error = null },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (direction == "BANK_TO_BANK") Blue else Muted)
+        ) { Text("Transferencia entre bancos", maxLines = 1) }
+
+        if (needsSource) {
+            Text("Cuenta de origen", color = Muted, fontSize = 12.sp)
+            BankAccountPicker(
+                "Origen",
+                sourceOptions,
+                sourceAccountId,
+                { sourceAccountId = it; destinationAccountId = null; error = null }
+            )
+        }
+        if (needsDestination) {
+            Text("Cuenta de destino", color = Muted, fontSize = 12.sp)
+            BankAccountPicker(
+                "Destino",
+                destinationOptions,
+                destinationAccountId,
+                { destinationAccountId = it; error = null },
+                enabled = direction != "BANK_TO_BANK" || sourceAccount != null
+            )
+        }
+        if (direction == "BANK_TO_BANK" && sourceAccount != null && destinationOptions.isEmpty()) {
+            Text("No hay otra cuenta activa en ${sourceAccount.currency} para recibir esta transferencia.", color = Gold, fontSize = 12.sp)
+        }
+        if (direction != "BANK_TO_BANK" && cashCurrencyAccounts.isEmpty()) {
+            Text("Registra una cuenta bancaria en ${BusinessCurrency.code} para continuar.", color = Gold, fontSize = 12.sp)
+        }
+        Field("Importe ($transferCurrency) *", amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } }, KeyboardType.Decimal)
+        Field("Nota o referencia (opcional)", note, { note = it })
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+        Button(
+            enabled = !busy && accountSelectionValid && amount.isNotBlank() && runCatching { cents(amount) > 0L }.getOrDefault(false),
+            onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try {
+                        save(operationId, direction, amount, note, sourceAccountId, destinationAccountId)
+                        operationId = UUID.randomUUID().toString()
+                        sourceAccountId = null
+                        destinationAccountId = null
+                        amount = ""
+                        note = ""
+                        expanded = false
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (failure: Exception) {
+                        error = failure.message ?: "No se pudo registrar el movimiento interno."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+        ) {
+            Text(
+                if (busy) "Registrando…" else when (direction) {
+                    "CASH_TO_BANK" -> "Registrar depósito"
+                    "BANK_TO_CASH" -> "Registrar retiro"
+                    else -> "Registrar transferencia entre bancos"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
 @Composable
 private fun CashOpeningBalanceEditor(
     history: List<CashOpeningBalanceEntity>,
@@ -5696,43 +8495,54 @@ private fun CashOpeningBalanceEditor(
     var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Registrar saldo inicial de caja", color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
-        Field(
-            "Efectivo al abrir (${BusinessCurrency.symbol()})",
-            amount,
-            { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-            KeyboardType.Decimal
-        )
-        Field("Nota (opcional)", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(
-            enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
-            onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        save(operationId, businessDate, amount, note)
-                        operationId = UUID.randomUUID().toString()
-                        amount = ""
-                        note = ""
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (failure: Exception) {
-                        error = failure.message ?: "No se pudo registrar el saldo inicial."
-                    } finally {
-                        busy = false
+        CollapsibleEditorCard("Saldo inicial de caja", "Registra este dato una sola vez cuando comiences a controlar el efectivo. Las ventas y cobros seguirán actualizando el saldo automáticamente.", formExpanded, { formExpanded = it }) {
+            Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
+            Field(
+                "Efectivo al abrir (${BusinessCurrency.symbol()})",
+                amount,
+                { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                KeyboardType.Decimal
+            )
+            Field("Nota (opcional)", note, { note = it })
+            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+            Button(
+                enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            save(operationId, businessDate, amount, note)
+                            operationId = UUID.randomUUID().toString()
+                            amount = ""
+                            note = ""
+                            formExpanded = false
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
                     }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja", fontWeight = FontWeight.Bold) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text(if (busy) "Guardando…" else "Registrar apertura de caja", fontWeight = FontWeight.Bold) }
+        }
         if (history.isNotEmpty()) {
-            Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
-            history.take(5).forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (historyExpanded) history.forEach { entry ->
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
@@ -5754,43 +8564,54 @@ private fun BankOpeningBalanceEditor(
     var note by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Registrar saldo inicial de banco", color = Color.White, fontWeight = FontWeight.Bold)
-        Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
-        Field(
-            "Saldo bancario al abrir (${BusinessCurrency.symbol()})",
-            amount,
-            { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-            KeyboardType.Decimal
-        )
-        Field("Nota (opcional)", note, { note = it })
-        if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(
-            enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
-            onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    try {
-                        save(operationId, businessDate, amount, note)
-                        operationId = UUID.randomUUID().toString()
-                        amount = ""
-                        note = ""
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (failure: Exception) {
-                        error = failure.message ?: "No se pudo registrar el saldo inicial."
-                    } finally {
-                        busy = false
+        CollapsibleEditorCard("Saldo global de banco sin asignar", "Conserva el saldo bancario histórico que todavía no pertenece a una cuenta concreta. Para aperturas individuales, registra el saldo dentro de cada cuenta bancaria.", formExpanded, { formExpanded = it }) {
+            Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
+            Field(
+                "Saldo global sin asignar (${BusinessCurrency.symbol()})",
+                amount,
+                { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                KeyboardType.Decimal
+            )
+            Field("Nota (opcional)", note, { note = it })
+            if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
+            Button(
+                enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            save(operationId, businessDate, amount, note)
+                            operationId = UUID.randomUUID().toString()
+                            amount = ""
+                            note = ""
+                            formExpanded = false
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            error = failure.message ?: "No se pudo registrar el saldo inicial."
+                        } finally {
+                            busy = false
+                        }
                     }
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-        ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
+            ) { Text(if (busy) "Guardando…" else "Registrar saldo global sin asignar", fontWeight = FontWeight.Bold) }
+        }
         if (history.isNotEmpty()) {
-            Text("Historial de aperturas", color = Color.White, fontWeight = FontWeight.Bold)
-            history.take(5).forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().clickable { historyExpanded = !historyExpanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (historyExpanded) history.forEach { entry ->
                 PanelCard(
                     "${entry.businessDate} · ${money(entry.amountCents)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
@@ -5800,64 +8621,263 @@ catch (failure: Exception) {
     }
 }
 
+private val DEFAULT_EXPENSE_CATEGORIES = listOf(
+    "Supermercado",
+    "Transporte",
+    "Combustible",
+    "Pasajes",
+    "Taxi y aplicaciones de transporte",
+    "Peluquería y barbería",
+    "Entretenimiento",
+    "Suscripciones",
+    "Viajes y vacaciones",
+    "Compras personales",
+    "Otros gastos personales",
+    "Alquiler",
+    "Hipoteca",
+    "Electricidad",
+    "Agua",
+    "Internet",
+    "Teléfono",
+    "Gas",
+    "Pago de préstamos",
+    "Pago de tarjetas de crédito"
+)
+
+private const val EXPENSE_CUSTOM_CATEGORIES_PREFS = "primordiasyn_expense_categories"
+private const val EXPENSE_CUSTOM_CATEGORIES_KEY = "custom_categories"
+
 @Composable
-private fun ExpenseEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
+private fun ExpenseEditor(
+    bankAccounts: List<BankAccountEntity>,
+    save: suspend (String, String, String, String, String, String, String?) -> Unit
+) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences(EXPENSE_CUSTOM_CATEGORIES_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var customCategories by remember {
+        mutableStateOf(preferences.getStringSet(EXPENSE_CUSTOM_CATEGORIES_KEY, emptySet()).orEmpty().toList().sorted())
+    }
+    val categories = remember(customCategories) {
+        (DEFAULT_EXPENSE_CATEGORIES + customCategories)
+            .distinctBy { it.trim().lowercase(Locale.ROOT) }
+            .sortedBy { it.lowercase(Locale.ROOT) }
+    }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var category by rememberSaveable { mutableStateOf("Operativo") }
+    var category by rememberSaveable { mutableStateOf(DEFAULT_EXPENSE_CATEGORIES.first()) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var showCreateCategory by remember { mutableStateOf(false) }
+    var newCategory by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
+    var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    EditorCard("Registrar gasto") {
-        Field("Categoría", category, { category = it })
+    CollapsibleEditorCard(
+        "Registrar gasto",
+        "Elige una categoría predefinida o crea las categorías adicionales que necesites.",
+        formExpanded,
+        { formExpanded = it }
+    ) {
+        Box {
+            OutlinedButton(
+                onClick = { categoryExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                Text("Categoría: $category", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                categories.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            category = option
+                            categoryExpanded = false
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("+ Crear otra categoría", color = Blue, fontWeight = FontWeight.Bold) },
+                    onClick = {
+                        categoryExpanded = false
+                        newCategory = ""
+                        showCreateCategory = true
+                    }
+                )
+            }
+        }
         Field("Descripción *", description, { description = it })
         Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { methodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
-                Text("Método de pago: $method", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("Método de pago: $method", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
             DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
                 listOf("Efectivo", "Transferencia").forEach { option ->
                     DropdownMenuItem(text = { Text(option) }, onClick = {
                         method = option
                         methodExpanded = false
+                        if (option != "Transferencia") selectedBankAccountId = ""
                     })
                 }
             }
         }
+        if (method == "Transferencia") {
+            val activeAccounts = bankAccounts.filter {
+                it.active && it.currency == BusinessCurrency.code
+            }
+            val selectedAccount = activeAccounts.firstOrNull { it.id == selectedBankAccountId }
+            OutlinedButton(
+                onClick = { bankAccountExpanded = true },
+                enabled = activeAccounts.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                Text(
+                    selectedAccount?.let {
+                        "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}"
+                    } ?: "Seleccionar cuenta bancaria para el gasto",
+                    maxLines = 2,
+                    softWrap = true,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            DropdownMenu(
+                expanded = bankAccountExpanded,
+                onDismissRequest = { bankAccountExpanded = false }
+            ) {
+                activeAccounts.forEach { account ->
+                    DropdownMenuItem(
+                        text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                        onClick = {
+                            selectedBankAccountId = account.id
+                            bankAccountExpanded = false
+                        }
+                    )
+                }
+            }
+            if (activeAccounts.isEmpty()) {
+                Text(
+                    "Registra una cuenta bancaria activa en ${BusinessCurrency.code} para pagar este gasto por transferencia.",
+                    color = Gold,
+                    fontSize = 12.sp
+                )
+            }
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = description.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(
+            enabled = description.isNotBlank() && amount.isNotBlank() && !busy &&
+                (method != "Transferencia" || bankAccounts.any { it.active && it.currency == BusinessCurrency.code && it.id == selectedBankAccountId }),
+            onClick = {
             busy = true
             error = null
             scope.launch {
                 try {
-                    save(operationId, category, description, amount, method, note)
+                    save(operationId, category, description, amount, method, note,
+                        selectedBankAccountId.takeIf { method == "Transferencia" })
                     operationId = UUID.randomUUID().toString()
-                    category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
+                    category = DEFAULT_EXPENSE_CATEGORIES.first()
+                    description = ""
+                    amount = ""
+                    method = "Efectivo"
+                    selectedBankAccountId = ""
+                    note = ""
+                    formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
+                catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Registrar gasto", fontWeight = FontWeight.Bold) }
     }
+    if (showCreateCategory) {
+        AlertDialog(
+            onDismissRequest = { showCreateCategory = false },
+            title = { Text("Nueva categoría de gasto") },
+            text = {
+                OutlinedTextField(
+                    value = newCategory,
+                    onValueChange = { newCategory = it.take(50) },
+                    label = { Text("Nombre de la categoría") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newCategory.trim().isNotEmpty() &&
+                        categories.none { it.equals(newCategory.trim(), ignoreCase = true) },
+                    onClick = {
+                        val normalized = newCategory.trim()
+                        val updated = (customCategories + normalized).distinctBy { it.lowercase(Locale.ROOT) }.sorted()
+                        preferences.edit().putStringSet(EXPENSE_CUSTOM_CATEGORIES_KEY, updated.toSet()).apply()
+                        customCategories = updated
+                        category = normalized
+                        showCreateCategory = false
+                        newCategory = ""
+                    }
+                ) { Text("Crear", color = Blue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCategory = false }) { Text("Cancelar") }
+            },
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE)
+        )
+    }
 }
 
 @Composable
-private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun CollapsibleEditorCard(
+    title: String,
+    description: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    EditorCard(title) {
+        if (expanded) {
+            content()
+            TextButton(
+                onClick = { onExpandedChange(false) },
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.textButtonColors(contentColor = Blue)
+            ) { Text("Ocultar formulario") }
+        } else {
+            Text(description, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            OutlinedButton(
+                onClick = { onExpandedChange(true) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))
+            ) { Text("Abrir formulario", fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+private fun EditorCard(title: String, maxWidth: Dp = 760.dp, content: @Composable ColumnScope.() -> Unit) {
     val normalizedTitle = title.lowercase(Locale.ROOT)
     val accent = when {
-        "venta" in normalizedTitle -> Color(0xFF29C7F2)
-        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
+        "venta" in normalizedTitle -> Blue
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Gold
         "producto" in normalizedTitle || "inventario" in normalizedTitle -> Color(0xFF35D4C5)
         "cliente" in normalizedTitle -> Color(0xFFFFB45C)
         "gasto" in normalizedTitle || "pago" in normalizedTitle || "abono" in normalizedTitle -> Color(0xFFFFA86B)
-        "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
-        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Gold
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Blue
         else -> Color(0xFFB58AFF)
     }
     val symbol = when {
@@ -5876,17 +8896,17 @@ private fun EditorCard(title: String, content: @Composable ColumnScope.() -> Uni
         contentAlignment = Alignment.TopCenter
     ) {
         Card(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            modifier = Modifier.fillMaxWidth().widthIn(max = maxWidth),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 9.dp, pressedElevation = 12.dp)
         ) {
             Column(
                 Modifier.fillMaxWidth()
                     .background(
                         androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(Color(0xFF103B55), Panel, Color(0xFF241B45).copy(alpha = 0.72f))
+                            listOf(accent.copy(alpha = 0.22f), Color(0xFF14506A), Color(0xFF102947), Color(0xFF171B43), Color(0xFF30204F).copy(alpha = 0.94f))
                         )
                     )
                     .padding(16.dp),
@@ -5925,7 +8945,7 @@ private fun DialogField(
         onValueChange = change,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        label = { Text(label) },
+        label = { Text(label, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
         singleLine = singleLine,
         minLines = minLines,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
@@ -5935,10 +8955,10 @@ private fun DialogField(
             focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
             focusedIndicatorColor = Color(0xFF08DFFF),
-            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
             cursorColor = Color(0xFF08DFFF),
-            focusedContainerColor = Navy.copy(alpha = 0.30f),
-            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+            focusedContainerColor = Color(0xFF123B50),
+            unfocusedContainerColor = Color(0xFF0B2940)
         )
     )
 }
@@ -5950,7 +8970,7 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
         onValueChange = change,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        label = { Text(label) },
+        label = { Text(label, maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = type),
         colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -5959,10 +8979,10 @@ private fun Field(label: String, value: String, change: (String) -> Unit, type: 
             focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
             focusedIndicatorColor = Color(0xFF08DFFF),
-            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
             cursorColor = Color(0xFF08DFFF),
-            focusedContainerColor = Navy.copy(alpha = 0.30f),
-            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+            focusedContainerColor = Color(0xFF123B50),
+            unfocusedContainerColor = Color(0xFF0B2940)
         )
     )
 }
@@ -5980,6 +9000,9 @@ private fun ModuleShortcut(label: String, symbol: ImageVector, modifier: Modifie
     val accent = when (label) {
         "Nueva venta", "Ventas" -> Color(0xFF29C7F2)
         "Nueva compra", "Compras" -> Color(0xFFB18CFF)
+        "Servicios" -> Color(0xFFB18CFF)
+        "Agenda" -> Color(0xFF16D9FF)
+        "Producción propia" -> Color(0xFFFF8B62)
         "Reportes" -> Color(0xFF7898FF)
         "Clientes" -> Color(0xFFFFB45C)
         "Proveedores" -> Color(0xFF45D6A4)
@@ -6082,8 +9105,362 @@ private fun PrimordiaSynFinancialChart(months: List<String>, sales: List<Long>, 
         drawSeries(sales, Color(0xFF39D9F2))
         drawSeries(purchases, Gold)
     }
+    val monthLabels = listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        months.forEach { month -> Text(month.takeLast(2), color = Muted, fontSize = 11.sp) }
+        months.forEach { month ->
+            val monthNumber = month.substringAfter("-", "").toIntOrNull()?.coerceIn(1, 12)
+            val label = monthNumber?.let { monthLabels[it - 1] } ?: month
+            Text(label, color = Color(0xFFC2D5EE), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+
+@Composable
+private fun ServicesCatalogScreen(dao: GestionProDao, refreshKey: Int, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val serviceFieldColors = androidx.compose.material3.TextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedLabelColor = Color(0xFF08DFFF),
+        unfocusedLabelColor = Color(0xFFB9C9E8),
+        focusedIndicatorColor = Color(0xFF08DFFF),
+        unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
+        cursorColor = Color(0xFF08DFFF),
+        focusedContainerColor = Color(0xFF123B50),
+        unfocusedContainerColor = Color(0xFF0B2940)
+    )
+    var services by remember { mutableStateOf(emptyList<ServiceEntity>()) }
+    var categories by remember { mutableStateOf(emptyList<ServiceCategoryEntity>()) }
+    var includeArchived by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable { mutableStateOf("") }
+    var editingService by remember { mutableStateOf<ServiceEntity?>(null) }
+    var showServiceEditor by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<ServiceCategoryEntity?>(null) }
+    var showCategoryEditor by remember { mutableStateOf(false) }
+    var serviceName by rememberSaveable { mutableStateOf("") }
+    var serviceDescription by rememberSaveable { mutableStateOf("") }
+    var servicePrice by rememberSaveable { mutableStateOf("") }
+    var serviceCost by rememberSaveable { mutableStateOf("") }
+    var serviceDuration by rememberSaveable { mutableStateOf("") }
+    var selectedCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var categoryName by rememberSaveable { mutableStateOf("") }
+    var categoryDescription by rememberSaveable { mutableStateOf("") }
+    var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(refreshKey, includeArchived) {
+        try {
+            val loaded = withContext(Dispatchers.IO) { dao.allServices() to dao.allServiceCategories() }
+            services = if (includeArchived) loaded.first else loaded.first.filter { it.active }
+            categories = if (includeArchived) loaded.second else loaded.second.filter { it.active }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = failure.message ?: "No se pudo cargar el catálogo de servicios." }
+    }
+
+    fun startNewService() {
+        editingService = null
+        serviceName = ""
+        serviceDescription = ""
+        servicePrice = ""
+        serviceCost = ""
+        serviceDuration = ""
+        selectedCategoryId = categories.firstOrNull { it.active }?.id
+        showServiceEditor = true
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(22.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB18CFF).copy(alpha = 0.65f))
+        ) {
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF17234A), Color(0xFF111A38), Color(0xFF24183F)))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Catálogo de servicios", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Administra los servicios de tu negocio, sus precios y categorías. Los servicios no descuentan inventario.", color = Muted, fontSize = 13.sp)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(onClick = { startNewService() }, enabled = categories.any { it.active }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B7BFF), contentColor = Color.White)) {
+                        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(5.dp)); Text("Nuevo servicio", maxLines = 2, softWrap = true)
+                    }
+                    OutlinedButton(onClick = { editingCategory = null; categoryName = ""; categoryDescription = ""; showCategoryEditor = true }) {
+                        Icon(Icons.Filled.Category, null); Spacer(Modifier.width(5.dp)); Text("Categorías", maxLines = 2, softWrap = true)
+                    }
+                }
+                if (categories.none { it.active }) Text("Crea primero una categoría para comenzar a registrar servicios.", color = Gold, fontSize = 12.sp)
+            }
+        }
+        if (notice != null) Text(notice!!, color = Green, fontSize = 13.sp)
+        if (error != null) Text(error!!, color = Red, fontSize = 13.sp)
+        OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Buscar servicio o categoría") }, leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${services.size} servicios", color = Color.White, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Incluir archivados", color = Muted, fontSize = 12.sp)
+                Switch(checked = includeArchived, onCheckedChange = { includeArchived = it })
+            }
+        }
+        val visibleServices = services.filter { search.isBlank() || it.name.contains(search, true) || it.category.contains(search, true) || it.description.contains(search, true) }
+        if (visibleServices.isEmpty()) {
+            val emptyTitle = when {
+                services.isEmpty() -> "Todavía no hay servicios"
+                search.isNotBlank() -> "Sin coincidencias"
+                else -> "No hay servicios visibles"
+            }
+            val emptyDescription = when {
+                services.isEmpty() -> "Crea tu catálogo personalizado y organiza los servicios por categorías."
+                search.isNotBlank() -> "No hay servicios que coincidan con «$search». Prueba con otro nombre o categoría."
+                else -> "Puede que los servicios estén archivados. Activa «Incluir archivados» para verlos."
+            }
+            PanelCard(emptyTitle, emptyDescription)
+        }
+        visibleServices.forEach { service ->
+            val categoryLabel = categories.firstOrNull { it.id == service.categoryId }?.name ?: service.category
+            Card(colors = CardDefaults.cardColors(containerColor = Color.Transparent), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF9B70FF).copy(alpha = 0.58f)), elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)) {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF30224F), Color(0xFF172744), Color(0xFF103343)))).padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(service.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(categoryLabel, color = Color(0xFFC4AEFF), fontSize = 12.sp)
+                        }
+                        Text(money(service.priceCents), color = Green, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                    }
+                    if (service.description.isNotBlank()) Text(service.description, color = Muted, fontSize = 13.sp)
+                    Text(if (service.durationMinutes > 0) "Duración: ${service.durationMinutes} min" else "Precio configurable al facturar", color = Muted, fontSize = 12.sp)
+                    Text("Costo estimado: ${service.estimatedCostCents?.let(::money) ?: "No definido"}", color = Muted, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            editingService = service
+                            serviceName = service.name
+                            serviceDescription = service.description
+                            servicePrice = BigDecimal.valueOf(service.priceCents, 2).toPlainString()
+                            serviceCost = service.estimatedCostCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
+                            serviceDuration = if (service.durationMinutes > 0) service.durationMinutes.toString() else ""
+                            selectedCategoryId = service.categoryId ?: categories.firstOrNull { it.name.equals(service.category, true) }?.id
+                            showServiceEditor = true
+                        }) { Text("Editar", color = Blue) }
+                        TextButton(onClick = {
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { dao.setServiceActive(service.id, !service.active, LocalDateTime.now().toString()) }
+                                    notice = if (service.active) "Servicio archivado. Las operaciones históricas se conservan." else "Servicio reactivado."
+                                    error = null
+                                    onChanged()
+                                } catch (failure: Exception) { error = failure.message ?: "No se pudo actualizar el servicio." }
+                            }
+                        }) { Text(if (service.active) "Archivar" else "Reactivar", color = if (service.active) Gold else Green) }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = Blue.copy(alpha = 0.25f))
+        Text("Categorías del negocio", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        categories.forEach { category ->
+            Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(14.dp)).border(1.dp, Color(0xFF08DFFF).copy(alpha = 0.28f), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(category.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    if (category.description.isNotBlank()) Text(category.description, color = Muted, fontSize = 12.sp)
+                }
+                TextButton(onClick = { editingCategory = category; categoryName = category.name; categoryDescription = category.description; showCategoryEditor = true }) { Text("Editar", color = Blue) }
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { dao.setServiceCategoryActive(category.id, !category.active, LocalDateTime.now().toString()) }
+                            notice = if (category.active) "Categoría archivada; los servicios históricos se conservan." else "Categoría reactivada."
+                            error = null
+                            onChanged()
+                        } catch (failure: Exception) { error = failure.message ?: "No se pudo actualizar la categoría." }
+                    }
+                }) { Text(if (category.active) "Archivar" else "Reactivar", color = if (category.active) Gold else Green) }
+            }
+        }
+    }
+
+    if (showServiceEditor) {
+        AlertDialog(
+            onDismissRequest = { showServiceEditor = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE),
+            title = { Text(if (editingService == null) "Crear servicio" else "Editar servicio") },
+            text = {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(serviceName, { serviceName = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre del servicio") }, singleLine = true)
+                    Box {
+                        OutlinedButton(onClick = { categoryMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "Seleccionar categoría") }
+                        DropdownMenu(expanded = categoryMenuExpanded, onDismissRequest = { categoryMenuExpanded = false }) {
+                            categories.filter { it.active }.forEach { category ->
+                                DropdownMenuItem(text = { Text(category.name) }, onClick = { selectedCategoryId = category.id; categoryMenuExpanded = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(serviceDescription, { serviceDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción") }, minLines = 2)
+                    OutlinedTextField(servicePrice, { servicePrice = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Precio base del servicio") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceCost, { serviceCost = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Costo estimado del servicio (opcional)", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    OutlinedTextField(serviceDuration, { serviceDuration = it.filter(Char::isDigit).take(4) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Duración en minutos (opcional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF)), onClick = {
+                    scope.launch {
+                        try {
+                            val cleanName = serviceName.trim()
+                            require(cleanName.isNotEmpty()) { "Escribe el nombre del servicio." }
+                            val category = categories.firstOrNull { it.id == selectedCategoryId && it.active } ?: throw IllegalArgumentException("Selecciona una categoría activa.")
+                            fun parseAmount(raw: String, required: Boolean): Long? {
+                                if (raw.isBlank()) { require(!required) { "Indica el precio de venta." }; return null }
+                                val value = BigDecimal(raw.trim().replace(",", ".")).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+                                require(value >= 0L) { "Los importes no pueden ser negativos." }
+                                return value
+                            }
+                            val price = parseAmount(servicePrice, true)!!
+                            val estimatedCost = parseAmount(serviceCost, false)
+                            val now = LocalDateTime.now().toString()
+                            withContext(Dispatchers.IO) {
+                                val current = editingService
+                                if (current == null) dao.insertService(ServiceEntity(UUID.randomUUID().toString(), cleanName, category.name, serviceDescription.trim(), price, estimatedCost, serviceDuration.toIntOrNull() ?: 0, true, now, now, category.id))
+                                else dao.updateService(current.id, cleanName, category.name, category.id, serviceDescription.trim(), price, estimatedCost, serviceDuration.toIntOrNull() ?: 0, now)
+                            }
+                            showServiceEditor = false
+                            notice = if (editingService == null) "Servicio agregado al catálogo." else "Servicio actualizado. Las facturas anteriores mantienen sus datos."
+                            error = null
+                            onChanged()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "No se pudo guardar el servicio." }
+                    }
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showServiceEditor = false }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFB9C9E8))) { Text("Cancelar") } }
+        )
+    }
+
+    if (showCategoryEditor) {
+        AlertDialog(
+            onDismissRequest = { showCategoryEditor = false },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE),
+            title = { Text(if (editingCategory == null) "Nueva categoría" else "Editar categoría") },
+            text = {
+                Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF153B5D), Color(0xFF172747), Color(0xFF251B45))), RoundedCornerShape(16.dp)).padding(12.dp).heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(categoryName, { categoryName = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Nombre de categoría") }, singleLine = true)
+                    OutlinedTextField(categoryDescription, { categoryDescription = it }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = serviceFieldColors, label = { Text("Descripción (opcional)") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF)), onClick = {
+                    scope.launch {
+                        try {
+                            val cleanName = categoryName.trim()
+                            require(cleanName.isNotEmpty()) { "Escribe el nombre de la categoría." }
+                            val now = LocalDateTime.now().toString()
+                            withContext(Dispatchers.IO) {
+                                val current = editingCategory
+                                if (current == null) dao.insertServiceCategory(ServiceCategoryEntity(UUID.randomUUID().toString(), cleanName, categoryDescription.trim(), true, now, now))
+                                else {
+                                    dao.updateServiceCategory(current.id, cleanName, categoryDescription.trim(), now)
+                                    dao.updateServicesCategoryLabel(current.id, cleanName)
+                                }
+                            }
+                            showCategoryEditor = false
+                            notice = if (editingCategory == null) "Categoría creada." else "Categoría actualizada."
+                            error = null
+                            onChanged()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { error = failure.message ?: "No se pudo guardar la categoría. Verifica que no exista otra con el mismo nombre." }
+                    }
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showCategoryEditor = false }, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFB9C9E8))) { Text("Cancelar") } }
+        )
+    }
+}
+
+@Composable
+private fun PendingManagementCard(
+    title: String,
+    amount: Long,
+    destination: Section,
+    overdue: Long,
+    upcoming: Long,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val accent = if (destination == Section.RECEIVABLES) Green else Gold
+    val icon = if (destination == Section.RECEIVABLES) Icons.Filled.AttachMoney else Icons.Filled.Payment
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(17.dp),
+        color = Color.Transparent,
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        shadowElevation = 3.dp
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.18f), Color(0xFF102747), Color(0xFF0A1730))
+                    )
+                )
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(32.dp).background(accent.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+                }
+                Text(
+                    title,
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    money(amount),
+                    color = accent,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Vencido  ${money(overdue)}",
+                    color = if (overdue > 0L) Red else Muted,
+                    fontSize = 10.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    "Por vencer  ${money(upcoming)}",
+                    color = Blue,
+                    fontSize = 10.sp,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text("›", color = accent, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
@@ -6092,6 +9469,8 @@ private fun sectionAccentColor(section: Section): Color = when (section) {
     Section.SALES -> Color(0xFF29C7F2)
     Section.PURCHASES -> Color(0xFFB18CFF)
     Section.PRODUCTS -> Color(0xFF35D4C5)
+    Section.SERVICES -> Color(0xFFB18CFF)
+    Section.AGENDA -> Color(0xFF16D9FF)
     Section.CUSTOMERS -> Color(0xFFFFB45C)
     Section.SUPPLIERS -> Color(0xFF45D6A4)
     Section.RECEIVABLES -> Color(0xFF42D99A)
@@ -6106,7 +9485,7 @@ private fun sectionAccentColor(section: Section): Color = when (section) {
 }
 
 @Composable
-private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSelect: (Section) -> Unit) {
+private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, showServices: Boolean, showAgenda: Boolean, onSelect: (Section) -> Unit) {
     val availableWidth = LocalConfiguration.current.screenWidthDp
     val sidebarWidth = when {
         availableWidth < 1100 -> 220.dp
@@ -6120,12 +9499,14 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
         Triple("Reportes", Icons.Filled.Assessment, Section.REPORTS),
         Triple("Clientes", Icons.Filled.People, Section.CUSTOMERS),
         Triple("Inventario", Icons.Filled.Inventory, Section.PRODUCTS),
+        Triple("Servicios", Icons.Filled.Build, Section.SERVICES),
+        Triple("Agenda", Icons.Filled.Event, Section.AGENDA),
         Triple("Proveedores", Icons.Filled.Store, Section.SUPPLIERS),
         Triple("Por cobrar", Icons.Filled.AttachMoney, Section.RECEIVABLES),
         Triple("Por pagar", Icons.Filled.Payment, Section.PAYABLES),
         Triple("Gastos", Icons.Filled.ReceiptLong, Section.EXPENSES),
         Triple("Flujo de efectivo", Icons.Filled.AccountBalanceWallet, Section.CASH_FLOW),
-        Triple("Configuración", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
+        Triple("Centro de Control", Icons.Filled.Settings, Section.BUSINESS_PROFILE)
     ) + listOf(
         Triple("Producción propia", Icons.Filled.Build, Section.PRODUCTION),
         Triple("Ayuda y soporte", Icons.Filled.HelpOutline, Section.HELP)
@@ -6150,19 +9531,19 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
             Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            entries.filter { showProduction || it.third != Section.PRODUCTION }.forEach { (label, icon, destination) ->
+            entries.filter { (showProduction || it.third != Section.PRODUCTION) && (showServices || it.third != Section.SERVICES) && (showAgenda || it.third != Section.AGENDA) }.forEach { (label, icon, destination) ->
                 val active = selected == destination
                 Surface(
                     onClick = { onSelect(destination) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 45.dp),
                     shape = RoundedCornerShape(13.dp),
-                    color = if (active) Color(0xFF123D62) else Color(0xFF0A1A35),
+                    color = if (active) Color(0xFF164A70) else Color(0xFF0A1A35),
                     border = androidx.compose.foundation.BorderStroke(
                         if (active) 1.5.dp else 1.dp,
-                        if (active) sectionAccentColor(destination).copy(alpha = 0.98f)
-                        else Color(0xFF4776A8).copy(alpha = 0.48f)
+                        if (active) sectionAccentColor(destination).copy(alpha = 1f)
+                        else Color(0xFF4776A8).copy(alpha = 0.58f)
                     ),
-                    shadowElevation = if (active) 9.dp else 2.dp
+                    shadowElevation = if (active) 13.dp else 3.dp
                 ) {
                     Row(
                         Modifier.fillMaxWidth().background(
@@ -6191,9 +9572,18 @@ private fun PrimordiaSynSidebar(selected: Section, showProduction: Boolean, onSe
                         ) {
                             Icon(icon, contentDescription = null, tint = sectionAccentColor(destination), modifier = Modifier.size(21.dp))
                         }
-                        Text(label, color = if (active) Color.White else Color(0xFFD7E5F6), fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                        Text(
+                            label,
+                            modifier = Modifier.weight(1f),
+                            color = if (active) Color.White else Color(0xFFD7E5F6),
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            softWrap = true,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
                         if (active) {
-                            Spacer(Modifier.weight(1f))
                             Box(Modifier.size(6.dp).background(sectionAccentColor(destination), androidx.compose.foundation.shape.CircleShape))
                         }
                     }
@@ -6219,6 +9609,15 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
     }
     val topics = buildList {
         add("Cómo comenzar" to "Configura primero los datos de tu negocio. Después registra tus productos y existencias, agrega clientes y proveedores, y comienza a registrar las operaciones. Revisa el Inicio para consultar el resumen.")
+        add("Centro de Control" to "Abre Centro de Control desde el menú lateral. Allí puedes activar Servicios, Agenda y Producción propia, aplicar los perfiles Comercio, Servicios, Producción o Negocio mixto, y elegir cómo comienzan las ventas y compras nuevas. Los módulos esenciales permanecen disponibles y cambiar la visibilidad no elimina historiales.")
+        add("Servicios y Agenda" to "Activa Servicios para administrar tu catálogo. Activa Agenda para gestionar citas y compromisos. Puedes usar Agenda de forma independiente, vinculada a servicios o en ambas modalidades; para las modalidades vinculadas debes mantener Servicios activado. Las citas pendientes o confirmadas permiten corregir título, fecha, duración, precio y notas; las realizadas o canceladas conservan su historial. Las anotaciones con fecha futura programan una notificación del teléfono: debes conceder el permiso de notificaciones de Android. Para cobrar un servicio, marca la cita como realizada y vincúlala desde Ventas. Desactivar estos módulos oculta sus accesos, pero conserva los registros.")
+        add("Centro de Acción" to "En Inicio consulta alertas calculadas a partir de los datos registrados: productos agotados o bajo reposición, cuentas por cobrar y por pagar vencidas o que vencen hoy. Selecciona una alerta para abrir el módulo donde puedes revisarla.")
+        add("Moneda del negocio" to "En Datos del negocio puedes elegir pesos dominicanos (DOP) o dólares estadounidenses (USD) antes de registrar operaciones. Cuando ya existen operaciones financieras, el cambio se bloquea para proteger los importes históricos.")
+        if (BuildConfig.DEBUG) {
+            add("Cuenta y licencia" to "En el entorno sandbox puedes iniciar sesión con Google y activar una licencia de demostración mediante Firebase. Esta función no sustituye las compras de Google Play.")
+        } else {
+            add("Cuenta y licencia" to "La compra y gestión de suscripciones mediante Google Play todavía no está habilitada en esta versión.")
+        }
         add("Ventas" to "En Ventas registra cada operación y selecciona los productos y cantidades. Revisa cuidadosamente el tipo de venta y la forma de pago antes de guardar. Las ventas a crédito generan un saldo pendiente; las operaciones mixtas combinan formas de pago.")
         add("Compras" to "Registra las compras a proveedores con sus productos, cantidades y costos. Las compras actualizan las existencias y el costo registrado. Comprueba los datos antes de confirmar.")
         add("Inventario y productos" to "Desde Inventario consulta y administra los productos y sus existencias. Mantén actualizados los costos y revisa las alertas de stock bajo o agotado. Las entradas y salidas también pueden consultarse en los reportes disponibles.")
@@ -6390,7 +9789,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -6402,7 +9801,7 @@ private fun Header(ownerName: String, businessName: String) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
                         Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank()) Text(businessName, color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -6437,12 +9836,12 @@ private fun Metric(
         shape = RoundedCornerShape(if (compact) 17.dp else 22.dp),
         colors = CardDefaults.cardColors(containerColor = Panel),
         border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp, pressedElevation = 10.dp)
     ) {
         Column(
             Modifier.fillMaxWidth().background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(accent.copy(alpha = 0.30f), Color(0xFF10294B), Color(0xFF17143B), Color(0xFF050D22))
+                    listOf(accent.copy(alpha = 0.36f), Color(0xFF12375A), Color(0xFF171B43), Color(0xFF30204F))
                 )
             ).padding(if (compact) 10.dp else 15.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp),
@@ -6543,12 +9942,55 @@ private fun ReportDateInput(
             focusedLabelColor = Color(0xFF08DFFF),
             unfocusedLabelColor = Muted,
             focusedIndicatorColor = Color(0xFF08DFFF),
-            unfocusedIndicatorColor = Muted.copy(alpha = 0.55f),
+            unfocusedIndicatorColor = Color(0xFF39758A).copy(alpha = 0.78f),
             cursorColor = Color(0xFF08DFFF),
-            focusedContainerColor = Navy.copy(alpha = 0.30f),
-            unfocusedContainerColor = Navy.copy(alpha = 0.18f)
+            focusedContainerColor = Color(0xFF123B50),
+            unfocusedContainerColor = Color(0xFF0B2940)
         )
     )
+}
+
+@Composable
+private fun ReportDateQuickRanges(
+    onSelect: (LocalDate, LocalDate) -> Unit
+) {
+    val today = LocalDate.now()
+    val quickRangeShape = RoundedCornerShape(12.dp)
+    val quickRangeColor = Color(0xFF0B2440)
+    val quickRangeAccent = Color(0xFF35D4F4)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            onClick = { onSelect(today, today) },
+            shape = quickRangeShape,
+            color = quickRangeColor,
+            contentColor = quickRangeAccent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, quickRangeAccent.copy(alpha = 0.48f))
+        ) {
+            Text("Hoy", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+        }
+        Surface(
+            onClick = { onSelect(today.minusDays(6), today) },
+            shape = quickRangeShape,
+            color = quickRangeColor,
+            contentColor = quickRangeAccent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, quickRangeAccent.copy(alpha = 0.48f))
+        ) {
+            Text("7 días", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+        }
+        Surface(
+            onClick = { onSelect(today.withDayOfMonth(1), today) },
+            shape = quickRangeShape,
+            color = quickRangeColor,
+            contentColor = quickRangeAccent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, quickRangeAccent.copy(alpha = 0.48f))
+        ) {
+            Text("Este mes", modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @Composable
@@ -6558,11 +10000,11 @@ private fun ReportSectionHeader(title: String) {
         "inventario" in normalizedTitle -> Color(0xFF35D4C5)
         "cobrar" in normalizedTitle -> Color(0xFF42D99A)
         "pagar" in normalizedTitle -> Color(0xFFFF8A75)
-        "export" in normalizedTitle || "reporte" in normalizedTitle -> Color(0xFF7898FF)
-        "compra" in normalizedTitle -> Color(0xFFB18CFF)
-        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
-        "producción" in normalizedTitle || "produccion" in normalizedTitle -> Color(0xFFFF8B62)
-        "gasto" in normalizedTitle -> Color(0xFFFFC15A)
+        "export" in normalizedTitle || "reporte" in normalizedTitle -> Blue
+        "compra" in normalizedTitle -> Gold
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Blue
+        "producción" in normalizedTitle || "produccion" in normalizedTitle -> Gold
+        "gasto" in normalizedTitle -> Gold
         "venta" in normalizedTitle -> Color(0xFF29C7F2)
         else -> Color(0xFF54C7FF)
     }
@@ -6577,15 +10019,72 @@ private fun ReportSectionHeader(title: String) {
         "venta" in normalizedTitle -> Icons.Filled.ShoppingCart
         else -> Icons.Filled.Assessment
     }
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .background(accent.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF081A35)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.62f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
-        Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
-        Text(title, modifier = Modifier.weight(1f), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, lineHeight = 19.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.28f),
+                            Color(0xFF102B4C),
+                            Color(0xFF171A3C),
+                            Color(0xFF071329)
+                        )
+                    )
+                )
+                .padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(42.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.10f))
+                        ),
+                        RoundedCornerShape(13.dp)
+                    )
+                    .border(1.dp, accent.copy(alpha = 0.52f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(symbol, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "GESTIÓN · PRIMORDIASYN",
+                    color = accent.copy(alpha = 0.92f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.15.sp,
+                    maxLines = 1
+                )
+            }
+            Box(
+                Modifier.width(3.dp).height(34.dp)
+                    .background(
+                        Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.12f))),
+                        RoundedCornerShape(3.dp)
+                    )
+            )
+        }
     }
 }
 
@@ -6594,13 +10093,15 @@ private fun HistoryPaginationBar(
     pageIndex: Int,
     total: Int,
     onPrevious: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    pageSize: Int = HISTORY_PAGE_SIZE
 ) {
-    val pageCount = maxOf(1, (total + HISTORY_PAGE_SIZE - 1) / HISTORY_PAGE_SIZE)
+    val pageCount = maxOf(1, (total + pageSize - 1) / pageSize)
     Card(
-        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x5538CFFF), RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxWidth().border(1.dp, Color(0x8838CFFF), RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Panel)
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth()
@@ -6622,7 +10123,7 @@ private fun HistoryPaginationBar(
                 ) { Text("Anterior", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
                 TextButton(
                     onClick = onNext,
-                    enabled = (pageIndex + 1) * HISTORY_PAGE_SIZE < total,
+                    enabled = (pageIndex + 1) * pageSize < total,
                     colors = ButtonDefaults.textButtonColors(contentColor = Blue, disabledContentColor = Muted),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) { Text("Siguiente", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
@@ -6636,15 +10137,15 @@ private fun PanelCard(title: String, detail: String) {
     val normalizedTitle = title.lowercase(Locale.ROOT)
     val accent = when {
         "venta" in normalizedTitle || "cobro" in normalizedTitle -> Color(0xFF29C7F2)
-        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Color(0xFFB18CFF)
+        "compra" in normalizedTitle || "proveedor" in normalizedTitle -> Gold
         "inventario" in normalizedTitle || "producto" in normalizedTitle -> Color(0xFF35D4C5)
-        "cliente" in normalizedTitle || "cobrar" in normalizedTitle -> Color(0xFFFFB45C)
-        "gasto" in normalizedTitle || "pagar" in normalizedTitle -> Color(0xFFFFA86B)
-        "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Color(0xFF7898FF)
+        "cliente" in normalizedTitle || "cobrar" in normalizedTitle -> Gold
+        "gasto" in normalizedTitle || "pagar" in normalizedTitle -> Gold
+        "reporte" in normalizedTitle || "resultado" in normalizedTitle -> Blue
         "efectivo" in normalizedTitle || "flujo" in normalizedTitle || "banco" in normalizedTitle -> Color(0xFF54C7FF)
-        "producción" in normalizedTitle || "lote" in normalizedTitle -> Color(0xFFFF8B62)
-        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Color(0xFF72A7FF)
-        "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Color(0xFFB58AFF)
+        "producción" in normalizedTitle || "lote" in normalizedTitle -> Gold
+        "devolución" in normalizedTitle || "devolucion" in normalizedTitle -> Blue
+        "seguridad" in normalizedTitle || "respaldo" in normalizedTitle || "copia" in normalizedTitle -> Blue
         else -> Blue
     }
     val symbol = when {
@@ -6670,13 +10171,13 @@ private fun PanelCard(title: String, detail: String) {
             modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF07172F)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.92f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 9.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().background(
                     androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.22f), Color(0xFF10294B), Color(0xFF17143B), Navy.copy(alpha = 0.30f))
+                        listOf(accent.copy(alpha = 0.30f), Color(0xFF12375A), Color(0xFF171B43), Color(0xFF30204F))
                     )
                 ),
             ) {
@@ -6769,7 +10270,7 @@ private fun ProductPhotoThumbnail(productId: String, photoRevision: Int, modifie
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = Panel,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.30f))
     ) {
         if (thumbnail != null) {
             Image(

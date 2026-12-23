@@ -1,0 +1,97 @@
+package com.gestiopro.app
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.Configuration
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.google.common.util.concurrent.Futures
+import com.gestiopro.app.data.local.BusinessNoteEntity
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDateTime
+import java.util.concurrent.Executor
+
+@RunWith(AndroidJUnit4::class)
+class AgendaReminderWorkerInstrumentedTest {
+    private val isolatedContext = IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
+    private var initialized = false
+
+    private fun workManager(): WorkManager {
+        val context = isolatedContext
+        val directExecutor = Executor { command -> command.run() }
+        val configuration = Configuration.Builder()
+            .setExecutor(directExecutor)
+            .setTaskExecutor(directExecutor)
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
+        initialized = true
+        return WorkManager.getInstance(context)
+    }
+
+    @After
+    fun tearDown() {
+        if (initialized) {
+            WorkManagerTestInitHelper.closeWorkDatabase()
+            initialized = false
+        }
+        isolatedContext.cleanup()
+    }
+
+    @Test
+    fun editingReminderReplacesOldWorkAndClearingDateCancelsAllPendingWork() {
+        val manager = workManager()
+        val context = isolatedContext
+        val noteId = "agenda-reminder-reschedule-test"
+        val uniqueName = "agenda-note-$noteId"
+        val firstReminder = LocalDateTime.now().plusDays(1).withSecond(0).withNano(0).toString()
+        val secondReminder = LocalDateTime.now().plusDays(2).withSecond(0).withNano(0).toString()
+        val original = BusinessNoteEntity(
+            id = noteId,
+            customerId = null,
+            appointmentId = null,
+            title = "Recordatorio inicial",
+            content = "Detalle inicial",
+            reminderAt = firstReminder,
+            createdAt = LocalDateTime.now().toString(),
+            updatedAt = LocalDateTime.now().toString()
+        )
+
+        scheduleAgendaReminder(context, original)
+        val firstWork = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
+            .single { it.state == WorkInfo.State.ENQUEUED }
+
+        val edited = original.copy(
+            title = "Recordatorio reprogramado",
+            content = "Detalle actualizado",
+            reminderAt = secondReminder,
+            updatedAt = LocalDateTime.now().toString()
+        )
+        scheduleAgendaReminder(context, edited)
+
+        val afterEdit = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
+        val activeAfterEdit = afterEdit.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
+        assertEquals("Debe existir un único trabajo activo tras reprogramar.", 1, activeAfterEdit.size)
+        assertNotEquals("REPLACE debe sustituir el UUID del trabajo anterior.", firstWork.id, activeAfterEdit.single().id)
+        assertFalse(
+            "El trabajo anterior no puede seguir activo después de reprogramar.",
+            afterEdit.any {
+                it.id == firstWork.id && (it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING)
+            }
+        )
+
+        scheduleAgendaReminder(context, edited.copy(reminderAt = null))
+        val afterClear = Futures.getUnchecked(manager.getWorkInfosForUniqueWork(uniqueName))
+        assertFalse(
+            "Quitar la fecha debe cancelar todos los trabajos pendientes del compromiso.",
+            afterClear.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.RUNNING }
+        )
+    }
+}

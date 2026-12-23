@@ -22,6 +22,7 @@ import java.io.File
         SupplierPaymentEntity::class,
         CustomerOpeningBalancePaymentEntity::class,
         SupplierOpeningBalancePaymentEntity::class,
+        OpeningBalanceAdjustmentEntity::class,
         StockMovementEntity::class,
         SaleReturnEntity::class,
         SaleReturnLineEntity::class,
@@ -31,10 +32,22 @@ import java.io.File
         ExpenseEntity::class,
         CashOpeningBalanceEntity::class,
         BankOpeningBalanceEntity::class,
+        CashBankTransferEntity::class,
+        BankAccountEntity::class,
+        BankAccountOpeningBalanceEntity::class,
+        BankAccountMovementEntity::class,
         ProductionBatchEntity::class,
-        ProductionConsumptionEntity::class
+        ProductionConsumptionEntity::class,
+        ServiceCategoryEntity::class,
+        ServiceEntity::class,
+        AppointmentEntity::class,
+        BusinessNoteEntity::class,
+        ModuleFeatureSettingsEntity::class,
+        ServiceChargeEntity::class,
+        ServicePaymentEntity::class,
+        SaleServiceLineEntity::class
     ],
-    version = 28,
+    version = 39,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -297,7 +310,8 @@ abstract class GestionProDatabase : RoomDatabase() {
         }
 
         private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
-            require(table == "stock_movements" && column in setOf("costBeforeCents", "costAfterCents"))
+            require(table.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")))
+            require(column.matches(Regex("[A-Za-z_][A-Za-z0-9_]*")))
             db.query("PRAGMA table_info($table)").use { cursor ->
                 val nameIndex = cursor.getColumnIndexOrThrow("name")
                 while (cursor.moveToNext()) {
@@ -489,6 +503,403 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS services (
+                    id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+                    description TEXT NOT NULL, priceCents INTEGER NOT NULL, estimatedCostCents INTEGER,
+                    durationMinutes INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                    createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_services_active ON services(active)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_services_category ON services(category)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS appointments (
+                    id TEXT NOT NULL PRIMARY KEY, customerId TEXT, serviceId TEXT, title TEXT NOT NULL,
+                    scheduledAt TEXT NOT NULL, durationMinutes INTEGER NOT NULL, agreedPriceCents INTEGER NOT NULL,
+                    status TEXT NOT NULL, notes TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                    FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(serviceId) REFERENCES services(id) ON UPDATE NO ACTION ON DELETE RESTRICT)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_customerId ON appointments(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_serviceId ON appointments(serviceId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_scheduledAt ON appointments(scheduledAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_appointments_status ON appointments(status)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS business_notes (
+                    id TEXT NOT NULL PRIMARY KEY, customerId TEXT, appointmentId TEXT, title TEXT NOT NULL,
+                    content TEXT NOT NULL, reminderAt TEXT, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                    FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(appointmentId) REFERENCES appointments(id) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_business_notes_customerId ON business_notes(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_business_notes_appointmentId ON business_notes(appointmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_business_notes_createdAt ON business_notes(createdAt)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS module_feature_settings (
+                    id TEXT NOT NULL PRIMARY KEY, servicesEnabled INTEGER NOT NULL DEFAULT 0,
+                    agendaEnabled INTEGER NOT NULL DEFAULT 0, updatedAt TEXT NOT NULL)""")
+                db.execSQL("INSERT OR IGNORE INTO module_feature_settings(id, servicesEnabled, agendaEnabled, updatedAt) VALUES('default', 0, 0, '')")
+            }
+        }
+
+        internal val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS service_categories (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL COLLATE NOCASE,
+                    description TEXT NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    createdAt TEXT NOT NULL,
+                    updatedAt TEXT NOT NULL)""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_service_categories_name ON service_categories(name)")
+                val serviceColumns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(services)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) serviceColumns += cursor.getString(nameIndex)
+                }
+                if ("categoryId" !in serviceColumns) {
+                    db.execSQL("ALTER TABLE services ADD COLUMN categoryId TEXT")
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_services_categoryId ON services(categoryId)")
+                // Preserve every existing free-text category by promoting it to a managed category.
+                db.execSQL("""INSERT OR IGNORE INTO service_categories(id, name, description, active, createdAt, updatedAt)
+                    SELECT lower(hex(randomblob(16))), trim(category), '', 1, MIN(createdAt), MAX(updatedAt)
+                    FROM services
+                    WHERE trim(category) <> ''
+                    GROUP BY trim(category) COLLATE NOCASE""")
+                db.execSQL("""UPDATE services
+                    SET categoryId = (
+                        SELECT id FROM service_categories
+                        WHERE service_categories.name = trim(services.category) COLLATE NOCASE
+                        LIMIT 1
+                    )
+                    WHERE trim(category) <> ''""")
+            }
+        }
+
+
+        internal val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS service_charges (
+                    id TEXT NOT NULL PRIMARY KEY, appointmentId TEXT, serviceId TEXT, customerId TEXT,
+                    description TEXT NOT NULL, performedAt TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL CHECK(amountCents >= 0), costCents INTEGER,
+                    status TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+                    FOREIGN KEY(appointmentId) REFERENCES appointments(id) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                    FOREIGN KEY(customerId) REFERENCES customers(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_service_charges_appointmentId ON service_charges(appointmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_charges_customerId ON service_charges(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_charges_performedAt ON service_charges(performedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_charges_status ON service_charges(status)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS service_payments (
+                    id TEXT NOT NULL PRIMARY KEY, chargeId TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL CHECK(amountCents > 0), paymentMethod TEXT NOT NULL,
+                    paidAt TEXT NOT NULL, note TEXT NOT NULL, externalReference TEXT,
+                    reversedAt TEXT, reversalReason TEXT,
+                    FOREIGN KEY(chargeId) REFERENCES service_charges(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_chargeId ON service_payments(chargeId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_paidAt ON service_payments(paidAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_service_payments_reversedAt ON service_payments(reversedAt)")
+            }
+        }
+
+        internal val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS sale_service_lines (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    saleId TEXT NOT NULL,
+                    serviceId TEXT,
+                    description TEXT NOT NULL,
+                    quantityMilliUnits INTEGER NOT NULL CHECK(quantityMilliUnits > 0),
+                    unitPriceCents INTEGER NOT NULL CHECK(unitPriceCents >= 0),
+                    lineTotalCents INTEGER NOT NULL CHECK(lineTotalCents >= 0),
+                    unitCostCents INTEGER,
+                    legacyChargeId TEXT,
+                    FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_saleId ON sale_service_lines(saleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_serviceId ON sale_service_lines(serviceId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_legacyChargeId ON sale_service_lines(legacyChargeId)")
+
+                // Convert active historical service charges into the unified sales ledger.
+                // Keep legacy rows untouched; legacyChargeId prevents financial double counting.
+                db.execSQL("""
+                    INSERT OR IGNORE INTO sales (
+                        id, customerId, subtotalCents, discountCents, totalCents,
+                        paidCents, balanceCents, status, createdAt, dueAt, deliveryCents
+                    )
+                    SELECT
+                        'legacy-service-sale:' || sc.id,
+                        sc.customerId,
+                        sc.amountCents,
+                        0,
+                        sc.amountCents,
+                        COALESCE((
+                            SELECT SUM(sp.amountCents)
+                            FROM service_payments sp
+                            WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                        ), 0),
+                        MAX(0, sc.amountCents - COALESCE((
+                            SELECT SUM(sp.amountCents)
+                            FROM service_payments sp
+                            WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                        ), 0)),
+                        CASE
+                            WHEN sc.amountCents = 0 THEN 'paid'
+                            WHEN COALESCE((
+                                SELECT SUM(sp.amountCents)
+                                FROM service_payments sp
+                                WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                            ), 0) <= 0 THEN 'open'
+                            WHEN COALESCE((
+                                SELECT SUM(sp.amountCents)
+                                FROM service_payments sp
+                                WHERE sp.chargeId = sc.id AND sp.reversedAt IS NULL
+                            ), 0) < sc.amountCents THEN 'partial'
+                            ELSE 'paid'
+                        END,
+                        sc.performedAt,
+                        NULL,
+                        0
+                    FROM service_charges sc
+                    WHERE sc.status != 'voided'
+                """)
+                db.execSQL("""
+                    INSERT OR IGNORE INTO sale_service_lines (
+                        id, saleId, serviceId, description, quantityMilliUnits,
+                        unitPriceCents, lineTotalCents, unitCostCents, legacyChargeId
+                    )
+                    SELECT
+                        'legacy-service-line:' || sc.id,
+                        'legacy-service-sale:' || sc.id,
+                        sc.serviceId,
+                        sc.description,
+                        1000,
+                        sc.amountCents,
+                        sc.amountCents,
+                        sc.costCents,
+                        sc.id
+                    FROM service_charges sc
+                    WHERE sc.status != 'voided'
+                """)
+                db.execSQL("""
+                    INSERT OR IGNORE INTO payments (
+                        id, saleId, amountCents, paidAt, note, externalReference, paymentMethod
+                    )
+                    SELECT
+                        'legacy-service-payment:' || sp.id,
+                        'legacy-service-sale:' || sp.chargeId,
+                        sp.amountCents,
+                        sp.paidAt,
+                        sp.note,
+                        'LEGACY_SERVICE_PAYMENT:' || sp.id,
+                        sp.paymentMethod
+                    FROM service_payments sp
+                    INNER JOIN service_charges sc ON sc.id = sp.chargeId
+                    WHERE sc.status != 'voided'
+                """)
+                db.execSQL("""
+                    INSERT OR IGNORE INTO payments (
+                        id, saleId, amountCents, paidAt, note, externalReference, paymentMethod
+                    )
+                    SELECT
+                        'legacy-service-reversal:' || sp.id,
+                        'legacy-service-sale:' || sp.chargeId,
+                        -sp.amountCents,
+                        sp.reversedAt,
+                        COALESCE(sp.reversalReason, 'Reversión de cobro histórico'),
+                        'LEGACY_SERVICE_REVERSAL:' || sp.id,
+                        sp.paymentMethod
+                    FROM service_payments sp
+                    INNER JOIN service_charges sc ON sc.id = sp.chargeId
+                    WHERE sc.status != 'voided' AND sp.reversedAt IS NOT NULL
+                """)
+            }
+        }
+
+        internal val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Preserve every historic service line and associate migrated legacy
+                // charges with their appointment when the original charge had one.
+                db.execSQL("""CREATE TABLE sale_service_lines_new (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    saleId TEXT NOT NULL,
+                    serviceId TEXT,
+                    description TEXT NOT NULL,
+                    quantityMilliUnits INTEGER NOT NULL CHECK(quantityMilliUnits > 0),
+                    unitPriceCents INTEGER NOT NULL CHECK(unitPriceCents >= 0),
+                    lineTotalCents INTEGER NOT NULL CHECK(lineTotalCents >= 0),
+                    unitCostCents INTEGER,
+                    legacyChargeId TEXT,
+                    appointmentId TEXT,
+                    FOREIGN KEY(saleId) REFERENCES sales(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                    FOREIGN KEY(appointmentId) REFERENCES appointments(id) ON UPDATE NO ACTION ON DELETE RESTRICT
+                )""")
+                db.execSQL("""
+                    INSERT INTO sale_service_lines_new (
+                        id, saleId, serviceId, description, quantityMilliUnits,
+                        unitPriceCents, lineTotalCents, unitCostCents, legacyChargeId, appointmentId
+                    )
+                    SELECT line.id, line.saleId, line.serviceId, line.description, line.quantityMilliUnits,
+                           line.unitPriceCents, line.lineTotalCents, line.unitCostCents, line.legacyChargeId,
+                           charge.appointmentId
+                    FROM sale_service_lines line
+                    LEFT JOIN service_charges charge ON charge.id = line.legacyChargeId
+                """)
+                db.execSQL("DROP TABLE sale_service_lines")
+                db.execSQL("ALTER TABLE sale_service_lines_new RENAME TO sale_service_lines")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_saleId ON sale_service_lines(saleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sale_service_lines_serviceId ON sale_service_lines(serviceId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_legacyChargeId ON sale_service_lines(legacyChargeId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sale_service_lines_appointmentId ON sale_service_lines(appointmentId)")
+            }
+        }
+
+        internal val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sales_returns ADD COLUMN refundStatus TEXT NOT NULL DEFAULT 'not_applicable'")
+                db.execSQL("ALTER TABLE sales_returns ADD COLUMN refundCompletedAt TEXT")
+                db.execSQL("ALTER TABLE purchase_returns ADD COLUMN refundStatus TEXT NOT NULL DEFAULT 'not_applicable'")
+                db.execSQL("ALTER TABLE purchase_returns ADD COLUMN refundCompletedAt TEXT")
+                // Every legacy refund had already been counted as a real movement.
+                // Preserve its historical effect and date; credit returns never move cash.
+                db.execSQL("""
+                    UPDATE sales_returns
+                    SET refundStatus = CASE WHEN settlement = 'refund' THEN 'completed' ELSE 'not_applicable' END,
+                        refundCompletedAt = CASE WHEN settlement = 'refund' THEN createdAt ELSE NULL END
+                """.trimIndent())
+                db.execSQL("""
+                    UPDATE purchase_returns
+                    SET refundStatus = CASE WHEN settlement = 'refund' THEN 'completed' ELSE 'not_applicable' END,
+                        refundCompletedAt = CASE WHEN settlement = 'refund' THEN createdAt ELSE NULL END
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sales_returns_refundCompletedAt ON sales_returns(refundCompletedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_purchase_returns_refundCompletedAt ON purchase_returns(refundCompletedAt)")
+            }
+        }
+
+        internal val MIGRATION_34_35 = object : Migration(34, 35) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Some restored databases may already contain this column while
+                // their Room version marker is still 34. Keep the migration idempotent.
+                if (!hasColumn(db, "module_feature_settings", "agendaMode")) {
+                    db.execSQL("ALTER TABLE module_feature_settings ADD COLUMN agendaMode TEXT NOT NULL DEFAULT 'BOTH'")
+                }
+            }
+        }
+
+        internal val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS opening_balance_adjustments (
+                        id TEXT NOT NULL,
+                        accountType TEXT NOT NULL,
+                        accountId TEXT NOT NULL,
+                        previousAmountCents INTEGER NOT NULL,
+                        newAmountCents INTEGER NOT NULL,
+                        previousBusinessDate TEXT,
+                        newBusinessDate TEXT,
+                        reason TEXT NOT NULL,
+                        changedAt TEXT NOT NULL,
+                        PRIMARY KEY(id)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_opening_balance_adjustments_accountType_accountId_changedAt ON opening_balance_adjustments(accountType, accountId, changedAt)")
+            }
+        }
+
+        internal val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS cash_bank_transfers (
+                    id TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    amountCents INTEGER NOT NULL,
+                    occurredAt TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    createdAt TEXT NOT NULL,
+                    PRIMARY KEY(id)
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_occurredAt ON cash_bank_transfers(occurredAt)")
+            }
+        }
+
+        internal val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bank_accounts (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        bankName TEXT NOT NULL,
+                        accountName TEXT NOT NULL,
+                        currency TEXT NOT NULL,
+                        active INTEGER NOT NULL DEFAULT 1,
+                        createdAt TEXT NOT NULL,
+                        updatedAt TEXT NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_accounts_active ON bank_accounts(active)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_accounts_currency ON bank_accounts(currency)")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bank_account_opening_balances (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        bankAccountId TEXT NOT NULL,
+                        businessDate TEXT NOT NULL,
+                        amountCents INTEGER NOT NULL,
+                        note TEXT NOT NULL,
+                        createdAt TEXT NOT NULL,
+                        FOREIGN KEY(bankAccountId) REFERENCES bank_accounts(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_account_opening_balances_bankAccountId_businessDate ON bank_account_opening_balances(bankAccountId, businessDate)")
+                // Some legacy backup-recovery paths may already contain these nullable
+                // columns even when their recorded Room version is older. Make this
+                // migration safe for both pristine v37 databases and those recovered files.
+                fun hasColumn(table: String, column: String): Boolean =
+                    db.query("PRAGMA table_info(`$table`)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                if (!hasColumn("cash_bank_transfers", "sourceBankAccountId")) {
+                    db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN sourceBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
+                }
+                if (!hasColumn("cash_bank_transfers", "destinationBankAccountId")) {
+                    db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN destinationBankAccountId TEXT REFERENCES bank_accounts(id) ON DELETE RESTRICT")
+                }
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_sourceBankAccountId ON cash_bank_transfers(sourceBankAccountId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cash_bank_transfers_destinationBankAccountId ON cash_bank_transfers(destinationBankAccountId)")
+            }
+        }
+
+        internal val MIGRATION_38_39 = object : Migration(38, 39) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bank_account_movements (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        bankAccountId TEXT NOT NULL,
+                        movementType TEXT NOT NULL,
+                        referenceType TEXT NOT NULL,
+                        referenceId TEXT NOT NULL,
+                        amountCents INTEGER NOT NULL,
+                        occurredAt TEXT NOT NULL,
+                        createdAt TEXT NOT NULL,
+                        reversalOfMovementId TEXT,
+                        FOREIGN KEY(bankAccountId) REFERENCES bank_accounts(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(reversalOfMovementId) REFERENCES bank_account_movements(id)
+                            ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_movements_bankAccountId ON bank_account_movements(bankAccountId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bank_account_movements_occurredAt ON bank_account_movements(occurredAt)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_account_movements_referenceType_referenceId_movementType ON bank_account_movements(referenceType, referenceId, movementType)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_bank_account_movements_reversalOfMovementId ON bank_account_movements(reversalOfMovementId)")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -497,7 +908,9 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
             MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
-            MIGRATION_26_27, MIGRATION_27_28
+            MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
+            MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

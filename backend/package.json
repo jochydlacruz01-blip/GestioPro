@@ -1,0 +1,24 @@
+{
+  "name": "primordiasyn-play-verification",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/play-api.js && node --check src/repository.js && node --check src/entitlement.js && node --check src/rtdn.js && node --check src/token-crypto.js && node --check src/lifecycle.js && node --check src/resource-limits.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "firebase-admin": "^14.7.0",
+    "google-auth-library": "^9.15.1",
+    "googleapis": "^191.0.0",
+    "pg": "^8.16.3"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  }
+}

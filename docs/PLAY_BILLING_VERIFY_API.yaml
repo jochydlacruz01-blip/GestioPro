@@ -1,0 +1,171 @@
+openapi: 3.1.0
+info:
+  title: PrimordiaSyn Google Play Subscription Verification API
+  version: 1.0.0
+  description: |
+    Contract only. No server is deployed by this specification.
+    The server is authoritative for subscription entitlements. The Android
+    client must never unlock paid features from a local BillingClient callback.
+servers:
+  - url: https://{backend-host}
+    variables:
+      backend-host:
+        default: api.example.invalid
+security:
+  - firebaseBearer: []
+paths:
+  /v1/google-play/subscriptions/verify:
+    post:
+      operationId: verifyGooglePlaySubscription
+      summary: Verify a Google Play subscription purchase token
+      description: |
+        Verify the Firebase ID token, derive the account identity from its
+        verified subject, then query Google Play Developer API
+        purchases.subscriptionsv2.get using the fixed package name
+        com.gestiopro.app and the supplied purchase token.
+
+        Never accept accountId, businessId, packageName, productId, expiry,
+        purchase state, or entitlement from the client as authoritative.
+        Do not log, persist in plaintext logs, or return the purchase token.
+        Enforce a unique server-side association for each purchase token.
+        Repeated requests for the same token and same owner must be idempotent.
+        A token already associated with a different owner must be rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - purchaseToken
+              properties:
+                purchaseToken:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
+                  writeOnly: true
+                  description: Secret token returned by Google Play Billing.
+      responses:
+        '200':
+          description: Google Play state was checked and entitlement reconciled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationResult'
+        '400':
+          description: Malformed request or missing purchase token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing or invalid Firebase ID token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Purchase token is owned by another account or product/package is not allowed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Purchase token cannot be safely associated due to a conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Google Play Developer API or verification service temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    firebaseBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Firebase ID token; backend must verify signature, issuer, audience, expiry and revocation.
+  schemas:
+    VerificationResult:
+      type: object
+      additionalProperties: false
+      required:
+        - entitlement
+        - productId
+        - serverTime
+        - readOnlyMode
+      properties:
+        entitlement:
+          type: string
+          enum:
+            - ACTIVE
+            - CANCELLED_UNTIL_EXPIRY
+            - GRACE_PERIOD
+            - ON_HOLD
+            - PAUSED
+            - EXPIRED
+            - PENDING
+            - REVOKED
+            - UNKNOWN
+        productId:
+          type: string
+          enum:
+            - primordiasyn_subscription
+        expiryTime:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        autoRenewEnabled:
+          type:
+            - boolean
+            - 'null'
+        isFreeTrial:
+          type:
+            - boolean
+            - 'null'
+        serverTime:
+          type: string
+          format: date-time
+        readOnlyMode:
+          type: boolean
+          description: Derived server policy. Must not disable data reading, export or backup.
+        retryAfterSeconds:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - UNAUTHENTICATED
+            - PURCHASE_OWNED_BY_OTHER_ACCOUNT
+            - PRODUCT_NOT_ALLOWED
+            - PURCHASE_CONFLICT
+            - RATE_LIMITED
+            - VERIFICATION_UNAVAILABLE
+        message:
+          type: string

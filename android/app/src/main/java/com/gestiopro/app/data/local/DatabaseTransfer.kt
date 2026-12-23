@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 28
+    private const val SUPPORTED_SCHEMA_VERSION = 39
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -477,6 +477,18 @@ object DatabaseTransfer {
                 "production_batches", "production_consumptions"
             )
             if (backupSchemaVersion >= 28) requiredTables += "product_barcodes"
+            if (backupSchemaVersion >= 29) {
+                requiredTables += setOf(
+                    "services", "appointments", "business_notes", "module_feature_settings"
+                )
+            }
+            if (backupSchemaVersion >= 30) requiredTables += "service_categories"
+            if (backupSchemaVersion >= 31) requiredTables += setOf("service_charges", "service_payments")
+            if (backupSchemaVersion >= 32) requiredTables += "sale_service_lines"
+            if (backupSchemaVersion >= 36) requiredTables += "opening_balance_adjustments"
+            if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
+            if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
+            if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
@@ -499,12 +511,66 @@ object DatabaseTransfer {
                 "products" to setOf("active", "leadTimeDays", "safetyStockDays", "description", "supplierId"),
                 "production_batches" to setOf("additionalCostCents")
             )
-            val schemaSpecificColumns = if (backupSchemaVersion >= 25) {
-                mapOf(
-                    "customer_opening_balance_payments" to setOf("reversalOfPaymentId"),
-                    "supplier_opening_balance_payments" to setOf("reversalOfPaymentId")
-                )
-            } else emptyMap()
+            val schemaSpecificColumns =
+                (if (backupSchemaVersion >= 25) {
+                    mapOf(
+                        "customer_opening_balance_payments" to setOf("reversalOfPaymentId"),
+                        "supplier_opening_balance_payments" to setOf("reversalOfPaymentId")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 30) {
+                    mapOf("services" to setOf("categoryId"))
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 31) {
+                    mapOf(
+                        "service_charges" to setOf("appointmentId", "serviceId", "customerId", "description", "performedAt", "amountCents", "costCents", "status", "createdAt", "updatedAt"),
+                        "service_payments" to setOf("chargeId", "amountCents", "paymentMethod", "paidAt", "note", "externalReference", "reversedAt", "reversalReason")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 32) {
+                    mapOf(
+                        "sale_service_lines" to setOf("saleId", "serviceId", "description", "quantityMilliUnits", "unitPriceCents", "lineTotalCents", "unitCostCents", "legacyChargeId")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 34) {
+                    mapOf(
+                        "sales_returns" to setOf("refundStatus", "refundCompletedAt"),
+                        "purchase_returns" to setOf("refundStatus", "refundCompletedAt")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 35) {
+                    mapOf("module_feature_settings" to setOf("agendaMode"))
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 36) {
+                    mapOf(
+                        "opening_balance_adjustments" to setOf(
+                            "accountType", "accountId", "previousAmountCents", "newAmountCents",
+                            "previousBusinessDate", "newBusinessDate", "reason", "changedAt"
+                        )
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 37) {
+                    mapOf(
+                        "cash_bank_transfers" to setOf(
+                            "id", "direction", "amountCents", "occurredAt", "note", "createdAt"
+                        )
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 38) {
+                    mapOf(
+                        "bank_accounts" to setOf("id", "bankName", "accountName", "currency", "active", "createdAt", "updatedAt"),
+                        "bank_account_opening_balances" to setOf("id", "bankAccountId", "businessDate", "amountCents", "note", "createdAt"),
+                        "cash_bank_transfers" to setOf("id", "direction", "amountCents", "occurredAt", "note", "createdAt", "sourceBankAccountId", "destinationBankAccountId")
+                    )
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 39) {
+                    mapOf(
+                        "bank_account_movements" to setOf(
+                            "id", "bankAccountId", "movementType", "referenceType", "referenceId",
+                            "amountCents", "occurredAt", "createdAt", "reversalOfMovementId"
+                        )
+                    )
+                } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
             allRequiredColumns.forEach { (table, columns) ->
                 val foundColumns = mutableSetOf<String>()

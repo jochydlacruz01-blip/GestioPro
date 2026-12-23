@@ -27,10 +27,38 @@ import org.junit.Test
 class ReportExportTest {
 
     @Test
+    fun inventoryCsvCanBeWrittenInPagesWithExactlyOneHeader() {
+        fun row(id: String) = InventoryMovementReportRow(
+            movementId = id,
+            productId = "product-1",
+            productName = "Producto",
+            sku = "SKU-1",
+            movementType = "ADJUSTMENT",
+            direction = "IN",
+            quantityMilliUnits = 1_000L,
+            balanceBeforeMilliUnits = 0L,
+            balanceAfterMilliUnits = 1_000L,
+            reference = "Carga",
+            sourceId = null,
+            createdAt = "2026-12-19T10:00:00",
+            costBeforeCents = null,
+            costAfterCents = null
+        )
+        val firstPage = inventoryMovementsCsv(listOf(row("movement-1")), "DOP")
+        val secondPage = inventoryMovementsCsv(listOf(row("movement-2")), "DOP", includeHeader = false)
+        val combined = firstPage + secondPage
+        assertEquals(1, Regex("Fecha,Producto,SKU").findAll(combined).count())
+        assertTrue(combined.contains("movement-1").not())
+        assertTrue(combined.contains("Producto"))
+        assertEquals(2, Regex("Carga").findAll(combined).count())
+    }
+
+    @Test
     fun saleInvoiceMessageIncludesDiscountDeliveryPaymentBalanceDateAndReference() {
         val message = saleInvoiceMessage(
             businessName = "Negocio QA",
             ownerName = "Operador",
+            taxId = "131-12345-6",
             customerName = "Cliente QA",
             saleReference = "SALE-123456789",
             saleDate = "2026-12-11T09:30:00",
@@ -56,6 +84,8 @@ class ReportExportTest {
         assertTrue(message.contains("Saldo pendiente: RD$ 55.00"))
         assertTrue(message.contains("Vence: 2026-12-20"))
         assertTrue(message.contains("Producto A"))
+        assertTrue(message.contains("RNC: 131-12345-6"))
+        assertFalse(message.contains("ITBIS"))
     }
 
     @Test
@@ -368,8 +398,8 @@ class ReportExportTest {
         assertTrue(csv.contains("Flujo neto de caja,\"diciembre, \"\"2026\"\""))
         assertTrue(csv.contains("Utilidad bruta estimada,\"diciembre, \"\"2026\"\"\",350.00"))
         assertTrue(csv.contains("Resultado después de gastos registrados,\"diciembre, \"\"2026\"\"\",300.00"))
-        assertTrue(csv.contains("Saldo actual por cobrar,,250.50"))
-        assertTrue(csv.contains("Saldo actual por pagar,,150.00"))
+        assertTrue(csv.contains("Saldo por cobrar al cierre del período,\"diciembre, \"\"2026\"\"\",250.50"))
+        assertTrue(csv.contains("Saldo por pagar al cierre del período,\"diciembre, \"\"2026\"\"\",150.00"))
         assertTrue(csv.contains("Saldo inicial de caja,\"2026-12-01\",1000.00"))
         assertTrue(csv.contains("Efectivo disponible,\"2026-12-01\",1638.00"))
         assertTrue(csv.contains("no incluye impuestos ni costos no registrados"))
@@ -448,8 +478,8 @@ class ReportExportTest {
 
         assertTrue(csv.contains("Flujo neto de caja,\"2026-12\",-23.00"))
         assertTrue(csv.contains("Utilidad bruta estimada,\"2026-12\",\"NO DISPONIBLE\""))
-        assertTrue(csv.contains("Saldo actual por cobrar,,7.00"))
-        assertTrue(csv.contains("Saldo actual por pagar,,9.00"))
+        assertTrue(csv.contains("Saldo por cobrar al cierre del período,\"2026-12\",7.00"))
+        assertTrue(csv.contains("Saldo por pagar al cierre del período,\"2026-12\",9.00"))
     }
     @Test
     fun transactionCsvPreservesCompletePurchaseItemBreakdown() {
