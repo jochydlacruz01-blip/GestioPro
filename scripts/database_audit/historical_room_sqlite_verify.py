@@ -98,7 +98,16 @@ def run():
                 db.execute(ix["createSql"].replace("`${TABLE_NAME}`",f"`{table}`"))
         inserted=seed(db); db.commit()
         for n in range(version,25):
-            for sql in migration_sql(n,n+1): db.execute(sql)
+            statements=migration_sql(n,n+1)
+            for index,sql in enumerate(statements, start=1):
+                try:
+                    db.execute(sql)
+                except sqlite3.Error as exc:
+                    tables=sorted(x[0] for x in db.execute("SELECT name FROM sqlite_master WHERE type='table'"))
+                    raise RuntimeError(
+                        f"Migration {n}->{n+1}, statement {index}/{len(statements)} failed: "
+                        f"{exc}; SQL={sql!r}; tables={tables}"
+                    ) from exc
             db.commit()
         fk=list(db.execute("PRAGMA foreign_key_check"))
         integrity=db.execute("PRAGMA integrity_check").fetchone()[0]
