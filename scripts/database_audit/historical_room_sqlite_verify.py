@@ -41,7 +41,7 @@ def migration_sql(a,b):
     m=re.search(pat,DB_SOURCE,re.S)
     if not m: raise RuntimeError(f"Migration Kotlin block {a}->{b} not found")
     block=m.group(1); sql=[]
-    rx=r'db\\.execSQL\\(\"\"\"(.*?)\"\"\"\\)|db\\.execSQL\\(\"([^\"]*)\"\\)'
+    rx=r'db\.execSQL\("""(.*?)"""\)|db\.execSQL\("([^"]*)"\)'
     for q in re.finditer(rx,block,re.S):
         raw=q.group(1) if q.group(1) is not None else q.group(2)
         if q.group(2) is not None: raw=bytes(raw,"utf-8").decode("unicode_escape")
