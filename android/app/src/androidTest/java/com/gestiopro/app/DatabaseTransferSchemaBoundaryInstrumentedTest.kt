@@ -18,12 +18,12 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
 
     @Test
     fun rejectsSchemaImmediatelyBelowMinimumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(23, 24)
+        assertUnsupportedSchemaRejected(23)
     }
 
     @Test
     fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(38, 37)
+        assertUnsupportedSchemaRejected(38)
     }
 
     @Test
@@ -55,7 +55,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
         }
     }
 
-    private fun assertUnsupportedSchemaRejected(version: Int, nearestSupported: Int) {
+    private fun assertUnsupportedSchemaRejected(version: Int) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.cacheDir, "unsupported-schema-v$version-${java.util.UUID.randomUUID()}.db")
         val database = SQLiteDatabase.openOrCreateDatabase(file, null)
