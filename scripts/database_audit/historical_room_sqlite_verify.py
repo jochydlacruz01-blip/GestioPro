@@ -104,7 +104,7 @@ def verify_schema_matches_room(db, expected):
         actual_fks=sorted((r[2],r[3],r[4],r[5].upper().replace("_"," "),r[6].upper().replace("_"," ")) for r in db.execute("PRAGMA foreign_key_list('%s')" % table))
         expected_fks=[]
         for fk in entity.get("foreignKeys",[]):
-            for source,target in zip(fk["columnNames"],fk["referencedColumns"]):
+            for source,target in zip(fk["columns"],fk["referencedColumns"]):
                 expected_fks.append((fk["referencedTable"],source,target,fk["onUpdate"].upper().replace("_"," "),fk["onDelete"].upper().replace("_"," ")))
         if actual_fks != sorted(expected_fks):
             differences["foreignKeys"][table]={"expected":sorted(expected_fks),"actual":actual_fks}
