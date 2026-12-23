@@ -67,6 +67,13 @@ jobs:
           s=p.read_text()
           if "exportSchema = false" not in s:
               raise SystemExit(f"Expected exportSchema=false in historical v{version}")
+          # v19 has a historical Kotlin declaration typo. Repair only the disposable
+          # worktree copy so Room can compile; do not rewrite the historical commit.
+          if version == "19":
+              malformed = "private val MIGRATION_17_18, MIGRATION_18_19 = object : Migration(17, 18)"
+              if s.count(malformed) != 1:
+                  raise SystemExit("Expected exactly one known v19 declaration typo")
+              s = s.replace(malformed, "private val MIGRATION_17_18 = object : Migration(17, 18)", 1)
           p.write_text(s.replace("exportSchema = false","exportSchema = true",1))
           g=Path("android/app/build.gradle.kts")
           gs=g.read_text()
