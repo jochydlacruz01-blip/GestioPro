@@ -98,3 +98,9 @@ La lista fue comprobada en el Manifest combinado, pero debe repetirse contra el 
 ### Conclusión de privacidad
 
 La evidencia mejora el inventario técnico, pero **Data safety sigue pendiente**. No se ha realizado una captura completa de tráfico de red del AAB Release ni se ha confirmado el comportamiento final de Billing, Google Play Services y los proveedores externos al compartir datos. Tampoco se han confirmado el titular legal, el correo de privacidad/soporte ni la URL HTTPS pública de la política. No presentar la aplicación como «no recopila datos» ni enviar una declaración final a Play Console hasta cerrar esos puntos.
+
+### Revisión del contenido compartido con WhatsApp
+
+La inspección de `BusinessProfile.kt` y de los puntos de llamada en `MainActivity.kt` confirma que el usuario puede iniciar el envío de mensajes, catálogos, facturas, cobros y recibos. En la factura se construye un mensaje que puede incluir nombre del cliente, nombre y datos de contacto del negocio, dirección, identificación fiscal/RNC, correo, referencia y fecha de venta, detalle de productos/servicios, subtotal, descuento, entrega, total, importe pagado, balance y vencimiento. El mensaje se entrega mediante un intent de compartir o una URL `wa.me` dirigida al número guardado.
+
+Este flujo implica transferencia de datos a otra aplicación/servicio cuando el usuario pulsa la acción de compartir. La política de Google Play aclara que el envío de datos desde una app a otra app instalada en el dispositivo puede contar como «sharing» en Data safety aunque no exista una transmisión directa desde la app al servidor del desarrollador. Por tanto, no clasificar automáticamente esos datos como «no compartidos». La declaración final debe incluir los tipos de datos realmente contenidos en cada mensaje y su propósito, y debe coincidir con el comportamiento visible y la política de privacidad.
