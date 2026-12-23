@@ -5507,7 +5507,7 @@ catch (e: Exception) {
                                 Text(selectedAccount?.let { "Cuenta: ${it.bankName} · ${it.accountName} · ${it.currency}" } ?: "Seleccionar cuenta bancaria donde se recibió")
                             }
                             DropdownMenu(expanded = refundBankExpanded, onDismissRequest = { refundBankExpanded = false }) {
-                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
+                                activeAccounts.forEach { account -> DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") }, onClick = { selectedRefundBankAccountId = account.id; refundBankExpanded = false }) }
                             }
                         }
                         OutlinedButton(
@@ -7026,7 +7026,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     }
                                     DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                                         availableBankAccounts.filter { it.active }.forEach { account ->
-                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                                            DropdownMenuItem(text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                                                 onClick = { selectedBankAccountId = account.id; bankAccountExpanded = false })
                                         }
                                     }
@@ -7742,7 +7742,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                     availableAccounts.forEach { account ->
                         DropdownMenuItem(
-                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                             onClick = {
                                 selectedBankAccountId = account.id
                                 bankAccountExpanded = false
@@ -8119,7 +8119,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
                     availableAccounts.forEach { account ->
                         DropdownMenuItem(
-                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                             onClick = {
                                 selectedBankAccountId = account.id
                                 bankAccountExpanded = false
@@ -8777,7 +8777,7 @@ private fun ExpenseEditor(
             ) {
                 activeAccounts.forEach { account ->
                     DropdownMenuItem(
-                        text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                        text = { Text("${account.bankName} · ${account.accountName} · ${account.accountNumber} · ${account.accountType} · ${account.currency}") },
                         onClick = {
                             selectedBankAccountId = account.id
                             bankAccountExpanded = false
