@@ -1479,7 +1479,7 @@ abstract class GestionProDao {
         }
         requireOpenPeriod(expense.occurredAt)
         if (normalized.paymentMethod == "Transferencia") {
-            require!bankAccountId.isNullOrBlank() {
+            require(!bankAccountId.isNullOrBlank()) {
                 "Selecciona la cuenta bancaria desde la que se pagó el gasto."
             }
         } else {
