@@ -77,3 +77,22 @@ Estado: discrepancia de registro confirmada por inspección estática del checkp
 - Rama: `audit/historical-room-schemas-v8-v25`.
 - Base: `integration/primordiasyn-release-candidate`, commit `f11217ea7b16b8cf414b2466eae29f5b0ceb6c02`.
 - No se modificó `main`, `playstore-production` ni el código funcional de la aplicación.
+
+
+## Comprobación adicional de registro de migraciones
+
+Se recorrieron los builders históricos de los ocho checkpoints y se comparó la cadena de migraciones declaradas con la versión `@Database`:
+
+| Checkpoint | Versión declarada | `getInstance()` | `migrateBackupFile()` |
+|---|---:|---|---|
+| v8 | 8 | cadena 1→2…7→8 completa | método no existe en este checkpoint |
+| v10 | 10 | cadena 1→2…9→10 completa | cadena completa |
+| v12 | 12 | cadena 1→2…11→12 completa | cadena completa |
+| v15 | 15 | cadena 1→2…14→15 completa | cadena completa |
+| v19 | 19 | cadena 1→2…18→19 completa | cadena completa |
+| v23 | 23 | cadena 1→2…22→23 completa | cadena completa |
+| v24 | 24 | cadena 1→2…23→24 completa | cadena completa |
+| v25 | 25 | falta 24→25 | falta 24→25 |
+
+La ausencia en v25 afecta los dos builders inspeccionados. Esta comprobación es estática; todavía debe añadirse una prueba Room runtime que abra un archivo v24 con cada builder y demuestre el fallo/reparación de la ruta.
+
