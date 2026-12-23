@@ -1,0 +1,100 @@
+name: Historical Room DDL and isolated migration audit
+
+on:
+  push:
+    branches:
+      - audit/historical-room-schemas-v8-v25
+    paths:
+      - .github/workflows/historical-room-ddl.yml
+      - scripts/database_audit/**
+      - docs/database-audit/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  historical-room-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout audit branch
+        uses: actions/checkout@v4
+        with:
+          ref: audit/historical-room-schemas-v8-v25
+          fetch-depth: 0
+
+      - name: Preserve audit harness and historical migration source
+        shell: bash
+        run: |
+          mkdir -p /tmp/room-audit/input /tmp/room-audit/output
+          cp scripts/database_audit/historical_room_sqlite_verify.py /tmp/room-audit/verify.py
+          git show 27981561ac75ddb86a349212aa46d5c98353b9aa:android/app/src/main/java/com/gestiopro/app/data/local/GestionProDatabase.kt > /tmp/room-audit/GestionProDatabase-v25.kt
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Export each historical schema with its own Room compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r version sha; do
+            echo "::group::Room compiler export v${version} @ ${sha}"
+            git fetch origin "${sha}"
+            git checkout --detach "${sha}"
+            python3 - "${version}" <<'PY'
+          from pathlib import Path
+          import sys
+          version=sys.argv[1]
+          p=Path("android/app/src/main/java/com/gestiopro/app/data/local/GestionProDatabase.kt")
+          s=p.read_text()
+          if "exportSchema = false" not in s:
+              raise SystemExit(f"Expected exportSchema=false in historical v{version}")
+          p.write_text(s.replace("exportSchema = false","exportSchema = true",1))
+          g=Path("android/app/build.gradle.kts")
+          gs=g.read_text()
+          if 'arg("room.schemaLocation"' not in gs:
+              gs += '\n\nksp {\n    arg("room.schemaLocation", "$projectDir/schemas")\n}\n'
+          g.write_text(gs)
+          PY
+            gradle -p android --no-daemon :app:kspDebugKotlin
+            schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/${version}.json"
+            test -s "${schema}"
+            cp "${schema}" "/tmp/room-audit/input/v${version}.json"
+            echo "Room schema export OK: v${version}"
+            echo "::endgroup::"
+          done <<'VERSIONS'
+          8 204befcdf33d87da0a9ee4bb7bc2fa8bc3f93799
+          10 975610f898a902d59409222d2c6c5b7fe6fdb83d
+          12 9138f2ba8f2cdb711c54814b452621354aedd496
+          15 73e1efbc9e0b02e6a83cf58252abc09fbc74ecbd
+          19 7eca4059a5d6147eb528ae3f284ad4cc5fb90c22
+          23 2cbbdffea85759d4c9b39b73c09366ecdf7919d0
+          24 e719b744c420c7c22582166ff4b76848b83f201a
+          25 27981561ac75ddb86a349212aa46d5c98353b9aa
+          VERSIONS
+
+      - name: Execute isolated SQLite migrations and sentinel preservation checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 /tmp/room-audit/verify.py /tmp/room-audit/input /tmp/room-audit/GestionProDatabase-v25.kt /tmp/room-audit/output
+
+      - name: Publish DDL, isolated databases, and verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: historical-room-v8-v25-ddl-and-sqlite-audit
+          path: /tmp/room-audit/output/
+          if-no-files-found: error
+          retention-days: 30
