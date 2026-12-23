@@ -35,19 +35,23 @@ La configuración Gradle admite ahora firma Release protegida y versionado fijad
 
 ## Flujo protegido de GitHub Actions
 
-El workflow de Android acepta una ejecución manual de firma únicamente cuando se ejecuta desde la rama `playstore-production`. Para habilitarla, el titular debe crear en **Settings → Secrets and variables → Actions** los siguientes Repository/Environment Secrets, preferiblemente asociados a un Environment protegido llamado `playstore-production`:
+La firma se ejecuta mediante un tag de publicación creado sobre un commit ya integrado en `playstore-production`. Esto evita habilitar firma desde ramas de desarrollo o PR y no requiere modificar `main`.
 
-- `PLAYSTORE_KEYSTORE_BASE64`: contenido Base64 del archivo JKS/PKCS12 de carga.
+Configurar en GitHub **Settings → Environments → playstore-production** un entorno protegido con aprobación del titular y estos Environment Secrets:
+
+- `PLAYSTORE_KEYSTORE_BASE64`: archivo JKS/PKCS12 de carga codificado en Base64.
 - `PLAYSTORE_KEYSTORE_PASSWORD`: contraseña del almacén.
 - `PLAYSTORE_KEY_ALIAS`: alias de la clave de carga.
 - `PLAYSTORE_KEY_PASSWORD`: contraseña de la clave.
 
-No enviar estos valores por el chat ni guardarlos en el repositorio. La clave se decodifica en `$RUNNER_TEMP`, con permisos restrictivos, y se elimina al terminar el runner efímero. El workflow falla si falta un secreto o si el alias/contraseña no abren el almacén.
+No enviar estos valores por el chat ni guardarlos en el repositorio. El workflow comprueba que el commit del tag sea ancestro de `playstore-production`, decodifica la clave en `$RUNNER_TEMP` con permisos restrictivos, exige los cuatro secretos y falla si el almacén/alias no se pueden abrir.
 
-Después de configurar los secretos, ejecutar **GestiónPro Android → Run workflow** desde `playstore-production` y proporcionar:
-- `version_code`: entero mayor que el último versionCode aceptado por Play Console.
-- `version_name`: versión comercial confirmada.
+Cuando el titular haya confirmado que el versionCode supera el último registrado en Play Console, crear un tag con el formato:
 
-El workflow exige firma en esa ejecución, construye el AAB Release con el paquete de producción, verifica la firma y publica un artefacto privado de CI con el AAB, certificado y SHA-256. Las ejecuciones normales siguen produciendo únicamente el AAB sin firmar para revisión.
+`primordiasyn-play-v1.0.0+123`
 
-El paso de firma no crea ni recupera la clave. El titular debe generarla y custodiarla fuera de GitHub, confirmar la huella del certificado y configurar la opción de Play App Signing en Play Console. La cuenta de Play Console y la clave real no se han verificado desde este repositorio.
+En ese ejemplo, `1.0.0` es `versionName` y `123` es `versionCode`. Sustituir ambos por los valores aprobados para la publicación. La creación del tag dispara el workflow protegido; el entorno puede requerir aprobación antes de acceder a la clave.
+
+El workflow ejecuta pruebas unitarias, lint Release, genera el AAB firmado, verifica firma, package `com.gestiopro.app`, targetSdk 36, configuración de alineación 16 KB y conserva el certificado y SHA-256 junto al AAB como artefacto privado de CI.
+
+El workflow no crea ni recupera la clave. El titular debe generarla y custodiarla fuera de GitHub, conservar una copia de recuperación cifrada, confirmar la huella del certificado y configurar Play App Signing en Play Console. No se ha generado ni configurado ninguna clave real desde este repositorio.
