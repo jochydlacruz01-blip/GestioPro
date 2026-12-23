@@ -4175,13 +4175,16 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                             }
                         }
                         item {
-                            ExpenseEditor { operationId, category, description, amount, method, note ->
+                            ExpenseEditor(bankAccounts) { operationId, category, description, amount, method, note, bankAccountId ->
                                 withContext(Dispatchers.IO) {
                                     val now = LocalDateTime.now().toString()
-                                    database.gestionProDao().recordExpense(ExpenseEntity(
-                                        operationId, category, description, cents(amount),
-                                        now, method, note, now
-                                    ))
+                                    database.gestionProDao().recordExpense(
+                                        ExpenseEntity(
+                                            operationId, category, description, cents(amount),
+                                            now, method, note, now
+                                        ),
+                                        bankAccountId
+                                    )
                                 }
                                 message = "Gasto registrado."
                                 refresh++
@@ -7651,6 +7654,43 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
         }
+        if (method == "Transferencia") {
+            val availableAccounts = bankAccounts.filter { it.active }
+            val selectedAccount = availableAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(
+                    onClick = { bankAccountExpanded = true },
+                    enabled = availableAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+                ) {
+                    Text(
+                        selectedAccount?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                            ?: "Seleccionar cuenta bancaria *",
+                        maxLines = 2,
+                        softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    availableAccounts.forEach { account ->
+                        DropdownMenuItem(
+                            text = { Text("${account.bankName} · ${account.accountName} · ${account.currency}") },
+                            onClick = {
+                                selectedBankAccountId = account.id
+                                bankAccountExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (availableAccounts.isEmpty()) {
+                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+            }
+        } else {
+            selectedBankAccountId = ""
+        }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         Button(enabled = purchaseId.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
@@ -8351,7 +8391,10 @@ private const val EXPENSE_CUSTOM_CATEGORIES_PREFS = "primordiasyn_expense_catego
 private const val EXPENSE_CUSTOM_CATEGORIES_KEY = "custom_categories"
 
 @Composable
-private fun ExpenseEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
+private fun ExpenseEditor(
+    bankAccounts: List<BankAccountEntity>,
+    save: suspend (String, String, String, String, String, String, String?) -> Unit
+) {
     val context = LocalContext.current
     val preferences = remember(context) {
         context.getSharedPreferences(EXPENSE_CUSTOM_CATEGORIES_PREFS, android.content.Context.MODE_PRIVATE)
@@ -8373,6 +8416,8 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var note by rememberSaveable { mutableStateOf("") }
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -8430,17 +8475,22 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
         }
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
-        Button(enabled = description.isNotBlank() && amount.isNotBlank() && !busy, onClick = {
+        Button(
+            enabled = description.isNotBlank() && amount.isNotBlank() && !busy &&
+                (method != "Transferencia" || bankAccounts.any { it.active && it.id == selectedBankAccountId }),
+            onClick = {
             busy = true
             error = null
             scope.launch {
                 try {
-                    save(operationId, category, description, amount, method, note)
+                    save(operationId, category, description, amount, method, note,
+                        selectedBankAccountId.takeIf { method == "Transferencia" })
                     operationId = UUID.randomUUID().toString()
                     category = DEFAULT_EXPENSE_CATEGORIES.first()
                     description = ""
                     amount = ""
                     method = "Efectivo"
+                    selectedBankAccountId = ""
                     note = ""
                     formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
