@@ -144,7 +144,7 @@ def run():
             if count!=1: lost.append(t)
         schema_differences=verify_schema_matches_room(db, expected_v25)
         if fk or integrity!="ok" or lost or any(schema_differences.values()):
-            raise AssertionError({"version":version,"fk":fk,"integrity":integrity,"lost":lost})
+            raise AssertionError({"version":version,"fk":fk,"integrity":integrity,"lost":lost,"schemaDifferences":schema_differences})
         # Explicit business-value checks on the original sentinel records.
         checks={}
         if "customers" in inserted:
