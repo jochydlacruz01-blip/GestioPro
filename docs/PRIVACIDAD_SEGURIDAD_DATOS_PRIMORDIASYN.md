@@ -69,3 +69,38 @@ No marcar la sección Seguridad de los datos como completada ni publicar una URL
 ## 7. Cambio en preparación para suscripciones (2026-12-11)
 
 Se incorporó la dependencia Google Play Billing Library 9.2.1 y una clase de transporte `PlayBillingGateway`. Esta clase consulta el producto y las compras existentes, permite iniciar el flujo de compra con el `offerToken` vigente y entrega callbacks de compra. No concede acceso premium ni reconoce compras por sí sola. Los tokens deben validarse en el backend antes de habilitar funciones de pago. El Manifest combinado y el inventario de dependencias deben volver a auditarse después de integrar el flujo completo.
+
+## 8. Evidencia técnica adicional del candidato (2026-12-23)
+
+La ejecución de CI posterior a la integración de la candidata, sobre el commit `fc7e9134731bccc1ec7611f9174d9911fb88e4f5`, generó el inventario de `releaseRuntimeClasspath` y validó el Manifest combinado de Release. Evidencia: workflow run `51447883327`.
+
+### Dependencias y SDK
+
+- Se confirma Google Play Billing Library 9.2.1.
+- Se confirma Google Play Services Code Scanner 16.1.0.
+- El árbol incluye transitivamente Firebase Components y Firebase Encoders asociados al escáner; no son los servicios Firebase Demo.
+- El workflow comprobó la ausencia de Firebase Auth, Firestore y Functions en el runtime Release.
+- En el inventario revisado no se identificaron SDKs de anuncios, analítica, atribución o crash reporting por los nombres de módulos habituales. Esta observación no reemplaza la prueba de tráfico ni una revisión de comportamiento de cada SDK.
+
+### Permisos del Manifest combinado de Release
+
+La lista exacta aceptada por CI fue:
+
+- `INTERNET` y `ACCESS_NETWORK_STATE`: conectividad requerida por servicios de Google Play/Billing y componentes integrados.
+- `POST_NOTIFICATIONS`: notificaciones de recordatorios de agenda.
+- `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` y `WAKE_LOCK`: soporte de ejecución y programación de tareas/recordatorios.
+- `USE_BIOMETRIC` y `USE_FINGERPRINT`: autenticación local mediante el sistema biométrico del dispositivo.
+- `com.android.vending.BILLING`: compras y suscripciones de Google Play.
+- `com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`: permiso interno generado por AndroidX para receptores no exportados.
+
+La lista fue comprobada en el Manifest combinado, pero debe repetirse contra el AAB firmado definitivo; el workflow de firma incorpora esa comprobación.
+
+### Conclusión de privacidad
+
+La evidencia mejora el inventario técnico, pero **Data safety sigue pendiente**. No se ha realizado una captura completa de tráfico de red del AAB Release ni se ha confirmado el comportamiento final de Billing, Google Play Services y los proveedores externos al compartir datos. Tampoco se han confirmado el titular legal, el correo de privacidad/soporte ni la URL HTTPS pública de la política. No presentar la aplicación como «no recopila datos» ni enviar una declaración final a Play Console hasta cerrar esos puntos.
+
+### Revisión del contenido compartido con WhatsApp
+
+La inspección de `BusinessProfile.kt` y de los puntos de llamada en `MainActivity.kt` confirma que el usuario puede iniciar el envío de mensajes, catálogos, facturas, cobros y recibos. En la factura se construye un mensaje que puede incluir nombre del cliente, nombre y datos de contacto del negocio, dirección, identificación fiscal/RNC, correo, referencia y fecha de venta, detalle de productos/servicios, subtotal, descuento, entrega, total, importe pagado, balance y vencimiento. El mensaje se entrega mediante un intent de compartir o una URL `wa.me` dirigida al número guardado.
+
+Este flujo implica transferencia de datos a otra aplicación/servicio cuando el usuario pulsa la acción de compartir. La política de Google Play aclara que el envío de datos desde una app a otra app instalada en el dispositivo puede contar como «sharing» en Data safety aunque no exista una transmisión directa desde la app al servidor del desarrollador. Por tanto, no clasificar automáticamente esos datos como «no compartidos». La declaración final debe incluir los tipos de datos realmente contenidos en cada mensaje y su propósito, y debe coincidir con el comportamiento visible y la política de privacidad.

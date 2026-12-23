@@ -11,6 +11,9 @@ on:
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
+      - ".github/workflows/playstore-signing.yml"
+      - "docs/PLAYSTORE_RELEASE_SIGNING.md"
+      - "docs/PRIVACIDAD_SEGURIDAD_DATOS_PRIMORDIASYN.md"
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,132 @@
+name: PrimordiaSyn Play Store signed bundle
+
+on:
+  push:
+    tags:
+      - "primordiasyn-play-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: primordiasyn-playstore-signing
+  cancel-in-progress: false
+
+jobs:
+  signed-release:
+    if: startsWith(github.ref, 'refs/tags/primordiasyn-play-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: playstore-production
+    steps:
+      - name: Checkout production branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install pinned Gradle 8.13
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gradle-8.13-bin.zip"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://services.gradle.org/distributions/gradle-8.13-bin.zip" --output "$archive"
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
+
+      - name: Confirm tag points to playstore-production and prepare upload keystore
+        env:
+          PLAYSTORE_KEYSTORE_BASE64: ${{ secrets.PLAYSTORE_KEYSTORE_BASE64 }}
+          PLAYSTORE_KEYSTORE_PASSWORD: ${{ secrets.PLAYSTORE_KEYSTORE_PASSWORD }}
+          PLAYSTORE_KEY_ALIAS: ${{ secrets.PLAYSTORE_KEY_ALIAS }}
+          PLAYSTORE_KEY_PASSWORD: ${{ secrets.PLAYSTORE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          git fetch origin playstore-production
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/playstore-production || { echo "::error::El tag no apunta a un commit contenido en playstore-production."; exit 1; }
+          tag="${GITHUB_REF_NAME#primordiasyn-play-v}"
+          version_code="${tag##*+}"
+          version_name="${tag%%+*}"
+          for name in PLAYSTORE_KEYSTORE_BASE64 PLAYSTORE_KEYSTORE_PASSWORD PLAYSTORE_KEY_ALIAS PLAYSTORE_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Falta el secreto protegido $name."
+              exit 1
+            fi
+          done
+          case "$version_code" in ''|*[!0-9]*) echo "::error::El tag debe terminar en +<versionCode> numérico."; exit 1 ;; esac
+          if [ "$version_code" -le 0 ]; then echo "::error::versionCode debe ser mayor que cero."; exit 1; fi
+          if ! printf '%s' "$version_name" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$'; then
+            echo "::error::versionName del tag no es válido."
+            exit 1
+          fi
+          key_dir="$RUNNER_TEMP/primordiasyn-play-signing"
+          install -d -m 700 "$key_dir"
+          key_file="$key_dir/upload-key.jks"
+          printf '%s' "$PLAYSTORE_KEYSTORE_BASE64" | base64 --decode > "$key_file"
+          chmod 600 "$key_file"
+          test -s "$key_file"
+          keytool -list -keystore "$key_file" -storepass "$PLAYSTORE_KEYSTORE_PASSWORD" -alias "$PLAYSTORE_KEY_ALIAS" >/dev/null
+          {
+            echo "PLAYSTORE_KEYSTORE_PATH=$key_file"
+            echo "PLAYSTORE_KEYSTORE_PASSWORD=$PLAYSTORE_KEYSTORE_PASSWORD"
+            echo "PLAYSTORE_KEY_ALIAS=$PLAYSTORE_KEY_ALIAS"
+            echo "PLAYSTORE_KEY_PASSWORD=$PLAYSTORE_KEY_PASSWORD"
+            echo "PLAYSTORE_VERSION_CODE=$version_code"
+            echo "PLAYSTORE_VERSION_NAME=$version_name"
+            echo "REQUIRE_PLAYSTORE_SIGNING=true"
+          } >> "$GITHUB_ENV"
+          echo "Keystore validado; tag y commit verificados en playstore-production."
+      - name: Run unit tests, release lint and build signed AAB
+        working-directory: android
+        run: |
+          set -euo pipefail
+          gradle :app:testDebugUnitTest :app:lintRelease :app:bundleRelease
+
+      - name: Verify release package, SDK target, signature and 16 KB alignment
+        working-directory: android
+        run: |
+          set -euo pipefail
+          aab="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$aab"
+          unzip -t "$aab"
+          jarsigner -verify "$aab"
+          keytool -printcert -jarfile "$aab" > "$RUNNER_TEMP/primordiasyn-upload-certificate.txt"
+          grep -q 'Signer' "$RUNNER_TEMP/primordiasyn-upload-certificate.txt"
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar" --output "$bundletool"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bundletool" | sha256sum --check
+          java -jar "$bundletool" validate --bundle="$aab"
+          java -jar "$bundletool" dump config --bundle="$aab" | tee "$RUNNER_TEMP/primordiasyn-bundle-config.txt"
+          grep -q 'PAGE_ALIGNMENT_16K' "$RUNNER_TEMP/primordiasyn-bundle-config.txt"
+          java -jar "$bundletool" dump manifest --bundle="$aab" --module=base > "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
+          grep -q 'package="com.gestiopro.app"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
+          grep -Eq 'versionCode="$PLAYSTORE_VERSION_CODE"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
+          grep -Eq 'targetSdkVersion="36"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml"
+          actual_permissions="$(grep -oE '<uses-permission(-sdk-23)?[^>]*android:name="[^"]+"' "$RUNNER_TEMP/primordiasyn-release-manifest.xml" | sed -E 's/.*android:name="([^"]+)".*/\1/' | sort -u || true)"
+          expected_permissions="$(printf '%s\n' 'android.permission.ACCESS_NETWORK_STATE' 'android.permission.FOREGROUND_SERVICE' 'android.permission.INTERNET' 'android.permission.POST_NOTIFICATIONS' 'android.permission.RECEIVE_BOOT_COMPLETED' 'android.permission.USE_BIOMETRIC' 'android.permission.USE_FINGERPRINT' 'android.permission.WAKE_LOCK' 'com.android.vending.BILLING' 'com.gestiopro.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION' | sort -u)"
+          if [ "$actual_permissions" != "$expected_permissions" ]; then
+            echo "::error::El manifiesto del AAB firmado no coincide con la lista de permisos auditada."
+            printf 'Esperados:\n%s\nEncontrados:\n%s\n' "$expected_permissions" "$actual_permissions"
+            exit 1
+          fi
+          sha256sum "$aab" | tee "$RUNNER_TEMP/primordiasyn-signed-aab.sha256"
+
+      - name: Upload signed production AAB and verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: primordiasyn-signed-release-aab
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            ${{ runner.temp }}/primordiasyn-upload-certificate.txt
+            ${{ runner.temp }}/primordiasyn-bundle-config.txt
+            ${{ runner.temp }}/primordiasyn-release-manifest.xml
+            ${{ runner.temp }}/primordiasyn-signed-aab.sha256
+          if-no-files-found: error
+          retention-days: 14
