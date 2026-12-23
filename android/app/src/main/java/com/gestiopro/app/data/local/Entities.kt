@@ -482,6 +482,43 @@ data class CashBankTransferEntity(
     val destinationBankAccountId: String? = null
 )
 
+@Entity(
+    tableName = "bank_account_movements",
+    foreignKeys = [
+        ForeignKey(
+            entity = BankAccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["bankAccountId"],
+            onDelete = ForeignKey.RESTRICT
+        ),
+        ForeignKey(
+            entity = BankAccountMovementEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["reversalOfMovementId"],
+            onDelete = ForeignKey.RESTRICT
+        )
+    ],
+    indices = [
+        Index("bankAccountId"),
+        Index("occurredAt"),
+        Index(value = ["referenceType", "referenceId", "movementType"], unique = true),
+        Index("reversalOfMovementId")
+    ]
+)
+data class BankAccountMovementEntity(
+    @PrimaryKey val id: String,
+    val bankAccountId: String,
+    /** Stable domain category, e.g. EXPENSE, CUSTOMER_PAYMENT, SUPPLIER_PAYMENT or REFUND. */
+    val movementType: String,
+    val referenceType: String,
+    val referenceId: String,
+    /** Signed cents: incoming is positive, outgoing is negative. */
+    val amountCents: Long,
+    val occurredAt: String,
+    val createdAt: String,
+    val reversalOfMovementId: String? = null
+)
+
 @Entity(tableName = "expenses", indices = [Index("occurredAt"), Index("category")])
 data class ExpenseEntity(
     @PrimaryKey val id: String,
