@@ -8324,10 +8324,51 @@ private fun BankOpeningBalanceEditor(
     }
 }
 
+private val DEFAULT_EXPENSE_CATEGORIES = listOf(
+    "Supermercado",
+    "Transporte",
+    "Combustible",
+    "Pasajes",
+    "Taxi y aplicaciones de transporte",
+    "Peluquería y barbería",
+    "Entretenimiento",
+    "Suscripciones",
+    "Viajes y vacaciones",
+    "Compras personales",
+    "Otros gastos personales",
+    "Alquiler",
+    "Hipoteca",
+    "Electricidad",
+    "Agua",
+    "Internet",
+    "Teléfono",
+    "Gas",
+    "Pago de préstamos",
+    "Pago de tarjetas de crédito"
+)
+
+private const val EXPENSE_CUSTOM_CATEGORIES_PREFS = "primordiasyn_expense_categories"
+private const val EXPENSE_CUSTOM_CATEGORIES_KEY = "custom_categories"
+
 @Composable
 private fun ExpenseEditor(save: suspend (String, String, String, String, String, String) -> Unit) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences(EXPENSE_CUSTOM_CATEGORIES_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var customCategories by remember {
+        mutableStateOf(preferences.getStringSet(EXPENSE_CUSTOM_CATEGORIES_KEY, emptySet()).orEmpty().toList().sorted())
+    }
+    val categories = remember(customCategories) {
+        (DEFAULT_EXPENSE_CATEGORIES + customCategories)
+            .distinctBy { it.trim().lowercase(Locale.ROOT) }
+            .sortedBy { it.lowercase(Locale.ROOT) }
+    }
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
-    var category by rememberSaveable { mutableStateOf("Operativo") }
+    var category by rememberSaveable { mutableStateOf(DEFAULT_EXPENSE_CATEGORIES.first()) }
+    var categoryExpanded by remember { mutableStateOf(false) }
+    var showCreateCategory by remember { mutableStateOf(false) }
+    var newCategory by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("Efectivo") }
@@ -8339,11 +8380,39 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
     val scope = rememberCoroutineScope()
     CollapsibleEditorCard(
         "Registrar gasto",
-        "Registra aquí los gastos del negocio. El método efectivo o transferencia se conserva como opción.",
+        "Elige una categoría predefinida o crea las categorías adicionales que necesites.",
         formExpanded,
         { formExpanded = it }
     ) {
-        Field("Categoría", category, { category = it })
+        Box {
+            OutlinedButton(
+                onClick = { categoryExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) {
+                Text("Categoría: $category", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
+                categories.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            category = option
+                            categoryExpanded = false
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("+ Crear otra categoría", color = Blue, fontWeight = FontWeight.Bold) },
+                    onClick = {
+                        categoryExpanded = false
+                        newCategory = ""
+                        showCreateCategory = true
+                    }
+                )
+            }
+        }
         Field("Descripción *", description, { description = it })
         Field("Importe (${BusinessCurrency.symbol()}) *", amount, { amount = it }, KeyboardType.Decimal)
         Box {
@@ -8368,13 +8437,53 @@ private fun ExpenseEditor(save: suspend (String, String, String, String, String,
                 try {
                     save(operationId, category, description, amount, method, note)
                     operationId = UUID.randomUUID().toString()
-                    category = "Operativo"; description = ""; amount = ""; method = "Efectivo"; note = ""
+                    category = DEFAULT_EXPENSE_CATEGORIES.first()
+                    description = ""
+                    amount = ""
+                    method = "Efectivo"
+                    note = ""
                     formExpanded = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (e: Exception) { error = e.message ?: "No se pudo registrar el gasto." }
                 finally { busy = false }
             }
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(if (busy) "Guardando…" else "Registrar gasto", fontWeight = FontWeight.Bold) }
+    }
+    if (showCreateCategory) {
+        AlertDialog(
+            onDismissRequest = { showCreateCategory = false },
+            title = { Text("Nueva categoría de gasto") },
+            text = {
+                OutlinedTextField(
+                    value = newCategory,
+                    onValueChange = { newCategory = it.take(50) },
+                    label = { Text("Nombre de la categoría") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newCategory.trim().isNotEmpty() &&
+                        categories.none { it.equals(newCategory.trim(), ignoreCase = true) },
+                    onClick = {
+                        val normalized = newCategory.trim()
+                        val updated = (customCategories + normalized).distinctBy { it.lowercase(Locale.ROOT) }.sorted()
+                        preferences.edit().putStringSet(EXPENSE_CUSTOM_CATEGORIES_KEY, updated.toSet()).apply()
+                        customCategories = updated
+                        category = normalized
+                        showCreateCategory = false
+                        newCategory = ""
+                    }
+                ) { Text("Crear", color = Blue) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCategory = false }) { Text("Cancelar") }
+            },
+            containerColor = Color(0xFF101D3A),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFC2D5EE)
+        )
     }
 }
 
