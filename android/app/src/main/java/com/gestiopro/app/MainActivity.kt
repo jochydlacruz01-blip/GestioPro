@@ -3236,7 +3236,7 @@ catch (error: Exception) {
                                 dao = database.gestionProDao(),
                                 customerAccount = true,
                                 refreshKey = refresh
-                            ) { accountId, amount, note, method, operationKey ->
+                             ) { accountId, amount, note, method, operationKey, bankAccountId ->
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
@@ -3385,7 +3385,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                     try {
                                         dao.registerSupplierOpeningBalancePayment(
                                             accountId, cents(amount), LocalDateTime.now().toString(), note,
-                                            externalReference = operationKey, paymentMethod = method
+                                            externalReference = operationKey, paymentMethod = method,
+                                            bankAccountId = bankAccountId
                                         )
                                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
@@ -7714,9 +7715,12 @@ private fun OpeningBalancePaymentEditor(
     dao: GestionProDao,
     customerAccount: Boolean,
     refreshKey: Int,
-    save: suspend (String, String, String, String, String) -> Unit
+    save: suspend (String, String, String, String, String, String?) -> Unit
 ) {
     var accounts by remember(title, refreshKey) { mutableStateOf(emptyList<OpeningBalanceAccountRow>()) }
+    var bankAccounts by remember(title, refreshKey) { mutableStateOf(emptyList<BankAccountEntity>()) }
+    var selectedBankAccountId by rememberSaveable(title) { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var accountId by rememberSaveable(title) { mutableStateOf("") }
     var operationKey by rememberSaveable(title) { mutableStateOf(UUID.randomUUID().toString()) }
     var expanded by remember { mutableStateOf(false) }
@@ -7732,10 +7736,16 @@ private fun OpeningBalancePaymentEditor(
     LaunchedEffect(customerAccount, refreshKey) {
         loading = true
         try {
-            accounts = withContext(Dispatchers.IO) {
-                if (customerAccount) dao.openCustomerOpeningBalances()
-                else dao.openSupplierOpeningBalances()
+            val loaded = withContext(Dispatchers.IO) {
+                Pair(
+                    if (customerAccount) dao.openCustomerOpeningBalances()
+                    else dao.openSupplierOpeningBalances(),
+                    dao.activeBankAccounts()
+                )
             }
+            accounts = loaded.first
+            bankAccounts = loaded.second
+            if (bankAccounts.none { it.id == selectedBankAccountId }) selectedBankAccountId = ""
             if (accounts.none { it.id == accountId }) accountId = ""
             error = null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -7796,6 +7806,25 @@ catch (failure: Exception) {
                 }
             }
         }
+        if (paymentMethod == "Transferencia") {
+            val selectedBank = bankAccounts.firstOrNull { it.id == selectedBankAccountId }
+            Box {
+                OutlinedButton(onClick = { bankAccountExpanded = true }, enabled = bankAccounts.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                    Text(selectedBank?.let { "Cuenta bancaria: ${it.bankName} · ${it.accountName} · ${it.currency}" }
+                        ?: "Seleccionar cuenta bancaria *", maxLines = 2, softWrap = true,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+                DropdownMenu(expanded = bankAccountExpanded, onDismissRequest = { bankAccountExpanded = false }) {
+                    bankAccounts.forEach { bank ->
+                        DropdownMenuItem(text = { Text("${bank.bankName} · ${bank.accountName} · ${bank.currency}") },
+                            onClick = { selectedBankAccountId = bank.id; bankAccountExpanded = false })
+                    }
+                }
+            }
+            if (bankAccounts.isEmpty()) Text("Registra primero una cuenta bancaria activa.", color = Gold, fontSize = 12.sp)
+        } else selectedBankAccountId = ""
         Field("Nota", note, { note = it })
         if (error != null) Text(error!!, color = Red, fontSize = 13.sp, lineHeight = 18.sp)
         if (loading) {
@@ -7804,17 +7833,20 @@ catch (failure: Exception) {
             Text("No hay saldos iniciales pendientes en esta cuenta.", color = Muted, fontSize = 12.sp)
         }
         Button(
-            enabled = selected != null && amount.isNotBlank() && !busy,
+            enabled = selected != null && amount.isNotBlank() && !busy &&
+                (paymentMethod != "Transferencia" || bankAccounts.any { it.id == selectedBankAccountId }),
             onClick = {
                 busy = true
                 error = null
                 scope.launch {
                     try {
-                        save(accountId, amount, note, paymentMethod, operationKey)
+                        save(accountId, amount, note, paymentMethod, operationKey,
+                            selectedBankAccountId.takeIf { paymentMethod == "Transferencia" })
                         accountId = ""
                         amount = ""
                         note = ""
                         paymentMethod = "Efectivo"
+                        selectedBankAccountId = ""
                         operationKey = UUID.randomUUID().toString()
                     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (failure: Exception) {
