@@ -86,8 +86,32 @@ def seed(db):
         sql=f'INSERT INTO "{table}" ({",".join(chr(34)+n+chr(34) for n in names)}) VALUES ({",".join("?" for _ in names)})'
         db.execute(sql,[row[n] for n in names]); inserted.append(table)
     return inserted
+def verify_schema_matches_room(db, expected):
+    actual_tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    expected_tables={e["tableName"] for e in expected["entities"]}
+    differences={"missingTables":sorted(expected_tables-actual_tables),"extraTables":sorted(actual_tables-expected_tables),"columns":{},"indices":{},"foreignKeys":{}}
+    for entity in expected["entities"]:
+        table=entity["tableName"]
+        if table not in actual_tables: continue
+        actual_columns={r[1] for r in db.execute(f'PRAGMA table_info("{table}")')}
+        expected_columns={f["columnName"] for f in entity["fields"]}
+        if actual_columns != expected_columns:
+            differences["columns"][table]={"missing":sorted(expected_columns-actual_columns),"extra":sorted(actual_columns-expected_columns)}
+        actual_indices={r[1] for r in db.execute(f'PRAGMA index_list("{table}")')}
+        expected_indices={i["name"] for i in entity.get("indices",[])}
+        if actual_indices != expected_indices:
+            differences["indices"][table]={"missing":sorted(expected_indices-actual_indices),"extra":sorted(actual_indices-expected_indices)}
+        actual_fks=sorted((r[2],r[3],r[4],r[5].upper(),r[6].upper()) for r in db.execute(f'PRAGMA foreign_key_list("{table}")'))
+        expected_fks=[]
+        for fk in entity.get("foreignKeys",[]):
+            for source,target in zip(fk["columnNames"],fk["referencedColumns"]):
+                expected_fks.append((fk["referencedTable"],source,target,fk["onUpdate"].upper(),fk["onDelete"].upper()))
+        if actual_fks != sorted(expected_fks):
+            differences["foreignKeys"][table]={"expected":sorted(expected_fks),"actual":actual_fks}
+    return differences
 def run():
     summary=[]
+    expected_v25=json.loads((ROOT/"v25.json").read_text())["database"]
     for version in VERSIONS:
         data=create_ddl(version)
         dbpath=OUT/f"isolated-v{version}.db"
@@ -118,7 +142,8 @@ def run():
         for t in inserted:
             count=db.execute(f'SELECT COUNT(*) FROM "{t}" WHERE id=?',(IDS[t],)).fetchone()[0]
             if count!=1: lost.append(t)
-        if fk or integrity!="ok" or lost:
+        schema_differences=verify_schema_matches_room(db, expected_v25)
+        if fk or integrity!="ok" or lost or any(schema_differences.values()):
             raise AssertionError({"version":version,"fk":fk,"integrity":integrity,"lost":lost})
         # Explicit business-value checks on the original sentinel records.
         checks={}
@@ -126,7 +151,7 @@ def run():
             checks["customer_openingBalanceCents"]=db.execute('SELECT openingBalanceCents FROM customers WHERE id=?',(IDS["customers"],)).fetchone()[0] if "openingBalanceCents" in [x[1] for x in db.execute('PRAGMA table_info(customers)')] else None
         if "products" in inserted: checks["product_stockMilliUnits"]=db.execute('SELECT stockMilliUnits FROM products WHERE id=?',(IDS["products"],)).fetchone()[0]
         if "sales" in inserted: checks["sale_totalCents"]=db.execute('SELECT totalCents FROM sales WHERE id=?',(IDS["sales"],)).fetchone()[0]
-        summary.append({"sourceVersion":version,"migratedTo":25,"seededTables":inserted,"foreignKeyViolations":len(fk),"integrity":integrity,"lostSentinels":lost,"values":checks})
+        summary.append({"sourceVersion":version,"migratedTo":25,"seededTables":inserted,"foreignKeyViolations":len(fk),"integrity":integrity,"lostSentinels":lost,"schemaDifferences":schema_differences,"values":checks})
         db.close()
     (OUT/"sqlite-migration-sentinel-results.json").write_text(json.dumps(summary,indent=2)+"\n")
     print(json.dumps(summary,indent=2))
