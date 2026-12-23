@@ -5197,11 +5197,23 @@ LIMIT :limit OFFSET :offset
     @Transaction
     open suspend fun registerServicePayment(
         chargeId: String, amountCents: Long, paidAt: String, note: String,
-        externalReference: String? = null, paymentMethod: String = "Sin clasificar"
+        externalReference: String? = null, paymentMethod: String = "Sin clasificar",
+        bankAccountId: String? = null
     ): PaymentValidation {
         require(paymentMethod.trim().lowercase() in setOf(
             "efectivo", "cash", "transferencia", "transfer", "sin clasificar"
         )) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
+        val isTransfer = paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")
+        require(if (isTransfer) (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty())
+            else bankAccountId == null) {
+            "Selecciona una cuenta bancaria únicamente para cobros por transferencia."
+        }
+        val selectedBank = bankAccountId?.let {
+            bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.")
+        }
+        require(selectedBank == null || selectedBank.active) {
+            "La cuenta bancaria seleccionada está inactiva."
+        }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
@@ -5212,6 +5224,11 @@ LIMIT :limit OFFSET :offset
                     existing.paidAt == paidAt && existing.note == note.trim() &&
                     existing.paymentMethod == paymentMethod && existing.reversedAt == null
                 ) { "La referencia del cobro ya existe con datos diferentes." }
+                require(bankAccountMovementByReference(
+                    "SERVICE_PAYMENT", existing.id, "SERVICE_PAYMENT"
+                )?.bankAccountId == bankAccountId) {
+                    "La referencia del cobro ya está asociada a otra cuenta bancaria."
+                }
                 return PaymentValidation.Accepted(
                     com.gestiopro.app.domain.PaymentResult(
                         Cents(netServicePaymentsCents(chargeId)),
@@ -5228,11 +5245,24 @@ LIMIT :limit OFFSET :offset
             amount = Cents(amountCents)
         )
         if (validation !is PaymentValidation.Accepted) return validation
+        val servicePaymentId = UUID.randomUUID().toString()
         insertServicePayment(ServicePaymentEntity(
-            id = UUID.randomUUID().toString(), chargeId = chargeId,
+            id = servicePaymentId, chargeId = chargeId,
             amountCents = amountCents, paidAt = paidAt, note = note.trim(),
             externalReference = externalReference, paymentMethod = paymentMethod
         ))
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "service-payment:$servicePaymentId",
+                bankAccountId = bankAccountId,
+                movementType = "SERVICE_PAYMENT",
+                referenceType = "SERVICE_PAYMENT",
+                referenceId = servicePaymentId,
+                amountCents = amountCents,
+                occurredAt = paidAt,
+                createdAt = paidAt
+            )
+        )
         val status = if (validation.result.remaining.value == 0L) "paid" else "partially_paid"
         check(updateServiceChargeStatus(chargeId, status, paidAt) == 1) {
             "El cargo de servicio cambió durante el registro del cobro."
@@ -5266,6 +5296,22 @@ LIMIT :limit OFFSET :offset
         check(markServicePaymentReversed(paymentId, reversedAt, reason.trim()) == 1) {
             "El cobro cambió durante la reversión."
         }
+        val originalMovement = bankAccountMovementByReference(
+            "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"
+        )
+        if (originalMovement != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "service-payment-reversal:" + original.id,
+                bankAccountId = originalMovement.bankAccountId,
+                movementType = "SERVICE_PAYMENT_REVERSAL",
+                referenceType = "SERVICE_PAYMENT_REVERSAL",
+                referenceId = original.id,
+                amountCents = -originalMovement.amountCents,
+                occurredAt = reversedAt,
+                createdAt = reversedAt,
+                reversalOfMovementId = originalMovement.id
+            )
+        )
         val remaining = (charge.amountCents - netServicePaymentsCents(charge.id)).coerceAtLeast(0L)
         val status = if (remaining == charge.amountCents) "open" else if (remaining == 0L) "paid" else "partially_paid"
         check(updateServiceChargeStatus(charge.id, status, reversedAt) == 1)
