@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun historicalRoomMigrationsThroughThirtyEightPassRoomSchemaValidation() {
+    fun historicalRoomMigrationsThroughThirtyNinePassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    38,
+                    39,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(38, cursor.getInt(0))
+                        assertEquals(39, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -59,7 +59,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v38 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v39 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -71,7 +71,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
-    fun migrationThirtySevenToThirtyEightPreservesLegacyTransfersAsUnassigned() {
+    fun migrationThirtySevenToThirtyNinePreservesLegacyTransfersAsUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -92,7 +92,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                38,
+                39,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )
@@ -230,7 +230,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v38.", 38, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v39.", 39, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
