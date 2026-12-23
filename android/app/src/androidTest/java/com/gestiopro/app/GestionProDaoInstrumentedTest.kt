@@ -3340,6 +3340,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun saleRefundCashImpactUsesActualRefundPaymentMethod() = runBlocking {
         val bankAccountId = createTestBankAccount("bank-sale-refund-methods")
+        val otherBankAccountId = createTestBankAccount("bank-sale-refund-other")
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-refund-methods", 10_000L), listOf(saleLine("sale-refund-methods")))
         assertTrue(dao.registerPayment("sale-refund-methods", 10_000L, now(), "Pago completo") is PaymentValidation.Accepted)
@@ -3359,7 +3360,21 @@ class GestionProDaoInstrumentedTest {
                 "product-1", 500L, 5_000L, 2_500L, "damaged"
             ))
         )
-        dao.completeSaleRefund("return-refund-transfer", now(), "Transferencia", bankAccountId)
+        val refundCompletedAt = now()
+        dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
+            dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", otherBankAccountId)
+        }.isFailure)
+        val refundMovement = dao.bankAccountMovementByReference(
+            "SALE_REFUND", "return-refund-transfer", "SALE_REFUND"
+        )
+        assertEquals(bankAccountId, refundMovement?.bankAccountId)
+        assertEquals(-5_000L, refundMovement?.amountCents)
+        val accountBalance = dao.bankAccountBalancesAt(
+            LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(-5_000L, accountBalance.single { it.accountId == bankAccountId }.availableCents)
+        assertEquals(0L, accountBalance.single { it.accountId == otherBankAccountId }.availableCents)
         dao.createSaleReturn(
             SaleReturnEntity(
                 id = "return-refund-cash",
@@ -3386,6 +3401,60 @@ class GestionProDaoInstrumentedTest {
         val transactions = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 100, 0)
         assertEquals(-5_000L, transactions.single { it.referenceId == "return-refund-cash" }.cashImpactCents)
         assertEquals(0L, transactions.single { it.referenceId == "return-refund-transfer" }.cashImpactCents)
+    }
+
+    @Test
+    fun purchaseRefundTransferUpdatesSelectedAccountAndCannotBeReassigned() = runBlocking {
+        val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-purchase-refund", timestamp)
+        val otherBankAccountId = createTestBankAccount("bank-purchase-refund-other", timestamp)
+        val purchaseId = "purchase-bank-refund"
+        val returnId = "purchase-bank-refund-return"
+        val lineId = "purchase-bank-refund-line"
+        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createPurchaseWithLines(
+            PurchaseEntity(
+                id = purchaseId, supplierId = null, subtotalCents = 10_000L,
+                discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
+                balanceCents = 10_000L, status = "open", createdAt = timestamp
+            ),
+            listOf(PurchaseLineEntity(
+                id = lineId, purchaseId = purchaseId, productId = "product-1",
+                description = "Producto de prueba", quantityMilliUnits = 2_000L,
+                unitCostCents = 5_000L, lineTotalCents = 10_000L
+            ))
+        )
+        assertTrue(dao.registerSupplierPayment(
+            purchaseId, 10_000L, timestamp, "Pago completo",
+            paymentMethod = "Transferencia", bankAccountId = bankAccountId
+        ) is PaymentValidation.Accepted)
+        dao.createPurchaseReturn(
+            PurchaseReturnEntity(
+                id = returnId, purchaseId = purchaseId, amountCents = 5_000L,
+                settlement = "refund", reason = "Reembolso por transferencia",
+                createdAt = timestamp, paymentMethod = "Transferencia"
+            ),
+            listOf(PurchaseReturnLineEntity(
+                id = "purchase-bank-refund-return-line", returnId = returnId,
+                purchaseLineId = lineId, productId = "product-1",
+                quantityMilliUnits = 1_000L, amountCents = 5_000L
+            ))
+        )
+        val completedAt = now()
+        dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
+            dao.completePurchaseRefund(returnId, completedAt, "Transferencia", otherBankAccountId)
+        }.isFailure)
+        val movement = dao.bankAccountMovementByReference(
+            "PURCHASE_REFUND", returnId, "PURCHASE_REFUND"
+        )
+        assertEquals(bankAccountId, movement?.bankAccountId)
+        assertEquals(5_000L, movement?.amountCents)
+        val balances = dao.bankAccountBalancesAt(
+            LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        )
+        assertEquals(-5_000L, balances.single { it.accountId == bankAccountId }.availableCents)
+        assertEquals(0L, balances.single { it.accountId == otherBankAccountId }.availableCents)
     }
 
     @Test
