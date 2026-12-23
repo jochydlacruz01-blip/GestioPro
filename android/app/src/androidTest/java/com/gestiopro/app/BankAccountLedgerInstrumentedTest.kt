@@ -246,7 +246,6 @@ class BankAccountLedgerInstrumentedTest {
             val dao = database.gestionProDao()
             val now = LocalDateTime.now().toString()
             val account = account("Banco", "Cuenta de gastos", "DOP", now)
-            dao.createBankAccount(account)
             val expense = ExpenseEntity(
                 id = "expense-bank-ledger-test",
                 category = "Transporte",
@@ -257,6 +256,10 @@ class BankAccountLedgerInstrumentedTest {
                 note = "",
                 createdAt = now
             )
+            assertTrue("Un gasto por transferencia no puede registrarse sin cuenta bancaria.", runCatching {
+                dao.recordExpense(expense, null)
+            }.isFailure)
+            dao.createBankAccount(account)
             dao.recordExpense(expense, account.id)
             val afterExpense = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
                 .single { it.accountId == account.id }
@@ -301,6 +304,20 @@ class BankAccountLedgerInstrumentedTest {
                 subtotalCents = 12000L, discountCents = 0L, totalCents = 12000L,
                 paidCents = 0L, balanceCents = 12000L, status = "open", createdAt = now
             ))
+            assertTrue("Un cobro por transferencia no puede omitirse la cuenta bancaria.", runCatching {
+                dao.registerPayment(
+                    "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                    externalReference = "initial-sale-missing-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = null
+                )
+            }.isFailure)
+            assertTrue("Un pago por transferencia no puede omitirse la cuenta bancaria.", runCatching {
+                dao.registerSupplierPayment(
+                    "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                    externalReference = "initial-purchase-missing-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = null
+                )
+            }.isFailure)
 
             dao.registerPayment(
                 "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
