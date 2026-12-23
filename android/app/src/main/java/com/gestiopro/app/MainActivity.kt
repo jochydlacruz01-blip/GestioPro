@@ -67,6 +67,7 @@ import com.gestiopro.app.domain.SalesForecast
 import com.gestiopro.app.domain.forecastNextMonthFromHistory
 import com.gestiopro.app.domain.forecastReplenishment
 import com.gestiopro.app.domain.calculateInventoryHealth
+import com.gestiopro.app.domain.calculateInventoryAvailabilityPercent
 import com.gestiopro.app.domain.isBelowReorderPoint
 import com.gestiopro.app.domain.isOutOfStock
 import com.gestiopro.app.domain.calculateNetCashFlowCents
@@ -1656,6 +1657,10 @@ catch (error: Exception) {
                             )
                             val healthPercent = inventoryHealth.healthyPercent
                             val healthValue = if (evaluatedProductCount == 0) "—" else "$healthPercent%"
+                            val availabilityPercent = calculateInventoryAvailabilityPercent(
+                                activeProducts.size, available
+                            )
+                            val availabilityValue = if (activeProducts.isEmpty()) "—" else "$availabilityPercent%"
                             var showInventoryDetails by rememberSaveable { mutableStateOf(false) }
                             Card(
                                 shape = RoundedCornerShape(22.dp),
@@ -1677,11 +1682,16 @@ catch (error: Exception) {
                                     ) {
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text("Estado del inventario", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                            Text("Salud de reposición y disponibilidad", color = Muted, fontSize = 12.sp)
+                                            Text("Productos con existencia positiva", color = Muted, fontSize = 12.sp)
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
-                                            Text(healthValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                                            Text("${inventoryHealth.healthyProducts} de $evaluatedProductCount saludables", color = Muted, fontSize = 12.sp, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                            Text(availabilityValue, color = Blue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                                            Text("disponibilidad", color = Muted, fontSize = 12.sp)
+                                            Text(
+                                                "Salud de reposición: $healthValue · ${inventoryHealth.healthyProducts}/$evaluatedProductCount saludables",
+                                                color = Muted, fontSize = 11.sp, maxLines = 2, softWrap = true,
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.End
+                                            )
                                         }
                                     }
                                     Text(
