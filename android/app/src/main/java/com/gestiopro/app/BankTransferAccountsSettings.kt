@@ -137,7 +137,7 @@ fun BankTransferAccountsSettings() {
                                 it.accountNumber.isBlank()
                         }
                         when (legacyMatches.size) {
-                            1 -> runCatching {
+                            1 -> {
                                 val existing = legacyMatches.single()
                                 dao.updateBankAccount(
                                     existing.id, candidate.bankName, candidate.accountName,
@@ -147,7 +147,7 @@ fun BankTransferAccountsSettings() {
                                 val index = workingAccounts.indexOfFirst { it.id == existing.id }
                                 if (index >= 0) workingAccounts[index] = candidate.copy(id = existing.id, createdAt = existing.createdAt)
                             }
-                            0 -> runCatching {
+                            0 -> {
                                 dao.createBankAccount(candidate)
                                 workingAccounts.add(candidate)
                             }
