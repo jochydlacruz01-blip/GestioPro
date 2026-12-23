@@ -3379,7 +3379,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar el re
                                 dao = database.gestionProDao(),
                                 customerAccount = false,
                                 refreshKey = refresh
-                            ) { accountId, amount, note, method, operationKey ->
+                            ) { accountId, amount, note, method, operationKey, bankAccountId ->
                                 val dao = database.gestionProDao()
                                 val result = withContext(Dispatchers.IO) {
                                     try {
@@ -7616,7 +7616,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
-    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -7870,7 +7871,8 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
-    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -8076,7 +8078,8 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
     var note by rememberSaveable { mutableStateOf("") }
     var paymentMethod by rememberSaveable { mutableStateOf("Efectivo") }
     var methodExpanded by remember { mutableStateOf(false) }
-    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }\n    var bankAccountExpanded by remember { mutableStateOf(false) }
+    var selectedBankAccountId by rememberSaveable { mutableStateOf("") }
+    var bankAccountExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
