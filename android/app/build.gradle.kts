@@ -24,8 +24,10 @@ val prepareRoomMigrationTestAssets = tasks.register<Copy>("prepareRoomMigrationT
 prepareRoomMigrationTestAssets.configure {
     dependsOn("kspDebugKotlin")
 }
-tasks.named("mergeDebugAndroidTestAssets").configure {
-    dependsOn(prepareRoomMigrationTestAssets)
+tasks.configureEach {
+    if (name == "mergeDebugAndroidTestAssets") {
+        dependsOn(prepareRoomMigrationTestAssets)
+    }
 }
 
 val qaStorePath = System.getenv("QA_KEYSTORE_PATH")
