@@ -221,7 +221,9 @@ abstract class GestionProDao {
         }
         val account = bankAccountById(movement.bankAccountId)
             ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
-        require(account.active) { "No se pueden registrar movimientos en una cuenta inactiva." }
+        require(account.active || movement.reversalOfMovementId != null) {
+            "No se pueden registrar movimientos nuevos en una cuenta bancaria inactiva."
+        }
         val existing = bankAccountMovementByReference(
             movement.referenceType, movement.referenceId, movement.movementType
         )
