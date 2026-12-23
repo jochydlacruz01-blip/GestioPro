@@ -1,0 +1,278 @@
+package com.gestiopro.app
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.gestiopro.app.data.local.DatabaseTransfer
+import com.gestiopro.app.data.local.GestionProDatabase
+import com.gestiopro.app.data.local.BackupEncryption
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RoomHistoricalMigrationValidationInstrumentedTest {
+
+    @Test
+    fun migrationTwentyEightToThirtySevenPassesRoomSchemaValidationAgainstExportedSnapshots() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v28-schema-validation-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 28)
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName,
+                37,
+                true,
+                *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("PRAGMA user_version").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(37, cursor.getInt(0))
+                }
+                migrated.query(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
+                        "('opening_balance_adjustments', 'cash_bank_transfers', 'service_categories', 'sale_service_lines')"
+                ).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(4, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue("La migración Room v28→v37 no debe crear referencias rotas.", !cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun encryptedVersionTwentyEightBackupRestoresFinancialLedgersAfterRoomMigrations() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val targetContext = instrumentation.targetContext
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v28-financial-backup-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 28)
+        val isolated = IsolatedRoomMigrationBackupContext(targetContext)
+        val pin = "R28-Backup-93".toCharArray()
+        var backupBytes: ByteArray? = null
+
+        try {
+            legacy.execSQL("""
+                INSERT INTO customers(id, name, document, phone, address, createdAt, active,
+                    openingBalanceCents, openingBalanceAt)
+                VALUES('v28-customer', 'Cliente v28', NULL, '8091111111', 'Dirección v28',
+                    '2026-02-01T08:00:00', 1, 12000, '2026-02-01')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO suppliers(id, name, document, phone, address, createdAt, active,
+                    openingBalanceCents, openingBalanceAt)
+                VALUES('v28-supplier', 'Proveedor v28', NULL, '8092222222', 'Almacén v28',
+                    '2026-02-02T08:00:00', 1, 8000, '2026-02-02')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO products(id, sku, name, costCents, priceCents, stockMilliUnits,
+                    active, updatedAt, leadTimeDays, safetyStockDays, description, supplierId)
+                VALUES('v28-product', 'SKU-V28', 'Producto v28', 2500, 5000, 6000,
+                    1, '2026-02-03T08:00:00', 4, 2, 'Producto histórico', 'v28-supplier')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents,
+                    paidCents, balanceCents, status, createdAt, dueAt, deliveryCents)
+                VALUES('v28-sale', 'v28-customer', 10000, 500, 9500, 4000, 5500,
+                    'partial', '2026-02-04T09:00:00', '2026-03-04', 300)
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO sale_lines(id, saleId, productId, description, quantityMilliUnits,
+                    unitPriceCents, lineTotalCents, unitCostCents, costSnapshotKnown)
+                VALUES('v28-sale-line', 'v28-sale', 'v28-product', 'Producto v28',
+                    2000, 5000, 10000, 2500, 1)
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO payments(id, saleId, amountCents, paidAt, note, externalReference, paymentMethod)
+                VALUES('v28-payment', 'v28-sale', 4000, '2026-02-04T09:30:00',
+                    'Abono conservado', 'V28-PAYMENT-REF', 'Efectivo')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO purchases(id, supplierId, subtotalCents, discountCents, totalCents,
+                    paidCents, balanceCents, status, createdAt, dueAt)
+                VALUES('v28-purchase', 'v28-supplier', 7000, 500, 6500, 2500, 4000,
+                    'partial', '2026-02-05T09:00:00', '2026-03-05')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO purchase_lines(id, purchaseId, productId, description,
+                    quantityMilliUnits, unitCostCents, lineTotalCents)
+                VALUES('v28-purchase-line', 'v28-purchase', 'v28-product',
+                    'Producto comprado v28', 2000, 3500, 7000)
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO supplier_payments(id, purchaseId, amountCents, paidAt, note,
+                    externalReference, paymentMethod)
+                VALUES('v28-supplier-payment', 'v28-purchase', 2500, '2026-02-05T09:30:00',
+                    'Abono proveedor conservado', 'V28-SUPPLIER-REF', 'Transferencia')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO sales_returns(id, saleId, amountCents, settlement, reason, createdAt, paymentMethod)
+                VALUES('v28-sale-return', 'v28-sale', 1000, 'refund', 'Devolución histórica',
+                    '2026-02-06T10:00:00', 'Efectivo')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO purchase_returns(id, purchaseId, amountCents, settlement, reason, createdAt, paymentMethod)
+                VALUES('v28-purchase-return', 'v28-purchase', 500, 'refund', 'Devolución proveedor',
+                    '2026-02-06T11:00:00', 'Transferencia')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO cash_opening_balances(id, businessDate, amountCents, note, createdAt)
+                VALUES('v28-cash-opening', '2026-02-01', 30000, 'Caja inicial v28', '2026-02-01T07:00:00')
+            """.trimIndent())
+            legacy.execSQL("""
+                INSERT INTO bank_opening_balances(id, businessDate, amountCents, note, createdAt)
+                VALUES('v28-bank-opening', '2026-02-01', 45000, 'Banco inicial v28', '2026-02-01T07:05:00')
+            """.trimIndent())
+            legacy.close()
+
+            val sourceFile = targetContext.getDatabasePath(databaseName)
+            assertTrue("El fixture Room v28 debe existir antes de crear el respaldo.", sourceFile.isFile)
+            DatabaseTransfer.validate(sourceFile)
+
+            val encrypted = ByteArrayOutputStream()
+            sourceFile.inputStream().buffered().use { input ->
+                BackupEncryption.encrypt(input, encrypted, pin)
+            }
+            backupBytes = encrypted.toByteArray()
+            assertTrue("El respaldo cifrado v28 no debe estar vacío.", backupBytes!!.isNotEmpty())
+
+            DatabaseTransfer.verifyBackup(isolated, ByteArrayInputStream(backupBytes!!), "R28-Backup-93".toCharArray())
+            DatabaseTransfer.restore(isolated, ByteArrayInputStream(backupBytes!!), "R28-Backup-93".toCharArray())
+
+            val restored = GestionProDatabase.getInstance(isolated)
+            val database = restored.openHelper.readableDatabase
+            database.query("PRAGMA user_version").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("El backup histórico debe abrirse migrado a Room v37.", 37, cursor.getInt(0))
+            }
+            database.query("""
+                SELECT totalCents, paidCents, balanceCents, deliveryCents
+                FROM sales WHERE id = 'v28-sale'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(9500L, cursor.getLong(0))
+                assertEquals(4000L, cursor.getLong(1))
+                assertEquals(5500L, cursor.getLong(2))
+                assertEquals(300L, cursor.getLong(3))
+            }
+            database.query("""
+                SELECT amountCents, paymentMethod FROM payments WHERE id = 'v28-payment'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(4000L, cursor.getLong(0))
+                assertEquals("Efectivo", cursor.getString(1))
+            }
+            database.query("""
+                SELECT totalCents, paidCents, balanceCents FROM purchases WHERE id = 'v28-purchase'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(6500L, cursor.getLong(0))
+                assertEquals(2500L, cursor.getLong(1))
+                assertEquals(4000L, cursor.getLong(2))
+            }
+            database.query("""
+                SELECT refundStatus, refundCompletedAt FROM sales_returns WHERE id = 'v28-sale-return'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("completed", cursor.getString(0))
+                assertEquals("2026-02-06T10:00:00", cursor.getString(1))
+            }
+            database.query("""
+                SELECT refundStatus, refundCompletedAt FROM purchase_returns WHERE id = 'v28-purchase-return'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("completed", cursor.getString(0))
+                assertEquals("2026-02-06T11:00:00", cursor.getString(1))
+            }
+            database.query("""
+                SELECT COUNT(*) FROM cash_opening_balances WHERE id = 'v28-cash-opening'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            database.query("""
+                SELECT COUNT(*) FROM bank_opening_balances WHERE id = 'v28-bank-opening'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            database.query("PRAGMA integrity_check").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("ok", cursor.getString(0))
+            }
+            database.query("PRAGMA foreign_key_check").use { cursor ->
+                assertTrue("La restauración histórica no debe dejar referencias rotas.", !cursor.moveToFirst())
+            }
+            database.query("""
+                SELECT COUNT(*) FROM sqlite_master
+                WHERE type = 'table' AND name = 'cash_bank_transfers'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            GestionProDatabase.closeInstance()
+        } finally {
+            runCatching { legacy.close() }
+            GestionProDatabase.closeInstance()
+            targetContext.deleteDatabase(databaseName)
+            isolated.cleanup()
+            pin.fill('\u0000')
+        }
+    }
+}
+
+private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
+    private val root = File(base.cacheDir, "room-migration-backup-test-" + java.util.UUID.randomUUID()).apply {
+        check(mkdirs() || isDirectory)
+    }
+    private val preferences = mutableMapOf<String, SharedPreferences>()
+
+    override fun getApplicationContext(): Context = this
+    override fun getDatabasePath(name: String): File =
+        File(File(root, "databases").apply { mkdirs() }, name)
+    override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
+    override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
+    override fun getNoBackupFilesDir(): File = File(root, "no_backup").apply { mkdirs() }
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        preferences.getOrPut(name) {
+            baseContext.getSharedPreferences(root.name + "-" + name, mode)
+        }
+
+    fun cleanup() {
+        preferences.values.forEach { it.edit().clear().commit() }
+        root.deleteRecursively()
+    }
+}
