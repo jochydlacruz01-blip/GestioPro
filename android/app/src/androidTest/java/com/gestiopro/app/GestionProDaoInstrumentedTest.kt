@@ -33,6 +33,19 @@ class GestionProDaoInstrumentedTest {
     private val isolatedContexts = mutableListOf<IsolatedInstrumentedContext>()
     private val dao: GestionProDao get() = database.gestionProDao()
 
+    private suspend fun createTestBankAccount(id: String, timestamp: String = now()): String {
+        dao.createBankAccount(BankAccountEntity(
+            id = id,
+            bankName = "Banco de prueba",
+            accountName = "Cuenta $id",
+            currency = "DOP",
+            active = true,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        return id
+    }
+
     private fun isolatedTestContext(): Context =
         IsolatedInstrumentedContext(ApplicationProvider.getApplicationContext<Context>())
             .also(isolatedContexts::add)
@@ -1071,6 +1084,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun retryingSameSupplierPaymentOperationDoesNotDuplicatePaymentOrPayableBalance() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-idempotency-supplier", timestamp)
         val purchaseId = "payment-idempotency-purchase"
         dao.insertPurchase(PurchaseEntity(
             id = purchaseId, supplierId = null, subtotalCents = 10_000L, discountCents = 0L,
@@ -1080,15 +1094,15 @@ class GestionProDaoInstrumentedTest {
 
         assertTrue(dao.registerSupplierPayment(
             purchaseId, 3_000L, timestamp, "Pago de prueba",
-            externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
+            externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         assertTrue("El reintento exacto debe aceptarse sin duplicar.", dao.registerSupplierPayment(
             purchaseId, 3_000L, timestamp, "Pago de prueba",
-            externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia"
+            externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         assertTrue("La referencia con importe diferente debe rechazarse.", runCatching {
             dao.registerSupplierPayment(purchaseId, 3_100L, timestamp, "Pago de prueba",
-                externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia")
+                externalReference = "payment-idempotency-supplier-1", paymentMethod = "Transferencia", bankAccountId = bankAccountId)
         }.isFailure)
 
         val saved = dao.findPurchase(purchaseId)!!
@@ -1101,6 +1115,7 @@ class GestionProDaoInstrumentedTest {
     fun reversingSupplierInvoicePaymentAppearsAsDebitAndRestoresPayableAging() = runBlocking {
         val today = LocalDate.now()
         val timestamp = today.toString() + "T10:00:00"
+        val bankAccountId = createTestBankAccount("bank-supplier-reversal", timestamp)
         dao.insertSupplier(SupplierEntity(
             id = "supplier-reversal-statement", name = "Proveedor reversión", document = null,
             phone = "", address = "", createdAt = timestamp
@@ -1113,7 +1128,7 @@ class GestionProDaoInstrumentedTest {
         ))
         assertTrue(dao.registerSupplierPayment(
             "supplier-reversal-purchase", 3_000L, timestamp, "Pago original",
-            externalReference = "supplier-reversal-original", paymentMethod = "Transferencia"
+            externalReference = "supplier-reversal-original", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         val original = dao.supplierPaymentsForPurchase("supplier-reversal-purchase").single()
         assertTrue(dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
@@ -1166,6 +1181,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun customerAndSupplierAccountStatementsShowChronologicalDebitsAndCredits() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-statement-supplier", timestamp)
         dao.insertCustomer(CustomerEntity(
             id = "statement-customer", name = "Cliente de prueba", document = null,
             phone = "", address = "", createdAt = timestamp
@@ -1184,7 +1200,7 @@ class GestionProDaoInstrumentedTest {
             "statement-sale", 3_000L, timestamp, "Abono cliente", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment(
-            "statement-purchase", 2_000L, timestamp, "Pago proveedor", paymentMethod = "Transferencia"
+            "statement-purchase", 2_000L, timestamp, "Pago proveedor", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         val customerRows = dao.customerAccountStatement("statement-customer")
@@ -1203,6 +1219,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-opening-balances", timestamp)
         dao.insertCustomer(CustomerEntity(
             id = "opening-customer", name = "Cliente con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
@@ -1220,7 +1237,7 @@ class GestionProDaoInstrumentedTest {
         ))
         assertTrue(dao.registerCustomerOpeningBalancePayment(
             "opening-customer", 2_000L, timestamp, "Abono a deuda anterior",
-            externalReference = "opening-customer-payment-1", paymentMethod = "Transferencia"
+            externalReference = "opening-customer-payment-1", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierOpeningBalancePayment(
             "opening-supplier", 1_500L, timestamp, "Pago de deuda anterior",
@@ -1428,6 +1445,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun reversingOpeningBalancePaymentsReconcilesCashBankAndAccountLedgers() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-opening-reversals", timestamp)
         val openingDate = LocalDate.now().minusDays(1).toString()
         val endExclusive = LocalDate.now().plusDays(1).toString() + "T00:00:00"
         dao.insertCustomer(CustomerEntity(
@@ -1451,7 +1469,7 @@ class GestionProDaoInstrumentedTest {
 
         assertTrue(dao.registerCustomerOpeningBalancePayment(
             "reversal-customer", 3_000L, timestamp, "Cobro transferencia",
-            externalReference = "reversal-customer-bank", paymentMethod = "Transferencia"
+            externalReference = "reversal-customer-bank", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerCustomerOpeningBalancePayment(
             "reversal-customer", 1_000L, timestamp, "Cobro efectivo",
@@ -1508,13 +1526,14 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun bankBalanceSeparatesTransferMovementsFromCash() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-balance-separates", timestamp)
         dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
             id = "bank-opening-test", businessDate = LocalDate.now().minusDays(1).toString(),
             amountCents = 100_000L, note = "Saldo inicial de prueba", createdAt = timestamp
         ))
         dao.insertSale(sale("bank-sale", 30_000L).copy(createdAt = timestamp))
         assertTrue(dao.registerPayment(
-            "bank-sale", 25_000L, timestamp, "Cobro por transferencia", paymentMethod = "Transferencia"
+            "bank-sale", 25_000L, timestamp, "Cobro por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
         dao.insertPurchase(PurchaseEntity(
             id = "bank-purchase", supplierId = null,
@@ -1567,6 +1586,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun cashAndBankLedgersReconcileTogetherAcrossMixedMovementsAndVoids() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-cash-bank-reconcile", timestamp)
         val today = LocalDate.now()
         val start = today.toString()
         val end = today.plusDays(1).toString()
@@ -1587,7 +1607,7 @@ class GestionProDaoInstrumentedTest {
             "combined-sale", 10_000L, timestamp, "Cobro efectivo", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment(
-            "combined-sale", 15_000L, timestamp, "Cobro transferencia", paymentMethod = "Transferencia"
+            "combined-sale", 15_000L, timestamp, "Cobro transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         dao.insertPurchase(PurchaseEntity(
@@ -1886,6 +1906,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun cashSaleInitialTransferIsVisibleInBankWithoutOpeningBalance() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-initial-sale-transfer", timestamp)
         dao.createProductWithOpeningStock(product(stock = 1_000L))
 
         dao.createSaleWithInitialPayment(
@@ -1893,7 +1914,8 @@ class GestionProDaoInstrumentedTest {
             listOf(saleLine("initial-transfer-sale")),
             initialPaymentCents = 10_000L,
             paidAt = timestamp,
-            paymentMethod = "Transferencia"
+            paymentMethod = "Transferencia",
+            bankAccountId = bankAccountId
         )
 
         val savedPayment = dao.paymentHistoryForSale("initial-transfer-sale").single()
@@ -1964,12 +1986,13 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun recentActivitiesCombinesInitialSalePaymentButKeepsLaterCollectionsSeparate() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-recent-activities", timestamp)
         dao.insertSale(sale("activity-initial-payment", 10_000L).copy(createdAt = timestamp))
         assertTrue(dao.registerPayment(
             "activity-initial-payment", 6_000L, timestamp, "Pago inicial", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment(
-            "activity-initial-payment", 1_000L, timestamp, "Abono posterior", paymentMethod = "Transferencia"
+            "activity-initial-payment", 1_000L, timestamp, "Abono posterior", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         val activities = dao.recentBusinessActivities(10)
@@ -1985,6 +2008,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun periodReportDetailIncludesInitialCashPaymentInSaleCashImpact() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-period-report-detail", timestamp)
         val today = LocalDate.now()
         dao.insertSale(sale("report-initial-cash", 10_000L).copy(createdAt = timestamp))
         // SaleLineEntity.productId is a real FK: create its parent product fixture
@@ -2005,7 +2029,7 @@ class GestionProDaoInstrumentedTest {
             "report-initial-cash", 6_000L, timestamp, "Pago inicial", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment(
-            "report-initial-cash", 1_000L, timestamp, "Abono posterior", paymentMethod = "Transferencia"
+            "report-initial-cash", 1_000L, timestamp, "Abono posterior", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         val rows = dao.periodTransactionsPage(
@@ -2544,6 +2568,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-period-report-methods", timestamp)
         dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
         dao.insertPurchase(PurchaseEntity(
             id = "purchase-methods", supplierId = null, subtotalCents = 10_000L,
@@ -2551,11 +2576,11 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 10_000L, status = "open", createdAt = timestamp
         ))
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
-        assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp))
+        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
 
         val start = timestamp.substring(0, 10)
         val end = LocalDate.parse(start).plusDays(1).toString()
@@ -2617,6 +2642,7 @@ class GestionProDaoInstrumentedTest {
     fun periodClosingNetCashFlowExcludesTransfers() = runBlocking {
         val month = LocalDate.now().minusMonths(1).toString().substring(0, 7)
         val timestamp = "${month}-15T12:00:00"
+        val bankAccountId = createTestBankAccount("bank-period-closing", timestamp)
         val closedAt = LocalDate.now().atTime(12, 0).toString()
 
         dao.insertSale(sale("closing-cash-sale", 10_000L).copy(createdAt = timestamp))
@@ -2626,11 +2652,11 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 10_000L, status = "open", createdAt = timestamp
         ))
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
-        assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
+        assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia") is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp))
+        dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
 
         val closing = dao.closePeriod(month, closedAt)
 
@@ -3313,6 +3339,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun saleRefundCashImpactUsesActualRefundPaymentMethod() = runBlocking {
+        val bankAccountId = createTestBankAccount("bank-sale-refund-methods")
         dao.createProductWithOpeningStock(product(stock = 1_000L))
         dao.createSaleWithLines(sale("sale-refund-methods", 10_000L), listOf(saleLine("sale-refund-methods")))
         assertTrue(dao.registerPayment("sale-refund-methods", 10_000L, now(), "Pago completo") is PaymentValidation.Accepted)
@@ -3332,7 +3359,7 @@ class GestionProDaoInstrumentedTest {
                 "product-1", 500L, 5_000L, 2_500L, "damaged"
             ))
         )
-        dao.completeSaleRefund("return-refund-transfer", now(), "Transferencia")
+        dao.completeSaleRefund("return-refund-transfer", now(), "Transferencia", bankAccountId)
         dao.createSaleReturn(
             SaleReturnEntity(
                 id = "return-refund-cash",
@@ -4403,6 +4430,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun cashOpeningBalanceHistoryCalculatesPhysicalCashAvailable() = runBlocking {
         val date = monthStart()
+        val bankAccountId = createTestBankAccount("bank-cash-opening-history")
         dao.recordCashOpeningBalance(
             CashOpeningBalanceEntity("cash-opening-1", date, 10_000L, "Apertura inicial", now())
         )
@@ -4422,7 +4450,7 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(dao.registerPayment(
             "cash-opening-transfer-sale", 2_000L, now(), "Cobro transferencia",
-            externalReference = "cash-opening-transfer-payment", paymentMethod = "Transferencia"
+            externalReference = "cash-opening-transfer-payment", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
 
         dao.recordExpense(ExpenseEntity(
@@ -5372,6 +5400,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun reversingSalePaymentAppendsCompensatingEntryAndRestoresReceivable() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-sale-payment-reversal", timestamp)
         val customerId = "sale-payment-reversal-customer"
         dao.insertCustomer(CustomerEntity(
             id = customerId, name = "Cliente reversión factura", document = null,
@@ -5385,7 +5414,7 @@ class GestionProDaoInstrumentedTest {
         val accepted = dao.registerPayment(
             "sale-payment-reversal", 3_000L, timestamp, "Cobro transferencia",
             externalReference = "sale-payment-reversal-original",
-            paymentMethod = "Transferencia"
+            paymentMethod = "Transferencia", bankAccountId = bankAccountId
         )
         assertTrue(accepted is PaymentValidation.Accepted)
         val original = dao.paymentHistoryForSale("sale-payment-reversal").single()
@@ -6919,6 +6948,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun openingBalancePaymentsAreIdempotentAndExternalReferencesCannotBeReused() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-opening-idempotency", timestamp)
         val businessDate = timestamp.take(10)
         val customer = CustomerEntity(
             id = "idem-opening-customer", name = "Cliente idempotencia",
@@ -6969,10 +6999,10 @@ class GestionProDaoInstrumentedTest {
         }.isFailure)
 
         val supplierFirst = dao.registerSupplierOpeningBalancePayment(
-            supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+            supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia", bankAccountId
         )
         val supplierRetry = dao.registerSupplierOpeningBalancePayment(
-            supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+            supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia", bankAccountId
         )
         assertTrue(supplierFirst is PaymentValidation.Accepted)
         assertTrue(supplierRetry is PaymentValidation.Accepted)
@@ -6982,12 +7012,12 @@ class GestionProDaoInstrumentedTest {
         })
         assertTrue(runCatching {
             dao.registerSupplierOpeningBalancePayment(
-                supplier.id, 4_000L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+                supplier.id, 4_000L, timestamp, "Pago", "supplier-opening-retry", "Transferencia", bankAccountId
             )
         }.isFailure)
         assertTrue(runCatching {
             dao.registerSupplierOpeningBalancePayment(
-                otherSupplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia"
+                otherSupplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia", bankAccountId
             )
         }.isFailure)
     }
@@ -8733,6 +8763,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun serviceOnlySaleCanBeSavedWithoutCreatingInventoryLinesOrStockMovements() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-service-only-sale", timestamp)
         dao.insertService(ServiceEntity(
             id = "service-makeup",
             name = "Maquillaje",
@@ -8760,7 +8791,8 @@ class GestionProDaoInstrumentedTest {
 
         dao.createSaleWithInitialPayment(
             sale, emptyList(), 8_000L, timestamp, "Transferencia",
-            serviceLines = listOf(serviceLine)
+            serviceLines = listOf(serviceLine),
+            bankAccountId = bankAccountId
         )
 
         assertTrue(dao.saleLinesForSale(saleId).isEmpty())
@@ -8858,6 +8890,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun discountedServiceSaleSupportsStagedPaymentsAndKeepsProfitAndReceivablesConsistent() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-discounted-service-sale", timestamp)
         val serviceId = "discounted-service-ledger"
         dao.insertService(ServiceEntity(
             id = serviceId, name = "Reparación", category = "Servicios",
@@ -8902,7 +8935,7 @@ class GestionProDaoInstrumentedTest {
         val secondPayment = dao.registerPayment(
             saleId, 3_000L, timestamp, "Segundo abono",
             externalReference = "discounted-service-ledger-payment-2",
-            paymentMethod = "Transferencia"
+            paymentMethod = "Transferencia", bankAccountId = bankAccountId
         )
         assertTrue(secondPayment is PaymentValidation.Accepted)
         assertEquals(5_000L, dao.netSalePaymentsCents(saleId))
@@ -8933,6 +8966,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun mixedProductAndServiceSaleKeepsDiscountPaymentsCashInventoryAndProfitConsistent() = runBlocking {
         val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-mixed-service-sale", timestamp)
         val stockProduct = product(stock = 2_000L).copy(
             id = "mixed-smart-sale-product",
             sku = "MIXED-SMART-001",
@@ -9013,7 +9047,7 @@ class GestionProDaoInstrumentedTest {
             timestamp,
             "Segundo abono",
             externalReference = "mixed-smart-sale-transfer",
-            paymentMethod = "Transferencia"
+            paymentMethod = "Transferencia", bankAccountId = bankAccountId
         )
         assertTrue("El segundo abono debe aceptarse.", secondPayment is PaymentValidation.Accepted)
 
