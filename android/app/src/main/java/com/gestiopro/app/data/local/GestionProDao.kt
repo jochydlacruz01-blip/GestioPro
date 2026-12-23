@@ -180,6 +180,22 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankAccount(account: BankAccountEntity)
 
+    @Transaction
+    open suspend fun createBankAccount(account: BankAccountEntity) {
+        require(account.id.isNotBlank()) { "El identificador de la cuenta es obligatorio." }
+        require(account.bankName.isNotBlank() && account.accountName.isNotBlank()) {
+            "Indica el banco y el nombre de la cuenta."
+        }
+        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
+            "Las fechas de registro de la cuenta son obligatorias."
+        }
+        insertBankAccount(account.copy(
+            bankName = account.bankName.trim(),
+            accountName = account.accountName.trim()
+        ))
+    }
+
     @Query("SELECT * FROM bank_accounts WHERE active = 1 ORDER BY bankName COLLATE NOCASE, accountName COLLATE NOCASE, id")
     abstract suspend fun activeBankAccounts(): List<BankAccountEntity>
 
@@ -192,11 +208,22 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity)
 
+    @Transaction
+    open suspend fun recordBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity) {
+        require(balance.id.isNotBlank() && balance.businessDate.isNotBlank() && balance.createdAt.isNotBlank()) {
+            "Completa los datos de la apertura bancaria."
+        }
+        val account = bankAccountById(balance.bankAccountId)
+            ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+        require(account.active) { "No se puede abrir saldo en una cuenta inactiva." }
+        insertBankAccountOpeningBalance(balance.copy(note = balance.note.trim()))
+    }
+
     @Query("SELECT * FROM bank_account_opening_balances WHERE bankAccountId = :accountId ORDER BY businessDate DESC, createdAt DESC")
     abstract suspend fun bankAccountOpeningBalances(accountId: String): List<BankAccountOpeningBalanceEntity>
 
     @Transaction
-    open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity) {
+    open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity, cashCurrency: String) {
         require(transfer.direction in setOf("CASH_TO_BANK", "BANK_TO_CASH", "BANK_TO_BANK")) {
             "Tipo de transferencia bancaria no válido."
         }
@@ -233,6 +260,11 @@ abstract class GestionProDao {
         require(accounts.all { it.active }) { "No se pueden usar cuentas bancarias inactivas." }
         require(accounts.map { it.currency }.distinct().size <= 1) {
             "No se puede transferir directamente entre cuentas de monedas distintas."
+        }
+        if (transfer.direction != "BANK_TO_BANK") {
+            require(cashCurrency in setOf("DOP", "USD") && accounts.single().currency == cashCurrency) {
+                "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
+            }
         }
         insertCashBankTransfer(transfer)
     }
