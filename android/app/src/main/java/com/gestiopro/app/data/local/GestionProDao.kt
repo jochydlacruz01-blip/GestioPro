@@ -819,7 +819,7 @@ abstract class GestionProDao {
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de cobro debe ser Efectivo o Transferencia."
         }
-        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+        require(if (paymentMethod == "Transferencia") (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty()) else bankAccountId == null) {
             "Selecciona la cuenta bancaria para el abono por transferencia."
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
@@ -886,7 +886,7 @@ abstract class GestionProDao {
         require(paymentMethod in setOf("Efectivo", "Transferencia")) {
             "El método de pago debe ser Efectivo o Transferencia."
         }
-        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+        require(if (paymentMethod == "Transferencia") (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty()) else bankAccountId == null) {
             "Selecciona la cuenta bancaria para el pago por transferencia."
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
@@ -1479,7 +1479,7 @@ abstract class GestionProDao {
         }
         requireOpenPeriod(expense.occurredAt)
         if (normalized.paymentMethod == "Transferencia") {
-            require(!bankAccountId.isNullOrBlank()) {
+            require(!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty()) {
                 "Selecciona la cuenta bancaria desde la que se pagó el gasto."
             }
         } else {
@@ -3286,7 +3286,7 @@ LIMIT :limit OFFSET :offset
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
         require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
-        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+        require(if (paymentMethod == "Transferencia") (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty()) else bankAccountId == null) {
             "Selecciona la cuenta bancaria desde la que se realizará el reembolso."
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
@@ -3371,7 +3371,7 @@ LIMIT :limit OFFSET :offset
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
         require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
-        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+        require(if (paymentMethod == "Transferencia") (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty()) else bankAccountId == null) {
             "Selecciona la cuenta bancaria donde se recibirá el reembolso."
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
@@ -4217,7 +4217,7 @@ LIMIT :limit OFFSET :offset
         try {
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de pago debe ser Efectivo, Transferencia o Sin clasificar." }
         require(
-            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) !bankAccountId.isNullOrBlank()
+            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty())
             else bankAccountId == null
         ) { "Selecciona una cuenta bancaria únicamente para pagos por transferencia." }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
@@ -4300,7 +4300,7 @@ LIMIT :limit OFFSET :offset
     ): PaymentValidation {
         require(paymentMethod.trim().lowercase() in setOf("efectivo", "cash", "transferencia", "transfer", "sin clasificar")) { "El método de cobro debe ser Efectivo, Transferencia o Sin clasificar." }
         require(
-            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) !bankAccountId.isNullOrBlank()
+            if (paymentMethod.trim().lowercase() in setOf("transferencia", "transfer")) (!bankAccountId.isNullOrBlank() || activeBankAccounts().isEmpty())
             else bankAccountId == null
         ) { "Selecciona una cuenta bancaria únicamente para cobros por transferencia." }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
