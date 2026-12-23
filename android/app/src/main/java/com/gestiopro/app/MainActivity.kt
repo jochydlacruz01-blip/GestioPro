@@ -8267,7 +8267,7 @@ private fun BankAccountsLedgerSettings(
                 )
             }
             Text(
-                "Este saldo considera las aperturas y transferencias internas asignadas a cada cuenta. Los cobros, pagos y reembolsos aún no se distribuyen por cuenta; se mantienen sin asignar hasta completar esa integración.",
+                "Este saldo incluye aperturas, depósitos, retiros, transferencias internas y movimientos vinculados de cobros, pagos, gastos y reembolsos. Los movimientos históricos que no tenían una cuenta identificada permanecen sin asignar.",
                 color = Muted,
                 fontSize = 11.sp,
                 lineHeight = 16.sp
