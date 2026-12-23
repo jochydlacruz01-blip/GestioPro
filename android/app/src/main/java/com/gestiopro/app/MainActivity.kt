@@ -3542,7 +3542,7 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard(
-                                "Banco disponible al ${reportEndDate}",
+                                "Banco global (incluye saldo sin asignar) al ${reportEndDate}",
                                 bankBalanceSnapshot?.let { snapshot ->
                                     if (snapshot.openingConfigured)
                                         "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
@@ -8270,10 +8270,10 @@ private fun BankOpeningBalanceEditor(
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollapsibleEditorCard("Saldo inicial de banco", "Registra el saldo existente al comenzar. Las transferencias seguirán reflejándose automáticamente en el balance.", formExpanded, { formExpanded = it }) {
+        CollapsibleEditorCard("Saldo global de banco sin asignar", "Conserva el saldo bancario histórico que todavía no pertenece a una cuenta concreta. Para aperturas individuales, registra el saldo dentro de cada cuenta bancaria.", formExpanded, { formExpanded = it }) {
             Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
             Field(
-                "Saldo bancario al abrir (${BusinessCurrency.symbol()})",
+                "Saldo global sin asignar (${BusinessCurrency.symbol()})",
                 amount,
                 { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                 KeyboardType.Decimal
@@ -8303,7 +8303,7 @@ private fun BankOpeningBalanceEditor(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Navy)
-            ) { Text(if (busy) "Guardando…" else "Registrar apertura de banco", fontWeight = FontWeight.Bold) }
+            ) { Text(if (busy) "Guardando…" else "Registrar saldo global sin asignar", fontWeight = FontWeight.Bold) }
         }
         if (history.isNotEmpty()) {
             Row(
