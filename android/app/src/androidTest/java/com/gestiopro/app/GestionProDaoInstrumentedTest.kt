@@ -1742,34 +1742,55 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun productionCreatedProductEditedPriceIsUsedBySaleAndIncludedInCashDrawer() = runBlocking {
+    fun recipeCreatedProductEditedPriceIsUsedBySaleAndIncludedInCashDrawer() = runBlocking {
         val timestamp = now()
+        val ingredient = product(5_000L).copy(
+            id = "recipe-edited-price-ingredient",
+            sku = "RECIPE-EDITED-PRICE-ING",
+            name = "Ingrediente para prueba de caja",
+            costCents = 1_500L,
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+
         val created = product(0L).copy(
-            id = "production-edited-price-product",
-            sku = "PRODUCTION-EDITED-PRICE",
-            name = "Producto de producción con precio editado",
+            id = "recipe-edited-price-product",
+            sku = "RECIPE-EDITED-PRICE",
+            name = "Producto de receta con precio editado",
             costCents = 0L,
             priceCents = 5_500L,
             stockMilliUnits = 0L,
             updatedAt = timestamp
         )
         val batch = ProductionBatchEntity(
-            id = "production-edited-price-batch",
-            operationId = "production-edited-price-operation",
+            id = "recipe-edited-price-batch",
+            operationId = "recipe-edited-price-operation",
             productId = created.id,
             quantityMilliUnits = 3_000L,
-            totalCostCents = 9_000L,
+            totalCostCents = 0L,
             unitCostCents = 0L,
-            mode = "quick",
-            notes = "Regresión de precio después de producción",
+            additionalCostCents = 600L,
+            mode = "recipe",
+            notes = "Regresión de precio después de producción por receta",
             createdAt = timestamp
         )
+        val consumptions = listOf(
+            ProductionConsumptionEntity(
+                id = "recipe-edited-price-consumption",
+                batchId = batch.id,
+                productId = ingredient.id,
+                quantityMilliUnits = 2_000L,
+                unitCostCents = 0L,
+                totalCostCents = 0L
+            )
+        )
 
-        dao.registerProductionBatch(batch, emptyList(), created)
+        dao.registerProductionBatch(batch, consumptions, created)
         val produced = dao.findProduct(created.id)!!
-        assertEquals(3_000L, produced.costCents)
+        assertEquals(1_200L, produced.costCents)
         assertEquals(3_000L, produced.stockMilliUnits)
         assertEquals(5_500L, produced.priceCents)
+        assertEquals(3_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
 
         assertEquals(1, dao.updateProductDetails(
             productId = produced.id,
@@ -1777,17 +1798,17 @@ class GestionProDaoInstrumentedTest {
             name = produced.name,
             description = produced.description,
             costCents = produced.costCents,
-            priceCents = 6_000L,
+            priceCents = 2_500L,
             leadTimeDays = produced.leadTimeDays,
             safetyStockDays = produced.safetyStockDays,
             updatedAt = timestamp
         ))
 
         val updated = dao.findProduct(created.id)!!
-        assertEquals(6_000L, updated.priceCents)
-        assertEquals(3_000L, updated.costCents)
+        assertEquals(2_500L, updated.priceCents)
+        assertEquals(1_200L, updated.costCents)
 
-        val saleId = "production-edited-price-cash-sale"
+        val saleId = "recipe-edited-price-cash-sale"
         val sale = sale(saleId, updated.priceCents).copy(createdAt = timestamp)
         val line = saleLine(saleId).copy(
             productId = updated.id,
@@ -1812,15 +1833,15 @@ class GestionProDaoInstrumentedTest {
         val report = dao.periodReport(date + "T00:00:00", end)
         val finalProduct = dao.findProduct(created.id)!!
 
-        assertEquals(6_000L, savedSale.totalCents)
-        assertEquals(6_000L, savedLine.unitPriceCents)
-        assertEquals(3_000L, savedLine.unitCostCents)
-        assertEquals(6_000L, savedPayment.amountCents)
+        assertEquals(2_500L, savedSale.totalCents)
+        assertEquals(2_500L, savedLine.unitPriceCents)
+        assertEquals(1_200L, savedLine.unitCostCents)
+        assertEquals(2_500L, savedPayment.amountCents)
         assertEquals("Efectivo", savedPayment.paymentMethod)
-        assertEquals(6_000L, report.cashCollectionsCents)
-        assertEquals(6_000L, report.cashAvailableCents)
+        assertEquals(2_500L, report.cashCollectionsCents)
+        assertEquals(2_500L, report.cashAvailableCents)
         assertEquals(2_000L, finalProduct.stockMilliUnits)
-        assertEquals(6_000L, finalProduct.priceCents)
+        assertEquals(2_500L, finalProduct.priceCents)
     }
 
     @Test
