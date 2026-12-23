@@ -7964,7 +7964,7 @@ private fun BankAccountsLedgerSettings(
             balances.forEach { balance ->
                 val formatted = BigDecimal.valueOf(balance.availableCents, 2).toPlainString()
                 PanelCard(
-                    "${balance.bankName} · ${balance.accountName}",
+                    "${balance.bankName} · ${balance.accountName}" + if (balance.active) "" else " · Inactiva",
                     "Saldo vinculado: ${balance.currency} $formatted" +
                         (balance.openingBusinessDate?.let { "\nApertura: $it" } ?: "\nSin saldo inicial propio")
                 )
