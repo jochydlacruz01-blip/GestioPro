@@ -3273,7 +3273,9 @@ LIMIT :limit OFFSET :offset
     abstract suspend fun markSaleRefundCompleted(returnId: String, completedAt: String, paymentMethod: String): Int
 
     @Transaction
-    open suspend fun completeSaleRefund(returnId: String, completedAt: String, paymentMethod: String) {
+    open suspend fun completeSaleRefund(
+        returnId: String, completedAt: String, paymentMethod: String, bankAccountId: String? = null
+    ) {
         val refund = saleReturnById(returnId) ?: throw IllegalArgumentException("La devolución de venta no existe.")
         require(refund.settlement == "refund") { "La devolución no genera un reembolso." }
         if (refund.refundStatus == "completed") {
@@ -3284,11 +3286,24 @@ LIMIT :limit OFFSET :offset
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
         require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria desde la que se realizará el reembolso."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso de la venta."
         }
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "sale-refund:" + returnId, bankAccountId = bankAccountId,
+                movementType = "SALE_REFUND", referenceType = "SALE_REFUND",
+                referenceId = returnId, amountCents = -refund.amountCents,
+                occurredAt = completedAt, createdAt = completedAt
+            )
+        )
     }
 
     @Query("SELECT * FROM sale_return_lines WHERE returnId = :returnId ORDER BY id")
@@ -3343,7 +3358,9 @@ LIMIT :limit OFFSET :offset
     abstract suspend fun markPurchaseRefundCompleted(returnId: String, completedAt: String, paymentMethod: String): Int
 
     @Transaction
-    open suspend fun completePurchaseRefund(returnId: String, completedAt: String, paymentMethod: String) {
+    open suspend fun completePurchaseRefund(
+        returnId: String, completedAt: String, paymentMethod: String, bankAccountId: String? = null
+    ) {
         val refund = purchaseReturnById(returnId) ?: throw IllegalArgumentException("La devolución al proveedor no existe.")
         require(refund.settlement == "refund") { "La devolución no genera un reembolso." }
         if (refund.refundStatus == "completed") {
@@ -3354,11 +3371,24 @@ LIMIT :limit OFFSET :offset
         }
         require(refund.refundStatus == "pending") { "El estado del reembolso no es válido." }
         require(paymentMethod in setOf("Efectivo", "Transferencia")) { "Selecciona un método válido para el reembolso." }
+        require(if (paymentMethod == "Transferencia") !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+            "Selecciona la cuenta bancaria donde se recibirá el reembolso."
+        }
+        val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
+        require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso del proveedor."
         }
+        if (bankAccountId != null) recordBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "purchase-refund:" + returnId, bankAccountId = bankAccountId,
+                movementType = "PURCHASE_REFUND", referenceType = "PURCHASE_REFUND",
+                referenceId = returnId, amountCents = refund.amountCents,
+                occurredAt = completedAt, createdAt = completedAt
+            )
+        )
     }
 
     @Query("SELECT * FROM purchase_return_lines WHERE returnId = :returnId ORDER BY id")
