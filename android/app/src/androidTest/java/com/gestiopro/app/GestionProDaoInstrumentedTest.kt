@@ -4351,7 +4351,7 @@ class GestionProDaoInstrumentedTest {
         val firstPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 0)
         val secondPage = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 2, 2)
         val operations = firstPage + secondPage
-        assertEquals(3, operations.size)
+        assertEquals(4, operations.size)
         assertTrue(operations.any { it.operationType == "Compra" })
         assertTrue(operations.any { it.operationType == "Pago a proveedor" })
         assertTrue(operations.any { it.operationType == "Devolución a proveedor" })
