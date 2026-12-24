@@ -787,6 +787,47 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun cashBankTransferReversalRejectsMissingReferencedAccountsForSingleAccountDirections() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0).toString()
+            val later = LocalDateTime.now().plusSeconds(2).withNano(0).toString()
+
+            // Simulate legacy rows whose account IDs are populated but no longer resolve.
+            val missingDestination = transfer(
+                "CASH_TO_BANK", now, destination = "deleted-bank-account"
+            )
+            dao.insertCashBankTransfer(missingDestination)
+            assertTrue("No debe revertirse un depósito si su cuenta bancaria ya no existe.", runCatching {
+                dao.reverseCashBankTransfer(
+                    missingDestination.id, UUID.randomUUID().toString(), later, "Cuenta inexistente"
+                )
+            }.isFailure)
+
+            val missingSource = transfer(
+                "BANK_TO_CASH", now, source = "deleted-bank-account"
+            )
+            dao.insertCashBankTransfer(missingSource)
+            assertTrue("No debe revertirse un retiro si su cuenta bancaria ya no existe.", runCatching {
+                dao.reverseCashBankTransfer(
+                    missingSource.id, UUID.randomUUID().toString(), later, "Cuenta inexistente"
+                )
+            }.isFailure)
+
+            assertEquals(2, dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59").size)
+            assertEquals(null, dao.cashBankTransferReversal(missingDestination.id))
+            assertEquals(null, dao.cashBankTransferReversal(missingSource.id))
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
