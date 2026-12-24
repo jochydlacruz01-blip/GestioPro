@@ -38,6 +38,7 @@ class BusinessCurrencyTest {
             assertTrue(dollars.matches(Regex(".*\\d[.,]\\d{2}$")))
         } finally {
             BusinessCurrency.code = "DOP"
+            Locale.setDefault(originalLocale)
         }
     }
     @Test
@@ -52,6 +53,7 @@ class BusinessCurrencyTest {
             assertEquals(Long.MAX_VALUE.toString(), formatted.filter { it.isDigit() })
         } finally {
             BusinessCurrency.code = "DOP"
+            Locale.setDefault(originalLocale)
         }
     }
 
