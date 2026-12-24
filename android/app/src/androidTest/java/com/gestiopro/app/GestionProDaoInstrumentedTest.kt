@@ -9579,58 +9579,6 @@ class GestionProDaoInstrumentedTest {
         assertEquals("Nota corregida", dao.appointmentById(id)?.notes)
     }
 
-}
-
-/**
- * Persistent database/backup tests must never touch the installed app's real
- * database, preferences, cache, or product photos. Every test gets a private
- * directory and namespaced preferences, even when the instrumentation runs on
- * a user's physical device.
- */
-internal class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
-    private val root = java.io.File(base.cacheDir, "gestiopro-instrumented-${java.util.UUID.randomUUID()}").apply {
-        check(mkdirs() || isDirectory)
-    }
-    private val isolatedPreferences = mutableMapOf<String, SharedPreferences>()
-
-    override fun getApplicationContext(): Context = this
-
-    override fun getDatabasePath(name: String): java.io.File =
-        java.io.File(java.io.File(root, "databases").apply { mkdirs() }, name)
-
-    override fun getFilesDir(): java.io.File =
-        java.io.File(root, "files").apply { mkdirs() }
-
-    override fun getCacheDir(): java.io.File =
-        java.io.File(root, "cache").apply { mkdirs() }
-
-    override fun getNoBackupFilesDir(): java.io.File =
-        java.io.File(root, "no_backup").apply { mkdirs() }
-
-    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-        isolatedPreferences.getOrPut(name) {
-            baseContext.getSharedPreferences("${root.name}-$name", mode)
-        }
-
-    override fun deleteDatabase(name: String): Boolean {
-        val file = getDatabasePath(name)
-        return listOf(file, java.io.File(file.path + "-wal"), java.io.File(file.path + "-shm"))
-            .all { !it.exists() || it.delete() }
-    }
-
-    fun cleanup() {
-        isolatedPreferences.values.forEach { it.edit().clear().commit() }
-        root.deleteRecursively()
-    }
-
-
-
-
-
-
-
-
-
     @Test
     fun serviceCatalogAppointmentsAndChargesLockBusinessCurrency() = runBlocking {
         assertEquals(0, dao.financialOperationCount())
@@ -9696,6 +9644,59 @@ internal class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base)
         ))
         assertEquals("Los pagos de servicios deben permanecer dentro del bloqueo monetario.", 4, dao.financialOperationCount())
     }
+
+
+
+}
+
+/**
+ * Persistent database/backup tests must never touch the installed app's real
+ * database, preferences, cache, or product photos. Every test gets a private
+ * directory and namespaced preferences, even when the instrumentation runs on
+ * a user's physical device.
+ */
+internal class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base) {
+    private val root = java.io.File(base.cacheDir, "gestiopro-instrumented-${java.util.UUID.randomUUID()}").apply {
+        check(mkdirs() || isDirectory)
+    }
+    private val isolatedPreferences = mutableMapOf<String, SharedPreferences>()
+
+    override fun getApplicationContext(): Context = this
+
+    override fun getDatabasePath(name: String): java.io.File =
+        java.io.File(java.io.File(root, "databases").apply { mkdirs() }, name)
+
+    override fun getFilesDir(): java.io.File =
+        java.io.File(root, "files").apply { mkdirs() }
+
+    override fun getCacheDir(): java.io.File =
+        java.io.File(root, "cache").apply { mkdirs() }
+
+    override fun getNoBackupFilesDir(): java.io.File =
+        java.io.File(root, "no_backup").apply { mkdirs() }
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        isolatedPreferences.getOrPut(name) {
+            baseContext.getSharedPreferences("${root.name}-$name", mode)
+        }
+
+    override fun deleteDatabase(name: String): Boolean {
+        val file = getDatabasePath(name)
+        return listOf(file, java.io.File(file.path + "-wal"), java.io.File(file.path + "-shm"))
+            .all { !it.exists() || it.delete() }
+    }
+
+    fun cleanup() {
+        isolatedPreferences.values.forEach { it.edit().clear().commit() }
+        root.deleteRecursively()
+    }
+
+
+
+
+
+
+
 
 
 }
