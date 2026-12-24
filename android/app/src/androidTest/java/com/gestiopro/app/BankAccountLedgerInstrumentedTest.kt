@@ -652,7 +652,10 @@ class BankAccountLedgerInstrumentedTest {
             val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
             val report = dao.periodReport(monthStart, nextMonthStart)
             assertEquals(0L, report.cashAvailableCents)
-            assertEquals(0L, report.netCashFlowCents)
+            assertEquals(0L, com.gestiopro.app.domain.calculateNetCashFlowCents(
+                report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
+                report.cashExpensesCents, report.cashSupplierRefundsCents
+            ))
             assertEquals(0L, dao.periodProfit(monthStart, nextMonthStart).grossProfitCents)
             assertNotNull(dao.cashBankTransferById(deposit.id))
         } finally {
