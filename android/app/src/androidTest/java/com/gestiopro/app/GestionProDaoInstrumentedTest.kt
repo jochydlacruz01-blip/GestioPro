@@ -6688,7 +6688,16 @@ class GestionProDaoInstrumentedTest {
             dao.registerProductionBatch(batch, emptyList(), created.copy(priceCents = 5_501L))
         }
         assertTrue("Un reintento no puede alterar el precio del producto creado.", changedPriceRetry.isFailure)
+        val changedDescriptionRetry = runCatching {
+            dao.registerProductionBatch(batch, emptyList(), created.copy(description = "Descripción alterada"))
+        }
+        assertTrue("Un reintento no puede alterar la descripción del producto creado.", changedDescriptionRetry.isFailure)
+        val changedLeadTimeRetry = runCatching {
+            dao.registerProductionBatch(batch, emptyList(), created.copy(leadTimeDays = created.leadTimeDays + 1))
+        }
+        assertTrue("Un reintento no puede alterar el plazo de entrega del producto creado.", changedLeadTimeRetry.isFailure)
         assertEquals(5_500L, dao.findProduct(created.id)!!.priceCents)
+        assertEquals("El retry no debe modificar los metadatos originales.", created.description, dao.findProduct(created.id)!!.description)
     }
 
     @Test
