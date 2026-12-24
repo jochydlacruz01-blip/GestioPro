@@ -645,6 +645,15 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
             assertEquals(6, dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59").size)
+
+            // Internal transfers and their reversals must remain neutral in profit
+            // and operating cash flow while restoring the cash/bank balances.
+            val monthStart = LocalDate.now().withDayOfMonth(1).toString()
+            val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+            val report = dao.periodReport(monthStart, nextMonthStart)
+            assertEquals(0L, report.cashAvailableCents)
+            assertEquals(0L, report.netCashFlowCents)
+            assertEquals(0L, dao.periodProfit(monthStart, nextMonthStart).grossProfitCents)
             assertNotNull(dao.cashBankTransferById(deposit.id))
         } finally {
             database.close()
