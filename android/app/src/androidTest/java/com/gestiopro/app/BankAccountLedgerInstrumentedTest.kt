@@ -690,6 +690,29 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(accountB.id, bankReversal.sourceBankAccountId)
             assertEquals(accountA.id, bankReversal.destinationBankAccountId)
 
+            // DAO-level defense: malformed legacy rows must not reverse across
+            // currencies or send funds back to the same bank account.
+            val foreignAccount = account("Banco extranjero", "Cuenta USD", "USD", now)
+            dao.createBankAccount(foreignAccount)
+            val mixedCurrencyTransfer = transfer(
+                "BANK_TO_BANK", now, source = accountA.id, destination = foreignAccount.id
+            )
+            dao.insertCashBankTransfer(mixedCurrencyTransfer)
+            assertTrue(runCatching {
+                dao.reverseCashBankTransfer(
+                    mixedCurrencyTransfer.id, UUID.randomUUID().toString(), later, "Monedas distintas"
+                )
+            }.isFailure)
+            val sameAccountTransfer = transfer(
+                "BANK_TO_BANK", now, source = accountA.id, destination = accountA.id
+            )
+            dao.insertCashBankTransfer(sameAccountTransfer)
+            assertTrue(runCatching {
+                dao.reverseCashBankTransfer(
+                    sameAccountTransfer.id, UUID.randomUUID().toString(), later, "Misma cuenta"
+                )
+            }.isFailure)
+
             val balances = dao.bankAccountBalancesAt(LocalDateTime.now().plusDays(1).toString())
             assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
