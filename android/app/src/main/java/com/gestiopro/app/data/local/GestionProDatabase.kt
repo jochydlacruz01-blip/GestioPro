@@ -929,7 +929,22 @@ abstract class GestionProDatabase : RoomDatabase() {
         /** Adds a traceable, one-time reversal link to internal cash/bank transfers. */
         internal val MIGRATION_40_41 = object : Migration(40, 41) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN reversalOfTransferId TEXT")
+                // Historical encrypted backups may already contain the column while
+                // their user_version still reports 40. Keep restoration idempotent.
+                val hasReversalColumn = db.query("PRAGMA table_info(`cash_bank_transfers`)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "reversalOfTransferId") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!hasReversalColumn) {
+                    db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN reversalOfTransferId TEXT")
+                }
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cash_bank_transfers_reversalOfTransferId ON cash_bank_transfers(reversalOfTransferId)")
             }
         }
