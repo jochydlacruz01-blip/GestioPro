@@ -38,14 +38,14 @@ class BankAccountLedgerInstrumentedTest {
             createdAt = now,
             destinationBankAccountId = account.id
         )
-        assertTrue(canReverseCashBankTransfer(deposit, knownAccounts))
+        assertTrue(canReverseCashBankTransfer(deposit, setOf(account.id)))
         assertTrue(!canReverseCashBankTransfer(
             deposit.copy(destinationBankAccountId = "missing-account"),
-            knownAccounts
+            setOf(account.id)
         ))
         assertTrue(!canReverseCashBankTransfer(
             deposit.copy(destinationBankAccountId = null),
-            knownAccounts
+            setOf(account.id)
         ))
 
         val withdrawal = deposit.copy(
@@ -54,10 +54,10 @@ class BankAccountLedgerInstrumentedTest {
             sourceBankAccountId = account.id,
             destinationBankAccountId = null
         )
-        assertTrue(canReverseCashBankTransfer(withdrawal, knownAccounts))
+        assertTrue(canReverseCashBankTransfer(withdrawal, setOf(account.id)))
         assertTrue(!canReverseCashBankTransfer(
             withdrawal.copy(sourceBankAccountId = "missing-account"),
-            knownAccounts
+            setOf(account.id)
         ))
 
         val betweenBanks = deposit.copy(
@@ -66,10 +66,10 @@ class BankAccountLedgerInstrumentedTest {
             sourceBankAccountId = account.id,
             destinationBankAccountId = "missing-account"
         )
-        assertTrue(!canReverseCashBankTransfer(betweenBanks, knownAccounts))
+        assertTrue(!canReverseCashBankTransfer(betweenBanks, setOf(account.id)))
         assertTrue(!canReverseCashBankTransfer(
             betweenBanks.copy(destinationBankAccountId = account.id),
-            knownAccounts
+            setOf(account.id)
         ))
     }
 
