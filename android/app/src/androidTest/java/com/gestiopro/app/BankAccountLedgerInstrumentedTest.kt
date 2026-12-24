@@ -773,9 +773,24 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals("BANK_TO_CASH", depositReversal.direction)
             assertEquals(accountA.id, depositReversal.sourceBankAccountId)
             assertEquals(deposit.id, depositReversal.reversalOfTransferId)
-            assertTrue(runCatching {
+            val retriedDepositReversal = dao.reverseCashBankTransfer(
+                deposit.id, UUID.randomUUID().toString(), later.plusSeconds(5), "Depósito duplicado"
+            )
+            assertEquals("Un retry idéntico debe devolver la reversión ya confirmada.", depositReversal, retriedDepositReversal)
+            assertTrue("Un retry con otro motivo no debe reutilizar la reversión existente.", runCatching {
                 dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Segundo intento")
             }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE cash_bank_transfers SET amountCents = amountCents + 1 WHERE id = ?",
+                arrayOf(depositReversal.id)
+            )
+            assertTrue("Un retry debe rechazar una reversión existente con importe alterado.", runCatching {
+                dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Depósito duplicado")
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE cash_bank_transfers SET amountCents = amountCents - 1 WHERE id = ?",
+                arrayOf(depositReversal.id)
+            )
             val originalPeriodPair = dao.cashBankTransferPairsBetween(now, LocalDateTime.parse(later).plusSeconds(1).toString())
             assertTrue("El período del original debe incluir también su reversión posterior.", originalPeriodPair.any { it.id == deposit.id } &&
                 originalPeriodPair.any { it.id == depositReversal.id })
