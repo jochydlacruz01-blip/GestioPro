@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -156,6 +157,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Retain authentication only across configuration changes. A process restart starts locked.
             val unlocked = remember { mutableStateOf(retainedUnlocked) }
+            var showBrandSplash by rememberSaveable { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(1500)
+                showBrandSplash = false
+            }
             val deviceSecure = remember { mutableStateOf(keyguard.isDeviceSecure) }
             val deviceAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                 authenticationInProgress = false
@@ -192,7 +198,7 @@ catch (failure: Exception) {
                     databaseLoadError = null
                 }
             }
-            if (!deviceSecure.value) {
+            if (showBrandSplash) {\n                PrimordiaSynLaunchSplash()\n            } else if (!deviceSecure.value) {
                 DeviceSecuritySetupScreen {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
@@ -275,6 +281,44 @@ catch (failure: Exception) {
         // This preserves the current screen and form state during ordinary app switching.
     }
 
+}
+
+
+@Composable
+private fun PrimordiaSynLaunchSplash() {
+    Column(
+        modifier = Modifier.fillMaxSize().background(Navy).padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.primordiasyn_neural_tree),
+            contentDescription = "Símbolo de PrimordiaSyn",
+            modifier = Modifier.size(224.dp),
+            contentScale = ContentScale.Fit
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "PrimordiaSyn",
+            color = Color.White,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.1.sp,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(9.dp))
+        Box(Modifier.width(76.dp).height(3.dp).background(Blue, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "GESTIÓN INTELIGENTE  •  SIN LÍMITES",
+            color = Color(0xFFC5DDF2),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.1.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1
+        )
+    }
 }
 
 private data class DashboardLoad(
