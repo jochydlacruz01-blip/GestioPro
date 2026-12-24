@@ -527,6 +527,22 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(accountA.id, reversal?.bankAccountId)
             assertEquals(-30000L, reversal?.amountCents)
             assertEquals(originalMovement?.id, reversal?.reversalOfMovementId)
+
+            // A repeated business reversal must not silently accept a damaged
+            // compensating bank-ledger row.
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents + 1 WHERE id = ?",
+                arrayOf(reversal!!.id)
+            )
+            assertTrue("El retry debe rechazar una reversión bancaria alterada.", runCatching {
+                dao.reverseServicePayment(payment.id, now, "Reversión de prueba")
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
+                arrayOf(reversal.id)
+            )
+            assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
+
             val balances = dao.bankAccountBalancesAt(
                 LocalDateTime.now().toLocalDate().plusDays(1).toString()
             )
