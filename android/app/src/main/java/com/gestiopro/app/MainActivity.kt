@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -156,6 +157,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Retain authentication only across configuration changes. A process restart starts locked.
             val unlocked = remember { mutableStateOf(retainedUnlocked) }
+            var showBrandSplash by rememberSaveable { mutableStateOf(true) }
+            LaunchedEffect(Unit) {
+                delay(1500)
+                showBrandSplash = false
+            }
             val deviceSecure = remember { mutableStateOf(keyguard.isDeviceSecure) }
             val deviceAuthLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
                 authenticationInProgress = false
@@ -192,7 +198,9 @@ catch (failure: Exception) {
                     databaseLoadError = null
                 }
             }
-            if (!deviceSecure.value) {
+            if (showBrandSplash) {
+                PrimordiaSynLaunchSplash()
+            } else if (!deviceSecure.value) {
                 DeviceSecuritySetupScreen {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
@@ -275,6 +283,24 @@ catch (failure: Exception) {
         // This preserves the current screen and form state during ordinary app switching.
     }
 
+}
+
+
+@Composable
+private fun PrimordiaSynLaunchSplash() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Navy),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(R.drawable.primordiasyn_neural_tree),
+            contentDescription = "PrimordiaSyn: árbol luminoso, nombre comercial y lema",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
+        )
+    }
 }
 
 private data class DashboardLoad(
@@ -1264,7 +1290,7 @@ catch (error: Exception) {
                     Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                item { Header(businessProfile.ownerName, businessProfile.businessName) }
+                item { Header(businessProfile) }
                 if (message != null) item { Text(message!!, color = Green, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 if (failure != null) item { Text("Error: " + failure, color = Red, modifier = Modifier.fillMaxWidth(), maxLines = 5, softWrap = true, overflow = TextOverflow.Ellipsis) }
                 when (section) {
@@ -9705,10 +9731,12 @@ private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, on
 }
 
 @Composable
-private fun Header(ownerName: String, businessName: String) {
+private fun Header(profile: BusinessProfile) {
     val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
-    val welcomeName = ownerName.trim().ifBlank { businessName.trim().ifBlank { "tu negocio" } }
     val compactHeader = LocalConfiguration.current.screenWidthDp < 420
+    val businessName = profile.businessName.trim().ifBlank { "Mi negocio" }
+    val contactDetails = listOf(profile.address.trim(), profile.phone.trim().takeIf { it.isNotBlank() }?.let { "Tel. $it" })
+        .filterNotNull().filter { it.isNotBlank() }
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
         shape = RoundedCornerShape(25.dp),
@@ -9733,30 +9761,26 @@ private fun Header(ownerName: String, businessName: String) {
                 Box(Modifier.size(if (compactHeader) 8.dp else 10.dp).background(Green, RoundedCornerShape(50)))
             }
             HorizontalDivider(color = Blue.copy(alpha = 0.32f))
-            if (compactHeader) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
-                        Text(welcomeName, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 9.sp, letterSpacing = 0.7.sp)
-                    }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    businessName,
+                    color = Color.White,
+                    fontSize = if (compactHeader) 20.sp else 25.sp,
+                    lineHeight = if (compactHeader) 24.sp else 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                contactDetails.forEach { detail ->
+                    Text(detail, color = Color(0xFFD0E4F7), fontSize = if (compactHeader) 11.sp else 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Bienvenido", color = Color(0xFFC2D5EE), fontSize = 12.sp)
-                        Text(welcomeName, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (businessName.isNotBlank() && !businessName.trim().equals(welcomeName.trim(), ignoreCase = true)) Text(businessName.trim(), color = Blue, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("INFORMACIÓN LOCAL", color = Blue.copy(alpha = 0.88f), fontSize = 9.sp, letterSpacing = 1.sp)
-                    }
+                if (profile.showOwnerNameInHeader && profile.ownerName.isNotBlank()) {
+                    Text("Propietario: ${profile.ownerName.trim()}", color = Blue.copy(alpha = 0.92f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("INFORMACIÓN DEL NEGOCIO", color = Blue.copy(alpha = 0.9f), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                Text(today, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -36,6 +36,7 @@ import org.json.JSONObject
 data class BusinessProfile(
     val businessName: String = "",
     val ownerName: String = "",
+    val showOwnerNameInHeader: Boolean = false,
     val phone: String = "",
     val whatsapp: String = "",
     val address: String = "",
@@ -53,6 +54,7 @@ data class BusinessProfile(
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
             .putString("businessName", businessName.trim())
             .putString("ownerName", ownerName.trim())
+            .putBoolean("showOwnerNameInHeader", showOwnerNameInHeader)
             .putString("phone", phone.trim())
             .putString("whatsapp", whatsapp.trim())
             .putString("address", address.trim())
@@ -77,6 +79,7 @@ data class BusinessProfile(
             return JSONObject()
                 .put("businessName", profile.businessName)
                 .put("ownerName", profile.ownerName)
+                .put("showOwnerNameInHeader", profile.showOwnerNameInHeader)
                 .put("phone", profile.phone)
                 .put("whatsapp", profile.whatsapp)
                 .put("address", profile.address)
@@ -96,6 +99,7 @@ data class BusinessProfile(
             val profile = BusinessProfile(
                 businessName = json.optString("businessName"),
                 ownerName = json.optString("ownerName"),
+                showOwnerNameInHeader = json.optBoolean("showOwnerNameInHeader", false),
                 phone = json.optString("phone"),
                 whatsapp = json.optString("whatsapp"),
                 address = json.optString("address"),
@@ -125,6 +129,7 @@ data class BusinessProfile(
             return BusinessProfile(
                 businessName = preferences.getString("businessName", "").orEmpty(),
                 ownerName = preferences.getString("ownerName", "").orEmpty(),
+                showOwnerNameInHeader = preferences.getBoolean("showOwnerNameInHeader", false),
                 phone = preferences.getString("phone", "").orEmpty(),
                 whatsapp = preferences.getString("whatsapp", "").orEmpty(),
                 address = preferences.getString("address", "").orEmpty(),
@@ -143,6 +148,7 @@ data class BusinessProfile(
 fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boolean = true, onSave: (BusinessProfile) -> Unit) {
     var businessName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.businessName) }
     var ownerName by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.ownerName) }
+    var showOwnerNameInHeader by remember(profile.showOwnerNameInHeader) { mutableStateOf(profile.showOwnerNameInHeader) }
     var phone by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.phone) }
     var whatsapp by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.whatsapp) }
     var address by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.address) }
@@ -193,6 +199,20 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
         )
         OutlinedTextField(
             ownerName, { ownerName = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Propietario (opcional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF0A1730), RoundedCornerShape(13.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Mostrar propietario en la tarjeta", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Text("Opcional. El nombre comercial seguirá siendo el principal.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
+            }
+            androidx.compose.material3.Switch(
+                checked = showOwnerNameInHeader,
+                onCheckedChange = { showOwnerNameInHeader = it }
+            )
+        }
         OutlinedTextField(
             phone, { phone = it; saveError = null; saveSuccess = null }, shape = RoundedCornerShape(14.dp), colors = profileFieldColors, label = { Text("Teléfono") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(
@@ -264,7 +284,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 return@Button
             }
             try {
-                onSave(profile.copy(businessName = businessName.trim(), ownerName = ownerName.trim(), phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = taxId.trim(), currencyCode = currencyCode))
+                onSave(profile.copy(businessName = businessName.trim(), ownerName = ownerName.trim(), showOwnerNameInHeader = showOwnerNameInHeader, phone = phone.trim(), whatsapp = whatsapp.trim(), address = address.trim(), email = email.trim(), taxId = taxId.trim(), currencyCode = currencyCode))
                 validationError = null
                 saveError = null
                 saveSuccess = "✓ Datos del negocio guardados correctamente."
