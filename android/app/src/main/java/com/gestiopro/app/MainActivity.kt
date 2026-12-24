@@ -7031,7 +7031,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         }
                                     }
                                 }
-                                if (availableBankAccounts.none { it.active }) Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+                                if (availableBankAccounts.none { it.active }) Text("Registra primero una cuenta bancaria activa en Centro de Control.", color = Gold, fontSize = 12.sp)
                             } else selectedBankAccountId = ""
                             val creditDueDateError = if (creditMode && !occasionalSale) {
                                 when {
@@ -7752,7 +7752,7 @@ private fun SupplierPaymentEditor(purchases: List<PurchaseEntity>, suppliers: Li
                 }
             }
             if (availableAccounts.isEmpty()) {
-                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+                Text("Registra primero una cuenta bancaria activa en Centro de Control.", color = Gold, fontSize = 12.sp)
             }
         } else {
             selectedBankAccountId = ""
@@ -8129,7 +8129,7 @@ private fun PaymentEditor(sales: List<SaleEntity>, customers: List<CustomerEntit
                 }
             }
             if (availableAccounts.isEmpty()) {
-                Text("Registra primero una cuenta bancaria activa en Flujo de efectivo.", color = Gold, fontSize = 12.sp)
+                Text("Registra primero una cuenta bancaria activa en Centro de Control.", color = Gold, fontSize = 12.sp)
             }
         } else {
             selectedBankAccountId = ""
