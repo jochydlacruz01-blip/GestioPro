@@ -541,6 +541,44 @@ class BankAccountLedgerInstrumentedTest {
                 "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
                 arrayOf(reversal.id)
             )
+
+            // A retry must validate the entire compensating ledger identity,
+            // not merely its amount. Corrupt each independently and restore it.
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET bankAccountId = ? WHERE id = ?",
+                arrayOf(accountB.id, reversal.id)
+            )
+            assertTrue("El retry debe rechazar una reversión reasignada a otra cuenta.", runCatching {
+                dao.reverseServicePayment(payment.id, now, "Reversión de prueba")
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET bankAccountId = ? WHERE id = ?",
+                arrayOf(accountA.id, reversal.id)
+            )
+
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET createdAt = ? WHERE id = ?",
+                arrayOf(now + "-altered", reversal.id)
+            )
+            assertTrue("El retry debe rechazar una fecha de creación alterada.", runCatching {
+                dao.reverseServicePayment(payment.id, now, "Reversión de prueba")
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET createdAt = ? WHERE id = ?",
+                arrayOf(now, reversal.id)
+            )
+
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET referenceType = ? WHERE id = ?",
+                arrayOf("OTHER_REVERSAL", reversal.id)
+            )
+            assertTrue("El retry debe rechazar un tipo de referencia alterado.", runCatching {
+                dao.reverseServicePayment(payment.id, now, "Reversión de prueba")
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET referenceType = ? WHERE id = ?",
+                arrayOf("SERVICE_PAYMENT_REVERSAL", reversal.id)
+            )
             assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
 
             val balances = dao.bankAccountBalancesAt(
