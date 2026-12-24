@@ -1848,10 +1848,10 @@ abstract class GestionProDao {
 ,
            (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
            (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
 ,
           COALESCE((SELECT amountCents FROM cash_opening_balances
              WHERE businessDate < :endExclusive
