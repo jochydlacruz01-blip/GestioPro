@@ -1,4 +1,4 @@
-# PrimordiaSyn — Auditoría de persistencia multimoneda (plan Room v40 → v42)
+# PrimordiaSyn — Auditoría de persistencia multimoneda (plan Room v41 → v42)
 
 Estado: auditoría de alcance. Este documento no declara implementada la persistencia multimoneda ni autoriza convertir registros históricos.
 
@@ -80,16 +80,16 @@ No se debe solucionar mostrando todas las cuentas sin más. El selector debe dep
 - Las entidades derivadas deben preservar consistencia: líneas con moneda coherente con su documento; pagos/reversiones con moneda y conversión explícitas.
 - Revisar también los esquemas exportados, la cadena registeredMigrations(), DatabaseTransfer.MIN_SUPPORTED_SCHEMA_VERSION/SUPPORTED_SCHEMA_VERSION, validación de tablas/columnas del backup, assets de MigrationTestHelper, pruebas históricas y backup cifrado.
 - Cualquier cierre histórico agregado que no permita separar monedas debe permanecer marcado como legacy/no comparable; no reconstruir ni reescribir sus totales sin evidencia.
-- No se debe abrir PR ni declarar v41 completo hasta cubrir las entidades anteriores, todas las rutas de escritura, reportes, conciliación, cierres, exportaciones y restauración.
+- No se debe implementar ni declarar v42 completo hasta cubrir las entidades anteriores, todas las rutas de escritura, reportes, conciliación, cierres, exportaciones y restauración.
 
 ## Pruebas de aceptación obligatorias
 
-1. Migrar fixtures v26, v27, v28, v37, v38, v39 y v40 a v41; verificar integrity_check, foreign_key_check, índices, columnas y conservación exacta de valores legacy.
+1. Migrar fixtures v26, v27, v28, v37, v38, v39 y v40 a v41 y luego v42; verificar integrity_check, foreign_key_check, índices, columnas y conservación exacta de valores legacy.
 2. Crear y operar con monedas de 0, 2 y 3 decimales, incluyendo cuentas, ventas, compras, pagos, devoluciones, gastos, servicios, producción y transferencias.
 3. Rechazar pagos/cuentas/documentos incompatibles sin tasa explícita; aceptar conversión solo con tasa positiva, origen, destino, fecha efectiva y fuente persistidos.
 4. Verificar que reversiones preservan importe y moneda originales y compensan el ledger correcto.
 5. Verificar que ninguna consulta, gráfico, cierre o flujo de caja sume monedas diferentes sin conversión explícita.
-6. Respaldar y restaurar bases v41 y respaldos cifrados históricos; confirmar que no se pierden monedas, tasas, referencias ni estados UNKNOWN.
+6. Respaldar y restaurar bases v40, v41 y v42, además de respaldos cifrados históricos; confirmar que no se pierden monedas, tasas, referencias ni estados UNKNOWN.
 7. Verificar en dispositivo que las cuentas en moneda extranjera aparecen en el selector correcto y que los saldos se presentan separados por moneda.
 8. Ejecutar build, unit tests, instrumented tests, 16 KB runtime tests y validación visual/funcional real antes de considerar el trabajo terminado.
 
