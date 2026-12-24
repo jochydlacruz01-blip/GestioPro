@@ -4335,6 +4335,11 @@ class GestionProDaoInstrumentedTest {
         val report = dao.periodReport(monthStart(), nextMonthStart())
 
         assertEquals(2_500L, report.purchasesCents)
+        assertEquals(
+            "Los reembolsos históricos sin detalle de mercancía no deben reducir las compras.",
+            2_500L,
+            dao.monthlyPurchaseTotals().single { it.month == timestamp.take(7) }.totalCents
+        )
         assertEquals(5_000L, report.supplierPaymentsCents)
         assertEquals(4_000L, report.supplierRefundsCents)
         assertEquals(1_500L, report.unclassifiedSupplierRefundsCents)
