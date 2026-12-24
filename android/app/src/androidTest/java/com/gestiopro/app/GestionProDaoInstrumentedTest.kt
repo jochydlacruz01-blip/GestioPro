@@ -3405,11 +3405,26 @@ class GestionProDaoInstrumentedTest {
             ))
         )
 
+        // A pending refund is not a cash-flow event. Keep a completed legacy
+        // refund with an unclassified method to verify the separate bucket.
+        val completedAt = now()
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "sale-unclassified-refund-completed",
+            saleId = "sale-unclassified-refund",
+            amountCents = 1_500L,
+            settlement = "refund",
+            reason = "Reembolso histórico sin clasificar",
+            createdAt = completedAt,
+            paymentMethod = "Cheque",
+            refundStatus = "completed",
+            refundCompletedAt = completedAt
+        ))
+
         val report = dao.periodReport(monthStart(), nextMonthStart())
-        assertEquals(2_500L, report.refundsCents)
+        assertEquals(4_000L, report.refundsCents)
         assertEquals(0L, report.cashRefundsCents)
         assertEquals(0L, report.nonCashRefundsCents)
-        assertEquals(2_500L, report.unclassifiedRefundsCents)
+        assertEquals(1_500L, report.unclassifiedRefundsCents)
         val row = dao.periodTransactionsPage(monthStart(), nextMonthStart(), 50, 0)
             .single { it.referenceId == "sale-unclassified-refund-return" }
         assertEquals(0L, row.cashImpactCents)
@@ -4302,12 +4317,27 @@ class GestionProDaoInstrumentedTest {
             listOf(PurchaseReturnLineEntity("purchase-report-return-line-1", "purchase-report-return-1", "purchase-report-return-line", "product-1", 500L, 2_500L))
         )
 
+        // A pending refund is not a cash-flow event. Preserve coverage for a
+        // completed legacy refund whose payment method is not classified.
+        val completedAt = now()
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "purchase-report-return-completed",
+            purchaseId = "purchase-report-return",
+            amountCents = 1_500L,
+            settlement = "refund",
+            reason = "Reembolso histórico sin clasificar",
+            createdAt = completedAt,
+            paymentMethod = "Cheque",
+            refundStatus = "completed",
+            refundCompletedAt = completedAt
+        ))
+
         val report = dao.periodReport(monthStart(), nextMonthStart())
 
         assertEquals(2_500L, report.purchasesCents)
         assertEquals(5_000L, report.supplierPaymentsCents)
-        assertEquals(2_500L, report.supplierRefundsCents)
-        assertEquals(2_500L, report.unclassifiedSupplierRefundsCents)
+        assertEquals(4_000L, report.supplierRefundsCents)
+        assertEquals(1_500L, report.unclassifiedSupplierRefundsCents)
         assertEquals(0L, report.cashSupplierRefundsCents)
         assertEquals(0L, com.gestiopro.app.domain.calculateNetCashFlowCents(
             report.cashCollectionsCents, report.cashRefundsCents, report.cashSupplierPaymentsCents,
