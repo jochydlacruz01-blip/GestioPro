@@ -521,6 +521,14 @@ abstract class GestionProDao {
             "Esta transferencia ya fue revertida."
         }
         val reasonText = reason.trim()
+        require(
+            when (original.direction) {
+                "CASH_TO_BANK" -> !original.destinationBankAccountId.isNullOrBlank()
+                "BANK_TO_CASH" -> !original.sourceBankAccountId.isNullOrBlank()
+                "BANK_TO_BANK" -> !original.sourceBankAccountId.isNullOrBlank() && !original.destinationBankAccountId.isNullOrBlank()
+                else -> false
+            }
+        ) { "No se pueden revertir transferencias históricas sin cuentas bancarias identificadas." }
         val reversed = when (original.direction) {
             "CASH_TO_BANK" -> original.copy(
                 id = reversalId, direction = "BANK_TO_CASH",
