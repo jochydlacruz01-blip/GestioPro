@@ -1,4 +1,4 @@
-# PrimordiaSyn — Auditoría de persistencia multimoneda (base Room v40 → v41)
+# PrimordiaSyn — Auditoría de persistencia multimoneda (plan Room v40 → v42)
 
 Estado: auditoría de alcance. Este documento no declara implementada la persistencia multimoneda ni autoriza convertir registros históricos.
 
@@ -72,9 +72,9 @@ En MainActivity.kt se localizaron filtros de cuentas bancarias contra BusinessCu
 
 No se debe solucionar mostrando todas las cuentas sin más. El selector debe depender de la moneda de la operación/documento y la validación DAO debe comprobar la misma regla. Para una operación en moneda distinta de la deuda/documento se necesita un flujo explícito de liquidación y tasa; no convertir silenciosamente.
 
-## Decisión de migración v41
+## Decisión de migración multimoneda v42
 
-- Origen: Room v40; destino propuesto: v41.
+- Origen: Room v41 (una vez integrada la migración de reversión de PR #37); destino propuesto: v42. No reutilizar el número 41.
 - Mantener todos los datos v40 sin modificar importes, saldos, fechas ni relaciones.
 - Las nuevas columnas/campos monetarios para filas históricas deben quedar como UNKNOWN/UNASSIGNED (por ejemplo, código nullable más estado explícito); no usar el valor por defecto de BusinessCurrency.
 - Las entidades derivadas deben preservar consistencia: líneas con moneda coherente con su documento; pagos/reversiones con moneda y conversión explícitas.
@@ -110,3 +110,14 @@ Pruebas adicionales obligatorias:
 - La suma de movimientos por cuenta debe coincidir con sus aperturas y transferencias enlazadas, incluyendo reversiones.
 - Los movimientos legacy sin bankAccountId deben seguir en una sección no asignada y no afectar arbitrariamente el saldo de una cuenta.
 - El dashboard, reportes de flujo, cierres y exportaciones deben usar el mismo criterio y mostrar la moneda de cada importe.
+
+
+## Bloqueo de versionado detectado al cruzar ramas
+
+La revisión del artefacto `primordiasyn-room-schemas` generado por CI del commit `44f992c9b6f3737fc69e827812f91beed0539a86` de PR #37 confirma que esa rama ya genera un esquema Room **v41**. Ese esquema incluye `cash_bank_transfers.reversalOfTransferId`, además de los campos de reversión existentes en otras tablas. La rama de fundación multimoneda PR #38 permanece en Room v40 y el presente inventario se construyó sobre esa base.
+
+Por tanto, la propuesta inicial v40→v41 de este documento entra en conflicto con la migración 40→41 de reversión. La persistencia multimoneda debe diseñarse como **v41→v42**, incorporando la migración de reversión como requisito previo, y debe partir del esquema v41 real de la rama que se adopte como base. No se deben combinar dos migraciones distintas con el mismo número ni regenerar v41 ignorando el campo de reversión.
+
+El artefacto de CI de PR #37 contiene los esquemas 26, 27, 28, 37, 39, 40 y 41, pero el job `commit-room-schemas` quedó `skipped`. En consecuencia, el esquema v41 está disponible como evidencia de CI, pero no está versionado en la rama revisada. La integración deberá incluir el JSON exportado correspondiente y validar su identidad contra Room al compilar.
+
+Antes de implementar v42, comparar el esquema v41 de PR #37 con el esquema de la rama candidata de integración, revisar la cadena completa de migraciones registradas y verificar la importación/restauración de respaldos cuyo `user_version` y columnas ya no coincidan exactamente. La migración de reversión debe conservarse idempotente solo donde la restauración realmente requiera esa tolerancia; no ocultar discrepancias de esquema.
