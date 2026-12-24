@@ -3472,9 +3472,6 @@ LIMIT :limit OFFSET :offset
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
-            require(paymentMethod in setOf("Efectivo", "Transferencia")) {
-                "El método de reembolso registrado no es válido."
-            }
             val existingMovement = bankAccountMovementByReference(
                 "SALE_REFUND", returnId, "SALE_REFUND"
             )
