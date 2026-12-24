@@ -347,3 +347,12 @@ object BusinessCurrency {
         return symbol() + " " + formatter.format(BigDecimal.valueOf(amountCents, 2))
     }
 }
+
+/** Localized ISO 4217 label used by the business-currency selector. */
+private fun currencyLabel(currencyCode: String): String {
+    val currency = Currency.getInstance(currencyCode)
+    val locale = Locale.getDefault()
+    val symbol = currency.getSymbol(locale)
+    val displayName = currency.getDisplayName(locale)
+    return "$symbol · $displayName ($currencyCode)"
+}
