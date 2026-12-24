@@ -84,7 +84,7 @@ android {
     }
 
     // Supply authentic checked-in Room snapshots for every available historical
-    // version (v26-v28) and the current schema (v37) at MigrationTestHelper's
+    // version (v26-v28) and the current schema (v40) at MigrationTestHelper's
     // canonical asset path. Never synthesize or edit historical schema snapshots.
     sourceSets {
         getByName("androidTest") {
