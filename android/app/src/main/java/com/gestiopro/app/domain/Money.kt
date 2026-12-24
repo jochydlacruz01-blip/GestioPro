@@ -32,6 +32,13 @@ object Money {
     fun isSupportedCurrency(currencyCode: String): Boolean =
         runCatching { fractionDigits(currencyCode); true }.getOrDefault(false)
 
+    /**
+     * Current Room ledgers store hundredths. Do not enable zero- or three-decimal
+     * currencies in those flows until their persisted amounts are migrated.
+     */
+    fun isCompatibleWithLegacyCentStorage(currencyCode: String): Boolean =
+        runCatching { fractionDigits(currencyCode) == 2 }.getOrDefault(false)
+
     fun amountFromDecimal(amount: String, currencyCode: String): CurrencyAmount {
         val parsed = amount.trim().replace(",", ".").toBigDecimalOrNull()
             ?: throw IllegalArgumentException("Importe no válido.")
