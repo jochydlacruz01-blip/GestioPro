@@ -528,6 +528,75 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun saleAndPurchaseBankRefundsRequireAndUpdateTheSelectedAccounts() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val completedAt = LocalDateTime.now().plusMinutes(1).toString()
+            val salesAccount = account("Banco A", "Reembolsos de venta", "DOP", now)
+            val supplierAccount = account("Banco B", "Reembolsos de proveedor", "DOP", now)
+            dao.createBankAccount(salesAccount)
+            dao.createBankAccount(supplierAccount)
+
+            dao.insertSale(SaleEntity(
+                id = "sale-refund-bank-ledger-test", customerId = null,
+                subtotalCents = 25000L, discountCents = 0L, totalCents = 25000L,
+                paidCents = 25000L, balanceCents = 0L, status = "paid", createdAt = now
+            ))
+            dao.insertPurchase(PurchaseEntity(
+                id = "purchase-refund-bank-ledger-test", supplierId = null,
+                subtotalCents = 18000L, discountCents = 0L, totalCents = 18000L,
+                paidCents = 18000L, balanceCents = 0L, status = "paid", createdAt = now
+            ))
+            dao.insertSaleReturn(com.gestiopro.app.data.local.SaleReturnEntity(
+                id = "sale-refund-bank-ledger-test-return",
+                saleId = "sale-refund-bank-ledger-test",
+                amountCents = 10000L, settlement = "refund",
+                reason = "Prueba de reembolso bancario", createdAt = now
+            ))
+            dao.insertPurchaseReturn(com.gestiopro.app.data.local.PurchaseReturnEntity(
+                id = "purchase-refund-bank-ledger-test-return",
+                purchaseId = "purchase-refund-bank-ledger-test",
+                amountCents = 7000L, settlement = "refund",
+                reason = "Prueba de reembolso de proveedor", createdAt = now
+            ))
+
+            assertTrue("El reembolso de venta por transferencia debe exigir cuenta.", runCatching {
+                dao.completeSaleRefund("sale-refund-bank-ledger-test-return", completedAt, "Transferencia", null)
+            }.isFailure)
+            assertTrue("El reembolso al proveedor por transferencia debe exigir cuenta.", runCatching {
+                dao.completePurchaseRefund("purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", null)
+            }.isFailure)
+
+            dao.completeSaleRefund(
+                "sale-refund-bank-ledger-test-return", completedAt, "Transferencia", salesAccount.id
+            )
+            dao.completePurchaseRefund(
+                "purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", supplierAccount.id
+            )
+
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            assertEquals(-10000L, balances.single { it.accountId == salesAccount.id }.availableCents)
+            assertEquals(7000L, balances.single { it.accountId == supplierAccount.id }.availableCents)
+            assertEquals(
+                salesAccount.id,
+                dao.bankAccountMovementByReference("SALE_REFUND", "sale-refund-bank-ledger-test-return", "SALE_REFUND")?.bankAccountId
+            )
+            assertEquals(
+                supplierAccount.id,
+                dao.bankAccountMovementByReference("PURCHASE_REFUND", "purchase-refund-bank-ledger-test-return", "PURCHASE_REFUND")?.bankAccountId
+            )
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
