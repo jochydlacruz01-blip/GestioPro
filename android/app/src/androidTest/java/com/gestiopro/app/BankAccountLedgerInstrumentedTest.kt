@@ -597,6 +597,54 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun cashBankTransfersCanBeReversedExactlyOnceWithoutChangingOriginalHistory() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0).toString()
+            val later = LocalDateTime.now().plusSeconds(2).withNano(0).toString()
+            val accountA = account("Banco A", "Cuenta origen", "DOP", now)
+            val accountB = account("Banco B", "Cuenta destino", "DOP", now)
+            dao.createBankAccount(accountA)
+            dao.createBankAccount(accountB)
+
+            val deposit = transfer("CASH_TO_BANK", now, destination = accountA.id)
+            dao.recordBankAccountTransfer(deposit, "DOP")
+            val depositReversal = dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Depósito duplicado")
+            assertEquals("BANK_TO_CASH", depositReversal.direction)
+            assertEquals(accountA.id, depositReversal.sourceBankAccountId)
+            assertEquals(deposit.id, depositReversal.reversalOfTransferId)
+            assertTrue(runCatching {
+                dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Segundo intento")
+            }.isFailure)
+
+            val withdrawal = transfer("BANK_TO_CASH", now, source = accountA.id)
+            dao.recordBankAccountTransfer(withdrawal, "DOP")
+            val withdrawalReversal = dao.reverseCashBankTransfer(withdrawal.id, UUID.randomUUID().toString(), later, "Retiro incorrecto")
+            assertEquals("CASH_TO_BANK", withdrawalReversal.direction)
+            assertEquals(accountA.id, withdrawalReversal.destinationBankAccountId)
+
+            val betweenBanks = transfer("BANK_TO_BANK", now, source = accountA.id, destination = accountB.id)
+            dao.recordBankAccountTransfer(betweenBanks, "DOP")
+            val bankReversal = dao.reverseCashBankTransfer(betweenBanks.id, UUID.randomUUID().toString(), later, "Cuenta destino equivocada")
+            assertEquals(accountB.id, bankReversal.sourceBankAccountId)
+            assertEquals(accountA.id, bankReversal.destinationBankAccountId)
+
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().plusDays(1).toString())
+            assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
+            assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
+            assertEquals(6, dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59").size)
+            assertNotNull(dao.cashBankTransferById(deposit.id))
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
