@@ -378,6 +378,9 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity)
 
+    @Query("SELECT * FROM bank_account_opening_balances WHERE id = :openingId LIMIT 1")
+    abstract suspend fun bankAccountOpeningBalanceById(openingId: String): BankAccountOpeningBalanceEntity?
+
     @Transaction
     open suspend fun recordBankAccountOpeningBalance(balance: BankAccountOpeningBalanceEntity) {
         require(balance.id.isNotBlank() && balance.businessDate.isNotBlank() && balance.createdAt.isNotBlank()) {
@@ -386,10 +389,18 @@ abstract class GestionProDao {
         val openingDate = java.time.LocalDate.parse(balance.businessDate)
         require(!openingDate.isAfter(java.time.LocalDate.now())) { "La fecha de apertura no puede estar en el futuro." }
         require(balance.amountCents >= 0L) { "El saldo inicial no puede ser negativo." }
+        val normalizedBalance = balance.copy(note = balance.note.trim())
+        val existing = bankAccountOpeningBalanceById(balance.id)
+        if (existing != null) {
+            require(existing == normalizedBalance) {
+                "El identificador de apertura bancaria ya existe con datos diferentes."
+            }
+            return
+        }
         val account = bankAccountById(balance.bankAccountId)
             ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
         require(account.active) { "No se puede abrir saldo en una cuenta inactiva." }
-        insertBankAccountOpeningBalance(balance.copy(note = balance.note.trim()))
+        insertBankAccountOpeningBalance(normalizedBalance)
     }
 
     @Query("SELECT * FROM bank_account_opening_balances WHERE bankAccountId = :accountId ORDER BY businessDate DESC, createdAt DESC")
@@ -472,9 +483,17 @@ abstract class GestionProDao {
         require(transfer.direction in setOf("CASH_TO_BANK", "BANK_TO_CASH", "BANK_TO_BANK")) {
             "Tipo de transferencia bancaria no válido."
         }
+        require(transfer.id.isNotBlank()) { "El identificador de la transferencia es obligatorio." }
         require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
         require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
             "La fecha del movimiento es obligatoria."
+        }
+        val existing = cashBankTransferById(transfer.id)
+        if (existing != null) {
+            require(existing == transfer) {
+                "El identificador de la transferencia ya existe con datos diferentes."
+            }
+            return
         }
         val sourceId = transfer.sourceBankAccountId
         val destinationId = transfer.destinationBankAccountId
