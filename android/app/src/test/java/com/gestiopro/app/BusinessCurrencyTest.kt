@@ -29,9 +29,12 @@ class BusinessCurrencyTest {
         val spanish = Locale("es", "DO")
         val usDollar = Currency.getInstance("USD")
         assertTrue(currencyMatchesSearch(usDollar, "USD", spanish))
+        assertTrue(currencyMatchesSearch(usDollar, "usd", spanish))
         assertTrue(currencyMatchesSearch(usDollar, "dolar estadounidense", spanish))
         assertTrue(currencyMatchesSearch(usDollar, "dólar", spanish))
         assertTrue(currencyMatchesSearch(usDollar, usDollar.getSymbol(spanish), spanish))
+        assertTrue(currencyMatchesSearch(usDollar, "  ", spanish))
+        assertTrue(!currencyMatchesSearch(usDollar, "JPY", spanish))
     }
 
     @Test
