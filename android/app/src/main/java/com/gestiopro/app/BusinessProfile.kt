@@ -137,7 +137,7 @@ data class BusinessProfile(
                 address = preferences.getString("address", "").orEmpty(),
                 email = preferences.getString("email", "").orEmpty(),
                 taxId = preferences.getString("taxId", "").orEmpty(),
-                currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { Money.isSupportedCurrency(it) } ?: "DOP",
+                currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { Money.isCompatibleWithLegacyCentStorage(it) } ?: "DOP",
                 productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false),
                 defaultSaleEntryMode = preferences.getString("defaultSaleEntryMode", "CATALOG").orEmpty().takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
                 defaultPurchaseEntryMode = preferences.getString("defaultPurchaseEntryMode", "MANUAL").orEmpty().takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
@@ -256,6 +256,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                     }
                     androidx.compose.material3.DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
                         Currency.getAvailableCurrencies()
+                            .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
                             .sortedBy { it.currencyCode }
                             .forEach { currency ->
                                 androidx.compose.material3.DropdownMenuItem(
