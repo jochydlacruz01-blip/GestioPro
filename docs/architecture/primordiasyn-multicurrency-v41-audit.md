@@ -1,0 +1,94 @@
+# PrimordiaSyn — Auditoría de persistencia multimoneda (base Room v40 → v41)
+
+Estado: auditoría de alcance. Este documento no declara implementada la persistencia multimoneda ni autoriza convertir registros históricos.
+
+## Reglas invariantes
+
+1. Cada importe persistido debe tener moneda ISO 4217 explícita o quedar marcado como histórico sin moneda conocida.
+2. Un importe se almacena en unidades menores de su propia moneda, usando la precisión ISO 4217 (0, 2 o 3 decimales, entre otras).
+3. No se suman importes de monedas distintas. Toda conversión requiere tasa positiva explícita, moneda origen/destino, instante efectivo y fuente.
+4. La moneda de una cuenta bancaria no sustituye la moneda de una venta, compra, deuda, pago o gasto.
+5. Los datos anteriores a v41 no reciben automáticamente la moneda actual del negocio. Permanecen como legacy/unassigned hasta que exista una clasificación respaldada por evidencia y aprobada.
+6. Las transferencias internas siguen fuera de ventas, compras, gastos y utilidad.
+7. Los respaldos deben conservar tanto el estado legacy como las nuevas monedas y metadatos de conversión.
+
+## Inventario de entidades y campos monetarios detectados en Entities.kt (v40)
+
+| Entidad / tabla | Campos monetarios | Relación y tratamiento requerido |
+|---|---|---|
+| CustomerEntity / customers | openingBalanceCents | Moneda de la cuenta por cobrar; la apertura debe conservar su moneda propia. |
+| SupplierEntity / suppliers | openingBalanceCents | Moneda de la cuenta por pagar; independiente de la moneda principal. |
+| ProductEntity / products | costCents, priceCents | Definir moneda de costo y precio del catálogo; no inferirlas de ventas futuras. |
+| SaleEntity / sales | subtotalCents, discountCents, totalCents, paidCents, balanceCents, deliveryCents | Moneda de factura única; las sumas derivadas deben compartir esa moneda. |
+| SaleLineEntity / sale_lines | unitPriceCents, lineTotalCents, unitCostCents | Hereda moneda de la venta para precio/total; costo requiere política explícita si inventario/costo usa otra moneda. |
+| PaymentEntity / payments | amountCents | Moneda del pago y referencia a la deuda/factura; permitir pago en otra moneda solo con conversión explícita y auditable. |
+| PurchaseEntity / purchases | subtotalCents, discountCents, totalCents, paidCents, balanceCents | Moneda de compra, independiente de moneda de catálogo y de negocio. |
+| PurchaseLineEntity / purchase_lines | unitCostCents, lineTotalCents | Moneda de compra; mantener costo histórico de línea. |
+| SupplierPaymentEntity / supplier_payments | amountCents | Moneda del pago; asociada a compra/deuda y cuenta de origen compatible o conversión explícita. |
+| CustomerOpeningBalancePaymentEntity | amountCents | Moneda de deuda inicial y pago; reversión mantiene exactamente la moneda del original. |
+| SupplierOpeningBalancePaymentEntity | amountCents | Igual que cobros de saldos iniciales; conservar moneda al revertir. |
+| OpeningBalanceAdjustmentEntity | previousAmountCents, newAmountCents | Moneda inmutable de la cuenta ajustada; historial de antes/después debe ser comparable. |
+| StockMovementEntity | costBeforeCents, costAfterCents | Moneda del costo de inventario; cantidades físicas no llevan moneda. |
+| SaleReturnEntity | amountCents | Hereda moneda de venta; reembolso debe registrar moneda efectiva de liquidación si difiere. |
+| SaleReturnLineEntity | amountCents, costCents | Importe hereda moneda de venta; costo conserva moneda del costo de inventario y no se mezcla sin conversión. |
+| PurchaseReturnEntity | amountCents | Hereda moneda de compra; reembolso/liquidación debe indicar moneda efectiva. |
+| PurchaseReturnLineEntity | amountCents | Moneda de compra. |
+| PeriodClosingEntity | salesTotalCents, collectionsCents, receivablesCents, purchasesTotalCents, supplierPaymentsCents, payablesCents, grossProfitCents, expensesTotalCents, netCashFlowCents, refundsTotalCents, supplierRefundsCents | No puede ser un único total multimoneda. Requiere cierre desglosado por moneda y reglas de equivalentes con tasa/fuente/fecha. |
+| CashOpeningBalanceEntity | amountCents | Debe asociarse a moneda de caja; la caja no puede asumir implícitamente moneda principal si existen cajas por moneda. |
+| BankOpeningBalanceEntity | amountCents | Tabla legacy/global: determinar alcance histórico y preservar como no asignado si no hay moneda/cuenta probada. |
+| BankAccountEntity | currency | Moneda ya explícita; apertura y movimientos de la cuenta deben respetarla. |
+| BankAccountOpeningBalanceEntity | amountCents | Moneda heredada de la cuenta bancaria vinculada. |
+| CashBankTransferEntity | amountCents | Moneda debe ser común a ambos extremos; conversiones entre cuentas de moneda distinta deben ser operación explícita separada. |
+| BankAccountMovementEntity | amountCents | Moneda heredada de la cuenta vinculada; registrar referencia a la operación y evitar duplicar conversión. |
+| ExpenseEntity | amountCents | Moneda de gasto; cuenta de pago debe coincidir o registrar conversión explícita. |
+| ProductionBatchEntity | totalCostCents, unitCostCents, additionalCostCents | Moneda de costo de producción; componentes deben valorarse en una moneda consistente. |
+| ProductionConsumptionEntity | unitCostCents, totalCostCents | Moneda del costo del lote/producto, preservando costo de consumo histórico. |
+| ServiceEntity | priceCents, estimatedCostCents | Moneda del catálogo de servicio, explícita y separada del precio/costo de venta. |
+| AppointmentEntity | agreedPriceCents | Moneda acordada al reservar; no cambiar si cambia después el catálogo. |
+| ServiceChargeEntity | amountCents, costCents | Moneda del cargo al ejecutarse; conservar costo histórico. |
+| ServicePaymentEntity | amountCents | Moneda del cargo o moneda de liquidación, con conversión explícita si son distintas. |
+| SaleServiceLineEntity | unitPriceCents, lineTotalCents, unitCostCents | Precio/total heredan moneda de venta; costo requiere moneda de costo trazable. |
+
+Entidades sin importe monetario directo identificadas: ProductBarcodeEntity, ServiceCategoryEntity, BusinessNoteEntity y ModuleFeatureSettingsEntity. Sus relaciones pueden participar en flujos financieros, pero no necesitan columna de moneda por sí solas.
+
+## Flujos DAO que requieren cobertura transaccional
+
+La auditoría de GestionProDao.kt identificó, como mínimo, estos puntos de escritura/validación que no deben quedar solo protegidos por filtros de interfaz:
+
+- Cuentas y ledger: createBankAccount, updateBankAccount, recordBankAccountMovement, recordBankAccountOpeningBalance, recordBankAccountTransfer y recordCashBankTransfer.
+- Ventas y cobros: createSaleWithLines, createSaleWithInitialPayment, insertPayment y flujos de abonos/reversiones.
+- Compras y pagos: createPurchaseWithLines, insertSupplierPayment y reversiones.
+- Saldos iniciales: registro, ajustes y reversiones de clientes/proveedores.
+- Devoluciones: createSaleReturn, completeSaleRefund, createPurchaseReturn y completePurchaseRefund.
+- Gastos y caja: recordExpense, recordCashOpeningBalance, recordBankOpeningBalance y cierres.
+- Producción e inventario: createProductWithOpeningStock, movimientos de stock y lotes/consumos.
+- Servicios: cargos, pagos, citas y líneas de servicio facturadas.
+
+Las inserciones públicas directas (insertSale, insertPayment, insertPurchase, insertSupplierPayment, etc.) deben revisarse: una validación que exista solo en un wrapper no protege los caminos que llamen al método de inserción directamente.
+
+## Hallazgos confirmados en interfaz
+
+En MainActivity.kt se localizaron filtros de cuentas bancarias contra BusinessCurrency.code en selectores de pagos/cobros, saldos iniciales, reembolsos y gastos. También el flujo de transferencias Caja↔Banco filtra las opciones de caja por la moneda principal. Esto explica por qué una cuenta extranjera no aparece cuando el flujo sigue suponiendo que la operación usa la moneda principal.
+
+No se debe solucionar mostrando todas las cuentas sin más. El selector debe depender de la moneda de la operación/documento y la validación DAO debe comprobar la misma regla. Para una operación en moneda distinta de la deuda/documento se necesita un flujo explícito de liquidación y tasa; no convertir silenciosamente.
+
+## Decisión de migración v41
+
+- Origen: Room v40; destino propuesto: v41.
+- Mantener todos los datos v40 sin modificar importes, saldos, fechas ni relaciones.
+- Las nuevas columnas/campos monetarios para filas históricas deben quedar como UNKNOWN/UNASSIGNED (por ejemplo, código nullable más estado explícito); no usar el valor por defecto de BusinessCurrency.
+- Las entidades derivadas deben preservar consistencia: líneas con moneda coherente con su documento; pagos/reversiones con moneda y conversión explícitas.
+- Revisar también los esquemas exportados, la cadena registeredMigrations(), DatabaseTransfer.MIN_SUPPORTED_SCHEMA_VERSION/SUPPORTED_SCHEMA_VERSION, validación de tablas/columnas del backup, assets de MigrationTestHelper, pruebas históricas y backup cifrado.
+- Cualquier cierre histórico agregado que no permita separar monedas debe permanecer marcado como legacy/no comparable; no reconstruir ni reescribir sus totales sin evidencia.
+- No se debe abrir PR ni declarar v41 completo hasta cubrir las entidades anteriores, todas las rutas de escritura, reportes, conciliación, cierres, exportaciones y restauración.
+
+## Pruebas de aceptación obligatorias
+
+1. Migrar fixtures v26, v27, v28, v37, v38, v39 y v40 a v41; verificar integrity_check, foreign_key_check, índices, columnas y conservación exacta de valores legacy.
+2. Crear y operar con monedas de 0, 2 y 3 decimales, incluyendo cuentas, ventas, compras, pagos, devoluciones, gastos, servicios, producción y transferencias.
+3. Rechazar pagos/cuentas/documentos incompatibles sin tasa explícita; aceptar conversión solo con tasa positiva, origen, destino, fecha efectiva y fuente persistidos.
+4. Verificar que reversiones preservan importe y moneda originales y compensan el ledger correcto.
+5. Verificar que ninguna consulta, gráfico, cierre o flujo de caja sume monedas diferentes sin conversión explícita.
+6. Respaldar y restaurar bases v41 y respaldos cifrados históricos; confirmar que no se pierden monedas, tasas, referencias ni estados UNKNOWN.
+7. Verificar en dispositivo que las cuentas en moneda extranjera aparecen en el selector correcto y que los saldos se presentan separados por moneda.
+8. Ejecutar build, unit tests, instrumented tests, 16 KB runtime tests y validación visual/funcional real antes de considerar el trabajo terminado.
