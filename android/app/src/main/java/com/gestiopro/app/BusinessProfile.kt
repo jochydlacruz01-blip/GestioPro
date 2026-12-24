@@ -269,13 +269,12 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                         Text(currencyLabel(currencyCode), maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     if (currencyMenuExpanded) {
-                        val normalizedQuery = normalizeCurrencySearch(currencySearchQuery)
                         val filteredCurrencies = availableCurrencies.filter { currency ->
                             currencyMatchesSearch(currency, currencySearchQuery, currencyLocale)
                         }
                         Dialog(onDismissRequest = { currencyMenuExpanded = false }) {
                             Surface(
-                                modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 520.dp),
+                                modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 520.dp).heightIn(max = 560.dp),
                                 shape = RoundedCornerShape(22.dp),
                                 color = Color(0xFF0A1730),
                                 border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f))
@@ -308,7 +307,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                                         )
                                     } else {
                                         LazyColumn(
-                                            modifier = Modifier.fillMaxWidth().heightIn(max = 340.dp),
+                                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 340.dp),
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             items(filteredCurrencies, key = { it.currencyCode }) { currency ->
