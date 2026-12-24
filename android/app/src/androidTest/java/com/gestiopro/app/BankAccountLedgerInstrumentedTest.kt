@@ -815,24 +815,22 @@ class BankAccountLedgerInstrumentedTest {
             val now = LocalDateTime.now().withNano(0).toString()
             val later = LocalDateTime.now().plusSeconds(2).withNano(0).toString()
 
-            // Simulate legacy rows whose account IDs are populated but no longer resolve.
-            val missingDestination = transfer(
-                "CASH_TO_BANK", now, destination = "deleted-bank-account"
-            )
+            // Legacy rows can retain a direction while their bank-account reference is
+            // absent. The current Room schema enforces foreign keys for non-null IDs,
+            // so a dangling non-null reference cannot be inserted through this schema.
+            val missingDestination = transfer("CASH_TO_BANK", now, destination = null)
             dao.insertCashBankTransfer(missingDestination)
-            assertTrue("No debe revertirse un depósito si su cuenta bancaria ya no existe.", runCatching {
+            assertTrue("No debe revertirse un depósito sin cuenta bancaria de destino.", runCatching {
                 dao.reverseCashBankTransfer(
-                    missingDestination.id, UUID.randomUUID().toString(), later, "Cuenta inexistente"
+                    missingDestination.id, UUID.randomUUID().toString(), later, "Cuenta no identificada"
                 )
             }.isFailure)
 
-            val missingSource = transfer(
-                "BANK_TO_CASH", now, source = "deleted-bank-account"
-            )
+            val missingSource = transfer("BANK_TO_CASH", now, source = null)
             dao.insertCashBankTransfer(missingSource)
-            assertTrue("No debe revertirse un retiro si su cuenta bancaria ya no existe.", runCatching {
+            assertTrue("No debe revertirse un retiro sin cuenta bancaria de origen.", runCatching {
                 dao.reverseCashBankTransfer(
-                    missingSource.id, UUID.randomUUID().toString(), later, "Cuenta inexistente"
+                    missingSource.id, UUID.randomUUID().toString(), later, "Cuenta no identificada"
                 )
             }.isFailure)
 
