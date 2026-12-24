@@ -4416,9 +4416,19 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del pago ya existe con datos diferentes o pertenece a otra operación." }
+                val existingMovement = bankAccountMovementByReference(
+                    "SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT"
+                )
                 require(
-                    bankAccountMovementByReference("SUPPLIER_PAYMENT", existing.id, "SUPPLIER_PAYMENT")?.bankAccountId == bankAccountId
-                ) { "La referencia del pago ya está asociada a otra cuenta bancaria." }
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.id == "supplier-payment:${existing.id}" &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.amountCents == -amountCents &&
+                        existingMovement.occurredAt == paidAt &&
+                        existingMovement.createdAt == paidAt &&
+                        existingMovement.reversalOfMovementId == null
+                ) { "El movimiento bancario del pago no coincide exactamente con la operación original." }
                 require(supplierPaymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
@@ -4502,9 +4512,19 @@ LIMIT :limit OFFSET :offset
                     existing.paymentMethod == paymentMethod && existing.amountCents > 0L &&
                     !existing.externalReference.orEmpty().startsWith("REVERSAL:")
                 ) { "La referencia del cobro ya existe con datos diferentes o pertenece a otra operación." }
+                val existingMovement = bankAccountMovementByReference(
+                    "SALE_PAYMENT", existing.id, "SALE_PAYMENT"
+                )
                 require(
-                    bankAccountMovementByReference("SALE_PAYMENT", existing.id, "SALE_PAYMENT")?.bankAccountId == bankAccountId
-                ) { "La referencia del cobro ya está asociada a otra cuenta bancaria." }
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.id == "sale-payment:${existing.id}" &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.amountCents == amountCents &&
+                        existingMovement.occurredAt == paidAt &&
+                        existingMovement.createdAt == paidAt &&
+                        existingMovement.reversalOfMovementId == null
+                ) { "El movimiento bancario del cobro no coincide exactamente con la operación original." }
                 require(paymentReferenceCount("REVERSAL:${existing.id}") == 0) {
                     "Este cobro ya fue revertido y no puede repetirse."
                 }
@@ -5398,10 +5418,20 @@ LIMIT :limit OFFSET :offset
                     existing.paidAt == paidAt && existing.note == note.trim() &&
                     existing.paymentMethod == paymentMethod && existing.reversedAt == null
                 ) { "La referencia del cobro ya existe con datos diferentes." }
-                require(bankAccountMovementByReference(
+                val existingMovement = bankAccountMovementByReference(
                     "SERVICE_PAYMENT", existing.id, "SERVICE_PAYMENT"
-                )?.bankAccountId == bankAccountId) {
-                    "La referencia del cobro ya está asociada a otra cuenta bancaria."
+                )
+                require(
+                    if (bankAccountId == null) existingMovement == null
+                    else existingMovement != null &&
+                        existingMovement.id == "service-payment:${existing.id}" &&
+                        existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.amountCents == amountCents &&
+                        existingMovement.occurredAt == paidAt &&
+                        existingMovement.createdAt == paidAt &&
+                        existingMovement.reversalOfMovementId == null
+                ) {
+                    "El movimiento bancario del cobro de servicio no coincide exactamente con la operación original."
                 }
                 return PaymentValidation.Accepted(
                     com.gestiopro.app.domain.PaymentResult(
