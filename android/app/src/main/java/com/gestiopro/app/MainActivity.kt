@@ -3687,18 +3687,18 @@ catch (failure: Exception) {
                                 items(cashBankTransfers.filter { it.reversalOfTransferId == null }, key = { it.id }) { transfer ->
                                     val reversal = cashBankTransfers.firstOrNull { it.reversalOfTransferId == transfer.id }
                                     val sourceAccount = transfer.sourceBankAccountId?.let { id ->
-                                        bankAccounts.firstOrNull { it.id == id }
+                                        bankAccountBalances.firstOrNull { it.accountId == id }
                                     }
                                     val destinationAccount = transfer.destinationBankAccountId?.let { id ->
-                                        bankAccounts.firstOrNull { it.id == id }
+                                        bankAccountBalances.firstOrNull { it.accountId == id }
                                     }
                                     val sourceName = when {
-                                        sourceAccount != null -> "${sourceAccount.bankName} · ${sourceAccount.accountName}"
+                                        sourceAccount != null -> "${sourceAccount.bankName} · ${sourceAccount.accountName}" + if (sourceAccount.active) "" else " · Inactiva"
                                         transfer.sourceBankAccountId == null -> "Caja"
                                         else -> "Cuenta bancaria no disponible (${transfer.sourceBankAccountId.take(8)})"
                                     }
                                     val destinationName = when {
-                                        destinationAccount != null -> "${destinationAccount.bankName} · ${destinationAccount.accountName}"
+                                        destinationAccount != null -> "${destinationAccount.bankName} · ${destinationAccount.accountName}" + if (destinationAccount.active) "" else " · Inactiva"
                                         transfer.destinationBankAccountId == null -> "Caja"
                                         else -> "Cuenta bancaria no disponible (${transfer.destinationBankAccountId.take(8)})"
                                     }
@@ -3714,7 +3714,8 @@ catch (failure: Exception) {
                                         if (reversal != null) {
                                             Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
                                         } else {
-                                            val identified = canReverseCashBankTransfer(transfer, bankAccounts)
+                                            val knownBankAccountIds = bankAccountBalances.mapTo(mutableSetOf()) { it.accountId }
+                                            val identified = canReverseCashBankTransfer(transfer, knownBankAccountIds)
                                             TextButton(enabled = identified, onClick = {
                                                 transferReversalReason = ""
                                                 transferToReverse = transfer
@@ -8431,10 +8432,10 @@ private fun BankAccountPicker(
 
 internal fun canReverseCashBankTransfer(
     transfer: CashBankTransferEntity,
-    accounts: List<BankAccountEntity>
+    knownBankAccountIds: Set<String>
 ): Boolean {
     fun isKnownAccount(id: String?): Boolean =
-        !id.isNullOrBlank() && accounts.any { it.id == id }
+        !id.isNullOrBlank() && id in knownBankAccountIds
 
     return when (transfer.direction) {
         "CASH_TO_BANK" -> isKnownAccount(transfer.destinationBankAccountId)
