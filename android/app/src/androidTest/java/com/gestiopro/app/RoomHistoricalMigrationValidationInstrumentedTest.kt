@@ -91,6 +91,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         val databaseName = "room-v40-to-v41-reversal-${java.util.UUID.randomUUID()}.db"
         val legacy = helper.createDatabase(databaseName, 40)
         legacy.execSQL("""
+            INSERT INTO bank_accounts(
+                id, bankName, accountName, currency, createdAt, updatedAt
+            ) VALUES(
+                'bank-v40', 'Banco de prueba', 'Cuenta histórica', 'DOP',
+                '2026-12-20T09:00:00', '2026-12-20T09:00:00'
+            )
+        """.trimIndent())
+        legacy.execSQL("""
             INSERT INTO cash_bank_transfers(
                 id, direction, amountCents, occurredAt, note, createdAt,
                 sourceBankAccountId, destinationBankAccountId
@@ -165,6 +173,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         )
         val databaseName = "room-v40-backup-with-reversal-${java.util.UUID.randomUUID()}.db"
         val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("""
+            INSERT INTO bank_accounts(
+                id, bankName, accountName, currency, createdAt, updatedAt
+            ) VALUES(
+                'bank-v40', 'Banco de prueba', 'Cuenta histórica', 'DOP',
+                '2026-12-20T09:00:00', '2026-12-20T09:00:00'
+            )
+        """.trimIndent())
         legacy.execSQL("""
             INSERT INTO cash_bank_transfers(
                 id, direction, amountCents, occurredAt, note, createdAt,
