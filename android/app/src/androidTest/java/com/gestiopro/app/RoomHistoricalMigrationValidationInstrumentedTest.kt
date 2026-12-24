@@ -80,6 +80,139 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
+    fun migrationFortyToFortyOneAddsUniqueReversalLinkAndPreservesExistingTransfers() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v40-to-v41-reversal-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("""
+            INSERT INTO cash_bank_transfers(
+                id, direction, amountCents, occurredAt, note, createdAt,
+                sourceBankAccountId, destinationBankAccountId
+            ) VALUES(
+                'v40-transfer', 'CASH_TO_BANK', 12500, '2026-12-20T10:00:00',
+                'Depósito histórico', '2026-12-20T10:00:00', NULL, 'bank-v40'
+            )
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName, 41, true, *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                val reversalColumnExists = migrated.query(
+                    "PRAGMA table_info(cash_bank_transfers)"
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "reversalOfTransferId") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                assertTrue("Room v41 debe añadir reversalOfTransferId.", reversalColumnExists)
+
+                migrated.query("""
+                    SELECT direction, amountCents, reversalOfTransferId
+                    FROM cash_bank_transfers WHERE id = 'v40-transfer'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("CASH_TO_BANK", cursor.getString(0))
+                    assertEquals(12500L, cursor.getLong(1))
+                    assertTrue("El movimiento original no debe convertirse en reversión.", cursor.isNull(2))
+                }
+
+                migrated.query("""
+                    SELECT sql FROM sqlite_master
+                    WHERE type = 'index'
+                      AND name = 'index_cash_bank_transfers_reversalOfTransferId'
+                """.trimIndent()).use { cursor ->
+                    assertTrue("Debe existir el índice único de reversión.", cursor.moveToFirst())
+                    assertTrue(cursor.getString(0).contains("UNIQUE", ignoreCase = true))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue("La migración no debe crear referencias rotas.", !cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun migrationFortyToFortyOneAcceptsBackupWithReversalColumnAlreadyPresent() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v40-backup-with-reversal-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("""
+            INSERT INTO cash_bank_transfers(
+                id, direction, amountCents, occurredAt, note, createdAt,
+                sourceBankAccountId, destinationBankAccountId
+            ) VALUES(
+                'backup-transfer', 'BANK_TO_CASH', 7500, '2026-12-21T10:00:00',
+                'Retiro de respaldo', '2026-12-21T10:00:00', 'bank-v40', NULL
+            )
+        """.trimIndent())
+        // Reproduce a historical encrypted backup whose user_version is 40
+        // even though its schema already contains the reversal column.
+        legacy.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN reversalOfTransferId TEXT")
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName, 41, true, *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("""
+                    SELECT amountCents, reversalOfTransferId
+                    FROM cash_bank_transfers WHERE id = 'backup-transfer'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(7500L, cursor.getLong(0))
+                    assertTrue(cursor.isNull(1))
+                }
+                migrated.query("""
+                    SELECT sql FROM sqlite_master
+                    WHERE type = 'index'
+                      AND name = 'index_cash_bank_transfers_reversalOfTransferId'
+                """.trimIndent()).use { cursor ->
+                    assertTrue("La migración idempotente debe crear el índice faltante.", cursor.moveToFirst())
+                    assertTrue(cursor.getString(0).contains("UNIQUE", ignoreCase = true))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migrationThirtySevenToFortyOnePreservesLegacyTransfersAsUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
