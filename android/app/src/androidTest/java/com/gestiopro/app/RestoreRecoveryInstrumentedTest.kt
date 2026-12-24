@@ -418,6 +418,29 @@ class RestoreRecoveryInstrumentedTest {
                 updatedAt = createdAt
             )
             dao.createBankAccount(bankAccount)
+            val openingDate = java.time.LocalDate.now().minusDays(1).toString()
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = "backup-bank-opening",
+                    bankAccountId = bankAccount.id,
+                    businessDate = openingDate,
+                    amountCents = 80_000L,
+                    note = "Apertura de respaldo",
+                    createdAt = createdAt
+                )
+            )
+            dao.recordBankAccountTransfer(
+                com.gestiopro.app.data.local.CashBankTransferEntity(
+                    id = "backup-cash-bank-transfer",
+                    direction = "CASH_TO_BANK",
+                    amountCents = 2_500L,
+                    occurredAt = createdAt,
+                    note = "Depósito de respaldo",
+                    createdAt = createdAt,
+                    destinationBankAccountId = bankAccount.id
+                ),
+                cashCurrency = "DOP"
+            )
             dao.recordBankAccountMovement(
                 com.gestiopro.app.data.local.BankAccountMovementEntity(
                     id = "backup-bank-movement",
@@ -477,6 +500,14 @@ class RestoreRecoveryInstrumentedTest {
             val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
             assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
+            val restoredOpening = restoredDao.bankAccountOpeningBalances("backup-bank-account")
+            assertEquals(1, restoredOpening.size)
+            assertEquals("backup-bank-opening", restoredOpening.single().id)
+            assertEquals(80_000L, restoredOpening.single().amountCents)
+            val restoredTransfer = restoredDao.cashBankTransferById("backup-cash-bank-transfer")
+            assertEquals("CASH_TO_BANK", restoredTransfer?.direction)
+            assertEquals("backup-bank-account", restoredTransfer?.destinationBankAccountId)
+            assertEquals(2_500L, restoredTransfer?.amountCents)
             val restoredBankMovement = restoredDao.bankAccountMovementByReference(
                 "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
             )
