@@ -149,3 +149,28 @@ En `MainActivity.kt` de la base PR #38 se localizaron filtros explícitos `it.cu
 En `GestionProDao.kt`, `registerSupplierPayment`, `registerPayment` y `registerServicePayment` comprueban que la cuenta exista y esté activa, pero los documentos v40 no tienen un código de moneda que permita validar que la cuenta y el documento coinciden. Por eso el problema no se corrige eliminando el filtro de Compose: primero se necesita moneda persistida en el documento y en el pago, y luego la misma regla en la transacción DAO para impedir escrituras inconsistentes fuera de la UI.
 
 La corrección futura debe derivar la moneda del documento seleccionado, mostrar cuentas activas de esa moneda, y ofrecer liquidación cruzada solo mediante conversión explícita. El DAO debe rechazar la operación si la cuenta, la moneda de liquidación y el documento no cumplen esa política. Las cuentas activas legacy sin número para administración deben seguir separadas de las cuentas elegibles para operaciones.
+
+
+## Hallazgos DAO confirmados en revisión de implementación
+
+La lectura de las implementaciones actuales en `GestionProDao.kt` confirma que el problema no se limita a los filtros Compose:
+
+1. `registerSupplierPayment` comprueba existencia/actividad de la cuenta, pero aplica el importe con `purchase.totalCents` y `purchase.paidCents` sin comprobar la moneda de la compra frente a la cuenta bancaria. Después escribe el mismo `amountCents` en el pago y en el ledger de la cuenta.
+2. `registerPayment` debe auditarse con el mismo criterio para venta/cobro; la cuenta no prueba la moneda del documento.
+3. `registerServicePayment` compara el importe directamente con `ServiceChargeEntity.amountCents` y registra el mismo número en el ledger bancario. No tiene campos para moneda del cargo y moneda de liquidación.
+4. `recordBankAccountTransfer` exige monedas iguales entre cuentas bancarias y que Caja↔Banco coincida con `cashCurrency`, actualmente la moneda principal. No se debe retirar esa defensa: para caja DOP y USD hacen falta saldos/ledgers de caja independientes.
+5. Existe otro método `recordCashBankTransfer` que solo valida dirección, importe y fecha antes de insertar; `insertCashBankTransfer` también permite inserción directa. Antes de ampliar el flujo, consolidar las rutas bajo un método transaccional validado y comprobar que ningún wrapper alternativo eluda las reglas.
+6. `BankAccountMovementEntity.amountCents` es un importe firmado sin moneda explícita. Heredar la moneda de la cuenta solo es seguro después de validar en la misma transacción la moneda del documento de origen o la conversión explícita.
+
+### Requisitos adicionales de aceptación DAO
+
+- Compra DOP desde cuenta DOP: aceptar con documento, pago y ledger coherentes.
+- Compra DOP desde cuenta USD sin conversión: rechazar toda la transacción, sin pago, movimiento ni cambio de saldo.
+- Compra DOP desde cuenta USD con conversión: guardar importe USD debitado, importe DOP aplicado, tasa, fecha, fuente y redondeo; la deuda disminuye solo por el equivalente DOP validado.
+- Repetir los escenarios para ventas/cobros y cargos/pagos de servicios.
+- Probar llamadas directas a métodos públicos de inserción y wrappers alternativos.
+- Caja DOP y caja USD deben tener saldos independientes. Transferencias normales solo entre extremos de igual moneda; cambio de moneda requiere dos patas enlazadas y conversión explícita.
+
+## Compatibilidad de versión: cadena real en PR #38
+
+La rama base de PR #38 declara `GestionProDatabase.version = 40` y su `registeredMigrations()` termina en `MIGRATION_39_40`; no incluye la migración 40→41 de PR #37. Cualquier rama que combine ambas funcionalidades debe partir de la implementación Room v41 de PR #37, añadir `MIGRATION_41_42` y registrar la cadena completa. No basta con cambiar el número de versión ni añadir v42 sobre la clase de base v40.
