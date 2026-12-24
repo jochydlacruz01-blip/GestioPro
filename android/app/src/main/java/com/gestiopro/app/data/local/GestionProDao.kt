@@ -531,13 +531,28 @@ abstract class GestionProDao {
                 else -> false
             }
         ) { "No se pueden revertir transferencias históricas sin cuentas bancarias identificadas y distintas." }
-        if (original.direction == "BANK_TO_BANK") {
-            val sourceAccount = bankAccountById(original.sourceBankAccountId!!)
-                ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
-            val destinationAccount = bankAccountById(original.destinationBankAccountId!!)
-                ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
-            require(sourceAccount.currency == destinationAccount.currency) {
-                "No se puede revertir una transferencia entre cuentas de monedas distintas."
+        // Resolve every referenced bank account before creating the reversal.
+        // Historical rows can contain non-null IDs that no longer resolve; checking
+        // only the two-account direction left CASH_TO_BANK/BANK_TO_CASH vulnerable.
+        when (original.direction) {
+            "CASH_TO_BANK" -> {
+                val destination = bankAccountById(original.destinationBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
+                require(destination.id == original.destinationBankAccountId)
+            }
+            "BANK_TO_CASH" -> {
+                val source = bankAccountById(original.sourceBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
+                require(source.id == original.sourceBankAccountId)
+            }
+            "BANK_TO_BANK" -> {
+                val sourceAccount = bankAccountById(original.sourceBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
+                val destinationAccount = bankAccountById(original.destinationBankAccountId!!)
+                    ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
+                require(sourceAccount.currency == destinationAccount.currency) {
+                    "No se puede revertir una transferencia entre cuentas de monedas distintas."
+                }
             }
         }
         val reversed = when (original.direction) {
