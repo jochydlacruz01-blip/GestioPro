@@ -9668,63 +9668,154 @@ private fun PrimordiaSynBrandExperience(
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF030817), Color(0xFF071B38), Color(0xFF101A3B), Color(0xFF07152E))
+                listOf(Color(0xFF020817), Color(0xFF071B3A), Color(0xFF101A3B), Color(0xFF06152D))
             )
         )
     ) {
         val compact = maxHeight < 700.dp
         Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            val cyan = androidx.compose.ui.graphics.Path().apply {
-                moveTo(-w*.12f,h*.20f); cubicTo(w*.22f,h*.02f,w*.58f,h*.34f,w*1.12f,h*.12f)
+            val w = size.width
+            val h = size.height
+            val cyanWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w * .12f, h * .20f)
+                cubicTo(w * .18f, h * .02f, w * .58f, h * .34f, w * 1.12f, h * .12f)
             }
-            drawPath(cyan,Color(0xFF16D9FF).copy(alpha=.16f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=5.dp.toPx()))
-            val gold = androidx.compose.ui.graphics.Path().apply {
-                moveTo(-w*.1f,h*.82f); cubicTo(w*.28f,h*.62f,w*.66f,h*1.02f,w*1.1f,h*.78f)
+            drawPath(cyanWave, Color(0xFF16D9FF).copy(alpha = .20f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.dp.toPx()))
+            val goldWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w * .1f, h * .82f)
+                cubicTo(w * .28f, h * .62f, w * .66f, h * 1.02f, w * 1.1f, h * .78f)
             }
-            drawPath(gold,Color(0xFFFFC45C).copy(alpha=.19f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=4.dp.toPx()))
+            drawPath(goldWave, Color(0xFFFFC45C).copy(alpha = .22f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
         }
         Column(
-            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal=26.dp, vertical=16.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(if(compact) 9.dp else 14.dp)
+            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
         ) {
-            Canvas(Modifier.fillMaxWidth().height(if(compact) 225.dp else 295.dp)) {
-                val cx=size.width/2f; val ht=size.height
-                fun limb(x1:Float,y1:Float,x2:Float,y2:Float,c:Color,sw:Float=4f) {
-                    drawLine(c.copy(alpha=.16f),androidx.compose.ui.geometry.Offset(x1,y1),androidx.compose.ui.geometry.Offset(x2,y2),sw*3f,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(c,androidx.compose.ui.geometry.Offset(x1,y1),androidx.compose.ui.geometry.Offset(x2,y2),sw,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+            Canvas(Modifier.fillMaxWidth().height(if (compact) 250.dp else 330.dp)) {
+                val w = size.width
+                val h = size.height
+                val cx = w * .5f
+                val green = Color(0xFF55F0A5)
+                val mint = Color(0xFF31E6C4)
+                val aqua = Color(0xFF36DFF2)
+                val blue = Color(0xFF398CFF)
+                val gold = Color(0xFFFFC85C)
+                val center = androidx.compose.ui.geometry.Offset(cx, h * .51f)
+
+                // Halo central: el árbol nace de un núcleo luminoso, no de una silueta de cerebro.
+                drawCircle(Color(0xFF20D9D0).copy(alpha = .10f), w * .23f, center)
+                drawCircle(Color(0xFF38CFFF).copy(alpha = .08f), w * .17f, center)
+                drawCircle(Color(0xFFB7FFE8).copy(alpha = .22f), w * .035f, center)
+
+                fun curve(
+                    sx: Float, sy: Float, c1x: Float, c1y: Float,
+                    c2x: Float, c2y: Float, ex: Float, ey: Float,
+                    color: Color, width: Float
+                ) {
+                    val p = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(sx, sy)
+                        cubicTo(c1x, c1y, c2x, c2y, ex, ey)
+                    }
+                    drawPath(p, color.copy(alpha = .16f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = width * 3.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        ))
+                    drawPath(p, color,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = width, cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        ))
                 }
-                val green=Color(0xFF36E6A0); val aqua=Color(0xFF35D9E8); val teal=Color(0xFF37E7C5); val gold=Color(0xFFFFC45C)
-                val y=ht*.78f
-                limb(cx,y,cx,ht*.15f,teal,7f)
-                limb(cx,ht*.48f,cx-size.width*.17f,ht*.25f,aqua,4.5f)
-                limb(cx-size.width*.17f,ht*.25f,cx-size.width*.31f,ht*.12f,green)
-                limb(cx-size.width*.17f,ht*.25f,cx-size.width*.34f,ht*.29f,aqua)
-                limb(cx-size.width*.10f,ht*.37f,cx-size.width*.26f,ht*.40f,teal)
-                limb(cx,ht*.40f,cx+size.width*.17f,ht*.22f,aqua,4.5f)
-                limb(cx+size.width*.17f,ht*.22f,cx+size.width*.31f,ht*.10f,green)
-                limb(cx+size.width*.17f,ht*.22f,cx+size.width*.35f,ht*.28f,aqua)
-                limb(cx+size.width*.10f,ht*.36f,cx+size.width*.27f,ht*.39f,teal)
-                limb(cx,ht*.30f,cx-size.width*.05f,ht*.03f,green,3.2f)
-                limb(cx,ht*.31f,cx+size.width*.06f,ht*.04f,aqua,3.2f)
-                limb(cx,y,cx-size.width*.12f,ht*.91f,gold,3.8f)
-                limb(cx-size.width*.12f,ht*.91f,cx-size.width*.29f,ht*.97f,gold,2.7f)
-                limb(cx-size.width*.12f,ht*.91f,cx-size.width*.20f,ht*.99f,gold,2.4f)
-                limb(cx,y,cx+size.width*.13f,ht*.91f,gold,3.8f)
-                limb(cx+size.width*.13f,ht*.91f,cx+size.width*.30f,ht*.97f,gold,2.7f)
-                limb(cx+size.width*.13f,ht*.91f,cx+size.width*.21f,ht*.99f,gold,2.4f)
-                drawCircle(Color(0xFFFFD77A),5.dp.toPx(),androidx.compose.ui.geometry.Offset(cx,ht*.12f))
+                fun node(x: Float, y: Float, color: Color, r: Float = 3.2f) {
+                    val pt = androidx.compose.ui.geometry.Offset(x, y)
+                    drawCircle(color.copy(alpha = .20f), r * 3.4f, pt)
+                    drawCircle(color, r, pt)
+                    drawCircle(Color.White.copy(alpha = .72f), r * .38f, pt)
+                }
+
+                val trunkBase = h * .79f
+                val crown = h * .10f
+                // Tronco principal con bifurcación orgánica.
+                curve(cx, trunkBase, cx - w*.025f, h*.61f, cx + w*.025f, h*.35f, cx, crown, mint, 7.0f)
+                curve(cx-w*.012f,h*.61f,cx-w*.075f,h*.48f,cx-w*.13f,h*.39f,cx-w*.20f,h*.27f,green,4.2f)
+                curve(cx+w*.012f,h*.59f,cx+w*.075f,h*.46f,cx+w*.14f,h*.37f,cx+w*.21f,h*.25f,aqua,4.2f)
+
+                // Ramas superiores: varias bifurcaciones finas y ramificaciones secundarias.
+                curve(cx-w*.20f,h*.27f,cx-w*.25f,h*.20f,cx-w*.30f,h*.17f,cx-w*.35f,h*.12f,green,2.8f)
+                curve(cx-w*.20f,h*.27f,cx-w*.28f,h*.29f,cx-w*.34f,h*.28f,cx-w*.39f,h*.31f,aqua,2.6f)
+                curve(cx-w*.35f,h*.12f,cx-w*.38f,h*.08f,cx-w*.40f,h*.07f,cx-w*.43f,h*.045f,green,1.8f)
+                curve(cx-w*.35f,h*.12f,cx-w*.34f,h*.07f,cx-w*.32f,h*.05f,cx-w*.30f,h*.035f,aqua,1.8f)
+                curve(cx-w*.39f,h*.31f,cx-w*.42f,h*.27f,cx-w*.44f,h*.25f,cx-w*.46f,h*.22f,blue,1.8f)
+                curve(cx-w*.39f,h*.31f,cx-w*.43f,h*.33f,cx-w*.45f,h*.35f,cx-w*.47f,h*.37f,aqua,1.8f)
+
+                curve(cx+w*.21f,h*.25f,cx+w*.27f,h*.18f,cx+w*.32f,h*.14f,cx+w*.37f,h*.10f,aqua,2.8f)
+                curve(cx+w*.21f,h*.25f,cx+w*.29f,h*.28f,cx+w*.35f,h*.27f,cx+w*.40f,h*.30f,green,2.6f)
+                curve(cx+w*.37f,h*.10f,cx+w*.40f,h*.07f,cx+w*.42f,h*.055f,cx+w*.45f,h*.035f,aqua,1.8f)
+                curve(cx+w*.37f,h*.10f,cx+w*.36f,h*.06f,cx+w*.34f,h*.045f,cx+w*.32f,h*.025f,green,1.8f)
+                curve(cx+w*.40f,h*.30f,cx+w*.43f,h*.26f,cx+w*.45f,h*.24f,cx+w*.47f,h*.21f,blue,1.8f)
+                curve(cx+w*.40f,h*.30f,cx+w*.43f,h*.33f,cx+w*.46f,h*.35f,cx+w*.48f,h*.37f,aqua,1.8f)
+
+                // Ramas intermedias y brotes laterales para dar volumen de árbol.
+                curve(cx-w*.07f,h*.45f,cx-w*.16f,h*.40f,cx-w*.23f,h*.42f,cx-w*.31f,h*.43f,mint,2.5f)
+                curve(cx-w*.31f,h*.43f,cx-w*.35f,h*.40f,cx-w*.38f,h*.39f,cx-w*.41f,h*.36f,green,1.7f)
+                curve(cx-w*.31f,h*.43f,cx-w*.36f,h*.46f,cx-w*.39f,h*.48f,cx-w*.42f,h*.50f,aqua,1.7f)
+                curve(cx+w*.07f,h*.44f,cx+w*.16f,h*.39f,cx+w*.24f,h*.41f,cx+w*.32f,h*.42f,aqua,2.5f)
+                curve(cx+w*.32f,h*.42f,cx+w*.36f,h*.39f,cx+w*.39f,h*.37f,cx+w*.42f,h*.34f,green,1.7f)
+                curve(cx+w*.32f,h*.42f,cx+w*.36f,h*.45f,cx+w*.40f,h*.47f,cx+w*.43f,h*.49f,blue,1.7f)
+
+                // Filamentos tipo red sináptica: conexiones delicadas entre puntas y nodos.
+                curve(cx-w*.43f,h*.045f,cx-w*.35f,h*.15f,cx-w*.19f,h*.17f,cx-w*.08f,h*.23f,blue,1.15f)
+                curve(cx+w*.45f,h*.035f,cx+w*.34f,h*.14f,cx+w*.18f,h*.17f,cx+w*.08f,h*.23f,mint,1.15f)
+                curve(cx-w*.46f,h*.22f,cx-w*.31f,h*.32f,cx-w*.18f,h*.30f,cx-w*.08f,h*.34f,aqua,1.1f)
+                curve(cx+w*.47f,h*.21f,cx+w*.31f,h*.31f,cx+w*.18f,h*.30f,cx+w*.08f,h*.34f,blue,1.1f)
+
+                // Raíces visibles, ramificadas y doradas.
+                curve(cx,trunkBase,cx-w*.035f,h*.84f,cx-w*.10f,h*.90f,cx-w*.18f,h*.96f,gold,4.0f)
+                curve(cx-w*.18f,h*.96f,cx-w*.27f,h*.98f,cx-w*.34f,h*.97f,cx-w*.42f,h*.99f,gold,2.1f)
+                curve(cx-w*.18f,h*.96f,cx-w*.22f,h*.99f,cx-w*.24f,h*.995f,cx-w*.28f,h*.995f,gold,1.7f)
+                curve(cx,trunkBase,cx+w*.04f,h*.84f,cx+w*.11f,h*.90f,cx+w*.19f,h*.96f,gold,4.0f)
+                curve(cx+w*.19f,h*.96f,cx+w*.28f,h*.98f,cx+w*.35f,h*.97f,cx+w*.43f,h*.99f,gold,2.1f)
+                curve(cx+w*.19f,h*.96f,cx+w*.23f,h*.99f,cx+w*.26f,h*.995f,cx+w*.30f,h*.995f,gold,1.7f)
+                curve(cx-w*.04f,h*.84f,cx-w*.10f,h*.88f,cx-w*.13f,h*.92f,cx-w*.14f,h*.97f,gold,1.8f)
+                curve(cx+w*.04f,h*.84f,cx+w*.10f,h*.88f,cx+w*.14f,h*.92f,cx+w*.15f,h*.97f,gold,1.8f)
+
+                listOf(
+                    Triple(cx,h*.10f,green), Triple(cx-w*.20f,h*.27f,mint),
+                    Triple(cx+w*.21f,h*.25f,aqua), Triple(cx-w*.35f,h*.12f,green),
+                    Triple(cx+w*.37f,h*.10f,aqua), Triple(cx-w*.39f,h*.31f,blue),
+                    Triple(cx+w*.40f,h*.30f,green), Triple(cx-w*.31f,h*.43f,mint),
+                    Triple(cx+w*.32f,h*.42f,aqua), Triple(cx-w*.43f,h*.045f,green),
+                    Triple(cx+w*.45f,h*.035f,aqua), Triple(cx-w*.46f,h*.22f,blue),
+                    Triple(cx+w*.47f,h*.21f,blue), Triple(cx-w*.42f,h*.50f,aqua),
+                    Triple(cx+w*.43f,h*.49f,blue)
+                ).forEach { (x,y,c) -> node(x,y,c,2.7f) }
             }
-            Text("PrimordiaSyn",color=Color.White,fontSize=if(compact)32.sp else 40.sp,fontWeight=FontWeight.Black,letterSpacing=1.8.sp,maxLines=1,softWrap=false)
-            Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES",color=Color(0xFF65E8E7),fontSize=if(compact)11.sp else 13.sp,fontWeight=FontWeight.Bold,letterSpacing=if(compact)1.1.sp else 1.8.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,softWrap=false)
-            Box(Modifier.width(76.dp).height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF36E6A0),Color(0xFF16D9FF),Color(0xFFFFC45C))),RoundedCornerShape(2.dp)))
-            if(businessName.isNotBlank()) Text(businessName.trim(),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(ownerName.isNotBlank()) Text("PROPIETARIO  •  ${ownerName.trim()}",color=Color(0xFFB8CBE5),fontSize=12.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(onContinue!=null) {
+            Text("PrimordiaSyn", color = Color.White,
+                fontSize = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.Black,
+                letterSpacing = 1.8.sp, maxLines = 1, softWrap = false)
+            Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Color(0xFF65E8E7),
+                fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = if (compact) 1.1.sp else 1.8.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
+            Box(Modifier.width(76.dp).height(2.dp).background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(Color(0xFF36E6A0), Color(0xFF16D9FF), Color(0xFFFFC45C))
+                ), RoundedCornerShape(2.dp)
+            ))
+            if (businessName.isNotBlank()) Text(businessName.trim(), color = Color.White,
+                fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (ownerName.isNotBlank()) Text("PROPIETARIO  •  ${ownerName.trim()}",
+                color = Color(0xFFB8CBE5), fontSize = 12.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (onContinue != null) {
                 Spacer(Modifier.height(4.dp))
-                Button(onClick=onContinue,shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF16D9FF),contentColor=Navy),contentPadding=PaddingValues(horizontal=30.dp,vertical=14.dp)) {
-                    Text("Entrar a PrimordiaSyn",fontSize=15.sp,fontWeight=FontWeight.ExtraBold)
+                Button(onClick = onContinue, shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16D9FF), contentColor = Navy),
+                    contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)) {
+                    Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
