@@ -552,10 +552,47 @@ abstract class GestionProDao {
         require(reversedAt >= original.occurredAt) {
             "La reversión no puede tener fecha anterior al movimiento original."
         }
-        require(cashBankTransferReversal(originalTransferId) == null) {
-            "Esta transferencia ya fue revertida."
-        }
         val reasonText = reason.trim()
+        val existingReversal = cashBankTransferReversal(originalTransferId)
+        if (existingReversal != null) {
+            // A retry after a committed request (for example, a lost UI response)
+            // must return the already committed reversal, not create a duplicate.
+            // Accept it only when every business field still matches the requested
+            // inverse; a damaged or differently motivated row is never idempotent.
+            val expectedDirection = when (original.direction) {
+                "CASH_TO_BANK" -> "BANK_TO_CASH"
+                "BANK_TO_CASH" -> "CASH_TO_BANK"
+                "BANK_TO_BANK" -> "BANK_TO_BANK"
+                else -> ""
+            }
+            val expectedSource = when (original.direction) {
+                "CASH_TO_BANK" -> original.destinationBankAccountId
+                "BANK_TO_CASH" -> null
+                "BANK_TO_BANK" -> original.destinationBankAccountId
+                else -> null
+            }
+            val expectedDestination = when (original.direction) {
+                "CASH_TO_BANK" -> null
+                "BANK_TO_CASH" -> original.sourceBankAccountId
+                "BANK_TO_BANK" -> original.sourceBankAccountId
+                else -> null
+            }
+            require(
+                existingReversal.id.isNotBlank() &&
+                    existingReversal.id != original.id &&
+                    existingReversal.direction == expectedDirection &&
+                    existingReversal.amountCents == original.amountCents &&
+                    existingReversal.sourceBankAccountId == expectedSource &&
+                    existingReversal.destinationBankAccountId == expectedDestination &&
+                    existingReversal.occurredAt >= original.occurredAt &&
+                    existingReversal.createdAt == existingReversal.occurredAt &&
+                    existingReversal.note == "Reversión de ${original.id}: ${reasonText}" &&
+                    existingReversal.reversalOfTransferId == original.id
+            ) {
+                "La reversión existente no coincide exactamente con el intento solicitado."
+            }
+            return existingReversal
+        }
         require(
             when (original.direction) {
                 "CASH_TO_BANK" -> !original.destinationBankAccountId.isNullOrBlank()
