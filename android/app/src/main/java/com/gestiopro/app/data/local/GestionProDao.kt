@@ -204,6 +204,41 @@ abstract class GestionProDao {
     ): BankAccountMovementEntity?
 
     /**
+     * A payment reversal is only idempotent when its compensating bank-ledger
+     * row is also present and exactly matches the original movement. Legacy
+     * cash payments intentionally have no bank movement and must remain so.
+     */
+    open suspend fun requireExactPaymentReversalMovement(
+        originalMovement: BankAccountMovementEntity?,
+        referenceId: String,
+        reversalType: String,
+        reversedAt: String
+    ) {
+        val existingReversal = bankAccountMovementByReference(
+            reversalType, referenceId, reversalType
+        )
+        if (originalMovement == null) {
+            require(existingReversal == null) {
+                "Existe un movimiento bancario compensatorio sin movimiento original."
+            }
+            return
+        }
+        require(existingReversal != null &&
+            existingReversal.id == reversalType.lowercase().replace('_', '-') + ":" + referenceId &&
+            existingReversal.bankAccountId == originalMovement.bankAccountId &&
+            existingReversal.movementType == reversalType &&
+            existingReversal.referenceType == reversalType &&
+            existingReversal.referenceId == referenceId &&
+            existingReversal.amountCents == -originalMovement.amountCents &&
+            existingReversal.occurredAt == reversedAt &&
+            existingReversal.createdAt == reversedAt &&
+            existingReversal.reversalOfMovementId == originalMovement.id
+        ) {
+            "El movimiento bancario compensatorio no coincide exactamente con la reversión."
+        }
+    }
+
+    /**
      * Persists an explicitly account-linked movement. Callers must invoke this
      * inside the same @Transaction as the originating financial operation.
      * Legacy operations are intentionally not backfilled because their account is unknown.
@@ -3401,6 +3436,10 @@ LIMIT :limit OFFSET :offset
                 existingReversal.note == "REVERSIÓN de pago ${original.id}: ${reason.trim()}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT"),
+                original.id, "SALE_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
         requireOpenPeriod(reversedAt)
@@ -4668,6 +4707,10 @@ LIMIT :limit OFFSET :offset
                 existingReversal.note == "REVERSIÓN de cobro ${original.id}: ${reason.trim()}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT"),
+                original.id, "SUPPLIER_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
         requireOpenPeriod(reversedAt)
@@ -5557,6 +5600,10 @@ LIMIT :limit OFFSET :offset
                 original.reversalReason == reason.trim()) {
                 "El cobro ya fue revertido con datos diferentes."
             }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"),
+                original.id, "SERVICE_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
         require(original.amountCents > 0L) { "Solo se puede revertir un cobro original." }
