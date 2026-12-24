@@ -336,6 +336,7 @@ private fun GestionProApp(
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
+    var bankAccountsForManagement by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
     var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
@@ -936,15 +937,17 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                Triple(
+                listOf(
                     dao.cashOpeningBalancesPage(10, 0),
                     dao.bankOpeningBalancesPage(10, 0),
-                    dao.activeBankAccounts()
+                    dao.activeBankAccounts(),
+                    dao.activeBankAccountsForManagement()
                 )
             }
-            cashOpeningHistory = loadedOpeningHistory.first
-            bankOpeningHistory = loadedOpeningHistory.second
-            bankAccounts = loadedOpeningHistory.third
+            cashOpeningHistory = loadedOpeningHistory[0] as List<CashOpeningBalanceEntity>
+            bankOpeningHistory = loadedOpeningHistory[1] as List<BankOpeningBalanceEntity>
+            bankAccounts = loadedOpeningHistory[2] as List<BankAccountEntity>
+            bankAccountsForManagement = loadedOpeningHistory[3] as List<BankAccountEntity>
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
             bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
@@ -3583,7 +3586,7 @@ catch (failure: Exception) {
                         }
                         item {
                             BankAccountsLedgerSettings(
-                                accounts = bankAccounts,
+                                accounts = bankAccountsForManagement,
                                 balances = bankAccountBalances,
                                 create = { account ->
                                     withContext(Dispatchers.IO) { database.gestionProDao().createBankAccount(account) }
