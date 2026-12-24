@@ -353,6 +353,9 @@ private fun GestionProApp(
     var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
+    var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
+    var transferToReverse by remember { mutableStateOf<CashBankTransferEntity?>(null) }
+    var transferReversalReason by rememberSaveable { mutableStateOf("") }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var payablesAgingRows by remember { mutableStateOf(emptyList<PayableAgingRow>()) }
@@ -1047,15 +1050,18 @@ catch (error: Exception) {
                     bankOffset = Math.addExact(bankOffset, page.size)
                     if (page.size < 500) break
                 }
-                rows to bankRows
+                val transferRows = dao.cashBankTransfersBetween(start + "T00:00:00", end + "T00:00:00")
+                Triple(rows, bankRows, transferRows)
             }
             cashTransactions = loadedLedgers.first
             bankTransactions = loadedLedgers.second
+            cashBankTransfers = loadedLedgers.third
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudieron cargar los movimientos de efectivo y banco."
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            cashBankTransfers = emptyList()
         }
     }
 
@@ -3670,6 +3676,50 @@ catch (failure: Exception) {
                                 onNext = { bankMovementPageIndex++ }
                             )
                         }
+                        if (bankHistoryExpanded) {
+                            item {
+                                Text("Depósitos, retiros y transferencias internas", color = Color.White,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (cashBankTransfers.isEmpty()) {
+                                item { PanelCard("Sin transferencias internas", "No hay depósitos, retiros ni transferencias entre bancos en este período.") }
+                            } else {
+                                items(cashBankTransfers.filter { it.reversalOfTransferId == null }, key = { it.id }) { transfer ->
+                                    val reversal = cashBankTransfers.firstOrNull { it.reversalOfTransferId == transfer.id }
+                                    val sourceName = transfer.sourceBankAccountId?.let { id ->
+                                        bankAccounts.firstOrNull { it.id == id }?.let { "${it.bankName} · ${it.accountName}" }
+                                    } ?: "Caja"
+                                    val destinationName = transfer.destinationBankAccountId?.let { id ->
+                                        bankAccounts.firstOrNull { it.id == id }?.let { "${it.bankName} · ${it.accountName}" }
+                                    } ?: "Caja"
+                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(when (transfer.direction) {
+                                            "CASH_TO_BANK" -> "Depósito · Caja → Banco"
+                                            "BANK_TO_CASH" -> "Retiro · Banco → Caja"
+                                            else -> "Transferencia · Banco → Banco"
+                                        }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("${transfer.occurredAt.replace('T', ' ')}\n$sourceName → $destinationName\nImporte: ${money(transfer.amountCents)}\n${transfer.note}",
+                                            color = Muted, fontSize = 12.sp)
+                                        if (reversal != null) {
+                                            Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
+                                        } else {
+                                            val identified = when (transfer.direction) {
+                                                "CASH_TO_BANK" -> !transfer.destinationBankAccountId.isNullOrBlank()
+                                                "BANK_TO_CASH" -> !transfer.sourceBankAccountId.isNullOrBlank()
+                                                "BANK_TO_BANK" -> !transfer.sourceBankAccountId.isNullOrBlank() && !transfer.destinationBankAccountId.isNullOrBlank()
+                                                else -> false
+                                            }
+                                            TextButton(enabled = identified, onClick = {
+                                                transferReversalReason = ""
+                                                transferToReverse = transfer
+                                            }) { Text(if (identified) "Revertir movimiento" else "No reversible: cuenta sin identificar",
+                                                color = if (identified) Red else Muted) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Movimientos reales de efectivo", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -4370,6 +4420,45 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                     }) { Text("Confirmar anulación", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
                 },
                 dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
+            )
+        }
+        if (transferToReverse != null) {
+            val originalTransfer = transferToReverse!!
+            AlertDialog(
+                shape = RoundedCornerShape(22.dp), containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White, textContentColor = Color(0xFFC2D5EE),
+                onDismissRequest = { transferToReverse = null; transferReversalReason = "" },
+                title = { Text("Revertir movimiento bancario") },
+                text = {
+                    Column(Modifier.fillMaxWidth()
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp)
+                        .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Se agregará un movimiento inverso por el mismo importe. El registro original no se eliminará y los saldos se recalcularán con ambos movimientos.")
+                        Text("Importe: ${money(originalTransfer.amountCents)}", color = Color.White, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = transferReversalReason, onValueChange = { transferReversalReason = it },
+                            label = { Text("Motivo obligatorio") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = transferReversalReason.trim().length >= 3,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Red), onClick = {
+                        transferScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().reverseCashBankTransfer(originalTransfer.id,
+                                        UUID.randomUUID().toString(), LocalDateTime.now().withNano(0).toString(),
+                                        transferReversalReason.trim())
+                                }
+                                transferToReverse = null
+                                transferReversalReason = ""
+                                message = "Reversión registrada. El movimiento original permanece en el historial."
+                                refresh++
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (error: Exception) { failure = error.message ?: "No se pudo revertir el movimiento bancario." }
+                        }
+                    }) { Text("Confirmar reversión") }
+                },
+                dismissButton = { TextButton(onClick = { transferToReverse = null; transferReversalReason = "" }) { Text("Cancelar") } }
             )
         }
         if (expenseToVoid != null) {
