@@ -563,6 +563,23 @@ abstract class GestionProDao {
     @Query("SELECT * FROM cash_bank_transfers WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt, id")
     abstract suspend fun cashBankTransfersBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
 
+    /** Returns both sides of a reversal pair when either side falls inside the selected period. */
+    @Query("""
+        SELECT * FROM cash_bank_transfers
+        WHERE (occurredAt >= :startInclusive AND occurredAt < :endExclusive)
+           OR id IN (
+                SELECT reversalOfTransferId FROM cash_bank_transfers
+                WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
+                  AND reversalOfTransferId IS NOT NULL
+           )
+           OR reversalOfTransferId IN (
+                SELECT id FROM cash_bank_transfers
+                WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
+           )
+        ORDER BY occurredAt, id
+    """)
+    abstract suspend fun cashBankTransferPairsBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertProductionBatch(batch: ProductionBatchEntity)
 
