@@ -332,9 +332,14 @@ fun openWhatsAppMessage(context: Context, recipientPhone: String, message: Strin
 /** Currency formatting shared by the complete application. Ledger amounts remain integer cents. */
 object BusinessCurrency {
     var code by mutableStateOf("DOP")
-    fun symbol(): String = if (code == "USD") "US$" else "RD$"
+
+    fun symbol(): String = runCatching {
+        Currency.getInstance(code).getSymbol(Locale.getDefault())
+    }.getOrDefault(code)
+
+    /** Legacy ledger values remain hundredths until currency-aware persistence is rolled out. */
     fun format(amountCents: Long): String {
-        val formatter = NumberFormat.getNumberInstance(Locale("es", "DO")).apply {
+        val formatter = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
             minimumFractionDigits = 2
             maximumFractionDigits = 2
         }
