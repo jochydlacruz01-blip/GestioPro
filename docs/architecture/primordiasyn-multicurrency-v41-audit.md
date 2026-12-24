@@ -92,3 +92,21 @@ No se debe solucionar mostrando todas las cuentas sin más. El selector debe dep
 6. Respaldar y restaurar bases v41 y respaldos cifrados históricos; confirmar que no se pierden monedas, tasas, referencias ni estados UNKNOWN.
 7. Verificar en dispositivo que las cuentas en moneda extranjera aparecen en el selector correcto y que los saldos se presentan separados por moneda.
 8. Ejecutar build, unit tests, instrumented tests, 16 KB runtime tests y validación visual/funcional real antes de considerar el trabajo terminado.
+
+
+## Hallazgo adicional: reportes bancarios globales frente al ledger por cuenta
+
+GestionProDao.kt contiene dos modelos paralelos:
+
+- bankBalanceAt(endExclusive) sigue leyendo bank_opening_balances y reconstruye el saldo con pagos/gastos/reembolsos clasificados como transferencia y cash_bank_transfers. No incorpora bank_account_opening_balances ni utiliza bank_account_movements como fuente por cuenta.
+- bankAccountBalancesAt(endExclusive) calcula cada cuenta individual usando bank_account_opening_balances, cash_bank_transfers vinculadas por source/destinationBankAccountId y bank_account_movements.
+
+Por tanto, el indicador bancario global puede no coincidir con la suma de los saldos por cuenta, aun antes de considerar multimoneda. Después de habilitar cuentas de varias monedas, sumar las filas de bankAccountBalancesAt en un único Long sería incorrecto. La presentación debe agrupar por currency y el saldo global único debe retirarse o limitarse a una moneda explícitamente seleccionada. El ledger por cuenta debe ser la fuente de verdad para el saldo bancario; los movimientos legacy sin cuenta siguen separados como no asignados y no deben adjudicarse.
+
+El historial bancario global bankMovementsBetween también reconstruye movimientos por método de pago sin una cuenta bancaria explícita en varias ramas SQL. No puede presentarse como estado de cuenta de una cuenta individual ni combinarse con el ledger nuevo como si fueran la misma fuente.
+
+Pruebas adicionales obligatorias:
+- Un negocio con cuentas DOP y USD debe producir dos saldos separados y ninguna suma global sin moneda.
+- La suma de movimientos por cuenta debe coincidir con sus aperturas y transferencias enlazadas, incluyendo reversiones.
+- Los movimientos legacy sin bankAccountId deben seguir en una sección no asignada y no afectar arbitrariamente el saldo de una cuenta.
+- El dashboard, reportes de flujo, cierres y exportaciones deben usar el mismo criterio y mostrar la moneda de cada importe.
