@@ -774,7 +774,7 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(accountA.id, depositReversal.sourceBankAccountId)
             assertEquals(deposit.id, depositReversal.reversalOfTransferId)
             val retriedDepositReversal = dao.reverseCashBankTransfer(
-                deposit.id, UUID.randomUUID().toString(), later.plusSeconds(5), "Depósito duplicado"
+                deposit.id, UUID.randomUUID().toString(), LocalDateTime.parse(later).plusSeconds(5).toString(), "Depósito duplicado"
             )
             assertEquals("Un retry idéntico debe devolver la reversión ya confirmada.", depositReversal, retriedDepositReversal)
             assertTrue("Un retry con otro motivo no debe reutilizar la reversión existente.", runCatching {
