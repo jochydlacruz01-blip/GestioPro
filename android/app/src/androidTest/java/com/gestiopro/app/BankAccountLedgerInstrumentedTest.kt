@@ -963,6 +963,53 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun retryingBankOpeningAndCashTransferIsIdempotentAndRejectsChangedPayloads() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0).toString()
+            val account = account("Banco idempotente", "Cuenta operativa", "DOP", now)
+            dao.createBankAccount(account)
+
+            val opening = com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                id = "opening-idempotency-test",
+                bankAccountId = account.id,
+                businessDate = LocalDateTime.now().toLocalDate().minusDays(1).toString(),
+                amountCents = 50_000L,
+                note = " Apertura inicial ",
+                createdAt = now
+            )
+            dao.recordBankAccountOpeningBalance(opening)
+            dao.recordBankAccountOpeningBalance(opening.copy(note = "Apertura inicial"))
+            assertEquals(1, dao.bankAccountOpeningBalances(account.id).size)
+            assertTrue("Un reintento con importe distinto debe rechazarse.", runCatching {
+                dao.recordBankAccountOpeningBalance(opening.copy(amountCents = 60_000L))
+            }.isFailure)
+            assertEquals(50_000L, dao.bankAccountOpeningBalances(account.id).single().amountCents)
+
+            val deposit = transfer("CASH_TO_BANK", now, destination = account.id)
+                .copy(id = "transfer-idempotency-test")
+            dao.recordBankAccountTransfer(deposit, "DOP")
+            dao.recordBankAccountTransfer(deposit, "DOP")
+            assertEquals(1, dao.cashBankTransfersBetween(
+                "0001-01-01T00:00:00", "9999-12-31T23:59:59"
+            ).count { it.id == deposit.id })
+            assertTrue("Un reintento con importe distinto debe rechazarse.", runCatching {
+                dao.recordBankAccountTransfer(deposit.copy(amountCents = deposit.amountCents + 1L), "DOP")
+            }.isFailure)
+            assertEquals(62_500L, dao.bankAccountBalancesAt(
+                LocalDateTime.now().toLocalDate().plusDays(1).toString()
+            ).single { it.accountId == account.id }.availableCents)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
