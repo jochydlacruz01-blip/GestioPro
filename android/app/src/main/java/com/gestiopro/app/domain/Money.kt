@@ -43,8 +43,16 @@ object Money {
         val parsed = amount.trim().replace(",", ".").toBigDecimalOrNull()
             ?: throw IllegalArgumentException("Importe no válido.")
         val scale = fractionDigits(currencyCode)
-        val minor = parsed.setScale(scale, RoundingMode.HALF_UP)
-            .movePointRight(scale).longValueExact()
+        // Never silently discard a fractional minor unit. Trailing zeroes are
+        // harmless, but any non-zero precision beyond ISO 4217 is rejected.
+        val exact = try {
+            parsed.setScale(scale, RoundingMode.UNNECESSARY)
+        } catch (_: ArithmeticException) {
+            throw IllegalArgumentException(
+                "El importe supera la precisión permitida para $currencyCode."
+            )
+        }
+        val minor = exact.movePointRight(scale).longValueExact()
         return CurrencyAmount(minor, currencyCode)
     }
 
@@ -98,7 +106,11 @@ data class ExchangeRate(
             "Código de moneda ISO 4217 no soportado."
         }
         require(rate > BigDecimal.ZERO) { "La tasa de cambio debe ser mayor que cero." }
-        require(effectiveAt.isNotBlank()) { "La fecha de vigencia de la tasa es obligatoria." }
+        require(runCatching {
+            java.time.LocalDate.parse(effectiveAt).toString() == effectiveAt
+        }.getOrDefault(false)) {
+            "La fecha de vigencia debe usar el formato ISO yyyy-MM-dd y ser válida."
+        }
         require(source.isNotBlank()) { "Debe indicarse el origen de la tasa." }
     }
 
