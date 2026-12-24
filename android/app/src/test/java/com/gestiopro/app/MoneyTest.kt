@@ -28,6 +28,36 @@ class MoneyTest {
         assertEquals("12.345", Money.amountToDecimal(CurrencyAmount(12345L, "KWD")))
     }
 
+    @Test fun rejectsPrecisionBeyondIsoMinorUnitsAndLongOverflow() {
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.amountFromDecimal("1.4", "JPY")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.amountFromDecimal("1.2345", "KWD")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.amountFromDecimal("92233720368547758.08", "USD")
+        }
+        // Extra zeroes do not change the exact value and remain acceptable.
+        assertEquals(CurrencyAmount(1230L, "KWD"), Money.amountFromDecimal("1.2300", "KWD"))
+    }
+
+    @Test fun exchangeRateRequiresCanonicalValidIsoDate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ExchangeRate("USD", "DOP", BigDecimal("60"), "2026-02-30", "Manual")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ExchangeRate("USD", "DOP", BigDecimal("60"), "2026-2-3", "Manual")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ExchangeRate("USD", "DOP", BigDecimal("60"), "2026-12-24T00:00:00", "Manual")
+        }
+        assertEquals(
+            "2026-12-24",
+            ExchangeRate("USD", "DOP", BigDecimal("60"), "2026-12-24", "Manual").effectiveAt
+        )
+    }
+
     @Test fun convertsOnlyWithExplicitMatchingRateAndPreservesSourceAmount() {
         val original = CurrencyAmount(10_000L, "USD")
         val rate = ExchangeRate(
