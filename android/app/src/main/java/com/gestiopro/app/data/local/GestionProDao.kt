@@ -3472,11 +3472,26 @@ LIMIT :limit OFFSET :offset
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            require(paymentMethod in setOf("Efectivo", "Transferencia")) {
+                "El método de reembolso registrado no es válido."
+            }
             val existingMovement = bankAccountMovementByReference(
                 "SALE_REFUND", returnId, "SALE_REFUND"
             )
-            require(existingMovement?.bankAccountId == bankAccountId) {
-                "El reembolso ya está vinculado a otra cuenta bancaria."
+            if (paymentMethod == "Transferencia") {
+                require(!bankAccountId.isNullOrBlank() && existingMovement != null &&
+                    existingMovement.id == "sale-refund:$returnId" &&
+                    existingMovement.bankAccountId == bankAccountId &&
+                    existingMovement.amountCents == -refund.amountCents &&
+                    existingMovement.occurredAt == completedAt &&
+                    existingMovement.createdAt == completedAt &&
+                    existingMovement.reversalOfMovementId == null) {
+                    "El reembolso bancario existente no coincide exactamente con la operación."
+                }
+            } else {
+                require(bankAccountId == null && existingMovement == null) {
+                    "El reembolso en efectivo no debe tener un movimiento bancario asociado."
+                }
             }
             return
         }
@@ -3563,11 +3578,26 @@ LIMIT :limit OFFSET :offset
             require(refund.refundCompletedAt == completedAt && refund.paymentMethod == paymentMethod) {
                 "El reembolso ya fue completado con otros datos."
             }
+            require(paymentMethod in setOf("Efectivo", "Transferencia")) {
+                "El método de reembolso registrado no es válido."
+            }
             val existingMovement = bankAccountMovementByReference(
                 "PURCHASE_REFUND", returnId, "PURCHASE_REFUND"
             )
-            require(existingMovement?.bankAccountId == bankAccountId) {
-                "El reembolso ya está vinculado a otra cuenta bancaria."
+            if (paymentMethod == "Transferencia") {
+                require(!bankAccountId.isNullOrBlank() && existingMovement != null &&
+                    existingMovement.id == "purchase-refund:$returnId" &&
+                    existingMovement.bankAccountId == bankAccountId &&
+                    existingMovement.amountCents == refund.amountCents &&
+                    existingMovement.occurredAt == completedAt &&
+                    existingMovement.createdAt == completedAt &&
+                    existingMovement.reversalOfMovementId == null) {
+                    "El reembolso bancario existente no coincide exactamente con la operación."
+                }
+            } else {
+                require(bankAccountId == null && existingMovement == null) {
+                    "El reembolso en efectivo no debe tener un movimiento bancario asociado."
+                }
             }
             return
         }
