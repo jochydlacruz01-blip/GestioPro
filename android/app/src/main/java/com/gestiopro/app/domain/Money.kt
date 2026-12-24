@@ -52,7 +52,11 @@ object Money {
                 "El importe supera la precisión permitida para $currencyCode."
             )
         }
-        val minor = exact.movePointRight(scale).longValueExact()
+        val minor = try {
+            exact.movePointRight(scale).longValueExact()
+        } catch (_: ArithmeticException) {
+            throw IllegalArgumentException("El importe supera el límite admitido.")
+        }
         return CurrencyAmount(minor, currencyCode)
     }
 
