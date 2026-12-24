@@ -198,7 +198,9 @@ catch (failure: Exception) {
                     databaseLoadError = null
                 }
             }
-            if (showBrandSplash) {\n                PrimordiaSynLaunchSplash()\n            } else if (!deviceSecure.value) {
+            if (showBrandSplash) {
+                PrimordiaSynLaunchSplash()
+            } else if (!deviceSecure.value) {
                 DeviceSecuritySetupScreen {
                     startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
                 }
@@ -286,37 +288,17 @@ catch (failure: Exception) {
 
 @Composable
 private fun PrimordiaSynLaunchSplash() {
-    Column(
-        modifier = Modifier.fillMaxSize().background(Navy).padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Navy),
+        contentAlignment = Alignment.Center
     ) {
         Image(
             painter = painterResource(R.drawable.primordiasyn_neural_tree),
-            contentDescription = "Símbolo de PrimordiaSyn",
-            modifier = Modifier.size(224.dp),
+            contentDescription = "PrimordiaSyn: árbol luminoso, nombre comercial y lema",
+            modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            "PrimordiaSyn",
-            color = Color.White,
-            fontSize = 34.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.1.sp,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(9.dp))
-        Box(Modifier.width(76.dp).height(3.dp).background(Blue, RoundedCornerShape(3.dp)))
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "GESTIÓN INTELIGENTE  •  SIN LÍMITES",
-            color = Color(0xFFC5DDF2),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.1.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            maxLines = 1
         )
     }
 }
