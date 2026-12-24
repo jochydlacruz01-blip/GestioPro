@@ -3686,12 +3686,22 @@ catch (failure: Exception) {
                             } else {
                                 items(cashBankTransfers.filter { it.reversalOfTransferId == null }, key = { it.id }) { transfer ->
                                     val reversal = cashBankTransfers.firstOrNull { it.reversalOfTransferId == transfer.id }
-                                    val sourceName = transfer.sourceBankAccountId?.let { id ->
-                                        bankAccounts.firstOrNull { it.id == id }?.let { "${it.bankName} · ${it.accountName}" }
-                                    } ?: "Caja"
-                                    val destinationName = transfer.destinationBankAccountId?.let { id ->
-                                        bankAccounts.firstOrNull { it.id == id }?.let { "${it.bankName} · ${it.accountName}" }
-                                    } ?: "Caja"
+                                    val sourceAccount = transfer.sourceBankAccountId?.let { id ->
+                                        bankAccounts.firstOrNull { it.id == id }
+                                    }
+                                    val destinationAccount = transfer.destinationBankAccountId?.let { id ->
+                                        bankAccounts.firstOrNull { it.id == id }
+                                    }
+                                    val sourceName = when {
+                                        sourceAccount != null -> "${sourceAccount.bankName} · ${sourceAccount.accountName}"
+                                        transfer.sourceBankAccountId == null -> "Caja"
+                                        else -> "Cuenta bancaria no disponible (${transfer.sourceBankAccountId.take(8)})"
+                                    }
+                                    val destinationName = when {
+                                        destinationAccount != null -> "${destinationAccount.bankName} · ${destinationAccount.accountName}"
+                                        transfer.destinationBankAccountId == null -> "Caja"
+                                        else -> "Cuenta bancaria no disponible (${transfer.destinationBankAccountId.take(8)})"
+                                    }
                                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(when (transfer.direction) {
@@ -3704,12 +3714,7 @@ catch (failure: Exception) {
                                         if (reversal != null) {
                                             Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
                                         } else {
-                                            val identified = when (transfer.direction) {
-                                                "CASH_TO_BANK" -> !transfer.destinationBankAccountId.isNullOrBlank()
-                                                "BANK_TO_CASH" -> !transfer.sourceBankAccountId.isNullOrBlank()
-                                                "BANK_TO_BANK" -> !transfer.sourceBankAccountId.isNullOrBlank() && !transfer.destinationBankAccountId.isNullOrBlank()
-                                                else -> false
-                                            }
+                                            val identified = canReverseCashBankTransfer(transfer, bankAccounts)
                                             TextButton(enabled = identified, onClick = {
                                                 transferReversalReason = ""
                                                 transferToReverse = transfer
@@ -8421,6 +8426,23 @@ private fun BankAccountPicker(
                 )
             }
         }
+    }
+}
+
+internal fun canReverseCashBankTransfer(
+    transfer: CashBankTransferEntity,
+    accounts: List<BankAccountEntity>
+): Boolean {
+    fun isKnownAccount(id: String?): Boolean =
+        !id.isNullOrBlank() && accounts.any { it.id == id }
+
+    return when (transfer.direction) {
+        "CASH_TO_BANK" -> isKnownAccount(transfer.destinationBankAccountId)
+        "BANK_TO_CASH" -> isKnownAccount(transfer.sourceBankAccountId)
+        "BANK_TO_BANK" -> isKnownAccount(transfer.sourceBankAccountId) &&
+            isKnownAccount(transfer.destinationBankAccountId) &&
+            transfer.sourceBankAccountId != transfer.destinationBankAccountId
+        else -> false
     }
 }
 
