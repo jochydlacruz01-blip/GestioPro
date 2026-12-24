@@ -270,7 +270,7 @@ abstract class GestionProDao {
         require(account.accountType in setOf("Ahorro", "Corriente")) {
             "El tipo de cuenta debe ser Ahorro o Corriente."
         }
-        require(Money.isSupportedCurrency(account.currency)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
+        require(Money.isCompatibleWithLegacyCentStorage(account.currency)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
@@ -305,7 +305,7 @@ abstract class GestionProDao {
         require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
         require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
         require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
-        require(Money.isSupportedCurrency(currency)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
+        require(Money.isCompatibleWithLegacyCentStorage(currency)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
         require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
         val existing = bankAccountById(accountId)
             ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
@@ -474,7 +474,7 @@ abstract class GestionProDao {
             "No se puede transferir directamente entre cuentas de monedas distintas."
         }
         if (transfer.direction != "BANK_TO_BANK") {
-            require(Money.isSupportedCurrency(cashCurrency) && accounts.single().currency == cashCurrency) {
+            require(Money.isCompatibleWithLegacyCentStorage(cashCurrency) && accounts.single().currency == cashCurrency) {
                 "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
             }
         }
