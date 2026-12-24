@@ -1050,7 +1050,7 @@ catch (error: Exception) {
                     bankOffset = Math.addExact(bankOffset, page.size)
                     if (page.size < 500) break
                 }
-                val transferRows = dao.cashBankTransfersBetween(start + "T00:00:00", end + "T00:00:00")
+                val transferRows = dao.cashBankTransferPairsBetween(start + "T00:00:00", end + "T00:00:00")
                 Triple(rows, bankRows, transferRows)
             }
             cashTransactions = loadedLedgers.first
