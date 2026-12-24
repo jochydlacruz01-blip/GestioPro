@@ -402,6 +402,38 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(purchasesAccount.id, dao.bankAccountMovementByReference(
                 "SUPPLIER_PAYMENT", dao.supplierPaymentsForPurchase("initial-bank-purchase-ledger-test").single().id, "SUPPLIER_PAYMENT"
             )?.bankAccountId)
+            val saleMovement = dao.bankAccountMovementByReference(
+                "SALE_PAYMENT", dao.paymentsForSale("initial-bank-sale-ledger-test").single().id, "SALE_PAYMENT"
+            )!!
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents + 1 WHERE id = ?",
+                arrayOf(saleMovement.id)
+            )
+            assertTrue("Un reintento debe rechazar un movimiento bancario con importe alterado.", runCatching {
+                dao.registerPayment(
+                    "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                    externalReference = "initial-sale-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = salesAccount.id
+                )
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
+                arrayOf(saleMovement.id)
+            )
+            val supplierMovement = dao.bankAccountMovementByReference(
+                "SUPPLIER_PAYMENT", dao.supplierPaymentsForPurchase("initial-bank-purchase-ledger-test").single().id, "SUPPLIER_PAYMENT"
+            )!!
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+                arrayOf(now + "-altered", supplierMovement.id)
+            )
+            assertTrue("Un reintento debe rechazar un movimiento bancario con fecha alterada.", runCatching {
+                dao.registerSupplierPayment(
+                    "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                    externalReference = "initial-purchase-bank-ref",
+                    paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
+                )
+            }.isFailure)
         } finally {
             database.close()
         }
@@ -467,6 +499,21 @@ class BankAccountLedgerInstrumentedTest {
             )
             assertEquals(accountA.id, originalMovement?.bankAccountId)
             assertEquals(30000L, originalMovement?.amountCents)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents + 1 WHERE id = ?",
+                arrayOf(originalMovement!!.id)
+            )
+            assertTrue("El reintento del cobro de servicio debe rechazar un movimiento alterado.", runCatching {
+                dao.registerServicePayment(
+                    charge.id, 30000L, now, "Cobro de servicio",
+                    externalReference = "service-bank-ledger-reference",
+                    paymentMethod = "Transferencia", bankAccountId = accountA.id
+                )
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
+                arrayOf(originalMovement.id)
+            )
 
             assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
             assertTrue(dao.reverseServicePayment(payment.id, now, "Reversión de prueba"))
