@@ -466,12 +466,14 @@ data class BankAccountOpeningBalanceEntity(
     tableName = "cash_bank_transfers",
     foreignKeys = [
         ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["sourceBankAccountId"], onDelete = ForeignKey.RESTRICT),
-        ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["destinationBankAccountId"], onDelete = ForeignKey.RESTRICT)
+        ForeignKey(entity = BankAccountEntity::class, parentColumns = ["id"], childColumns = ["destinationBankAccountId"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = CashBankTransferEntity::class, parentColumns = ["id"], childColumns = ["reversalOfTransferId"], onDelete = ForeignKey.RESTRICT)
     ],
     indices = [
         Index("occurredAt"),
         Index("sourceBankAccountId"),
-        Index("destinationBankAccountId")
+        Index("destinationBankAccountId"),
+        Index(value = ["reversalOfTransferId"], unique = true)
     ]
 )
 data class CashBankTransferEntity(
@@ -483,7 +485,8 @@ data class CashBankTransferEntity(
     val note: String,
     val createdAt: String,
     val sourceBankAccountId: String? = null,
-    val destinationBankAccountId: String? = null
+    val destinationBankAccountId: String? = null,
+    val reversalOfTransferId: String? = null
 )
 
 @Entity(
