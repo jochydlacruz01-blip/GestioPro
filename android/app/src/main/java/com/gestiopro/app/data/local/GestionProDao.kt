@@ -2900,7 +2900,7 @@ ORDER BY occurredAt DESC, CASE operationType
  WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
  WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
  WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId DESC
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END DESC, referenceId DESC
 LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun customerAccountStatementPage(customerId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
@@ -3002,7 +3002,7 @@ ORDER BY occurredAt DESC, CASE operationType
  WHEN 'Abono saldo inicial' THEN 2 WHEN 'Abono' THEN 2 WHEN 'Pago' THEN 2 WHEN 'Cobro de servicio' THEN 2
  WHEN 'Devolución a crédito' THEN 3 WHEN 'Anulación de venta' THEN 4 WHEN 'Anulación de compra' THEN 4
  WHEN 'Reversión de abono saldo inicial' THEN 5 WHEN 'Reversión de abono' THEN 5
- WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END, referenceId DESC
+ WHEN 'Reversión de pago' THEN 5 WHEN 'Reversión de cobro de servicio' THEN 5 ELSE 6 END DESC, referenceId DESC
 LIMIT :limit OFFSET :offset
     """)
     abstract suspend fun supplierAccountStatementPage(supplierId: String, limit: Int, offset: Int): List<AccountStatementPageRow>
