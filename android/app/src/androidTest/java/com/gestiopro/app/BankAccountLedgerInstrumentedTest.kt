@@ -41,6 +41,19 @@ class BankAccountLedgerInstrumentedTest {
             dao.createBankAccount(dopB)
             dao.createBankAccount(usd)
 
+            // International ISO 4217 account currencies are accepted without changing
+            // the account's currency or permitting cross-currency internal transfers.
+            val nio = account("Banco Nicaragua", "Cuenta córdobas", "NIO", now)
+            dao.createBankAccount(nio)
+            dao.recordBankAccountTransfer(
+                transfer("CASH_TO_BANK", now, destination = nio.id),
+                "NIO"
+            )
+            val nioBalance = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                .single { it.accountId == nio.id }
+            assertEquals("NIO", nioBalance.currency)
+            assertEquals(12500L, nioBalance.availableCents)
+
             val missingDestination = runCatching {
                 dao.recordBankAccountTransfer(
                     transfer("CASH_TO_BANK", now, destination = null),
