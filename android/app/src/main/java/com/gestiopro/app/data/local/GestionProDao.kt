@@ -1549,8 +1549,9 @@ abstract class GestionProDao {
                   AND sm.movementType = 'PURCHASE_CANCEL'
             )
             UNION ALL
-            SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
-            FROM purchase_returns
+            SELECT substr(pr.createdAt, 1, 7) AS month, -pr.amountCents AS amountCents
+            FROM purchase_returns pr
+            WHERE EXISTS (SELECT 1 FROM purchase_return_lines prl WHERE prl.returnId = pr.id)
             UNION ALL
             SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents)
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
@@ -1744,8 +1745,9 @@ abstract class GestionProDao {
                 AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
                   WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
 )
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
+            - (SELECT COALESCE(SUM(pr.amountCents), 0) FROM purchase_returns pr
+              WHERE pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive
+                AND EXISTS (SELECT 1 FROM purchase_return_lines prl WHERE prl.returnId = pr.id))
             - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                   WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
