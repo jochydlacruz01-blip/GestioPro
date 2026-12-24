@@ -434,6 +434,10 @@ class BankAccountLedgerInstrumentedTest {
                     paymentMethod = "Transferencia", bankAccountId = purchasesAccount.id
                 )
             }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+                arrayOf(now, supplierMovement.id)
+            )
         } finally {
             database.close()
         }
