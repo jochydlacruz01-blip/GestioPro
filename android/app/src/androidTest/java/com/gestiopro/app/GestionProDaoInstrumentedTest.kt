@@ -3052,6 +3052,74 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun customerAndSupplierStatementPagesReverseTheExactChronologicalTieBreak() = runBlocking {
+        val timestamp = "2026-03-10T10:00:00"
+        val customerId = "statement-tie-customer"
+        val supplierId = "statement-tie-supplier"
+        dao.insertCustomer(CustomerEntity(
+            id = customerId, name = "Cliente empate", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = supplierId, name = "Proveedor empate", document = null,
+            phone = "", address = "", createdAt = timestamp
+        ))
+
+        val saleId = "statement-tie-sale"
+        dao.insertSale(sale(saleId, 1_000L).copy(
+            customerId = customerId, createdAt = timestamp
+        ))
+        assertTrue(dao.registerPayment(
+            saleId, 200L, timestamp, "Abono con misma fecha",
+            externalReference = "statement-tie-customer-payment"
+        ) is PaymentValidation.Accepted)
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "statement-tie-sale-return", saleId = saleId,
+            amountCents = 100L, settlement = "credit",
+            reason = "Devolución a crédito", createdAt = timestamp
+        ))
+
+        val purchaseId = "statement-tie-purchase"
+        dao.insertPurchase(PurchaseEntity(
+            id = purchaseId, supplierId = supplierId,
+            subtotalCents = 1_000L, discountCents = 0L, totalCents = 1_000L,
+            paidCents = 0L, balanceCents = 1_000L, status = "open",
+            createdAt = timestamp
+        ))
+        assertTrue(dao.registerSupplierPayment(
+            purchaseId, 200L, timestamp, "Pago con misma fecha",
+            externalReference = "statement-tie-supplier-payment"
+        ) is PaymentValidation.Accepted)
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "statement-tie-purchase-return", purchaseId = purchaseId,
+            amountCents = 100L, settlement = "credit",
+            reason = "Devolución a crédito", createdAt = timestamp
+        ))
+
+        val customerAll = dao.customerAccountStatementPage(customerId, 10, 0)
+        val supplierAll = dao.supplierAccountStatementPage(supplierId, 10, 0)
+        assertEquals(
+            listOf("Devolución a crédito", "Abono", "Venta"),
+            customerAll.map { it.operationType }
+        )
+        assertEquals(
+            listOf("Devolución a crédito", "Pago", "Compra"),
+            supplierAll.map { it.operationType }
+        )
+        assertEquals(listOf(700L, 800L, 1_000L), customerAll.map { it.balanceAfterCents })
+        assertEquals(listOf(700L, 800L, 1_000L), supplierAll.map { it.balanceAfterCents })
+
+        val customerPages = dao.customerAccountStatementPage(customerId, 2, 0) +
+            dao.customerAccountStatementPage(customerId, 2, 2)
+        val supplierPages = dao.supplierAccountStatementPage(supplierId, 2, 0) +
+            dao.supplierAccountStatementPage(supplierId, 2, 2)
+        assertEquals(customerAll.map { it.referenceId }, customerPages.map { it.referenceId })
+        assertEquals(supplierAll.map { it.referenceId }, supplierPages.map { it.referenceId })
+        assertEquals(3, customerPages.map { it.referenceId }.distinct().size)
+        assertEquals(3, supplierPages.map { it.referenceId }.distinct().size)
+    }
+
+    @Test
     fun performanceBaselineHandlesFiftyThousandStockMovementsWithBoundedPages() = runBlocking {
         val productId = "performance-50k-product"
         dao.createProductWithOpeningStock(product(stock = 0L).copy(id = productId))
