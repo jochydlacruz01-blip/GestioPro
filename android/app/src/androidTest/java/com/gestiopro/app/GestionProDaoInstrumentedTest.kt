@@ -7161,13 +7161,30 @@ class GestionProDaoInstrumentedTest {
         dao.insertSupplier(otherSupplier)
 
         val customerFirst = dao.registerCustomerOpeningBalancePayment(
-            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Transferencia", bankAccountId
         )
         val customerRetry = dao.registerCustomerOpeningBalancePayment(
-            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Efectivo"
+            customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Transferencia", bankAccountId
         )
         assertTrue(customerFirst is PaymentValidation.Accepted)
         assertTrue(customerRetry is PaymentValidation.Accepted)
+        val customerOpeningPayment = dao.customerOpeningBalancePaymentHistory(customer.id).single()
+        val customerOpeningMovement = dao.bankAccountMovementByReference(
+            "CUSTOMER_OPENING_PAYMENT", customerOpeningPayment.id, "CUSTOMER_OPENING_PAYMENT"
+        )!!
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET amountCents = amountCents + 1 WHERE id = ?",
+            arrayOf(customerOpeningMovement.id)
+        )
+        assertTrue("El reintento del abono inicial debe rechazar un movimiento bancario alterado.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                customer.id, 2_500L, timestamp, "Abono", "customer-opening-retry", "Transferencia", bankAccountId
+            )
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
+            arrayOf(customerOpeningMovement.id)
+        )
         assertEquals(2_500L, dao.customerOpeningBalancePaymentsTotal(customer.id))
         assertEquals(1, dao.customerOpeningBalancePaymentHistory(customer.id).count {
             it.externalReference == "customer-opening-retry"
@@ -7191,6 +7208,23 @@ class GestionProDaoInstrumentedTest {
         )
         assertTrue(supplierFirst is PaymentValidation.Accepted)
         assertTrue(supplierRetry is PaymentValidation.Accepted)
+        val supplierOpeningPayment = dao.supplierOpeningBalancePaymentHistory(supplier.id).single()
+        val supplierOpeningMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_OPENING_PAYMENT", supplierOpeningPayment.id, "SUPPLIER_OPENING_PAYMENT"
+        )!!
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+            arrayOf(LocalDateTime.parse(timestamp).plusSeconds(1).toString(), supplierOpeningMovement.id)
+        )
+        assertTrue("El reintento del pago de saldo inicial debe rechazar una fecha bancaria alterada.", runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                supplier.id, 3_500L, timestamp, "Pago", "supplier-opening-retry", "Transferencia", bankAccountId
+            )
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+            arrayOf(timestamp, supplierOpeningMovement.id)
+        )
         assertEquals(3_500L, dao.supplierOpeningBalancePaymentsTotal(supplier.id))
         assertEquals(1, dao.supplierOpeningBalancePaymentHistory(supplier.id).count {
             it.externalReference == "supplier-opening-retry"
