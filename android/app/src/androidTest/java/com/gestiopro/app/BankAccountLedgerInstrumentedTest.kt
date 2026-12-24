@@ -597,6 +597,45 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun managementAccountListIncludesActiveLegacyAccountsWithoutAccountNumber() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val legacyAccount = BankAccountEntity(
+                id = "legacy-account-without-number",
+                bankName = "Banco legado",
+                accountName = "Cuenta pendiente",
+                accountNumber = "",
+                accountType = "Sin especificar",
+                currency = "USD",
+                active = true,
+                createdAt = now,
+                updatedAt = now
+            )
+            dao.insertBankAccount(legacyAccount)
+
+            assertTrue("Las cuentas sin número no deben habilitarse para nuevas operaciones.", dao.activeBankAccounts().isEmpty())
+            assertEquals(
+                "El centro de administración debe mostrar todas las cuentas activas, incluso si falta completar el número.",
+                legacyAccount.id,
+                dao.activeBankAccountsForManagement().single().id
+            )
+            assertEquals(
+                "El saldo por cuenta debe conservar la cuenta histórica.",
+                legacyAccount.id,
+                dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString()).single().accountId
+            )
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
