@@ -999,6 +999,20 @@ abstract class GestionProDao {
                 require(customerOpeningBalancePaymentReversalCount(existing.id) == 0) {
                     "Este abono ya fue revertido y no puede repetirse."
                 }
+                val existingMovement = bankAccountMovementByReference(
+                    "CUSTOMER_OPENING_PAYMENT", existing.id, "CUSTOMER_OPENING_PAYMENT"
+                )
+                require(
+                    if (paymentMethod == "Transferencia") {
+                        existingMovement != null &&
+                            existingMovement.id == "customer-opening-payment:${existing.id}" &&
+                            existingMovement.bankAccountId == bankAccountId &&
+                            existingMovement.amountCents == amountCents &&
+                            existingMovement.occurredAt == paidAt &&
+                            existingMovement.createdAt == paidAt &&
+                            existingMovement.reversalOfMovementId == null
+                    } else existingMovement == null
+                ) { "El movimiento bancario del abono inicial no coincide exactamente con la operación original." }
                 val paidNow = customerOpeningBalancePaymentsTotal(customerId)
                 val remainingNow = customer.openingBalanceCents - paidNow
                 require(remainingNow >= 0L) { "El saldo inicial del cliente presenta una inconsistencia." }
@@ -1066,6 +1080,20 @@ abstract class GestionProDao {
                 require(supplierOpeningBalancePaymentReversalCount(existing.id) == 0) {
                     "Este pago ya fue revertido y no puede repetirse."
                 }
+                val existingMovement = bankAccountMovementByReference(
+                    "SUPPLIER_OPENING_PAYMENT", existing.id, "SUPPLIER_OPENING_PAYMENT"
+                )
+                require(
+                    if (paymentMethod == "Transferencia") {
+                        existingMovement != null &&
+                            existingMovement.id == "supplier-opening-payment:${existing.id}" &&
+                            existingMovement.bankAccountId == bankAccountId &&
+                            existingMovement.amountCents == -amountCents &&
+                            existingMovement.occurredAt == paidAt &&
+                            existingMovement.createdAt == paidAt &&
+                            existingMovement.reversalOfMovementId == null
+                    } else existingMovement == null
+                ) { "El movimiento bancario del pago de saldo inicial no coincide exactamente con la operación original." }
                 val paidNow = supplierOpeningBalancePaymentsTotal(supplierId)
                 val remainingNow = supplier.openingBalanceCents - paidNow
                 require(remainingNow >= 0L) { "El saldo inicial del proveedor presenta una inconsistencia." }
