@@ -50,7 +50,7 @@ data class BusinessProfile(
     val defaultPurchaseEntryMode: String = "MANUAL"
 ) {
     fun save(context: Context) {
-        require(Money.isSupportedCurrency(currencyCode)) { "Selecciona una moneda ISO 4217 válida." }
+        require(Money.isCompatibleWithLegacyCentStorage(currencyCode)) { "Selecciona una moneda ISO 4217 válida." }
         require(defaultSaleEntryMode in setOf("CATALOG", "BARCODE")) { "Selecciona una modalidad de venta válida." }
         require(defaultPurchaseEntryMode in setOf("MANUAL", "BARCODE")) { "Selecciona una modalidad de compra válida." }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -107,7 +107,7 @@ data class BusinessProfile(
                 address = json.optString("address"),
                 email = json.optString("email"),
                 taxId = json.optString("taxId"),
-                currencyCode = json.optString("currencyCode", "DOP").takeIf { Money.isSupportedCurrency(it) } ?: "DOP",
+                currencyCode = json.optString("currencyCode", "DOP").takeIf { Money.isCompatibleWithLegacyCentStorage(it) } ?: "DOP",
                 productionModuleEnabled = json.optBoolean("productionModuleEnabled", false),
                 defaultSaleEntryMode = json.optString("defaultSaleEntryMode", "CATALOG").takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
                 defaultPurchaseEntryMode = json.optString("defaultPurchaseEntryMode", "MANUAL").takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
