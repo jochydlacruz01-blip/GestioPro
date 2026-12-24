@@ -271,10 +271,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                     if (currencyMenuExpanded) {
                         val normalizedQuery = normalizeCurrencySearch(currencySearchQuery)
                         val filteredCurrencies = availableCurrencies.filter { currency ->
-                            val searchable = normalizeCurrencySearch(
-                                "${currency.currencyCode} ${currency.getDisplayName(currencyLocale)} ${currency.getSymbol(currencyLocale)}"
-                            )
-                            normalizedQuery.isBlank() || searchable.contains(normalizedQuery)
+                            currencyMatchesSearch(currency, currencySearchQuery, currencyLocale)
                         }
                         Dialog(onDismissRequest = { currencyMenuExpanded = false }) {
                             Surface(
@@ -443,11 +440,21 @@ object BusinessCurrency {
 }
 
 
-private fun normalizeCurrencySearch(value: String): String =
+internal fun normalizeCurrencySearch(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "")
         .lowercase(Locale.ROOT)
         .trim()
+
+
+internal fun currencyMatchesSearch(currency: Currency, query: String, locale: Locale): Boolean {
+    val normalizedQuery = normalizeCurrencySearch(query)
+    if (normalizedQuery.isBlank()) return true
+    val searchable = normalizeCurrencySearch(
+        "${currency.currencyCode} ${currency.getDisplayName(locale)} ${currency.getSymbol(locale)}"
+    )
+    return searchable.contains(normalizedQuery)
+}
 
 /** Localized ISO 4217 label used by the business-currency selector. */
 private fun currencyLabel(currencyCode: String): String {
