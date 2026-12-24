@@ -5184,12 +5184,14 @@ LIMIT :limit OFFSET :offset
             }
             if (newProduct != null) {
                 val savedProduct = findProduct(batch.productId)
+                val expectedProduct = newProduct.copy(
+                    sku = newProduct.sku.trim(),
+                    name = newProduct.name.trim(),
+                    costCents = 0L,
+                    stockMilliUnits = 0L
+                )
                 require(
-                    savedProduct != null &&
-                        savedProduct.sku == newProduct.sku.trim() &&
-                        savedProduct.name == newProduct.name.trim() &&
-                        savedProduct.priceCents == newProduct.priceCents &&
-                        savedProduct.updatedAt == newProduct.updatedAt
+                    savedProduct?.copy(costCents = 0L, stockMilliUnits = 0L) == expectedProduct
                 ) {
                     "La referencia de producción ya fue utilizada con datos de producto diferentes."
                 }
