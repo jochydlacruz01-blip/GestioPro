@@ -25,6 +25,55 @@ import java.util.UUID
 class BankAccountLedgerInstrumentedTest {
 
     @Test
+    fun transferReversalRequiresEveryReferencedBankAccountToResolve() {
+        val now = LocalDateTime.of(2026, 12, 24, 12, 0).toString()
+        val account = account("Banco conocido", "Cuenta operativa", "DOP", now)
+        val knownAccounts = listOf(account)
+        val deposit = CashBankTransferEntity(
+            id = "deposit",
+            direction = "CASH_TO_BANK",
+            amountCents = 1_000L,
+            occurredAt = now,
+            note = "Depósito",
+            createdAt = now,
+            destinationBankAccountId = account.id
+        )
+        assertTrue(canReverseCashBankTransfer(deposit, knownAccounts))
+        assertTrue(!canReverseCashBankTransfer(
+            deposit.copy(destinationBankAccountId = "missing-account"),
+            knownAccounts
+        ))
+        assertTrue(!canReverseCashBankTransfer(
+            deposit.copy(destinationBankAccountId = null),
+            knownAccounts
+        ))
+
+        val withdrawal = deposit.copy(
+            id = "withdrawal",
+            direction = "BANK_TO_CASH",
+            sourceBankAccountId = account.id,
+            destinationBankAccountId = null
+        )
+        assertTrue(canReverseCashBankTransfer(withdrawal, knownAccounts))
+        assertTrue(!canReverseCashBankTransfer(
+            withdrawal.copy(sourceBankAccountId = "missing-account"),
+            knownAccounts
+        ))
+
+        val betweenBanks = deposit.copy(
+            id = "between-banks",
+            direction = "BANK_TO_BANK",
+            sourceBankAccountId = account.id,
+            destinationBankAccountId = "missing-account"
+        )
+        assertTrue(!canReverseCashBankTransfer(betweenBanks, knownAccounts))
+        assertTrue(!canReverseCashBankTransfer(
+            betweenBanks.copy(destinationBankAccountId = account.id),
+            knownAccounts
+        ))
+    }
+
+    @Test
     fun internalTransfersRequireExplicitAccountsAndPreserveCurrency() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
