@@ -716,7 +716,8 @@ class BankAccountLedgerInstrumentedTest {
             val balances = dao.bankAccountBalancesAt(LocalDateTime.now().plusDays(1).toString())
             assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
-            assertEquals(6, dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59").size)
+            // Includes the six valid original/reversal rows and two deliberately malformed legacy rows.
+            assertEquals(8, dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59").size)
 
             // Internal transfers and their reversals must remain neutral in profit
             // and operating cash flow while restoring the cash/bank balances.
