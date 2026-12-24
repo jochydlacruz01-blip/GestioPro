@@ -648,8 +648,8 @@ class BankAccountLedgerInstrumentedTest {
 
             // Internal transfers and their reversals must remain neutral in profit
             // and operating cash flow while restoring the cash/bank balances.
-            val monthStart = LocalDate.now().withDayOfMonth(1).toString()
-            val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
+            val monthStart = java.time.LocalDate.now().withDayOfMonth(1).toString()
+            val nextMonthStart = java.time.LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
             val report = dao.periodReport(monthStart, nextMonthStart)
             assertEquals(0L, report.cashAvailableCents)
             assertEquals(0L, com.gestiopro.app.domain.calculateNetCashFlowCents(
