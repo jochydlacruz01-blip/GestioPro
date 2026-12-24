@@ -1,9 +1,12 @@
 package com.gestiopro.app
 
 import com.gestiopro.app.domain.Cents
+import com.gestiopro.app.domain.CurrencyAmount
+import com.gestiopro.app.domain.ExchangeRate
 import com.gestiopro.app.domain.Money
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import java.math.BigDecimal
 import org.junit.Test
 
 class MoneyTest {
@@ -16,5 +19,46 @@ class MoneyTest {
     @Test fun rejectsInvalidAndNegativeAmounts() {
         assertThrows(IllegalArgumentException::class.java) { Money.fromDecimal("abc") }
         assertThrows(IllegalArgumentException::class.java) { Money.fromDecimal("-1.00") }
+    }
+    
+    @Test fun usesIso4217MinorUnitsInsteadOfAssumingTwoDecimals() {
+        assertEquals(CurrencyAmount(123L, "JPY"), Money.amountFromDecimal("123", "JPY"))
+        assertEquals(CurrencyAmount(12345L, "DOP"), Money.amountFromDecimal("123.45", "DOP"))
+        assertEquals(CurrencyAmount(12345L, "KWD"), Money.amountFromDecimal("12.345", "KWD"))
+        assertEquals("12.345", Money.amountToDecimal(CurrencyAmount(12345L, "KWD")))
+    }
+
+    @Test fun convertsOnlyWithExplicitMatchingRateAndPreservesSourceAmount() {
+        val original = CurrencyAmount(10_000L, "USD")
+        val rate = ExchangeRate(
+            sourceCurrency = "USD",
+            targetCurrency = "DOP",
+            rate = BigDecimal("60.00"),
+            effectiveAt = "2026-12-24",
+            source = "Tasa confirmada por el usuario"
+        )
+
+        val converted = Money.convert(original, rate)
+
+        assertEquals(CurrencyAmount(600_000L, "DOP"), converted)
+        assertEquals(CurrencyAmount(10_000L, "USD"), original)
+    }
+
+    @Test fun roundsOnceAtTargetCurrencyMinorUnitPrecision() {
+        val rate = ExchangeRate("USD", "JPY", BigDecimal("150.5"), "2026-12-24", "Manual")
+        assertEquals(CurrencyAmount(151L, "JPY"), Money.convert(CurrencyAmount(100L, "USD"), rate))
+    }
+
+    @Test fun rejectsInvalidRatesAndCurrencyMismatches() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ExchangeRate("USD", "DOP", BigDecimal.ZERO, "2026-12-24", "Manual")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.convert(CurrencyAmount(100L, "EUR"),
+                ExchangeRate("USD", "DOP", BigDecimal("60"), "2026-12-24", "Manual"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.amountFromDecimal("1.00", "XXX")
+        }
     }
 }
