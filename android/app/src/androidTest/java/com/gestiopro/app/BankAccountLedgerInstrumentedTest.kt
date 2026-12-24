@@ -622,6 +622,12 @@ class BankAccountLedgerInstrumentedTest {
             assertTrue(runCatching {
                 dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Segundo intento")
             }.isFailure)
+            val originalPeriodPair = dao.cashBankTransferPairsBetween(now, LocalDateTime.parse(later).plusSeconds(1).toString())
+            assertTrue("El período del original debe incluir también su reversión posterior.", originalPeriodPair.any { it.id == deposit.id } &&
+                originalPeriodPair.any { it.id == depositReversal.id })
+            val reversalPeriodPair = dao.cashBankTransferPairsBetween(later, LocalDateTime.parse(later).plusSeconds(1).toString())
+            assertTrue("El período de la reversión debe incluir el movimiento original.", reversalPeriodPair.any { it.id == deposit.id } &&
+                reversalPeriodPair.any { it.id == depositReversal.id })
 
             val withdrawal = transfer("BANK_TO_CASH", now, source = accountA.id)
             dao.recordBankAccountTransfer(withdrawal, "DOP")
