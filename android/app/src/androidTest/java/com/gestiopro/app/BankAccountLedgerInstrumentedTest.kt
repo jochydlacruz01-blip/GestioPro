@@ -735,6 +735,74 @@ class BankAccountLedgerInstrumentedTest {
                 "purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", supplierAccount.id
             )
 
+            // Repeating a completed refund must validate the full compensating
+            // ledger row, not merely accept the already-completed document.
+            val saleRefundMovement = dao.bankAccountMovementByReference(
+                "SALE_REFUND", "sale-refund-bank-ledger-test-return", "SALE_REFUND"
+            )!!
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents - 1 WHERE id = ?",
+                arrayOf(saleRefundMovement.id)
+            )
+            assertTrue("El retry del reembolso de venta debe rechazar un importe alterado.", runCatching {
+                dao.completeSaleRefund(
+                    "sale-refund-bank-ledger-test-return", completedAt, "Transferencia", salesAccount.id
+                )
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET amountCents = amountCents + 1 WHERE id = ?",
+                arrayOf(saleRefundMovement.id)
+            )
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET bankAccountId = ? WHERE id = ?",
+                arrayOf(supplierAccount.id, saleRefundMovement.id)
+            )
+            assertTrue("El retry del reembolso de venta debe rechazar una cuenta alterada.", runCatching {
+                dao.completeSaleRefund(
+                    "sale-refund-bank-ledger-test-return", completedAt, "Transferencia", salesAccount.id
+                )
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET bankAccountId = ? WHERE id = ?",
+                arrayOf(salesAccount.id, saleRefundMovement.id)
+            )
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET referenceType = ? WHERE id = ?",
+                arrayOf("OTHER_REFUND", saleRefundMovement.id)
+            )
+            assertTrue("El retry del reembolso de venta debe rechazar un tipo de referencia alterado.", runCatching {
+                dao.completeSaleRefund(
+                    "sale-refund-bank-ledger-test-return", completedAt, "Transferencia", salesAccount.id
+                )
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET referenceType = ? WHERE id = ?",
+                arrayOf("SALE_REFUND", saleRefundMovement.id)
+            )
+            dao.completeSaleRefund(
+                "sale-refund-bank-ledger-test-return", completedAt, "Transferencia", salesAccount.id
+            )
+
+            val supplierRefundMovement = dao.bankAccountMovementByReference(
+                "PURCHASE_REFUND", "purchase-refund-bank-ledger-test-return", "PURCHASE_REFUND"
+            )!!
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+                arrayOf(completedAt + "-altered", supplierRefundMovement.id)
+            )
+            assertTrue("El retry del reembolso al proveedor debe rechazar una fecha alterada.", runCatching {
+                dao.completePurchaseRefund(
+                    "purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", supplierAccount.id
+                )
+            }.isFailure)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET occurredAt = ? WHERE id = ?",
+                arrayOf(completedAt, supplierRefundMovement.id)
+            )
+            dao.completePurchaseRefund(
+                "purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", supplierAccount.id
+            )
+
             val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
             assertEquals(-10000L, balances.single { it.accountId == salesAccount.id }.availableCents)
             assertEquals(7000L, balances.single { it.accountId == supplierAccount.id }.availableCents)
