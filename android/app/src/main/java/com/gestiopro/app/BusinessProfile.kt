@@ -28,6 +28,8 @@ import androidx.compose.runtime.*
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
+import java.util.Currency
+import com.gestiopro.app.domain.Money
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.net.URLEncoder
@@ -48,7 +50,7 @@ data class BusinessProfile(
     val defaultPurchaseEntryMode: String = "MANUAL"
 ) {
     fun save(context: Context) {
-        require(currencyCode in setOf("DOP", "USD")) { "Selecciona una moneda válida." }
+        require(Money.isSupportedCurrency(currencyCode)) { "Selecciona una moneda ISO 4217 válida." }
         require(defaultSaleEntryMode in setOf("CATALOG", "BARCODE")) { "Selecciona una modalidad de venta válida." }
         require(defaultPurchaseEntryMode in setOf("MANUAL", "BARCODE")) { "Selecciona una modalidad de compra válida." }
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -105,7 +107,7 @@ data class BusinessProfile(
                 address = json.optString("address"),
                 email = json.optString("email"),
                 taxId = json.optString("taxId"),
-                currencyCode = json.optString("currencyCode", "DOP").takeIf { it in setOf("DOP", "USD") } ?: "DOP",
+                currencyCode = json.optString("currencyCode", "DOP").takeIf { Money.isSupportedCurrency(it) } ?: "DOP",
                 productionModuleEnabled = json.optBoolean("productionModuleEnabled", false),
                 defaultSaleEntryMode = json.optString("defaultSaleEntryMode", "CATALOG").takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
                 defaultPurchaseEntryMode = json.optString("defaultPurchaseEntryMode", "MANUAL").takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
@@ -135,7 +137,7 @@ data class BusinessProfile(
                 address = preferences.getString("address", "").orEmpty(),
                 email = preferences.getString("email", "").orEmpty(),
                 taxId = preferences.getString("taxId", "").orEmpty(),
-                currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { it in setOf("DOP", "USD") } ?: "DOP",
+                currencyCode = preferences.getString("currencyCode", "DOP").orEmpty().takeIf { Money.isSupportedCurrency(it) } ?: "DOP",
                 productionModuleEnabled = preferences.getBoolean("productionModuleEnabled", false),
                 defaultSaleEntryMode = preferences.getString("defaultSaleEntryMode", "CATALOG").orEmpty().takeIf { it in setOf("CATALOG", "BARCODE") } ?: "CATALOG",
                 defaultPurchaseEntryMode = preferences.getString("defaultPurchaseEntryMode", "MANUAL").orEmpty().takeIf { it in setOf("MANUAL", "BARCODE") } ?: "MANUAL"
@@ -250,17 +252,17 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                             disabledContentColor = Color(0xFFB9C9E8)
                         )
                     ) {
-                        Text(if (currencyCode == "USD") "US$ · Dólar estadounidense (USD)" else "RD$ · Peso dominicano (DOP)", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(currencyLabel(currencyCode), maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     androidx.compose.material3.DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("RD$ · Peso dominicano (DOP)", maxLines = 2, softWrap = true) },
-                            onClick = { currencyCode = "DOP"; currencyMenuExpanded = false }
-                        )
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("US$ · Dólar estadounidense (USD)", maxLines = 2, softWrap = true) },
-                            onClick = { currencyCode = "USD"; currencyMenuExpanded = false }
-                        )
+                        Currency.getAvailableCurrencies()
+                            .sortedBy { it.currencyCode }
+                            .forEach { currency ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(currencyLabel(currency.currencyCode), maxLines = 2, softWrap = true) },
+                                    onClick = { currencyCode = currency.currencyCode; currencyMenuExpanded = false }
+                                )
+                            }
                     }
                 }
                 if (!currencyChangeAllowed) {
