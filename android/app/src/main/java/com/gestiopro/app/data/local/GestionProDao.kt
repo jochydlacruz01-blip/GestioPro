@@ -526,6 +526,11 @@ abstract class GestionProDao {
             (SELECT COUNT(*) FROM expenses) +
             (SELECT COUNT(*) FROM production_batches) +
             (SELECT COUNT(*) FROM production_consumptions) +
+            (SELECT COUNT(*) FROM services WHERE priceCents != 0 OR estimatedCostCents IS NOT NULL) +
+            (SELECT COUNT(*) FROM appointments WHERE agreedPriceCents != 0) +
+            (SELECT COUNT(*) FROM service_charges) +
+            (SELECT COUNT(*) FROM service_payments) +
+            (SELECT COUNT(*) FROM sale_service_lines) +
             (SELECT COUNT(*) FROM customers WHERE openingBalanceCents != 0) +
             (SELECT COUNT(*) FROM suppliers WHERE openingBalanceCents != 0)
     """)
