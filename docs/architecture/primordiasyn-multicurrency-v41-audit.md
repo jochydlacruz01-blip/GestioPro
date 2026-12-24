@@ -121,3 +121,31 @@ Por tanto, la propuesta inicial v40→v41 de este documento entra en conflicto c
 El artefacto de CI de PR #37 contiene los esquemas 26, 27, 28, 37, 39, 40 y 41, pero el job `commit-room-schemas` quedó `skipped`. En consecuencia, el esquema v41 está disponible como evidencia de CI, pero no está versionado en la rama revisada. La integración deberá incluir el JSON exportado correspondiente y validar su identidad contra Room al compilar.
 
 Antes de implementar v42, comparar el esquema v41 de PR #37 con el esquema de la rama candidata de integración, revisar la cadena completa de migraciones registradas y verificar la importación/restauración de respaldos cuyo `user_version` y columnas ya no coincidan exactamente. La migración de reversión debe conservarse idempotente solo donde la restauración realmente requiera esa tolerancia; no ocultar discrepancias de esquema.
+
+
+## Hallazgo adicional: los importes actuales no son unidades menores ISO universales
+
+En la rama base de PR #38, los campos `*Cents: Long` y los helpers legacy `Cents` representan centavos de una unidad con dos decimales. No se pueden reinterpretar directamente como unidades menores ISO de todas las monedas: JPY no tiene decimales y KWD tiene tres. Añadir únicamente `currencyCode` a esas columnas y cambiar el formateo provocaría errores de escala, aunque la moneda estuviera correctamente identificada.
+
+El diseño de v42 debe separar explícitamente:
+
+- **Importes históricos:** conservar sin modificación los valores `*Cents` y marcarlos como legacy con moneda desconocida cuando no exista evidencia verificable. No derivar `amountMinorUnits` de esos valores para una moneda 0/3 decimales.
+- **Importes nuevos:** usar una representación tipada que incluya código ISO, unidades menores según la precisión de esa moneda y validación de overflow/redondeo. Los nuevos flujos deben escribirla de forma atómica con su documento/ledger.
+- **Documentos comerciales:** cada venta, compra, cargo y deuda debe tener moneda propia; sus líneas heredan esa moneda para los importes de venta/compra. Los costos de inventario y catálogo necesitan política separada y snapshots de moneda, porque no se puede asumir que costo y precio comparten moneda.
+- **Liquidaciones:** pago/cobro en moneda distinta de la deuda requiere guardar moneda e importe de liquidación, importe aplicado a la deuda, tasa explícita, fecha, fuente y regla de redondeo. Un solo `amountCents` no puede representar ambos valores.
+- **Reversiones:** copiar exactamente importe, moneda y referencias de conversión del movimiento original, generando el asiento compensatorio sin recalcular con tasas actuales.
+
+No se aprueba todavía una estructura de columnas definitiva. Antes de implementar v42 hay que comparar dos alternativas completas: columnas monetarias tipadas por entidad frente a ledger monetario normalizado con referencias fuertes a documentos y movimientos. La decisión debe probar Room/SQLite, índices, rendimiento de reportes, migración, backup/restore y consultas existentes. No introducir una tabla genérica sin constraints que permita referencias huérfanas o escrituras parciales.
+
+## Selectores y validación DAO: causa técnica confirmada
+
+En `MainActivity.kt` de la base PR #38 se localizaron filtros explícitos `it.currency == BusinessCurrency.code` en:
+
+- `MultiItemTransactionEditor`: cuenta bancaria para el pago inicial de ventas/compras.
+- `SupplierPaymentEditor` y el editor de abonos/cobros: cuentas de transferencia filtradas por la moneda principal.
+- `ExpenseEditor`: cuentas para gastos por transferencia filtradas por la moneda principal.
+- Flujos de saldos iniciales y reembolsos: también usan la moneda principal como criterio de selección.
+
+En `GestionProDao.kt`, `registerSupplierPayment`, `registerPayment` y `registerServicePayment` comprueban que la cuenta exista y esté activa, pero los documentos v40 no tienen un código de moneda que permita validar que la cuenta y el documento coinciden. Por eso el problema no se corrige eliminando el filtro de Compose: primero se necesita moneda persistida en el documento y en el pago, y luego la misma regla en la transacción DAO para impedir escrituras inconsistentes fuera de la UI.
+
+La corrección futura debe derivar la moneda del documento seleccionado, mostrar cuentas activas de esa moneda, y ofrecer liquidación cruzada solo mediante conversión explícita. El DAO debe rechazar la operación si la cuenta, la moneda de liquidación y el documento no cumplen esa política. Las cuentas activas legacy sin número para administración deben seguir separadas de las cuentas elegibles para operaciones.
