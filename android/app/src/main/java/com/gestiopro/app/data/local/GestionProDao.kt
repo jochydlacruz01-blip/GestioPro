@@ -492,6 +492,66 @@ abstract class GestionProDao {
         insertCashBankTransfer(transfer)
     }
 
+    @Query("SELECT * FROM cash_bank_transfers WHERE id = :transferId LIMIT 1")
+    abstract suspend fun cashBankTransferById(transferId: String): CashBankTransferEntity?
+
+    @Query("SELECT * FROM cash_bank_transfers WHERE reversalOfTransferId = :originalTransferId LIMIT 1")
+    abstract suspend fun cashBankTransferReversal(originalTransferId: String): CashBankTransferEntity?
+
+    /** Appends an exact inverse transfer; the original remains immutable. */
+    @Transaction
+    open suspend fun reverseCashBankTransfer(
+        originalTransferId: String,
+        reversalId: String,
+        reversedAt: String,
+        reason: String
+    ): CashBankTransferEntity {
+        require(reversalId.isNotBlank()) { "El identificador de la reversión es obligatorio." }
+        require(reversedAt.isNotBlank()) { "La fecha de reversión es obligatoria." }
+        require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val original = cashBankTransferById(originalTransferId)
+            ?: throw IllegalArgumentException("No existe la transferencia que deseas revertir.")
+        require(original.reversalOfTransferId == null) {
+            "No se permite revertir una reversión bancaria."
+        }
+        require(reversedAt >= original.occurredAt) {
+            "La reversión no puede tener fecha anterior al movimiento original."
+        }
+        require(cashBankTransferReversal(originalTransferId) == null) {
+            "Esta transferencia ya fue revertida."
+        }
+        val reasonText = reason.trim()
+        val reversed = when (original.direction) {
+            "CASH_TO_BANK" -> original.copy(
+                id = reversalId, direction = "BANK_TO_CASH",
+                sourceBankAccountId = original.destinationBankAccountId,
+                destinationBankAccountId = null,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                note = "Reversión de " + original.id + ": " + reasonText,
+                reversalOfTransferId = original.id
+            )
+            "BANK_TO_CASH" -> original.copy(
+                id = reversalId, direction = "CASH_TO_BANK",
+                sourceBankAccountId = null,
+                destinationBankAccountId = original.sourceBankAccountId,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                note = "Reversión de " + original.id + ": " + reasonText,
+                reversalOfTransferId = original.id
+            )
+            "BANK_TO_BANK" -> original.copy(
+                id = reversalId,
+                sourceBankAccountId = original.destinationBankAccountId,
+                destinationBankAccountId = original.sourceBankAccountId,
+                occurredAt = reversedAt, createdAt = reversedAt,
+                note = "Reversión de " + original.id + ": " + reasonText,
+                reversalOfTransferId = original.id
+            )
+            else -> throw IllegalArgumentException("El tipo de transferencia no permite reversión.")
+        }
+        insertCashBankTransfer(reversed)
+        return reversed
+    }
+
     @Query("SELECT * FROM cash_bank_transfers WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive ORDER BY occurredAt, id")
     abstract suspend fun cashBankTransfersBetween(startInclusive: String, endExclusive: String): List<CashBankTransferEntity>
 
