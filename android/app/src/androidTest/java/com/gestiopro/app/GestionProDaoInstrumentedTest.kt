@@ -9630,6 +9630,74 @@ internal class IsolatedInstrumentedContext(base: Context) : ContextWrapper(base)
 
 
 
+
+    @Test
+    fun serviceCatalogAppointmentsAndChargesLockBusinessCurrency() = runBlocking {
+        assertEquals(0, dao.financialOperationCount())
+
+        val timestamp = now()
+        dao.insertService(ServiceEntity(
+            id = "currency-lock-service",
+            name = "Servicio de prueba",
+            category = "General",
+            description = "",
+            priceCents = 12_500L,
+            estimatedCostCents = 4_000L,
+            durationMinutes = 30,
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        assertEquals("Un servicio con precio o costo registrado fija la moneda del negocio.", 1, dao.financialOperationCount())
+
+        dao.insertCustomer(CustomerEntity(
+            id = "currency-lock-customer",
+            name = "Cliente de prueba",
+            document = null,
+            phone = "",
+            address = "",
+            createdAt = timestamp
+        ))
+        dao.insertAppointment(AppointmentEntity(
+            id = "currency-lock-appointment",
+            customerId = "currency-lock-customer",
+            serviceId = "currency-lock-service",
+            title = "Servicio agendado",
+            scheduledAt = timestamp,
+            durationMinutes = 30,
+            agreedPriceCents = 15_000L,
+            status = "confirmed",
+            notes = "",
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        assertEquals("El precio acordado de una cita también debe fijar la moneda.", 2, dao.financialOperationCount())
+
+        dao.insertServiceCharge(ServiceChargeEntity(
+            id = "currency-lock-charge",
+            appointmentId = null,
+            serviceId = null,
+            customerId = null,
+            description = "Cargo histórico independiente",
+            performedAt = timestamp,
+            amountCents = 8_000L,
+            costCents = null,
+            status = "open",
+            createdAt = timestamp,
+            updatedAt = timestamp
+        ))
+        assertEquals("Los cargos de servicio independientes deben fijar la moneda.", 3, dao.financialOperationCount())
+
+        dao.insertServicePayment(ServicePaymentEntity(
+            id = "currency-lock-payment",
+            chargeId = "currency-lock-charge",
+            amountCents = 2_000L,
+            paymentMethod = "Efectivo",
+            paidAt = timestamp
+        ))
+        assertEquals("Los pagos de servicios deben permanecer dentro del bloqueo monetario.", 4, dao.financialOperationCount())
+    }
+
+
 }
 
 
