@@ -525,10 +525,21 @@ abstract class GestionProDao {
             when (original.direction) {
                 "CASH_TO_BANK" -> !original.destinationBankAccountId.isNullOrBlank()
                 "BANK_TO_CASH" -> !original.sourceBankAccountId.isNullOrBlank()
-                "BANK_TO_BANK" -> !original.sourceBankAccountId.isNullOrBlank() && !original.destinationBankAccountId.isNullOrBlank()
+                "BANK_TO_BANK" -> !original.sourceBankAccountId.isNullOrBlank() &&
+                    !original.destinationBankAccountId.isNullOrBlank() &&
+                    original.sourceBankAccountId != original.destinationBankAccountId
                 else -> false
             }
-        ) { "No se pueden revertir transferencias históricas sin cuentas bancarias identificadas." }
+        ) { "No se pueden revertir transferencias históricas sin cuentas bancarias identificadas y distintas." }
+        if (original.direction == "BANK_TO_BANK") {
+            val sourceAccount = bankAccountById(original.sourceBankAccountId!!)
+                ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
+            val destinationAccount = bankAccountById(original.destinationBankAccountId!!)
+                ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
+            require(sourceAccount.currency == destinationAccount.currency) {
+                "No se puede revertir una transferencia entre cuentas de monedas distintas."
+            }
+        }
         val reversed = when (original.direction) {
             "CASH_TO_BANK" -> original.copy(
                 id = reversalId, direction = "BANK_TO_CASH",
