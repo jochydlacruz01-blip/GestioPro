@@ -937,17 +937,19 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                listOf(
-                    dao.cashOpeningBalancesPage(10, 0),
-                    dao.bankOpeningBalancesPage(10, 0),
-                    dao.activeBankAccounts(),
+                Pair(
+                    Triple(
+                        dao.cashOpeningBalancesPage(10, 0),
+                        dao.bankOpeningBalancesPage(10, 0),
+                        dao.activeBankAccounts()
+                    ),
                     dao.activeBankAccountsForManagement()
                 )
             }
-            cashOpeningHistory = loadedOpeningHistory[0] as List<CashOpeningBalanceEntity>
-            bankOpeningHistory = loadedOpeningHistory[1] as List<BankOpeningBalanceEntity>
-            bankAccounts = loadedOpeningHistory[2] as List<BankAccountEntity>
-            bankAccountsForManagement = loadedOpeningHistory[3] as List<BankAccountEntity>
+            cashOpeningHistory = loadedOpeningHistory.first.first
+            bankOpeningHistory = loadedOpeningHistory.first.second
+            bankAccounts = loadedOpeningHistory.first.third
+            bankAccountsForManagement = loadedOpeningHistory.second
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
             bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
