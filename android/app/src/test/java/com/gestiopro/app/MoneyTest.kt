@@ -12,7 +12,11 @@ import org.junit.Test
 class MoneyTest {
     @Test fun decimalInputConvertsToExactCents() {
         assertEquals(12345L, Money.fromDecimal("123.45").value)
-        assertEquals(12346L, Money.fromDecimal("123.455").value)
+        assertThrows(IllegalArgumentException::class.java) { Money.fromDecimal("123.455") }
+        assertEquals(12345L, Money.fromDecimal("123.4500").value)
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.fromDecimal("92233720368547758.08")
+        }
         assertEquals("123.45", Money.toDecimal(Cents(12345)))
     }
 
