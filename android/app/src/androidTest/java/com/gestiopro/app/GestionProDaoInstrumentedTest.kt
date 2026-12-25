@@ -1590,6 +1590,75 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun compatibilityBankBalanceUsesAccountLedgersAndRejectsMixedCurrencies() = runBlocking {
+        val timestamp = now()
+        val dopAccount = createTestBankAccount("global-balance-dop-1", timestamp)
+        val secondDop = createTestBankAccount("global-balance-dop-2", timestamp)
+        dao.insertBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "global-balance-movement-1",
+                bankAccountId = dopAccount,
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST",
+                referenceId = "global-balance-1",
+                amountCents = 12_500L,
+                occurredAt = timestamp,
+                createdAt = timestamp
+            )
+        )
+        dao.insertBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "global-balance-movement-2",
+                bankAccountId = secondDop,
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST",
+                referenceId = "global-balance-2",
+                amountCents = 7_500L,
+                occurredAt = timestamp,
+                createdAt = timestamp
+            )
+        )
+        val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        val snapshot = dao.bankBalanceAt(end)
+        assertEquals(20_000L, snapshot.availableCents)
+
+        dao.createBankAccount(
+            BankAccountEntity(
+                id = "global-balance-usd",
+                bankName = "Banco de prueba",
+                accountName = "Cuenta USD",
+                accountNumber = "TESTUSD0001",
+                accountType = "Ahorro",
+                currency = "USD",
+                active = true,
+                createdAt = timestamp,
+                updatedAt = timestamp
+            )
+        )
+        dao.insertBankAccountMovement(
+            BankAccountMovementEntity(
+                id = "global-balance-movement-usd",
+                bankAccountId = "global-balance-usd",
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST",
+                referenceId = "global-balance-usd",
+                amountCents = 5_000L,
+                occurredAt = timestamp,
+                createdAt = timestamp
+            )
+        )
+        assertTrue(
+            "Un saldo global escalar debe rechazar monedas distintas en lugar de sumarlas.",
+            runCatching { dao.bankBalanceAt(end) }.isFailure
+        )
+        assertEquals(
+            listOf("DOP" to 20_000L, "USD" to 5_000L),
+            aggregateBankBalancesByCurrency(dao.bankAccountBalancesAt(end))
+                .map { it.currency to it.availableCents }
+        )
+    }
+
+    @Test
     fun bankBalanceSeparatesTransferMovementsFromCash() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-balance-separates", timestamp)
