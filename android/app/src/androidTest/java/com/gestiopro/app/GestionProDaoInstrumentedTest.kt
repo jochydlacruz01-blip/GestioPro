@@ -1686,18 +1686,18 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerSupplierPayment(
             "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
-        dao.insertExpense(ExpenseEntity(
+        dao.recordExpense(ExpenseEntity(
             id = "bank-expense", category = "Servicios", description = "Internet",
             amountCents = 5_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
             note = "", createdAt = timestamp,
             currencyCode = "DOP"
-        ))
+        ), bankAccountId)
         dao.insertSaleReturn(SaleReturnEntity(
             id = "bank-sale-refund", saleId = "bank-sale", amountCents = 2_000L,
             settlement = "refund", reason = "Reembolso de prueba", createdAt = timestamp,
             paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
         ))
+        dao.completeSaleRefund("bank-sale-refund", timestamp, "Transferencia", bankAccountId)
         dao.voidExpense("bank-expense", "Anulación de prueba", timestamp)
         assertTrue(runCatching {
             dao.voidExpense("bank-expense", "Segunda anulación", timestamp)
@@ -1706,8 +1706,8 @@ class GestionProDaoInstrumentedTest {
             id = "bank-supplier-refund", purchaseId = "bank-purchase", amountCents = 4_000L,
             settlement = "refund", reason = "Reembolso de proveedor", createdAt = timestamp,
             paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
         ))
+        dao.completePurchaseRefund("bank-supplier-refund", timestamp, "Transferencia", bankAccountId)
 
         val bank = dao.bankBalanceAt(LocalDate.now().plusDays(1).toString())
         assertTrue(bank.openingConfigured)
@@ -1772,12 +1772,12 @@ class GestionProDaoInstrumentedTest {
             amountCents = 2_000L, occurredAt = timestamp, paymentMethod = "Efectivo",
             note = "", createdAt = timestamp, currencyCode = "DOP"
         ))
-        dao.insertExpense(ExpenseEntity(
+        dao.recordExpense(ExpenseEntity(
             id = "combined-bank-expense", category = "Prueba", description = "Gasto transferencia",
             amountCents = 3_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
             note = "", createdAt = timestamp,
             currencyCode = "DOP"
-        ))
+        ), bankAccountId)
         dao.voidExpense("combined-cash-expense", "Anulación sintética", timestamp)
 
         dao.insertSaleReturn(SaleReturnEntity(
@@ -1789,9 +1789,9 @@ class GestionProDaoInstrumentedTest {
         dao.insertSaleReturn(SaleReturnEntity(
             id = "combined-sale-refund-bank", saleId = "combined-sale",
             amountCents = 6_000L, settlement = "refund", reason = "Devolución transferencia",
-            createdAt = timestamp, paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
+            createdAt = timestamp, paymentMethod = "Transferencia"
         ))
+        dao.completeSaleRefund("combined-sale-refund-bank", timestamp, "Transferencia", bankAccountId)
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "combined-supplier-refund-cash", purchaseId = "combined-purchase",
             amountCents = 3_000L, settlement = "refund", reason = "Reembolso efectivo",
@@ -1801,9 +1801,9 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchaseReturn(PurchaseReturnEntity(
             id = "combined-supplier-refund-bank", purchaseId = "combined-purchase",
             amountCents = 4_000L, settlement = "refund", reason = "Reembolso transferencia",
-            createdAt = timestamp, paymentMethod = "Transferencia",
-            refundStatus = "completed", refundCompletedAt = timestamp
+            createdAt = timestamp, paymentMethod = "Transferencia"
         ))
+        dao.completePurchaseRefund("combined-supplier-refund-bank", timestamp, "Transferencia", bankAccountId)
 
         val report = dao.periodReport(start, end)
         val cashRows = dao.periodTransactionsPage(startAt, endAt, 100, 0)
