@@ -304,6 +304,11 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Download generated Room schema snapshots for migration tests
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -365,6 +370,11 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Download generated Room schema snapshots for migration tests
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Execute instrumented tests on Android 15 16 KB emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
