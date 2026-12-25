@@ -1374,7 +1374,7 @@ class GestionProDaoInstrumentedTest {
         val dashboard = dao.dashboardSummary(LocalDate.now().toString())
         assertEquals(4_000L, dashboard.receivablesCents)
         assertEquals(3_000L, dashboard.payablesCents)
-        assertEquals(1_500L, dao.bankAccountBalancesAt(end).single { it.bankAccountId == bankAccountId }.availableCents)
+        assertEquals(1_500L, dao.bankAccountBalancesAt(end).single { it.accountId == bankAccountId }.availableCents)
         val bankRows = dao.bankMovementsBetween(start, end, 50)
         assertEquals(2, bankRows.size)
         assertEquals(1_500L, bankRows.sumOf { it.impactCents })
