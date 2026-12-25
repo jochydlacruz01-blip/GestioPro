@@ -1653,6 +1653,7 @@ catch (error: Exception) {
                                                 destination = main.third,
                                                 overdue = breakdown.first,
                                                 upcoming = breakdown.second,
+                                                currencyCode = currencyCode,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 onClick = { section = main.third }
                                             )
