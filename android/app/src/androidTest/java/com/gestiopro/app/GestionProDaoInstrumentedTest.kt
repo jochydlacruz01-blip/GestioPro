@@ -2633,12 +2633,12 @@ class GestionProDaoInstrumentedTest {
         val currentCustomer = CustomerEntity(
             id = "created-open-customer", name = "Cliente actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 2_500L, openingBalanceAt = currentDate, currencyCode = "DOP", currencyCode = "DOP"
+            openingBalanceCents = 2_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
         )
         val currentSupplier = SupplierEntity(
             id = "created-open-supplier", name = "Proveedor actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 3_500L, openingBalanceAt = currentDate, currencyCode = "DOP", currencyCode = "DOP"
+            openingBalanceCents = 3_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
         )
         dao.createCustomerWithOpeningBalance(currentCustomer)
         dao.createSupplierWithOpeningBalance(currentSupplier)
@@ -2713,12 +2713,12 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "existing-opening-customer", name = "Cliente", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP", currencyCode = "DOP"
+            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "existing-opening-supplier", name = "Proveedor", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP", currencyCode = "DOP"
+            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
         ))
         dao.closePeriod(closedMonth, timestamp)
 
