@@ -47,7 +47,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 42,
+    version = 43,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -971,6 +971,28 @@ abstract class GestionProDatabase : RoomDatabase() {
                 }
                 listOf("sales", "purchases", "expenses", "service_charges", "customers", "suppliers")
                     .forEach(::addCurrencyColumnIfMissing)
+            }
+        }
+
+        /** Adds explicit product price/cost currencies; historical values remain unknown. */
+        internal val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                fun addCurrencyColumnIfMissing(column: String) {
+                    val exists = db.query("PRAGMA table_info(products)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                    if (!exists) db.execSQL("ALTER TABLE products ADD COLUMN $column TEXT")
+                }
+                addCurrencyColumnIfMissing("costCurrencyCode")
+                addCurrencyColumnIfMissing("priceCurrencyCode")
             }
         }
 
