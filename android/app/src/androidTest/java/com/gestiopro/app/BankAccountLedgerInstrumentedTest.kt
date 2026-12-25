@@ -985,11 +985,17 @@ class BankAccountLedgerInstrumentedTest {
             // persisted account record. Reversal must revalidate ISO 4217 instead
             // of trusting the currency that was valid when the transfer was created.
             val damagedCurrencyAccount = account("Banco con moneda dañada", "Cuenta dañada", "DOP", now)
+            val damagedCurrencyCounterparty = account("Banco contraparte de prueba", "Cuenta de prueba", "DOP", now)
             dao.createBankAccount(damagedCurrencyAccount)
-            val damagedCurrencyDeposit = transfer(
-                "CASH_TO_BANK", now, destination = damagedCurrencyAccount.id
+            dao.createBankAccount(damagedCurrencyCounterparty)
+            // Use an isolated bank-to-bank fixture: an intentionally unreversed
+            // cash deposit would correctly reduce cash and invalidate the neutrality assertion.
+            val damagedCurrencyTransfer = transfer(
+                "BANK_TO_BANK", now,
+                source = damagedCurrencyAccount.id,
+                destination = damagedCurrencyCounterparty.id
             )
-            dao.recordBankAccountTransfer(damagedCurrencyDeposit, "DOP")
+            dao.recordBankAccountTransfer(damagedCurrencyTransfer, "DOP")
             database.openHelper.writableDatabase.execSQL(
                 "UPDATE bank_accounts SET currency = ? WHERE id = ?",
                 arrayOf("D0P", damagedCurrencyAccount.id)
@@ -998,16 +1004,16 @@ class BankAccountLedgerInstrumentedTest {
                 "No debe revertirse un movimiento cuando la moneda persistida de su cuenta dejó de ser ISO 4217.",
                 runCatching {
                     dao.reverseCashBankTransfer(
-                        damagedCurrencyDeposit.id, UUID.randomUUID().toString(), later, "Moneda inválida"
+                        damagedCurrencyTransfer.id, UUID.randomUUID().toString(), later, "Moneda inválida"
                     )
                 }.isFailure
             )
-            assertEquals(null, dao.cashBankTransferReversal(damagedCurrencyDeposit.id))
+            assertEquals(null, dao.cashBankTransferReversal(damagedCurrencyTransfer.id))
 
             val balances = dao.bankAccountBalancesAt(LocalDateTime.now().plusDays(1).toString())
             assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
-            // Includes six valid original/reversal rows, two malformed legacy rows, and the unreversed damaged-currency deposit.
+            // Includes six valid original/reversal rows, two malformed legacy rows, and one unreversed damaged-currency transfer.
             assertEquals(9, dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59").size)
 
             // Internal transfers and their reversals must remain neutral in profit
