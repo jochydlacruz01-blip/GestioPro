@@ -5896,6 +5896,42 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productPersistsIndependentValidatedCostAndPriceCurrencies() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val product = product(stock = 0L).copy(
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "USD"
+            )
+            dao.createProductWithOpeningStock(product)
+            val saved = dao.findProduct(product.id)!!
+            assertEquals("DOP", saved.costCurrencyCode)
+            assertEquals("USD", saved.priceCurrencyCode)
+
+            val invalidCurrency = runCatching {
+                dao.createProductWithOpeningStock(
+                    product(stock = 0L).copy(id = "invalid-product-currency", costCurrencyCode = "DOP", priceCurrencyCode = "XXX")
+                )
+            }
+            assertTrue("La moneda inválida de precio debe rechazarse.", invalidCurrency.isFailure)
+
+            val partialCurrency = runCatching {
+                dao.createProductWithOpeningStock(
+                    product(stock = 0L).copy(id = "partial-product-currency", costCurrencyCode = "DOP")
+                )
+            }
+            assertTrue("No se debe guardar costo identificado con precio sin moneda.", partialCurrency.isFailure)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = isolatedTestContext()
         val backupPassword = "123456".toCharArray()
