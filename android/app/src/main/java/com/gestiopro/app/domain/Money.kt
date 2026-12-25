@@ -51,6 +51,7 @@ object Money {
     fun amountFromDecimal(amount: String, currencyCode: String): CurrencyAmount {
         val parsed = amount.trim().replace(",", ".").toBigDecimalOrNull()
             ?: throw IllegalArgumentException("Importe no válido.")
+        require(parsed >= BigDecimal.ZERO) { "El importe no puede ser negativo." }
         val scale = fractionDigits(currencyCode)
         // Never silently discard a fractional minor unit. Trailing zeroes are
         // harmless, but any non-zero precision beyond ISO 4217 is rejected.
