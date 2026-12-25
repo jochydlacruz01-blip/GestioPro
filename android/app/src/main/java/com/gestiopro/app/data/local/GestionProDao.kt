@@ -3506,8 +3506,8 @@ LIMIT :limit OFFSET :offset
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión ya existe con datos diferentes." }
             requireExactPaymentReversalMovement(
-                bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT"),
-                original.id, "SALE_PAYMENT_REVERSAL", reversedAt
+                bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT"),
+                original.id, "SUPPLIER_PAYMENT_REVERSAL", reversedAt
             )
             return true
         }
@@ -4777,8 +4777,8 @@ LIMIT :limit OFFSET :offset
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión ya existe con datos diferentes." }
             requireExactPaymentReversalMovement(
-                bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT"),
-                original.id, "SUPPLIER_PAYMENT_REVERSAL", reversedAt
+                bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT"),
+                original.id, "SALE_PAYMENT_REVERSAL", reversedAt
             )
             return true
         }
