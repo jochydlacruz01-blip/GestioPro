@@ -108,25 +108,29 @@ class GestionProDaoInstrumentedTest {
         val end = today.plusDays(1).toString()
         val startAt = start + "T00:00:00"
         val endAt = end + "T00:00:00"
+        val bankAccountId = createTestBankAccount("transfer-bank-account", timestamp)
 
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "transfer-cash-opening", businessDate = today.minusDays(1).toString(),
             amountCents = 100_000L, note = "Caja inicial", createdAt = timestamp
         ))
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "transfer-bank-opening", businessDate = today.minusDays(1).toString(),
-            amountCents = 200_000L, note = "Banco inicial", createdAt = timestamp
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "transfer-bank-opening", bankAccountId = bankAccountId,
+            businessDate = today.minusDays(1).toString(), amountCents = 200_000L,
+            note = "Banco inicial", createdAt = timestamp
         ))
 
         dao.recordCashBankTransfer(CashBankTransferEntity(
             id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
-            amountCents = 30_000L, occurredAt = timestamp, note = "Depósito de prueba", createdAt = timestamp
-        ))
+            amountCents = 30_000L, occurredAt = timestamp, note = "Depósito de prueba", createdAt = timestamp,
+            destinationBankAccountId = bankAccountId
+        ), "DOP")
         val withdrawalAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
         dao.recordCashBankTransfer(CashBankTransferEntity(
             id = "cash-bank-withdrawal-test", direction = "BANK_TO_CASH",
-            amountCents = 10_000L, occurredAt = withdrawalAt, note = "Retiro de prueba", createdAt = withdrawalAt
-        ))
+            amountCents = 10_000L, occurredAt = withdrawalAt, note = "Retiro de prueba", createdAt = withdrawalAt,
+            sourceBankAccountId = bankAccountId
+        ), "DOP")
 
         val report = dao.periodReport(start, end)
         val bank = dao.bankBalanceAt(end)
@@ -1528,9 +1532,10 @@ class GestionProDaoInstrumentedTest {
             id = "reversal-cash-opening", businessDate = openingDate,
             amountCents = 50_000L, note = "Apertura de prueba", createdAt = timestamp
         ))
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "reversal-bank-opening", businessDate = openingDate,
-            amountCents = 100_000L, note = "Apertura de prueba", createdAt = timestamp
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "reversal-bank-opening", bankAccountId = bankAccountId,
+            businessDate = openingDate, amountCents = 100_000L,
+            note = "Apertura de prueba", createdAt = timestamp
         ))
 
         assertTrue(dao.registerCustomerOpeningBalancePayment(
@@ -1662,11 +1667,12 @@ class GestionProDaoInstrumentedTest {
     fun bankBalanceSeparatesTransferMovementsFromCash() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-balance-separates", timestamp)
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "bank-opening-test", businessDate = LocalDate.now().minusDays(1).toString(),
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "bank-opening-test", bankAccountId = bankAccountId,
+            businessDate = LocalDate.now().minusDays(1).toString(),
             amountCents = 100_000L, note = "Saldo inicial de prueba", createdAt = timestamp
         ))
-        dao.insertSale(sale("bank-sale", 30_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("bank-sale", 30_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         assertTrue(dao.registerPayment(
             "bank-sale", 25_000L, timestamp, "Cobro por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
@@ -1734,12 +1740,13 @@ class GestionProDaoInstrumentedTest {
             id = "combined-cash-opening", businessDate = today.minusDays(1).toString(),
             amountCents = 100_000L, note = "Caja inicial sintética", createdAt = timestamp
         ))
-        dao.recordBankOpeningBalance(BankOpeningBalanceEntity(
-            id = "combined-bank-opening", businessDate = today.minusDays(1).toString(),
-            amountCents = 200_000L, note = "Banco inicial sintético", createdAt = timestamp
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "combined-bank-opening", bankAccountId = bankAccountId,
+            businessDate = today.minusDays(1).toString(), amountCents = 200_000L,
+            note = "Banco inicial sintético", createdAt = timestamp
         ))
 
-        dao.insertSale(sale("combined-sale", 50_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("combined-sale", 50_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         assertTrue(dao.registerPayment(
             "combined-sale", 10_000L, timestamp, "Cobro efectivo", paymentMethod = "Efectivo"
         ) is PaymentValidation.Accepted)
@@ -1763,7 +1770,7 @@ class GestionProDaoInstrumentedTest {
         dao.insertExpense(ExpenseEntity(
             id = "combined-cash-expense", category = "Prueba", description = "Gasto efectivo anulado",
             amountCents = 2_000L, occurredAt = timestamp, paymentMethod = "Efectivo",
-            note = "", createdAt = timestamp
+            note = "", createdAt = timestamp, currencyCode = "DOP"
         ))
         dao.insertExpense(ExpenseEntity(
             id = "combined-bank-expense", category = "Prueba", description = "Gasto transferencia",
