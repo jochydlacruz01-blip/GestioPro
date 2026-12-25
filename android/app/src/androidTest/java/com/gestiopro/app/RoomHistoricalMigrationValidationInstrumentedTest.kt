@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun historicalRoomMigrationsThroughFortyPassRoomSchemaValidation() {
+    fun historicalRoomMigrationsThroughFortyTwoPassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    41,
+                    42,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(41, cursor.getInt(0))
+                        assertEquals(42, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -68,7 +68,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v41 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v42 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -79,6 +79,51 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         }
     }
 
+    @Test
+    fun migrationFortyToFortyTwoAddsNullableCurrencyMetadataWithoutRewritingLegacyAmounts() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation, GestionProDatabase::class.java, emptyList(), FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v40-to-v42-currency-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("INSERT INTO customers(id, name, phone, address, createdAt, openingBalanceCents) VALUES('legacy-customer-currency', 'Cliente histórico', '', '', '2026-12-20T09:00:00', 12500)")
+        legacy.execSQL("INSERT INTO suppliers(id, name, document, phone, address, createdAt, openingBalanceCents) VALUES('legacy-supplier-currency', 'Proveedor histórico', NULL, '', '', '2026-12-20T09:00:00', 7500)")
+        legacy.execSQL("INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt) VALUES('legacy-sale-currency', 'legacy-customer-currency', 12500, 0, 12500, 0, 12500, 'open', '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO purchases(id, supplierId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt) VALUES('legacy-purchase-currency', 'legacy-supplier-currency', 7500, 0, 7500, 0, 7500, 'open', '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO expenses(id, category, description, amountCents, occurredAt, paymentMethod, note, createdAt) VALUES('legacy-expense-currency', 'Operativo', 'Gasto histórico', 3500, '2026-12-20T09:00:00', 'Efectivo', '', '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO service_charges(id, description, performedAt, amountCents, status, createdAt, updatedAt) VALUES('legacy-service-currency', 'Servicio histórico', '2026-12-20T09:00:00', 5000, 'open', '2026-12-20T09:00:00', '2026-12-20T09:00:00')")
+        legacy.close()
+        try {
+            val migrated = helper.runMigrationsAndValidate(databaseName, 42, true, *GestionProDatabase.registeredMigrations())
+            try {
+                listOf("customers", "suppliers", "sales", "purchases", "expenses", "service_charges").forEach { table ->
+                    migrated.query("PRAGMA table_info($table)").use { cursor ->
+                        val index = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) if (index >= 0 && cursor.getString(index) == "currencyCode") found = true
+                        assertTrue("La tabla $table debe tener currencyCode.", found)
+                    }
+                }
+                val checks = listOf(
+                    "SELECT openingBalanceCents, currencyCode FROM customers WHERE id = 'legacy-customer-currency'" to 12500L,
+                    "SELECT totalCents, currencyCode FROM sales WHERE id = 'legacy-sale-currency'" to 12500L,
+                    "SELECT totalCents, currencyCode FROM purchases WHERE id = 'legacy-purchase-currency'" to 7500L,
+                    "SELECT amountCents, currencyCode FROM expenses WHERE id = 'legacy-expense-currency'" to 3500L,
+                    "SELECT amountCents, currencyCode FROM service_charges WHERE id = 'legacy-service-currency'" to 5000L
+                )
+                checks.forEach { (query, expectedAmount) ->
+                    migrated.query(query).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(expectedAmount, cursor.getLong(0))
+                        assertTrue("Los registros históricos deben permanecer con moneda desconocida.", cursor.isNull(1))
+                    }
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor -> assertTrue(cursor.moveToFirst()); assertEquals("ok", cursor.getString(0)) }
+                migrated.query("PRAGMA foreign_key_check").use { cursor -> assertTrue(!cursor.moveToFirst()) }
+            } finally { migrated.close() }
+        } finally { instrumentation.targetContext.deleteDatabase(databaseName) }
+    }
     @Test
     fun migrationFortyToFortyOneAddsUniqueReversalLinkAndPreservesExistingTransfers() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
