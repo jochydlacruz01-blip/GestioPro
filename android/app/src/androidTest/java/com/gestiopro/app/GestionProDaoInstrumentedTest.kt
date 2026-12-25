@@ -4347,7 +4347,7 @@ class GestionProDaoInstrumentedTest {
             "sale-rounding-line", sale.id, "product-1", "Producto de prueba",
             2_000L, 3L, 6L, 1L, true
         )
-        dao.createSaleWithLines(sale, listOf(saleLine))
+        dao.createSaleWithLines(sale, listOf(line))
         dao.createSaleReturn(
             SaleReturnEntity("sale-rounding-return-1", sale.id, 3L, "credit", "Primera mitad", now()),
             listOf(SaleReturnLineEntity("sale-rounding-line-1", "sale-rounding-return-1", saleLine.id, "product-1", 1_000L, 3L, 1L, "restock"))
@@ -5971,7 +5971,7 @@ class GestionProDaoInstrumentedTest {
                 currencyCode = "USD",
                 createdAt = now()
             )
-            val saleLine = saleLine(saleId).copy(
+            val line = saleLine(saleId).copy(
                 productId = product.id,
                 unitPriceCents = product.priceCents,
                 lineTotalCents = product.priceCents
