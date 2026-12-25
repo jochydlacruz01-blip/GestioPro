@@ -978,6 +978,29 @@ class BankAccountLedgerInstrumentedTest {
                 )
             }.isFailure)
 
+            // A transfer can predate currency validation or encounter a damaged
+            // persisted account record. Reversal must revalidate ISO 4217 instead
+            // of trusting the currency that was valid when the transfer was created.
+            val damagedCurrencyAccount = account("Banco con moneda dañada", "Cuenta dañada", "DOP", now)
+            dao.createBankAccount(damagedCurrencyAccount)
+            val damagedCurrencyDeposit = transfer(
+                "CASH_TO_BANK", now, destination = damagedCurrencyAccount.id
+            )
+            dao.recordBankAccountTransfer(damagedCurrencyDeposit, "DOP")
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_accounts SET currency = ? WHERE id = ?",
+                arrayOf("BAD", damagedCurrencyAccount.id)
+            )
+            assertTrue(
+                "No debe revertirse un movimiento cuando la moneda persistida de su cuenta dejó de ser ISO 4217.",
+                runCatching {
+                    dao.reverseCashBankTransfer(
+                        damagedCurrencyDeposit.id, UUID.randomUUID().toString(), later, "Moneda inválida"
+                    )
+                }.isFailure
+            )
+            assertEquals(null, dao.cashBankTransferReversal(damagedCurrencyDeposit.id))
+
             val balances = dao.bankAccountBalancesAt(LocalDateTime.now().plusDays(1).toString())
             assertEquals(0L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(0L, balances.single { it.accountId == accountB.id }.availableCents)
