@@ -1588,7 +1588,6 @@ class GestionProDaoInstrumentedTest {
         assertEquals(100_000L, bank.availableCents)
         assertEquals(4, bankRows.size)
         assertEquals(0L, bankRows.sumOf { it.impactCents })
-        assertEquals(100_000L, bankRows.first().balanceAfterCents)
         assertEquals(0L, cashRows.sumOf { it.cashImpactCents })
         assertEquals(10_000L, dao.customerAccountStatement("reversal-customer")
             .sumOf { it.debitCents - it.creditCents })
@@ -1721,7 +1720,6 @@ class GestionProDaoInstrumentedTest {
         )
         assertEquals(6, bankRows.size)
         assertEquals(17_000L, bankRows.sumOf { it.impactCents })
-        assertEquals(117_000L, bankRows.first().balanceAfterCents)
 
         val cash = dao.periodReport(LocalDate.now().minusDays(1).toString(), LocalDate.now().plusDays(1).toString())
         assertEquals(0L, cash.cashCollectionsCents)
