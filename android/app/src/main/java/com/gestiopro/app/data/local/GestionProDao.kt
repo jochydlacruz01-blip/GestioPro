@@ -1852,7 +1852,6 @@ abstract class GestionProDao {
             val account = bankAccountById(bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
             require(account.active) { "No se pueden registrar gastos en una cuenta bancaria inactiva." }
-            requireBankCurrencyMatch(account, normalized.currencyCode, "el gasto")
         }
         insertExpense(normalized)
         if (bankAccountId != null) {
