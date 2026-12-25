@@ -3698,9 +3698,12 @@ catch (failure: Exception) {
                                     row.reversalOfReferenceId?.let { append("\nRevierte: $it") }
                                     row.reversedByReferenceId?.let { append("\nRevertido por: $it") }
                                 }
+                                val openingLabel = if (bankAccountHistory.firstOrNull { it.accountId == row.accountId } == row) {
+                                    "\nSaldo inicial del período: ${money(row.openingBalanceCents, row.currency)}"
+                                } else ""
                                 PanelCard(
                                     "${row.bankName} · ${row.accountName} (${row.currency}) · ${row.operationType}",
-                                    "${row.occurredAt.replace('T', ' ')}\n${row.description}\nImpacto en cuenta: ${money(row.impactCents, row.currency)}\nSaldo de ${row.accountName}: ${money(row.balanceAfterCents, row.currency)}$reversalStatus"
+                                    "${row.occurredAt.replace('T', ' ')}\n${row.description}$openingLabel\nImpacto en cuenta: ${money(row.impactCents, row.currency)}\nSaldo de ${row.accountName}: ${money(row.balanceAfterCents, row.currency)}$reversalStatus"
                                 )
                             }
                         }
