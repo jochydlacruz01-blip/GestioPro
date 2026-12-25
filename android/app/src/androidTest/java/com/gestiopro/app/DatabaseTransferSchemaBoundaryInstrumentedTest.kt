@@ -49,6 +49,12 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
                     assertTrue(names.contains("costCurrencyCode"))
                     assertTrue(names.contains("priceCurrencyCode"))
                 }
+                check.rawQuery("PRAGMA table_info(period_closings)", null).use { cursor ->
+                    val names = mutableSetOf<String>()
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) names += cursor.getString(nameIndex)
+                    assertTrue("La base v44 debe conservar la moneda verificada de cada cierre.", names.contains("currencyCode"))
+                }
                 check.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("ok", cursor.getString(0))
