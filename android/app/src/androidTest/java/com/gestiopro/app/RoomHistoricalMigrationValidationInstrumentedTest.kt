@@ -156,7 +156,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
 
         try {
             val migrated = helper.runMigrationsAndValidate(
-                databaseName, 41, true, *GestionProDatabase.registeredMigrations()
+                databaseName, 42, true, *GestionProDatabase.registeredMigrations()
             )
             try {
                 val reversalColumnExists = migrated.query(
@@ -242,7 +242,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
 
         try {
             val migrated = helper.runMigrationsAndValidate(
-                databaseName, 41, true, *GestionProDatabase.registeredMigrations()
+                databaseName, 42, true, *GestionProDatabase.registeredMigrations()
             )
             try {
                 migrated.query("""
@@ -274,7 +274,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
-    fun migrationThirtySevenToFortyOnePreservesLegacyTransfersAsUnassigned() {
+    fun migrationThirtySevenToFortyTwoPreservesLegacyTransfersAsUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -295,7 +295,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                41,
+                42,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )

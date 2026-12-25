@@ -23,13 +23,13 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
 
     @Test
     fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(42)
+        assertUnsupportedSchemaRejected(43)
     }
 
     @Test
-    fun acceptsCompleteCurrentVersionFortyOneDatabase() {
+    fun acceptsCompleteCurrentVersionFortyTwoDatabase() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "backup-schema-v41-${java.util.UUID.randomUUID()}.db"
+        val name = "backup-schema-v42-${java.util.UUID.randomUUID()}.db"
         val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
             .build()
@@ -37,11 +37,11 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
         try {
             database.openHelper.writableDatabase
             database.close()
-            assertTrue("La base v41 de Room debe existir.", file.isFile)
+            assertTrue("La base v42 de Room debe existir.", file.isFile)
             DatabaseTransfer.validate(file)
             val check = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             try {
-                assertEquals(41, check.version)
+                assertEquals(42, check.version)
                 check.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("ok", cursor.getString(0))
