@@ -4649,7 +4649,6 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el pago de compra")
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4679,6 +4678,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el pago de compra")
         requireOpenPeriod(paidAt)
         val validation = applyPayment(
             total = Cents(purchase.totalCents),
@@ -4746,7 +4746,6 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el cobro de venta")
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4776,6 +4775,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el cobro de venta")
         requireOpenPeriod(paidAt)
         val validation = applyPayment(
             total = Cents(sale.totalCents),
@@ -5661,7 +5661,6 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, charge.currencyCode, "el cobro de servicio")
         if (!externalReference.isNullOrBlank()) {
             val existing = servicePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5692,6 +5691,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, charge.currencyCode, "el cobro de servicio")
         requireOpenPeriod(paidAt)
         val alreadyPaid = netServicePaymentsCents(chargeId)
         val validation = applyPayment(
