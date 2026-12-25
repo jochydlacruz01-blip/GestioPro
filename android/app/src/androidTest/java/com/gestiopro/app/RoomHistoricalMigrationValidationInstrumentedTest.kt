@@ -88,6 +88,8 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         val databaseName = "room-v40-to-v42-currency-${java.util.UUID.randomUUID()}.db"
         val legacy = helper.createDatabase(databaseName, 40)
         legacy.execSQL("INSERT INTO customers(id, name, phone, address, createdAt, openingBalanceCents) VALUES('legacy-customer-currency', 'Cliente histórico', '', '', '2026-12-20T09:00:00', 12500)")
+        // Simulate an interrupted import where one currency column already exists.
+        legacy.execSQL("ALTER TABLE customers ADD COLUMN currencyCode TEXT")
         legacy.execSQL("INSERT INTO suppliers(id, name, document, phone, address, createdAt, openingBalanceCents) VALUES('legacy-supplier-currency', 'Proveedor histórico', NULL, '', '', '2026-12-20T09:00:00', 7500)")
         legacy.execSQL("INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt) VALUES('legacy-sale-currency', 'legacy-customer-currency', 12500, 0, 12500, 0, 12500, 'open', '2026-12-20T09:00:00')")
         legacy.execSQL("INSERT INTO purchases(id, supplierId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt) VALUES('legacy-purchase-currency', 'legacy-supplier-currency', 7500, 0, 7500, 0, 7500, 'open', '2026-12-20T09:00:00')")
@@ -107,6 +109,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                 }
                 val checks = listOf(
                     "SELECT openingBalanceCents, currencyCode FROM customers WHERE id = 'legacy-customer-currency'" to 12500L,
+                    "SELECT openingBalanceCents, currencyCode FROM suppliers WHERE id = 'legacy-supplier-currency'" to 7500L,
                     "SELECT totalCents, currencyCode FROM sales WHERE id = 'legacy-sale-currency'" to 12500L,
                     "SELECT totalCents, currencyCode FROM purchases WHERE id = 'legacy-purchase-currency'" to 7500L,
                     "SELECT amountCents, currencyCode FROM expenses WHERE id = 'legacy-expense-currency'" to 3500L,
