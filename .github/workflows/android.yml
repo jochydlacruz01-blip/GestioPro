@@ -270,6 +270,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android-instrumented-tests:
+    needs: android-build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -336,6 +337,7 @@ jobs:
           retention-days: 7
 
   android-16kb-runtime-tests:
+    needs: android-build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
