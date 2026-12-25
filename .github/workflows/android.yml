@@ -395,8 +395,12 @@ jobs:
             set -eu
             adb wait-for-device
             adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
-            adb shell getprop ro.build.version.sdk
-            adb shell getconf PAGE_SIZE
+            page_size="$(adb shell getconf PAGE_SIZE | tr -d '\\r')"
+            echo "Android 15 emulator kernel page size: $page_size bytes"
+            if [ "$page_size" != "16384" ]; then
+              echo "::error::The dedicated 16 KB emulator booted with $page_size-byte pages instead of 16384."
+              exit 1
+            fi
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             adb logcat -c || true
             { set +e; (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
