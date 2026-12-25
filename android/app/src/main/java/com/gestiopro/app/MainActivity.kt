@@ -896,7 +896,7 @@ catch (error: Exception) {
             val loaded = withContext(Dispatchers.IO) {
                 val salesHistory = dao.monthlySalesTotals()
                 val purchaseHistory = dao.monthlyPurchaseTotals()
-                val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
+                val monthlySales = salesHistory.filter { it.currencyCode == BusinessCurrency.code }.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
                     receivablesAging = dao.receivablesAging(today.toString()),
