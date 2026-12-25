@@ -4088,6 +4088,16 @@ LIMIT :limit OFFSET :offset
             val saleLinesWithCostSnapshot = lines.map { line ->
                 val product = findProduct(line.productId)
                     ?: throw IllegalArgumentException("Producto inexistente: ${line.productId}")
+                if (sale.currencyCode != null || product.priceCurrencyCode != null) {
+                    require(sale.currencyCode == product.priceCurrencyCode) {
+                        "La moneda de precio del producto ${product.name} (${product.priceCurrencyCode ?: "desconocida"}) no coincide con la moneda de la venta (${sale.currencyCode ?: "desconocida"}). No se realiza conversión automática."
+                    }
+                }
+                if (sale.currencyCode != null || product.costCurrencyCode != null) {
+                    require(sale.currencyCode == product.costCurrencyCode) {
+                        "La moneda de costo del producto ${product.name} (${product.costCurrencyCode ?: "desconocida"}) no coincide con la moneda de la venta (${sale.currencyCode ?: "desconocida"}). No se calcula margen entre monedas distintas."
+                    }
+                }
                 line.copy(
                     unitCostCents = product.costCents,
                     costSnapshotKnown = product.costCents > 0L
@@ -4327,6 +4337,11 @@ LIMIT :limit OFFSET :offset
             val product = findProduct(productId)
                 ?: throw IllegalArgumentException("Producto inexistente: $productId")
             require(product.active) { "El producto está inactivo: $productId" }
+            if (purchase.currencyCode != null || product.costCurrencyCode != null) {
+                require(purchase.currencyCode == product.costCurrencyCode) {
+                    "La moneda de costo del producto ${product.name} (${product.costCurrencyCode ?: "desconocida"}) no coincide con la moneda de la compra (${purchase.currencyCode ?: "desconocida"}). No se realiza conversión automática."
+                }
+            }
             val after = Math.addExact(product.stockMilliUnits, quantity)
             val productPurchaseValueCents = linesByProduct.getValue(productId).fold(0L) { total, line ->
                 Math.addExact(
