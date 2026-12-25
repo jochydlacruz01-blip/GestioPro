@@ -3760,12 +3760,14 @@ catch (failure: Exception) {
                                     }
                                     val sourceName = when {
                                         sourceAccount != null -> "${sourceAccount.bankName} · ${sourceAccount.accountName}" + if (sourceAccount.active) "" else " · Inactiva"
-                                        transfer.sourceBankAccountId == null -> "Caja"
+                                        transfer.direction == "CASH_TO_BANK" && transfer.sourceBankAccountId == null -> "Caja"
+                                        transfer.sourceBankAccountId == null -> "Cuenta bancaria de origen no identificada"
                                         else -> "Cuenta bancaria no disponible (${transfer.sourceBankAccountId.take(8)})"
                                     }
                                     val destinationName = when {
                                         destinationAccount != null -> "${destinationAccount.bankName} · ${destinationAccount.accountName}" + if (destinationAccount.active) "" else " · Inactiva"
-                                        transfer.destinationBankAccountId == null -> "Caja"
+                                        transfer.direction == "BANK_TO_CASH" && transfer.destinationBankAccountId == null -> "Caja"
+                                        transfer.destinationBankAccountId == null -> "Cuenta bancaria de destino no identificada"
                                         else -> "Cuenta bancaria no disponible (${transfer.destinationBankAccountId.take(8)})"
                                     }
                                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(12.dp),
