@@ -129,6 +129,21 @@ data class BankMovementRow(
     val impactCents: Long,
     val balanceAfterCents: Long
 )
+data class BankAccountHistoryRow(
+    val accountId: String,
+    val bankName: String,
+    val accountName: String,
+    val currency: String,
+    val occurredAt: String,
+    val operationType: String,
+    val referenceId: String,
+    val description: String,
+    val impactCents: Long,
+    val openingBalanceCents: Long,
+    val balanceAfterCents: Long,
+    val reversalOfReferenceId: String? = null,
+    val reversedByReferenceId: String? = null
+)
 data class AccountStatementPageRow(
     val occurredAt: String,
     val operationType: String,
@@ -528,6 +543,176 @@ abstract class GestionProDao {
         ORDER BY account.currency, account.bankName COLLATE NOCASE, account.accountName COLLATE NOCASE
     """)
     abstract suspend fun bankAccountBalancesAt(endExclusive: String): List<BankAccountBalanceRow>
+
+    @Query("""
+        SELECT * FROM bank_account_movements
+        WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
+        ORDER BY occurredAt, createdAt, id
+    """)
+    abstract suspend fun bankAccountMovementsBetween(
+        startInclusive: String,
+        endExclusive: String
+    ): List<BankAccountMovementEntity>
+
+    /**
+     * Builds the account-assigned bank history from the same append-only sources
+     * used by bankAccountBalancesAt. Legacy transfers without account IDs remain
+     * outside this result and continue to be shown in the unassigned history.
+     */
+    open suspend fun bankAccountHistoryBetween(
+        startInclusive: String,
+        endExclusive: String
+    ): List<BankAccountHistoryRow> {
+        require(startInclusive < endExclusive) { "El rango del historial bancario no es válido." }
+
+        data class Event(
+            val accountId: String,
+            val occurredAt: String,
+            val createdAt: String,
+            val priority: Int,
+            val operationType: String,
+            val referenceId: String,
+            val description: String,
+            val impactCents: Long,
+            val resetBalanceToCents: Long? = null,
+            val reversalOfReferenceId: String? = null,
+            val reversedByReferenceId: String? = null
+        )
+
+        val openingSnapshots = bankAccountBalancesAt(startInclusive)
+        val accounts = openingSnapshots.associateBy { it.accountId }
+        val events = mutableListOf<Event>()
+
+        val ledgerMovements = bankAccountMovementsBetween(startInclusive, endExclusive)
+        val reversedLedgerReferences = ledgerMovements
+            .filter { it.reversalOfMovementId != null }
+            .associate { it.reversalOfMovementId!! to it.referenceId }
+        ledgerMovements.forEach { movement ->
+            require(accounts.containsKey(movement.bankAccountId)) {
+                "El historial contiene un movimiento asociado a una cuenta bancaria inexistente."
+            }
+            events += Event(
+                accountId = movement.bankAccountId,
+                occurredAt = movement.occurredAt,
+                createdAt = movement.createdAt,
+                priority = 0,
+                operationType = movement.movementType,
+                referenceId = movement.referenceId,
+                description = movement.referenceType,
+                impactCents = movement.amountCents,
+                reversalOfReferenceId = movement.reversalOfMovementId,
+                reversedByReferenceId = reversedLedgerReferences[movement.id]
+            )
+        }
+
+        val transfers = cashBankTransferPairsBetween(startInclusive, endExclusive)
+        val reversedTransfers = transfers
+            .filter { it.reversalOfTransferId != null }
+            .associate { it.reversalOfTransferId!! to it.id }
+        transfers.filter { it.occurredAt >= startInclusive && it.occurredAt < endExclusive }.forEach { transfer ->
+            val operation = when {
+                transfer.reversalOfTransferId != null -> "Reversión de transferencia interna"
+                transfer.direction == "CASH_TO_BANK" -> "Depósito desde caja"
+                transfer.direction == "BANK_TO_CASH" -> "Retiro hacia caja"
+                else -> "Transferencia entre cuentas"
+            }
+            val description = transfer.note.ifBlank { operation }
+            val sourceId = transfer.sourceBankAccountId
+            val destinationId = transfer.destinationBankAccountId
+            if (sourceId != null) {
+                require(accounts.containsKey(sourceId)) {
+                    "El historial contiene una transferencia con cuenta de origen inexistente."
+                }
+                events += Event(
+                    accountId = sourceId,
+                    occurredAt = transfer.occurredAt,
+                    createdAt = transfer.createdAt,
+                    priority = 0,
+                    operationType = if (transfer.direction == "BANK_TO_BANK") "Transferencia enviada" else operation,
+                    referenceId = transfer.id,
+                    description = description,
+                    impactCents = -transfer.amountCents,
+                    reversalOfReferenceId = transfer.reversalOfTransferId,
+                    reversedByReferenceId = reversedTransfers[transfer.id]
+                )
+            }
+            if (destinationId != null) {
+                require(accounts.containsKey(destinationId)) {
+                    "El historial contiene una transferencia con cuenta de destino inexistente."
+                }
+                events += Event(
+                    accountId = destinationId,
+                    occurredAt = transfer.occurredAt,
+                    createdAt = transfer.createdAt,
+                    priority = 0,
+                    operationType = if (transfer.direction == "BANK_TO_BANK") "Transferencia recibida" else operation,
+                    referenceId = transfer.id,
+                    description = description,
+                    impactCents = transfer.amountCents,
+                    reversalOfReferenceId = transfer.reversalOfTransferId,
+                    reversedByReferenceId = reversedTransfers[transfer.id]
+                )
+            }
+        }
+
+        openingSnapshots.forEach { account ->
+            bankAccountOpeningBalances(account.accountId)
+                .filter { it.businessDate + "T00:00:00" > startInclusive &&
+                    it.businessDate + "T00:00:00" < endExclusive }
+                .forEach { opening ->
+                    events += Event(
+                        accountId = account.accountId,
+                        occurredAt = opening.businessDate + "T00:00:00",
+                        createdAt = opening.createdAt,
+                        priority = -1,
+                        operationType = "Nuevo saldo inicial",
+                        referenceId = opening.id,
+                        description = opening.note,
+                        impactCents = 0L,
+                        resetBalanceToCents = opening.amountCents
+                    )
+                }
+        }
+
+        val runningBalances = openingSnapshots.associate { it.accountId to it.availableCents }.toMutableMap()
+        val orderedEvents = events.sortedWith(
+            compareBy<Event> { it.occurredAt }
+                .thenBy { it.priority }
+                .thenBy { it.createdAt }
+                .thenBy { it.referenceId }
+                .thenBy { it.accountId }
+        )
+        val history = orderedEvents.map { event ->
+            val before = runningBalances[event.accountId] ?: 0L
+            val impact = event.resetBalanceToCents?.let { Math.subtractExact(it, before) } ?: event.impactCents
+            val after = event.resetBalanceToCents ?: Math.addExact(before, event.impactCents)
+            runningBalances[event.accountId] = after
+            val account = accounts.getValue(event.accountId)
+            BankAccountHistoryRow(
+                accountId = account.accountId,
+                bankName = account.bankName,
+                accountName = account.accountName,
+                currency = account.currency,
+                occurredAt = event.occurredAt,
+                operationType = event.operationType,
+                referenceId = event.referenceId,
+                description = event.description,
+                impactCents = impact,
+                openingBalanceCents = openingSnapshots.first { it.accountId == event.accountId }.availableCents,
+                balanceAfterCents = after,
+                reversalOfReferenceId = event.reversalOfReferenceId,
+                reversedByReferenceId = event.reversedByReferenceId
+            )
+        }
+
+        val expectedBalances = bankAccountBalancesAt(endExclusive).associate { it.accountId to it.availableCents }
+        openingSnapshots.forEach { account ->
+            require(runningBalances[account.accountId] == expectedBalances[account.accountId]) {
+                "El historial de ${account.bankName} · ${account.accountName} no concilia con el saldo del libro bancario."
+            }
+        }
+        return history
+    }
 
     @Transaction
     open suspend fun recordBankAccountTransfer(transfer: CashBankTransferEntity, cashCurrency: String) {
