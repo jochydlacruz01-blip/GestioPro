@@ -1891,6 +1891,8 @@ class GestionProDaoInstrumentedTest {
             description = produced.description,
             costCents = produced.costCents,
             priceCents = 2_500L,
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
             leadTimeDays = produced.leadTimeDays,
             safetyStockDays = produced.safetyStockDays,
             updatedAt = timestamp
