@@ -398,7 +398,7 @@ jobs:
             page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"; echo "Android 15 emulator kernel page size: $page_size bytes"; test "$page_size" = "16384" || { echo "::error::The dedicated 16 KB emulator returned '$page_size' instead of 16384 bytes."; exit 1; }
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             adb logcat -c || true
-            (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); test_status=$?; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"
+            if (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); then test_status=0; else test_status=$?; fi; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
