@@ -6158,7 +6158,10 @@ class GestionProDaoInstrumentedTest {
                 product(stock = 1_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "USD")
             )
             persistentDao.createProductWithOpeningStock(
-                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución", costCurrencyCode = null, priceCurrencyCode = null)
+                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución", costCurrencyCode = "DOP", priceCurrencyCode = "DOP")
+            )
+            persistentDao.createProductWithOpeningStock(
+                product(stock = 0L).copy(id = "product-3", sku = "SKU-3", name = "Producto histórico sin moneda", costCurrencyCode = null, priceCurrencyCode = null)
             )
             persistentDao.insertPeriodClosing(PeriodClosingEntity(
                 id = "backup-closing-usd", month = "2026-10",
@@ -6214,8 +6217,11 @@ class GestionProDaoInstrumentedTest {
             assertEquals(1_000L, restoredFirstProduct.stockMilliUnits)
             assertEquals("DOP", restoredFirstProduct.costCurrencyCode)
             assertEquals("USD", restoredFirstProduct.priceCurrencyCode)
-            val restoredLegacyProduct = restored.gestionProDao().findProduct("product-2")!!
-            assertEquals(500L, restoredLegacyProduct.stockMilliUnits)
+            val restoredPurchaseProduct = restored.gestionProDao().findProduct("product-2")!!
+            assertEquals(500L, restoredPurchaseProduct.stockMilliUnits)
+            assertEquals("DOP", restoredPurchaseProduct.costCurrencyCode)
+            assertEquals("DOP", restoredPurchaseProduct.priceCurrencyCode)
+            val restoredLegacyProduct = restored.gestionProDao().findProduct("product-3")!!
             assertEquals(null, restoredLegacyProduct.costCurrencyCode)
             assertEquals(null, restoredLegacyProduct.priceCurrencyCode)
             val restoredUsdClosing = restored.gestionProDao().periodClosingForMonth("2026-10")!!
