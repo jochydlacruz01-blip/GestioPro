@@ -2903,6 +2903,17 @@ class GestionProDaoInstrumentedTest {
             runCatching { dao.closePeriod(unknownMonth, closedAt) }.isFailure
         )
         assertEquals(null, dao.periodClosingForMonth(unknownMonth))
+
+        val invalidMonth = LocalDate.now().minusMonths(3).withDayOfMonth(1).toString().take(7)
+        dao.insertSale(sale("closing-currency-invalid", 2_500L).copy(
+            createdAt = "$invalidMonth-05T10:00:00",
+            currencyCode = "ZZZ"
+        ))
+        assertTrue(
+            "El cierre debe rechazar códigos de moneda que no pertenecen a ISO 4217.",
+            runCatching { dao.closePeriod(invalidMonth, closedAt) }.isFailure
+        )
+        assertEquals(null, dao.periodClosingForMonth(invalidMonth))
     }
 
     @Test
