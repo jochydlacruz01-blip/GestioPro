@@ -538,11 +538,24 @@ abstract class GestionProDao {
 
     @Transaction
     open suspend fun recordCashBankTransfer(transfer: CashBankTransferEntity) {
+        require(transfer.id.isNotBlank()) { "El identificador de la transferencia es obligatorio." }
         require(transfer.direction == "CASH_TO_BANK" || transfer.direction == "BANK_TO_CASH") {
             "Tipo de transferencia interna no válido."
         }
         require(transfer.amountCents > 0L) { "El importe debe ser mayor que cero." }
-        require(transfer.occurredAt.isNotBlank()) { "La fecha del movimiento es obligatoria." }
+        require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
+            "La fecha del movimiento es obligatoria."
+        }
+
+        // Legacy callers can safely retry after an uncertain response. Reuse the
+        // operation only when its complete persisted payload is identical.
+        val existing = cashBankTransferById(transfer.id)
+        if (existing != null) {
+            require(existing == transfer) {
+                "El identificador de la transferencia ya existe con datos diferentes."
+            }
+            return
+        }
         insertCashBankTransfer(transfer)
     }
 
