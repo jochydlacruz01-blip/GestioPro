@@ -328,7 +328,12 @@ class BankAccountLedgerInstrumentedTest {
                 createdAt = now
             )
             dao.recordBankAccountMovement(original)
-            dao.recordBankAccountMovement(original.copy(id = UUID.randomUUID().toString()))
+            // An exact retry must preserve the original immutable ledger identity.
+            dao.recordBankAccountMovement(original)
+            val alteredIdentityRetry = runCatching {
+                dao.recordBankAccountMovement(original.copy(id = UUID.randomUUID().toString()))
+            }
+            assertTrue("Un reintento no puede sustituir el ID inmutable del asiento.", alteredIdentityRetry.isFailure)
             assertEquals(1, dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59").size)
 
             val reversal = BankAccountMovementEntity(
