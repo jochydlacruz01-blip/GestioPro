@@ -956,11 +956,14 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(accountA.id, bankReversal.destinationBankAccountId)
 
             // DAO-level defense: malformed legacy rows must not reverse across
-            // currencies or send funds back to the same bank account.
+            // currencies or send funds back to the same bank account. Keep these
+            // deliberately malformed fixtures outside the balances asserted below.
+            val malformedLegacyAccount = account("Banco legacy", "Cuenta de pruebas inválidas", "DOP", now)
             val foreignAccount = account("Banco extranjero", "Cuenta USD", "USD", now)
+            dao.createBankAccount(malformedLegacyAccount)
             dao.createBankAccount(foreignAccount)
             val mixedCurrencyTransfer = transfer(
-                "BANK_TO_BANK", now, source = accountA.id, destination = foreignAccount.id
+                "BANK_TO_BANK", now, source = malformedLegacyAccount.id, destination = foreignAccount.id
             )
             dao.insertCashBankTransfer(mixedCurrencyTransfer)
             assertTrue(runCatching {
@@ -969,7 +972,7 @@ class BankAccountLedgerInstrumentedTest {
                 )
             }.isFailure)
             val sameAccountTransfer = transfer(
-                "BANK_TO_BANK", now, source = accountA.id, destination = accountA.id
+                "BANK_TO_BANK", now, source = malformedLegacyAccount.id, destination = malformedLegacyAccount.id
             )
             dao.insertCashBankTransfer(sameAccountTransfer)
             assertTrue(runCatching {
