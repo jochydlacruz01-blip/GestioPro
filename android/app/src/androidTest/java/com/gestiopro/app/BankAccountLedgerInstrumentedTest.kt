@@ -322,7 +322,8 @@ class BankAccountLedgerInstrumentedTest {
                 occurredAt = now,
                 paymentMethod = "Transferencia",
                 note = "",
-                createdAt = now
+                createdAt = now,
+                currencyCode = "DOP"
             )
             assertTrue("Un gasto por transferencia no puede registrarse sin cuenta bancaria.", runCatching {
                 dao.recordExpense(expense, null)
@@ -365,12 +366,14 @@ class BankAccountLedgerInstrumentedTest {
             dao.insertSale(SaleEntity(
                 id = "initial-bank-sale-ledger-test", customerId = null,
                 subtotalCents = 45000L, discountCents = 0L, totalCents = 45000L,
-                paidCents = 0L, balanceCents = 45000L, status = "open", createdAt = now
+                paidCents = 0L, balanceCents = 45000L, status = "open", createdAt = now,
+                currencyCode = "DOP"
             ))
             dao.insertPurchase(PurchaseEntity(
                 id = "initial-bank-purchase-ledger-test", supplierId = null,
                 subtotalCents = 12000L, discountCents = 0L, totalCents = 12000L,
-                paidCents = 0L, balanceCents = 12000L, status = "open", createdAt = now
+                paidCents = 0L, balanceCents = 12000L, status = "open", createdAt = now,
+                currencyCode = "DOP"
             ))
             assertTrue("Un cobro por transferencia no puede omitirse la cuenta bancaria.", runCatching {
                 dao.registerPayment(
@@ -384,6 +387,23 @@ class BankAccountLedgerInstrumentedTest {
                     "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
                     externalReference = "initial-purchase-missing-bank-ref",
                     paymentMethod = "Transferencia", bankAccountId = null
+                )
+            }.isFailure)
+
+            val usdAccount = account("Banco USD", "Cuenta USD", "USD", now)
+            dao.createBankAccount(usdAccount)
+            assertTrue("Un cobro DOP no puede registrarse en una cuenta USD.", runCatching {
+                dao.registerPayment(
+                    "initial-bank-sale-ledger-test", 45000L, now, "Pago inicial",
+                    externalReference = "initial-sale-wrong-currency-ref",
+                    paymentMethod = "Transferencia", bankAccountId = usdAccount.id
+                )
+            }.isFailure)
+            assertTrue("Un pago DOP no puede registrarse en una cuenta USD.", runCatching {
+                dao.registerSupplierPayment(
+                    "initial-bank-purchase-ledger-test", 12000L, now, "Pago inicial",
+                    externalReference = "initial-purchase-wrong-currency-ref",
+                    paymentMethod = "Transferencia", bankAccountId = usdAccount.id
                 )
             }.isFailure)
 
@@ -485,7 +505,8 @@ class BankAccountLedgerInstrumentedTest {
                 costCents = null,
                 status = "open",
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                currencyCode = "DOP"
             )
             dao.insertServiceCharge(charge)
 
@@ -720,12 +741,14 @@ class BankAccountLedgerInstrumentedTest {
             dao.insertSale(SaleEntity(
                 id = "sale-refund-bank-ledger-test", customerId = null,
                 subtotalCents = 25000L, discountCents = 0L, totalCents = 25000L,
-                paidCents = 25000L, balanceCents = 0L, status = "paid", createdAt = now
+                paidCents = 25000L, balanceCents = 0L, status = "paid", createdAt = now,
+                currencyCode = "DOP"
             ))
             dao.insertPurchase(PurchaseEntity(
                 id = "purchase-refund-bank-ledger-test", supplierId = null,
                 subtotalCents = 18000L, discountCents = 0L, totalCents = 18000L,
-                paidCents = 18000L, balanceCents = 0L, status = "paid", createdAt = now
+                paidCents = 18000L, balanceCents = 0L, status = "paid", createdAt = now,
+                currencyCode = "DOP"
             ))
             dao.insertSaleReturn(com.gestiopro.app.data.local.SaleReturnEntity(
                 id = "sale-refund-bank-ledger-test-return",
