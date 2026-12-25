@@ -86,6 +86,7 @@ import java.time.LocalDateTime
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
+import java.util.Currency
 import java.util.UUID
 
 private val Navy = Color(0xFF030817)
@@ -2411,7 +2412,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 products = products,
                                 onExternalPickerStarted = onExternalPickerStarted,
                                 onExternalPickerFinished = onExternalPickerFinished
-                            ) { sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
+                            ) { sku, additionalBarcodes, name, description, cost, price, costCurrencyCode, priceCurrencyCode, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -2422,8 +2423,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
                                             leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId,
-                                            costCurrencyCode = BusinessCurrency.code,
-                                            priceCurrencyCode = BusinessCurrency.code
+                                            costCurrencyCode = costCurrencyCode,
+                                            priceCurrencyCode = priceCurrencyCode
                                         ), additionalBarcodes)
                                         // Keep a camera capture available until the product transaction
                                         // succeeds; a failed save must remain retryable from this form.
@@ -7498,7 +7499,7 @@ private fun ProductEditor(
     products: List<ProductEntity>,
     onExternalPickerStarted: () -> Unit,
     onExternalPickerFinished: () -> Unit,
-    save: suspend (String, List<String>, String, String, String, String, String, String, String, Uri?, String?) -> Unit
+    save: suspend (String, List<String>, String, String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
     var sku by rememberSaveable { mutableStateOf(generateUniqueProductSku(products)) }
     var additionalBarcodes by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -7507,6 +7508,15 @@ private fun ProductEditor(
     var description by rememberSaveable { mutableStateOf("") }
     var cost by rememberSaveable { mutableStateOf("0.00") }
     var price by rememberSaveable { mutableStateOf("0.00") }
+    var costCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var priceCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var costCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    var priceCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    val productCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { it.defaultFractionDigits == 2 && it.currencyCode.matches(Regex("[A-Z]{3}")) }
+            .sortedBy { it.getDisplayName(Locale.getDefault()).lowercase(Locale.ROOT) }
+    }
     var stock by rememberSaveable { mutableStateOf("0") }
     var leadTimeDays by rememberSaveable { mutableStateOf("7") }
     var safetyStockDays by rememberSaveable { mutableStateOf("7") }
@@ -7748,8 +7758,40 @@ catch (error: Exception) {
         if (imageUri != null) {
             Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
         }
-        Field("Costo (${BusinessCurrency.symbol()})", cost, { cost = it }, KeyboardType.Decimal)
-        Field("Precio de venta (${BusinessCurrency.symbol()})", price, { price = it }, KeyboardType.Decimal)
+        Field("Costo (${costCurrencyCode})", cost, { cost = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { costCurrencyMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del costo: $costCurrencyCode", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = costCurrencyMenuExpanded, onDismissRequest = { costCurrencyMenuExpanded = false }) {
+                productCurrencies.forEach { currency ->
+                    DropdownMenuItem(
+                        text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                        onClick = { costCurrencyCode = currency.currencyCode; costCurrencyMenuExpanded = false }
+                    )
+                }
+            }
+        }
+        Field("Precio de venta (${priceCurrencyCode})", price, { price = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { priceCurrencyMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del precio: $priceCurrencyCode", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = priceCurrencyMenuExpanded, onDismissRequest = { priceCurrencyMenuExpanded = false }) {
+                productCurrencies.forEach { currency ->
+                    DropdownMenuItem(
+                        text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                        onClick = { priceCurrencyCode = currency.currencyCode; priceCurrencyMenuExpanded = false }
+                    )
+                }
+            }
+        }
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
@@ -7773,8 +7815,8 @@ catch (error: Exception) {
             formError = null
             scope.launch {
                 try {
-                    save(sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
-                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    save(sku, additionalBarcodes, name, description, cost, price, costCurrencyCode, priceCurrencyCode, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
+                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; costCurrencyCode = BusinessCurrency.code; priceCurrencyCode = BusinessCurrency.code; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
