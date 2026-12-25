@@ -171,7 +171,7 @@ class ReportExportTest {
         assertTrue(reportCsv.endsWith("\r\n"))
 
         val detailCsv = reportTransactionsCsv(emptyList())
-        assertTrue(detailCsv.contains("Fecha,Tipo,Referencia"))
+        assertTrue(detailCsv.contains("Fecha,Moneda (ISO 4217; UNKNOWN = no verificada),Tipo,Referencia"))
         assertTrue(detailCsv.endsWith("\r\n"))
     }
 
