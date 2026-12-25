@@ -1277,6 +1277,8 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(listOf(22_000L, 21_000L, 22_000L), accountBHistory.map { it.balanceAfterCents })
             assertEquals(8_000L, accountAHistory.last().balanceAfterCents)
             assertEquals(22_000L, accountBHistory.last().balanceAfterCents)
+            assertEquals(10_000L, balancesAtStart.getValue(dopA.id))
+            assertEquals(20_000L, balancesAtStart.getValue(dopB.id))
             assertEquals(5_000L, balancesAtStart.getValue(usd.id))
             assertEquals(5_000L, balancesAtEnd.getValue(usd.id))
             assertEquals(balancesAtEnd.getValue(dopA.id), accountAHistory.last().balanceAfterCents)
