@@ -225,12 +225,14 @@ class ReportExportTest {
                     amountCents = 2500L,
                     cashImpactCents = 0L,
                     balanceImpactCents = 2500L,
-                    status = "open"
+                    status = "open",
+                    currencyCode = "USD"
                 )
             ),
             currencyCode = "USD"
         )
-        assertTrue(transactions.contains("Importe (USD),Impacto en caja (USD)"))
+        assertTrue(transactions.contains("Moneda (ISO 4217; UNKNOWN = no verificada)"))
+        assertTrue(transactions.contains("\"USD\""))
         assertTrue(transactions.contains("Costo US$ 25.00"))
         assertFalse(transactions.contains("¤"))
     }
@@ -239,6 +241,7 @@ class ReportExportTest {
     fun transactionDetailsUseTheSelectedBusinessCurrency() {
         assertEquals("Costo US$ 25.00", currencyDetails("Costo ¤ 25.00", "USD"))
         assertEquals("Costo RD$ 25.00", currencyDetails("Costo ¤ 25.00", "DOP"))
+        assertEquals("Costo Moneda no identificada 25.00", currencyDetails("Costo ¤ 25.00", null))
         assertEquals("Sin importes", currencyDetails("Sin importes", "USD"))
     }
 
