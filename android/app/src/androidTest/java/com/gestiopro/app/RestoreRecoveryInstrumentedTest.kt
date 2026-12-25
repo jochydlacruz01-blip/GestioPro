@@ -440,6 +440,26 @@ class RestoreRecoveryInstrumentedTest {
                 stockMilliUnits = 5_000L,
                 updatedAt = createdAt
             ))
+            dao.insertProductionBatch(com.gestiopro.app.data.local.ProductionBatchEntity(
+                id = "backup-production-batch",
+                operationId = "backup-production-operation",
+                productId = "backup-product",
+                quantityMilliUnits = 2_000L,
+                totalCostCents = 2_500L,
+                unitCostCents = 1_250L,
+                additionalCostCents = 500L,
+                mode = "quick",
+                notes = "Producción incluida en respaldo",
+                createdAt = createdAt
+            ))
+            dao.insertProductionConsumptions(listOf(com.gestiopro.app.data.local.ProductionConsumptionEntity(
+                id = "backup-production-consumption",
+                batchId = "backup-production-batch",
+                productId = "backup-product",
+                quantityMilliUnits = 1_000L,
+                unitCostCents = 1_000L,
+                totalCostCents = 1_000L
+            )))
             dao.insertSale(com.gestiopro.app.data.local.SaleEntity(
                 id = "backup-sale",
                 customerId = null,
@@ -526,6 +546,23 @@ class RestoreRecoveryInstrumentedTest {
                 note = "Conservar historial",
                 createdAt = createdAt,
                 currencyCode = "DOP"
+            ))
+            dao.insertPeriodClosing(com.gestiopro.app.data.local.PeriodClosingEntity(
+                id = "backup-period-closing",
+                month = createdAt.take(7),
+                salesTotalCents = 32_000L,
+                collectionsCents = 12_000L,
+                receivablesCents = 20_000L,
+                purchasesTotalCents = 18_000L,
+                supplierPaymentsCents = 5_000L,
+                payablesCents = 13_000L,
+                grossProfitCents = 15_000L,
+                expensesTotalCents = 2_500L,
+                netCashFlowCents = 9_500L,
+                refundsTotalCents = 1_500L,
+                closedAt = createdAt,
+                profitReliable = true,
+                supplierRefundsCents = 1_000L
             ))
             dao.insertSaleReturn(com.gestiopro.app.data.local.SaleReturnEntity(
                 id = "backup-sale-return",
@@ -671,6 +708,15 @@ class RestoreRecoveryInstrumentedTest {
             assertEquals(1, restoredDao.supplierPaymentsForPurchase("backup-purchase").size)
             assertEquals(5_000L, restoredDao.supplierPaymentsForPurchase("backup-purchase").single().amountCents)
             assertEquals("backup-purchase-payment-ref", restoredDao.supplierPaymentsForPurchase("backup-purchase").single().externalReference)
+            val restoredProduction = restoredDao.productionBatchesPage(100, 0)
+                .single { it.id == "backup-production-batch" }
+            assertEquals(2_500L, restoredProduction.totalCostCents)
+            assertEquals(1, restoredDao.productionConsumptionsForBatch("backup-production-batch").size)
+            assertEquals(1_000L, restoredDao.productionConsumptionsForBatch("backup-production-batch").single().totalCostCents)
+            val restoredClosing = restoredDao.periodClosingForMonth(createdAt.take(7))
+            assertEquals("backup-period-closing", restoredClosing?.id)
+            assertEquals(32_000L, restoredClosing?.salesTotalCents)
+            assertEquals(2_500L, restoredClosing?.expensesTotalCents)
             val restoredServiceCharge = restoredDao.serviceChargeById("backup-service-charge")
             assertEquals(4_500L, restoredServiceCharge?.amountCents)
             assertEquals("DOP", restoredServiceCharge?.currencyCode)
