@@ -4548,14 +4548,14 @@ catch (error: Exception) {
             ProductEditDialog(
                 product = productToEdit,
                 onDismiss = { editingProductId = null },
-                onSave = { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
+                onSave = { sku, name, description, cost, price, costCurrencyCode, priceCurrencyCode, leadTimeDays, safetyStockDays ->
                     transferScope.launch {
                         try {
                             withContext(Dispatchers.IO) {
                                 database.gestionProDao().updateProductDetails(
                                     productToEdit.id, sku, name, description,
-                                    cents(cost), cents(price), leadTimeDays.toInt(),
-                                    safetyStockDays.toInt(), LocalDateTime.now().toString()
+                                    cents(cost), cents(price), costCurrencyCode, priceCurrencyCode,
+                                    leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString()
                                 )
                             }
                             editingProductId = null
