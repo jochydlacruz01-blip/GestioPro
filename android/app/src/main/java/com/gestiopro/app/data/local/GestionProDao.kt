@@ -2209,58 +2209,25 @@ abstract class GestionProDao {
     """)
     abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
 
-    @Query("""
-        WITH opening AS (
-          SELECT amountCents, businessDate FROM bank_opening_balances
-          WHERE businessDate < :endExclusive
-          ORDER BY businessDate DESC, createdAt DESC LIMIT 1
-        ), movements AS (
-          SELECT amountCents AS delta FROM payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM customer_opening_balance_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM service_payments
-            WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-              AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM service_payments
-            WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-              AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM supplier_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM supplier_opening_balance_payments
-            WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM expenses
-            WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM expenses
-            WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT -amountCents FROM sales_returns
-            WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND refundCompletedAt < :endExclusive AND settlement = 'refund'
-              AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT amountCents FROM purchase_returns
-            WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND refundCompletedAt < :endExclusive AND settlement = 'refund'
-              AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')
-          UNION ALL SELECT CASE WHEN direction = 'CASH_TO_BANK' THEN amountCents WHEN direction = 'BANK_TO_CASH' THEN -amountCents ELSE 0 END
-            FROM cash_bank_transfers
-            WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
-              AND occurredAt < :endExclusive
+    /**
+     * Compatibility snapshot derived exclusively from the per-account ledger.
+     * A scalar snapshot is only meaningful when all bank accounts share one
+     * currency; callers needing a multi-currency result must use
+     * bankAccountBalancesAt()/aggregateBankBalancesByCurrency().
+     */
+    open suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot {
+        val accounts = bankAccountBalancesAt(endExclusive)
+        val currencies = accounts.map { it.currency.trim().uppercase(java.util.Locale.ROOT) }.distinct()
+        require(currencies.size <= 1) {
+            "El saldo bancario global no puede expresarse como un único importe porque existen varias monedas. Consulta los saldos agrupados por moneda."
+        }
+        return BankBalanceSnapshot(
+            openingBalanceCents = accounts.fold(0L) { total, account -> Math.addExact(total, account.openingBalanceCents) },
+            openingBusinessDate = accounts.mapNotNull { it.openingBusinessDate }.distinct().singleOrNull(),
+            openingConfigured = accounts.any { it.openingBusinessDate != null },
+            availableCents = accounts.fold(0L) { total, account -> Math.addExact(total, account.availableCents) }
         )
-        SELECT
-          COALESCE((SELECT amountCents FROM opening), 0) AS openingBalanceCents,
-          (SELECT businessDate FROM opening) AS openingBusinessDate,
-          CASE WHEN EXISTS (SELECT 1 FROM opening) THEN 1 ELSE 0 END AS openingConfigured,
-          COALESCE((SELECT amountCents FROM opening), 0) + COALESCE((SELECT SUM(delta) FROM movements), 0) AS availableCents
-    """)
-    abstract suspend fun bankBalanceAt(endExclusive: String): BankBalanceSnapshot
+    }
 
     /** Transfer-only bank ledger with a chronological running balance. */
     @Query("""
