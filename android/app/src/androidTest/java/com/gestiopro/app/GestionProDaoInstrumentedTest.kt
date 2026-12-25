@@ -1248,14 +1248,47 @@ class GestionProDaoInstrumentedTest {
             currencyCode = "DOP"
         ))
 
+        val usdAccount = dao.bankAccountById(bankAccountId)!!.copy(
+            id = "bank-opening-balances-usd",
+            accountNumber = "TESTOPENINGUSD",
+            currency = "USD"
+        )
+        dao.createBankAccount(usdAccount)
+        dao.insertCustomer(CustomerEntity(
+            id = "opening-customer-unknown-currency", name = "Cliente histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 1_000L,
+            openingBalanceAt = LocalDate.now().minusDays(2).toString()
+        ))
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "opening-cash-test", businessDate = LocalDate.now().minusDays(1).toString(),
             amountCents = 10_000L, note = "Apertura de prueba", createdAt = timestamp
         ))
+        assertTrue("Un saldo inicial DOP no puede cobrarse en una cuenta USD.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer", 500L, timestamp, "Moneda distinta",
+                externalReference = "opening-customer-wrong-currency",
+                paymentMethod = "Transferencia", bankAccountId = usdAccount.id
+            )
+        }.isFailure)
+        assertTrue("Un saldo inicial de moneda desconocida no debe asociarse a una cuenta arbitraria.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer-unknown-currency", 500L, timestamp, "Moneda no confirmada",
+                externalReference = "opening-customer-unknown-currency-ref",
+                paymentMethod = "Transferencia", bankAccountId = bankAccountId
+            )
+        }.isFailure)
         assertTrue(dao.registerCustomerOpeningBalancePayment(
             "opening-customer", 2_000L, timestamp, "Abono a deuda anterior",
             externalReference = "opening-customer-payment-1", paymentMethod = "Transferencia", bankAccountId = bankAccountId
         ) is PaymentValidation.Accepted)
+        assertTrue("Un saldo inicial DOP de proveedor no puede pagarse desde una cuenta USD.", runCatching {
+            dao.registerSupplierOpeningBalancePayment(
+                "opening-supplier", 500L, timestamp, "Moneda distinta",
+                externalReference = "opening-supplier-wrong-currency",
+                paymentMethod = "Transferencia", bankAccountId = usdAccount.id
+            )
+        }.isFailure)
         assertTrue(dao.registerSupplierOpeningBalancePayment(
             "opening-supplier", 1_500L, timestamp, "Pago de deuda anterior",
             externalReference = "opening-supplier-payment-1", paymentMethod = "Efectivo"
