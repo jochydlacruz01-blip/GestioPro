@@ -7174,7 +7174,7 @@ class GestionProDaoInstrumentedTest {
         val customer = CustomerEntity(
             id = "idem-opening-customer", name = "Cliente idempotencia",
             createdAt = timestamp, openingBalanceCents = 10_000L,
-            openingBalanceAt = businessDate
+            openingBalanceAt = businessDate, currencyCode = "DOP"
         )
         val otherCustomer = CustomerEntity(
             id = "idem-opening-customer-other", name = "Otro cliente",
@@ -7184,7 +7184,8 @@ class GestionProDaoInstrumentedTest {
         val supplier = SupplierEntity(
             id = "idem-opening-supplier", name = "Proveedor idempotencia",
             document = null, phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = businessDate
+            openingBalanceCents = 10_000L, openingBalanceAt = businessDate,
+            currencyCode = "DOP"
         )
         val otherSupplier = SupplierEntity(
             id = "idem-opening-supplier-other", name = "Otro proveedor",
