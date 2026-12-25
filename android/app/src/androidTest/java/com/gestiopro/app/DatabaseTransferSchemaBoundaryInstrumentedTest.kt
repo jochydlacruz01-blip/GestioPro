@@ -80,7 +80,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
             assertTrue("El esquema v$version debe rechazarse explícitamente.", failure != null)
             assertTrue(
                 "El error debe identificar el intervalo admitido.",
-                failure!!.message.orEmpty().contains("24 a 42")
+                failure!!.message.orEmpty().contains("24 a 43")
             )
 
             val unchanged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
