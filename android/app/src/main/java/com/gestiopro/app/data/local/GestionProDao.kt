@@ -2759,7 +2759,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
-                   0, 'registrado', c.currencyCode
+                   0, 'registrado'
             FROM customer_opening_balance_payments pay
             INNER JOIN customers c ON c.id = pay.customerId
 
@@ -2778,7 +2778,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, COALESCE(sp.name, 'Proveedor archivado'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
-                   0, 'registrado', sp.currencyCode
+                   0, 'registrado'
             FROM supplier_opening_balance_payments pay
             INNER JOIN suppliers sp ON sp.id = pay.supplierId
 
@@ -2822,7 +2822,7 @@ abstract class GestionProDao {
 
             SELECT pb.createdAt, 'Producción propia', pb.id, 'Producción interna',
                    COALESCE(output.name, 'Producto terminado') || ' × ' || printf('%.3f', pb.quantityMilliUnits / 1000.0),
-                   pb.totalCostCents, 0, 0, 'registrado', NULL
+                   pb.totalCostCents, 0, 0, 'registrado'
             FROM production_batches pb LEFT JOIN products output ON output.id = pb.productId
 
             UNION ALL
