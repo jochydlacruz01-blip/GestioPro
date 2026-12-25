@@ -5312,7 +5312,7 @@ class GestionProDaoInstrumentedTest {
         try {
             migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals(42, cursor.getInt(0))
+                assertEquals(43, cursor.getInt(0))
             }
             migrated.rawQuery(
                 "SELECT totalCents, paidCents, balanceCents, status FROM purchases WHERE id = 'migration-purchase'",
