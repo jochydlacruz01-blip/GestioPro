@@ -25,6 +25,33 @@ import java.util.UUID
 class BankAccountLedgerInstrumentedTest {
 
     @Test
+    fun internationalTwoDecimalBankAccountPreservesItsCurrencyAndBalance() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val nio = account("Banco Nicaragua", "Cuenta córdobas", "NIO", now)
+            dao.createBankAccount(nio)
+            dao.recordBankAccountTransfer(
+                transfer("CASH_TO_BANK", now, destination = nio.id),
+                "NIO"
+            )
+            val balance = dao.bankAccountBalancesAt(
+                LocalDateTime.now().toLocalDate().plusDays(1).toString()
+            ).single { it.accountId == nio.id }
+            assertEquals("NIO", balance.currency)
+            assertEquals(12500L, balance.availableCents)
+            assertEquals(1, dao.cashBankTransfersBetween("0001-01-01", "9999-12-31").size)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun internalTransfersRequireExplicitAccountsAndPreserveCurrency() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)

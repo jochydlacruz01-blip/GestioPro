@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,12 +49,34 @@ class BusinessProfileCurrencyInstrumentedTest {
 
     @Test
     fun unsupportedBackupCurrencyFallsBackToDominicanPeso() {
-        val unsupportedBackup = """{"businessName":"Negocio","currencyCode":"EUR"}"""
+        val unsupportedBackup = """{"businessName":"Negocio","currencyCode":"XXX"}"""
 
         BusinessProfile.restoreFromBackup(context, unsupportedBackup)
 
         assertEquals("DOP", BusinessProfile.load(context).currencyCode)
     }
+    @Test
+    fun internationalIsoCurrenciesPersistAndRestore() {
+        listOf("EUR", "NIO", "COP", "MXN", "CAD", "GBP").forEach { code ->
+            BusinessProfile(currencyCode = code).save(context)
+            assertEquals(code, BusinessProfile.load(context).currencyCode)
+            val backup = BusinessProfile.exportForBackup(context)
+            BusinessProfile(currencyCode = "DOP").save(context)
+            BusinessProfile.restoreFromBackup(context, backup)
+            assertEquals(code, BusinessProfile.load(context).currencyCode)
+        }
+    }
+
+    @Test
+    fun zeroAndThreeDecimalCurrenciesWaitForCurrencyAwareLedgerMigration() {
+        assertThrows(IllegalArgumentException::class.java) {
+            BusinessProfile(currencyCode = "JPY").save(context)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            BusinessProfile(currencyCode = "KWD").save(context)
+        }
+    }
+
     @Test
     fun productionPreferencePersistsWhenBusinessProfileIsReloaded() {
         BusinessProfile(

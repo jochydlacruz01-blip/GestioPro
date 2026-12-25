@@ -3,11 +3,15 @@ package com.gestiopro.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class BusinessCurrencyTest {
+    private val originalLocale = Locale.getDefault()
+    private fun useDominicanLocale() { Locale.setDefault(Locale("es", "DO")) }
     @Test
     fun supportsDominicanPesoAndUsDollarSymbols() {
         try {
+            useDominicanLocale()
             BusinessCurrency.code = "DOP"
             assertEquals("RD$", BusinessCurrency.symbol())
 
@@ -15,12 +19,14 @@ class BusinessCurrencyTest {
             assertEquals("US$", BusinessCurrency.symbol())
         } finally {
             BusinessCurrency.code = "DOP"
+            Locale.setDefault(originalLocale)
         }
     }
 
     @Test
     fun formatsBothCurrenciesWithTwoFractionDigits() {
         try {
+            useDominicanLocale()
             BusinessCurrency.code = "DOP"
             val pesos = BusinessCurrency.format(12345L)
             assertTrue(pesos.startsWith("RD$ "))
@@ -32,11 +38,13 @@ class BusinessCurrencyTest {
             assertTrue(dollars.matches(Regex(".*\\d[.,]\\d{2}$")))
         } finally {
             BusinessCurrency.code = "DOP"
+            Locale.setDefault(originalLocale)
         }
     }
     @Test
     fun formatsLongAmountsWithoutLosingCentPrecision() {
         try {
+            useDominicanLocale()
             BusinessCurrency.code = "USD"
             val formatted = BusinessCurrency.format(Long.MAX_VALUE)
 
@@ -45,6 +53,7 @@ class BusinessCurrencyTest {
             assertEquals(Long.MAX_VALUE.toString(), formatted.filter { it.isDigit() })
         } finally {
             BusinessCurrency.code = "DOP"
+            Locale.setDefault(originalLocale)
         }
     }
 
