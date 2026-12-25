@@ -3,6 +3,7 @@ package com.gestiopro.app
 import com.gestiopro.app.data.local.PeriodReport
 import com.gestiopro.app.data.local.PeriodProfit
 import com.gestiopro.app.data.local.ReportTransactionRow
+import com.gestiopro.app.formatReportTransactionAmount
 import com.gestiopro.app.data.local.InventoryMovementReportRow
 import com.gestiopro.app.data.local.ReceivableAgingRow
 import com.gestiopro.app.data.local.PayableAgingRow
@@ -235,6 +236,13 @@ class ReportExportTest {
         assertTrue(transactions.contains("\"USD\""))
         assertTrue(transactions.contains("Costo US$ 25.00"))
         assertFalse(transactions.contains("¤"))
+    }
+
+    @Test
+    fun pdfTransactionAmountsNeverFallbackToTheBusinessCurrency() {
+        assertEquals("US$ 12,345.67", formatReportTransactionAmount(1_234_567L, "USD"))
+        assertEquals("RD$ 12,345.67", formatReportTransactionAmount(1_234_567L, "DOP"))
+        assertTrue(formatReportTransactionAmount(1_234_567L, null).startsWith("Moneda no identificada"))
     }
 
     @Test
