@@ -1010,6 +1010,38 @@ class BankAccountLedgerInstrumentedTest {
         }
     }
 
+    @Test
+    fun retryingLegacyCashBankTransferIsIdempotentAndRejectsChangedPayload() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0).toString()
+            val original = transfer("CASH_TO_BANK", now)
+
+            dao.recordCashBankTransfer(original)
+            dao.recordCashBankTransfer(original)
+
+            assertEquals(original, dao.cashBankTransferById(original.id))
+            assertEquals(
+                1,
+                dao.cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59")
+                    .count { it.id == original.id }
+            )
+            assertTrue("Un ID reutilizado con otro importe debe rechazarse.", runCatching {
+                dao.recordCashBankTransfer(original.copy(amountCents = original.amountCents + 1L))
+            }.isFailure)
+            assertTrue("Un ID vacío debe rechazarse.", runCatching {
+                dao.recordCashBankTransfer(original.copy(id = " "))
+            }.isFailure)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun account(bank: String, name: String, currency: String, now: String) =
         BankAccountEntity(
             id = UUID.randomUUID().toString(),
