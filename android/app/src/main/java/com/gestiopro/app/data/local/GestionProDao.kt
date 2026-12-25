@@ -304,9 +304,11 @@ abstract class GestionProDao {
             movement.referenceType, movement.referenceId, movement.movementType
         )
         if (existing != null) {
-            require(existing.bankAccountId == movement.bankAccountId &&
+            require(existing.id == movement.id &&
+                existing.bankAccountId == movement.bankAccountId &&
                 existing.amountCents == movement.amountCents &&
                 existing.occurredAt == movement.occurredAt &&
+                existing.createdAt == movement.createdAt &&
                 existing.reversalOfMovementId == movement.reversalOfMovementId) {
                 "La referencia bancaria ya existe con datos diferentes."
             }
