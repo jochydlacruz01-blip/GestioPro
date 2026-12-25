@@ -2273,6 +2273,57 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun receivablesAndPayablesAgingPreserveEachDocumentCurrencyAndUnknownHistory() = runBlocking {
+        val today = LocalDate.now()
+        val timestamp = now()
+
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-currency-customer-usd", name = "Cliente USD",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertSale(sale("aging-currency-sale-usd", 12_500L).copy(
+            customerId = "aging-currency-customer-usd",
+            createdAt = timestamp,
+            dueAt = today.plusDays(10).toString(),
+            currencyCode = "USD"
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "aging-currency-customer-unknown", name = "Cliente histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L,
+            openingBalanceAt = today.minusDays(2).toString(),
+            currencyCode = null
+        ))
+
+        dao.insertSupplier(SupplierEntity(
+            id = "aging-currency-supplier-eur", name = "Proveedor EUR",
+            document = null, phone = "", address = "", createdAt = timestamp
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "aging-currency-purchase-eur", supplierId = "aging-currency-supplier-eur",
+            subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
+            paidCents = 0L, balanceCents = 20_000L, status = "open",
+            createdAt = timestamp, dueAt = today.plusDays(10).toString(),
+            currencyCode = "EUR"
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "aging-currency-supplier-unknown", name = "Proveedor histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 7_000L,
+            openingBalanceAt = today.minusDays(3).toString(),
+            currencyCode = null
+        ))
+
+        val receivables = dao.receivablesAging(today.toString())
+        assertEquals("USD", receivables.single { it.saleId == "aging-currency-sale-usd" }.currencyCode)
+        assertEquals(null, receivables.single { it.sourceType == "Saldo inicial" }.currencyCode)
+
+        val payables = dao.payablesAging(today.toString())
+        assertEquals("EUR", payables.single { it.purchaseId == "aging-currency-purchase-eur" }.currencyCode)
+        assertEquals(null, payables.single { it.sourceType == "Saldo inicial" }.currencyCode)
+    }
+
+    @Test
     fun receivablesAgingTreatsDueTodayAsCurrentAndYesterdayAsOneDayOverdue() = runBlocking {
         val today = LocalDate.now()
         val timestamp = today.toString() + "T10:00:00"
