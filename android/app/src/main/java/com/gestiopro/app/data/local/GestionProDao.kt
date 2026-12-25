@@ -2702,7 +2702,7 @@ abstract class GestionProDao {
     /** Latest business events across sales, purchases, collections, payments, returns,
      * expenses, cancellations, production and manual inventory adjustments. */
     @Query("""
-        SELECT * FROM (
+        SELECT *, NULL AS currencyCode FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                    CASE WHEN EXISTS (
