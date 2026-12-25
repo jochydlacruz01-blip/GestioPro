@@ -1813,9 +1813,8 @@ abstract class GestionProDao {
             "No se puede cerrar $month con un total único: hay monedas diferentes o importes históricos sin moneda verificada. Consulta y regulariza cada moneda antes del cierre; no se convertirán ni asignarán monedas automáticamente."
         }
         val closingCurrencyCode = currencyStatus.currencyCode
-        require(closingCurrencyCode == null || runCatching {
-            java.util.Currency.getInstance(closingCurrencyCode).currencyCode == closingCurrencyCode
-        }.getOrDefault(false)) {
+        require(closingCurrencyCode == null || java.util.Currency.getAvailableCurrencies()
+            .any { it.currencyCode == closingCurrencyCode }) {
             "No se puede cerrar $month porque el código de moneda no es ISO 4217 válido."
         }
         val totals = periodReport(start, end)
