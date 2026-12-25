@@ -53,7 +53,7 @@ class SaleSaveException(
     cause
 )
 
-data class MonthlyAmount(val month: String, val totalCents: Long)
+data class MonthlyAmount(val month: String, val totalCents: Long, val currencyCode: String? = null)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
 data class PeriodReport(
@@ -1746,61 +1746,61 @@ abstract class GestionProDao {
     abstract suspend fun expensesTotalBetween(startInclusive: String, endExclusive: String): Long
 
     @Query("""
-        SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents + deliveryCents) AS amountCents
+        SELECT month, currencyCode, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(s.createdAt, 1, 7) AS month, (s.subtotalCents - s.discountCents + s.deliveryCents) AS amountCents, s.currencyCode AS currencyCode
             FROM sales s
             WHERE s.status != 'cancelled' OR EXISTS (
                 SELECT 1 FROM stock_movements sm WHERE sm.sourceId = s.id
                   AND sm.movementType = 'SALE_CANCEL'
             )
             UNION ALL
-            SELECT substr(createdAt, 1, 7) AS month, -amountCents AS amountCents
-            FROM sales_returns
+            SELECT substr(sr.createdAt, 1, 7) AS month, -sr.amountCents AS amountCents, s.currencyCode AS currencyCode
+            FROM sales_returns sr INNER JOIN sales s ON s.id = sr.saleId
             UNION ALL
-            SELECT substr(sc.performedAt, 1, 7) AS month, sc.amountCents
+            SELECT substr(sc.performedAt, 1, 7) AS month, sc.amountCents, sc.currencyCode
             FROM service_charges sc
             WHERE sc.status != 'voided'
               AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
             UNION ALL
-            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents + s.deliveryCents)
+            SELECT substr(sm.createdAt, 1, 7), -(s.subtotalCents - s.discountCents + s.deliveryCents), s.currencyCode
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
             INNER JOIN sales s ON s.id = sm.sourceId
             WHERE 1 = 1
-        ) GROUP BY month ORDER BY month ASC
+        ) GROUP BY month, currencyCode ORDER BY month ASC, currencyCode ASC
     """)
     abstract suspend fun monthlySalesTotals(): List<MonthlyAmount>
 
     @Query("""
-        SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(occurredAt, 1, 7) AS month, amountCents
+        SELECT month, currencyCode, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(occurredAt, 1, 7) AS month, amountCents, currencyCode
             FROM expenses
             UNION ALL
-            SELECT substr(voidedAt, 1, 7) AS month, -amountCents
+            SELECT substr(voidedAt, 1, 7) AS month, -amountCents, currencyCode
             FROM expenses WHERE voidedAt IS NOT NULL
-        ) GROUP BY month ORDER BY month ASC
+        ) GROUP BY month, currencyCode ORDER BY month ASC, currencyCode ASC
     """)
     abstract suspend fun monthlyExpenseTotals(): List<MonthlyAmount>
 
     @Query("""
-        SELECT month, SUM(amountCents) AS totalCents FROM (
-            SELECT substr(createdAt, 1, 7) AS month, (subtotalCents - discountCents) AS amountCents
+        SELECT month, currencyCode, SUM(amountCents) AS totalCents FROM (
+            SELECT substr(p.createdAt, 1, 7) AS month, (p.subtotalCents - p.discountCents) AS amountCents, p.currencyCode AS currencyCode
             FROM purchases p
             WHERE p.status != 'cancelled' OR EXISTS (
                 SELECT 1 FROM stock_movements sm WHERE sm.sourceId = p.id
                   AND sm.movementType = 'PURCHASE_CANCEL'
             )
             UNION ALL
-            SELECT substr(pr.createdAt, 1, 7) AS month, -pr.amountCents AS amountCents
-            FROM purchase_returns pr
+            SELECT substr(pr.createdAt, 1, 7) AS month, -pr.amountCents AS amountCents, p.currencyCode AS currencyCode
+            FROM purchase_returns pr INNER JOIN purchases p ON p.id = pr.purchaseId
             WHERE EXISTS (SELECT 1 FROM purchase_return_lines prl WHERE prl.returnId = pr.id)
             UNION ALL
-            SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents)
+            SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents), p.currencyCode
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
                 WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
             INNER JOIN purchases p ON p.id = sm.sourceId
             WHERE 1 = 1
-        ) GROUP BY month ORDER BY month ASC
+        ) GROUP BY month, currencyCode ORDER BY month ASC, currencyCode ASC
     """)
     abstract suspend fun monthlyPurchaseTotals(): List<MonthlyAmount>
 
