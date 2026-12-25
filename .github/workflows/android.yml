@@ -22,7 +22,8 @@ permissions:
 # Only the newest commit on a branch should consume emulator runners.
 concurrency:
   group: gestiopro-android-${{ github.ref }}-validation-final
-  cancel-in-progress: true
+  # Keep the running validation alive when a newer commit is pushed.
+  cancel-in-progress: false
 
 jobs:
   android-build:
