@@ -5952,6 +5952,67 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun salesAndPurchasesRejectProductCurrencyMismatchWithoutConversion() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val product = product(stock = 1_000L).copy(
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "USD"
+            )
+            dao.createProductWithOpeningStock(product)
+
+            val saleId = "sale-product-currency-mismatch"
+            val sale = sale(saleId, product.priceCents).copy(
+                currencyCode = "USD",
+                createdAt = now()
+            )
+            val saleLine = saleLine(saleId).copy(
+                productId = product.id,
+                unitPriceCents = product.priceCents,
+                lineTotalCents = product.priceCents
+            )
+            assertTrue(
+                "No se debe calcular margen de una venta USD con costo de producto DOP.",
+                runCatching { dao.createSaleWithLines(sale, listOf(saleLine)) }.isFailure
+            )
+
+            val purchase = PurchaseEntity(
+                id = "purchase-product-currency-mismatch",
+                supplierId = null,
+                subtotalCents = 2_000L,
+                discountCents = 0L,
+                totalCents = 2_000L,
+                paidCents = 0L,
+                balanceCents = 2_000L,
+                status = "open",
+                createdAt = now(),
+                currencyCode = "USD"
+            )
+            val purchaseLine = PurchaseLineEntity(
+                id = "purchase-product-currency-mismatch-line",
+                purchaseId = purchase.id,
+                productId = product.id,
+                description = product.name,
+                quantityMilliUnits = 1_000L,
+                unitCostCents = 2_000L,
+                lineTotalCents = 2_000L
+            )
+            assertTrue(
+                "No se debe promediar un costo DOP con una compra USD.",
+                runCatching { dao.createPurchaseWithLines(purchase, listOf(purchaseLine)) }.isFailure
+            )
+            assertEquals(1_000L, dao.findProduct(product.id)!!.stockMilliUnits)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun encryptedDatabaseBackupRejectsWrongPasswordAndRestoresVerifiedData() = runBlocking {
         val context = isolatedTestContext()
         val backupPassword = "123456".toCharArray()
