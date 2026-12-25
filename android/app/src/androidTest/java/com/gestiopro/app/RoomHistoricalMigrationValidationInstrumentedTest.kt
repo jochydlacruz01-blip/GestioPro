@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun historicalRoomMigrationsThroughFortyThreePassRoomSchemaValidation() {
+    fun historicalRoomMigrationsThroughFortyFourPassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    43,
+                    44,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(43, cursor.getInt(0))
+                        assertEquals(44, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -68,7 +68,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v43 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v44 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -80,15 +80,16 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
-    fun migrationFortyToFortyThreePreservesUnknownProductCurrenciesAndLegacyAmounts() {
+    fun migrationFortyToFortyFourPreservesUnknownProductCurrenciesAndLegacyAmounts() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation, GestionProDatabase::class.java, emptyList(), FrameworkSQLiteOpenHelperFactory()
         )
-        val databaseName = "room-v40-to-v43-currency-${java.util.UUID.randomUUID()}.db"
+        val databaseName = "room-v40-to-v44-currency-${java.util.UUID.randomUUID()}.db"
         val legacy = helper.createDatabase(databaseName, 40)
         legacy.execSQL("INSERT INTO customers(id, name, phone, address, createdAt, openingBalanceCents) VALUES('legacy-customer-currency', 'Cliente histórico', '', '', '2026-12-20T09:00:00', 12500)")
         legacy.execSQL("INSERT INTO products(id, sku, name, costCents, priceCents, stockMilliUnits, active, updatedAt) VALUES('legacy-product-currency', 'LEGACY-CURRENCY', 'Producto histórico', 3250, 6500, 1000, 1, '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO period_closings(id, month, salesTotalCents, collectionsCents, receivablesCents, purchasesTotalCents, supplierPaymentsCents, payablesCents, grossProfitCents, closedAt) VALUES('legacy-closing-currency', '2026-11', 12000, 9000, 3000, 7000, 4000, 3000, 5000, '2026-12-20T09:00:00')")
         // Simulate an interrupted import where one currency column already exists.
         legacy.execSQL("ALTER TABLE customers ADD COLUMN currencyCode TEXT")
         legacy.execSQL("INSERT INTO suppliers(id, name, document, phone, address, createdAt, openingBalanceCents) VALUES('legacy-supplier-currency', 'Proveedor histórico', NULL, '', '', '2026-12-20T09:00:00', 7500)")
@@ -98,7 +99,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         legacy.execSQL("INSERT INTO service_charges(id, description, performedAt, amountCents, status, createdAt, updatedAt) VALUES('legacy-service-currency', 'Servicio histórico', '2026-12-20T09:00:00', 5000, 'open', '2026-12-20T09:00:00', '2026-12-20T09:00:00')")
         legacy.close()
         try {
-            val migrated = helper.runMigrationsAndValidate(databaseName, 43, true, *GestionProDatabase.registeredMigrations())
+            val migrated = helper.runMigrationsAndValidate(databaseName, 44, true, *GestionProDatabase.registeredMigrations())
             try {
                 listOf("customers", "suppliers", "sales", "purchases", "expenses", "service_charges").forEach { table ->
                     migrated.query("PRAGMA table_info($table)").use { cursor ->
@@ -129,6 +130,11 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                     assertEquals(6500L, cursor.getLong(1))
                     assertTrue("El costo histórico del producto debe seguir sin moneda verificada.", cursor.isNull(2))
                     assertTrue("El precio histórico del producto debe seguir sin moneda verificada.", cursor.isNull(3))
+                }
+                migrated.query("SELECT salesTotalCents, currencyCode FROM period_closings WHERE id = 'legacy-closing-currency'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(12000L, cursor.getLong(0))
+                    assertTrue("Los cierres históricos no deben recibir una moneda inventada.", cursor.isNull(1))
                 }
                 migrated.query("PRAGMA integrity_check").use { cursor -> assertTrue(cursor.moveToFirst()); assertEquals("ok", cursor.getString(0)) }
                 migrated.query("PRAGMA foreign_key_check").use { cursor -> assertTrue(!cursor.moveToFirst()) }
@@ -167,7 +173,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
 
         try {
             val migrated = helper.runMigrationsAndValidate(
-                databaseName, 43, true, *GestionProDatabase.registeredMigrations()
+                databaseName, 44, true, *GestionProDatabase.registeredMigrations()
             )
             try {
                 val reversalColumnExists = migrated.query(
@@ -253,7 +259,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
 
         try {
             val migrated = helper.runMigrationsAndValidate(
-                databaseName, 43, true, *GestionProDatabase.registeredMigrations()
+                databaseName, 44, true, *GestionProDatabase.registeredMigrations()
             )
             try {
                 migrated.query("""
@@ -488,7 +494,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v43.", 43, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v44.", 43, cursor.getInt(0))
             }
             database.query("""
                 SELECT costCents, priceCents, costCurrencyCode, priceCurrencyCode
