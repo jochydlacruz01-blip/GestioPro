@@ -3098,7 +3098,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "same-time-purchase", null, 4_000L, 0L, 4_000L,
                 0L, 4_000L, "open", sameTimestamp
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "same-time-purchase-line", "same-time-purchase", "product-1",
                 "Producto de prueba", 1_000L, 4_000L, 4_000L
@@ -3137,7 +3137,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "ledger-reconcile-purchase", null, 4_000L, 0L, 4_000L,
                 0L, 4_000L, "open", adjustmentAt
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "ledger-reconcile-purchase-line", "ledger-reconcile-purchase", "product-1",
                 "Producto de prueba", 1_000L, 4_000L, 4_000L
@@ -3834,7 +3834,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "purchase-after-sale", null, 4_500L, 0L, 4_500L,
                 0L, 4_500L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-after-sale-line", "purchase-after-sale", "product-1",
                 "Producto de prueba", 500L, 9_000L, 4_500L
@@ -3907,7 +3907,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 purchaseId, null, 8_000L, 0L, 8_000L,
                 0L, 8_000L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-line-archived-product", purchaseId, "product-1",
                 "Producto de prueba", 1_000L, 8_000L, 8_000L
@@ -3946,7 +3946,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "purchase-return-average", null, 8_000L, 0L, 8_000L,
                 0L, 8_000L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-return-average-line", "purchase-return-average", "product-1",
                 "Producto de prueba", 1_000L, 8_000L, 8_000L
@@ -3999,7 +3999,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 purchaseId, null, 200L, 0L, 200L, 0L, 200L, "open", now()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cancel-once-line", purchaseId, "product-1",
                 "Producto de prueba", 1_000L, 200L, 200L
@@ -4104,7 +4104,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(product(stock = 0L).copy(costCents = 0L))
 
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-first", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity("purchase-cost-first", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-line-first", "purchase-cost-first", "product-1",
                 "Producto de prueba", 1_000L, 10_000L, 10_000L
@@ -4114,7 +4114,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(1_000L, dao.findProduct("product-1")!!.stockMilliUnits)
 
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-second", null, 18_000L, 6_000L, 12_000L, 0L, 12_000L, "open", now()),
+            PurchaseEntity("purchase-cost-second", null, 18_000L, 6_000L, 12_000L, 0L, 12_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-line-second", "purchase-cost-second", "product-1",
                 "Producto de prueba", 3_000L, 6_000L, 18_000L
@@ -4148,7 +4148,7 @@ class GestionProDaoInstrumentedTest {
     fun firstPurchaseEstablishesCostForExistingStockWithUnknownValue() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-unknown-opening", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-cost-unknown-opening", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-unknown-opening-line", "purchase-cost-unknown-opening", "product-1",
                 "Producto de prueba", 1_000L, 5_000L, 5_000L
@@ -4181,7 +4181,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierPaymentsUpdatePayableAndKeepPaymentHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-payment", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-payment", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-payment-line", "purchase-payment", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
 
@@ -4198,7 +4198,7 @@ class GestionProDaoInstrumentedTest {
     fun unpaidPurchaseCanBeCancelledAndStockLedgerIsReversed() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-cancel-line", "purchase-cancel", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
 
@@ -4213,7 +4213,7 @@ class GestionProDaoInstrumentedTest {
     fun cancellingPurchaseRestoresThePreviousWeightedAverageCost() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-cancel", null, 200L, 0L, 200L, 0L, 200L, "open", now()),
+            PurchaseEntity("purchase-cost-cancel", null, 200L, 0L, 200L, 0L, 200L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-cancel-line", "purchase-cost-cancel", "product-1",
                 "Producto de prueba", 1_000L, 200L, 200L
@@ -4235,7 +4235,7 @@ class GestionProDaoInstrumentedTest {
     fun purchaseCancellationIsRejectedWhenLaterStockMovementsExist() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 1_000L).copy(costCents = 100L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-cost-later", null, 200L, 0L, 200L, 0L, 200L, "open", now()),
+            PurchaseEntity("purchase-cost-later", null, 200L, 0L, 200L, 0L, 200L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-cost-later-line", "purchase-cost-later", "product-1",
                 "Producto de prueba", 1_000L, 200L, 200L
@@ -4255,7 +4255,7 @@ class GestionProDaoInstrumentedTest {
     fun purchaseCancellationIsRejectedAfterPurchasedStockHasBeenSold() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-1", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-1", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-line-1", "purchase-1", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.createSaleWithLines(sale("sale-from-purchase", 10_000L), listOf(saleLine("sale-from-purchase")))
@@ -4271,7 +4271,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierReturnReducesStockAndPayableInOneTransaction() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-credit", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-credit", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-line-credit", "purchase-return-credit", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
 
@@ -4295,7 +4295,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(
             product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
-        val sale = SaleEntity("sale-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now())
+        val sale = SaleEntity("sale-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP")
         val first = saleLine("sale-multi-return")
         val second = SaleLineEntity(
             "line-sale-multi-return-2", sale.id, "product-2", "Segundo producto",
@@ -4325,7 +4325,7 @@ class GestionProDaoInstrumentedTest {
             product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity("purchase-multi-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity("purchase-multi-line-1", "purchase-multi-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L),
                 PurchaseLineEntity("purchase-multi-line-2", "purchase-multi-return", "product-2", "Segundo producto", 1_000L, 5_000L, 5_000L)
@@ -4377,7 +4377,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(product(stock = 0L))
         val purchaseId = "purchase-return-retry"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity(
                     "line-$purchaseId", purchaseId, "product-1", "Producto de prueba",
@@ -4410,7 +4410,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(
             product(stock = 1_000L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
-        val sale = SaleEntity("sale-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
+        val sale = SaleEntity("sale-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now(), currencyCode = "DOP")
         val first = saleLine("sale-discount-return").copy(
             unitPriceCents = 5_000L,
             lineTotalCents = 5_000L
@@ -4445,7 +4445,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(
             product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Segundo producto")
         )
-        val purchase = PurchaseEntity("purchase-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now())
+        val purchase = PurchaseEntity("purchase-discount-return", null, 10_000L, 2_000L, 8_000L, 0L, 8_000L, "open", now(), currencyCode = "DOP")
         val first = PurchaseLineEntity("purchase-discount-return-line-1", purchase.id, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L)
         val second = PurchaseLineEntity("purchase-discount-return-line-2", purchase.id, "product-2", "Segundo producto", 1_000L, 5_000L, 5_000L)
         dao.createPurchaseWithLines(purchase, listOf(first, second))
@@ -4471,7 +4471,7 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun consecutivePartialReturnsAllocateRoundedCentsWithoutExceedingOriginalNetTotal() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCents = 1L))
-        val sale = SaleEntity("sale-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
+        val sale = SaleEntity("sale-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now(), currencyCode = "DOP")
         val saleLine = SaleLineEntity(
             "sale-rounding-line", sale.id, "product-1", "Producto de prueba",
             2_000L, 3L, 6L, 1L, true
@@ -4489,7 +4489,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(0L, dao.saleById(sale.id)!!.totalCents)
 
         dao.createProductWithOpeningStock(product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto de compra"))
-        val purchase = PurchaseEntity("purchase-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now())
+        val purchase = PurchaseEntity("purchase-rounding-return", null, 6L, 1L, 5L, 0L, 5L, "open", now(), currencyCode = "DOP")
         val purchaseLine = PurchaseLineEntity(
             "purchase-rounding-line", purchase.id, "product-2", "Producto de compra",
             2_000L, 3L, 6L
@@ -4511,7 +4511,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierRefundCannotExceedPaidAmountAndFailureRollsBackStockAndLedger() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-refund", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-refund", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-line-refund", "purchase-return-refund", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.registerSupplierPayment("purchase-return-refund", 2_500L, now(), "Pago parcial")
@@ -4536,7 +4536,7 @@ class GestionProDaoInstrumentedTest {
     fun supplierReturnCannotRemoveUnitsAlreadySoldOrAlterPayable() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-no-stock", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-no-stock", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-no-stock-line", "purchase-return-no-stock", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.adjustStock("product-1", -1_000L, "Unidades ya vendidas", now(), "test-adjustment-2269")
@@ -4559,7 +4559,7 @@ class GestionProDaoInstrumentedTest {
     fun purchaseWithReturnCannotBeCancelledAndEraseItsReturnHistory() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-return-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now()),
+            PurchaseEntity("purchase-return-cancel", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-return-line-cancel", "purchase-return-cancel", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.createPurchaseReturn(
@@ -4580,7 +4580,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(product(stock = 0L))
         val timestamp = now()
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-report-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity("purchase-report-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-report-return-line", "purchase-report-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.registerSupplierPayment("purchase-report-return", 5_000L, timestamp, "Pago completo")
@@ -4661,7 +4661,7 @@ class GestionProDaoInstrumentedTest {
         )
         dao.registerPayment("sale-period-balance", 3_000L, periodTimestamp, "Abono del período")
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-period-balance", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", periodTimestamp),
+            PurchaseEntity("purchase-period-balance", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", periodTimestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-period-balance-line", "purchase-period-balance", "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L))
         )
         dao.registerSupplierPayment("purchase-period-balance", 2_000L, periodTimestamp, "Abono del período")
@@ -4674,7 +4674,7 @@ class GestionProDaoInstrumentedTest {
             listOf(saleLine("sale-after-period"))
         )
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-after-period", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now()),
+            PurchaseEntity("purchase-after-period", null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-after-period-line", "purchase-after-period", "product-1", "Producto de prueba", 1_000L, 8_000L, 8_000L))
         )
 
@@ -4722,7 +4722,7 @@ class GestionProDaoInstrumentedTest {
 
         val returnedPurchase = PurchaseEntity(
             "monthly-purchase-return", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", originalAt
-        )
+        , currencyCode = "DOP")
         val returnedPurchaseLine = PurchaseLineEntity(
             "monthly-purchase-return-line", returnedPurchase.id, "product-1", "Producto de prueba",
             1_000L, 10_000L, 10_000L
@@ -4753,7 +4753,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 cancelledPurchaseId, null, 9_000L, 0L, 9_000L, 0L, 9_000L, "open", originalAt
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "monthly-purchase-cancel-line", cancelledPurchaseId,
                 "monthly-purchase-cancel-product", "Producto compra anulada",
@@ -5581,7 +5581,7 @@ class GestionProDaoInstrumentedTest {
         val sale = SaleEntity(
             "sale-duplicate-product-lines", null, 12_000L, 0L, 12_000L,
             0L, 12_000L, "open", now()
-        )
+        , currencyCode = "DOP")
         val lines = listOf(
             SaleLineEntity(
                 "sale-duplicate-product-line-1", sale.id, "product-1",
@@ -5685,7 +5685,7 @@ class GestionProDaoInstrumentedTest {
             1_000L, 10_000L, 10_000L, 5_000L, true
         )
         dao.createSaleWithLines(
-            SaleEntity(saleId, null, 20_000L, 0L, 20_000L, 0L, 20_000L, "open", now()),
+            SaleEntity(saleId, null, 20_000L, 0L, 20_000L, 0L, 20_000L, "open", now(), currencyCode = "DOP"),
             listOf(first, second)
         )
 
@@ -5729,7 +5729,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp
-            ),
+            , currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity(
                     "purchase-return-stock-line-1", purchaseId, "product-1",
@@ -5805,7 +5805,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "purchase-operation-idempotent"
         val purchase = PurchaseEntity(
             purchaseId, null, 8_000L, 0L, 8_000L, 0L, 8_000L, "open", now()
-        )
+        , currencyCode = "DOP")
         val lines = listOf(PurchaseLineEntity(
             "purchase-operation-line", purchaseId, "product-1", "Producto de prueba",
             1_000L, 8_000L, 8_000L
@@ -5831,7 +5831,7 @@ class GestionProDaoInstrumentedTest {
     fun duplicateSupplierPaymentExternalReferenceCannotApplyPaymentTwice() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-supplier-idempotent", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now()),
+            PurchaseEntity("purchase-supplier-idempotent", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", now(), currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "purchase-supplier-idempotent-line", "purchase-supplier-idempotent",
                 "product-1", "Producto de prueba", 1_000L, 10_000L, 10_000L
@@ -6174,7 +6174,7 @@ class GestionProDaoInstrumentedTest {
             ))
             persistentDao.insertSupplier(SupplierEntity("backup-supplier", "Proveedor respaldo", null, "", "", now()))
             persistentDao.createPurchaseWithLines(
-                PurchaseEntity("backup-purchase", "backup-supplier", 2_000L, 0L, 2_000L, 0L, 2_000L, "open", now()),
+                PurchaseEntity("backup-purchase", "backup-supplier", 2_000L, 0L, 2_000L, 0L, 2_000L, "open", now(), currencyCode = "DOP"),
                 listOf(PurchaseLineEntity("backup-purchase-line", "backup-purchase", "product-2", "Producto con devolución", 1_000L, 2_000L, 2_000L))
             )
             persistentDao.createPurchaseReturn(
@@ -6612,7 +6612,7 @@ class GestionProDaoInstrumentedTest {
                 status = "open",
                 createdAt = timestamp,
                 dueAt = LocalDate.now().plusDays(30).toString()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 id = "line-$purchaseId",
                 purchaseId = purchaseId,
@@ -6678,7 +6678,7 @@ class GestionProDaoInstrumentedTest {
             id = purchaseId, supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp, dueAt = null
-        )
+        , currencyCode = "DOP")
         val rejectedPurchase = runCatching {
             dao.createPurchaseWithInitialPayment(
                 missingPurchaseDate, listOf(purchaseLine),
@@ -6754,7 +6754,7 @@ class GestionProDaoInstrumentedTest {
                 balanceCents = 10_000L,
                 status = "open",
                 createdAt = timestamp
-            ),
+            , currencyCode = "DOP"),
             listOf(
                 PurchaseLineEntity(
                     id = "line-purchase-cancelled-report",
@@ -6804,7 +6804,7 @@ class GestionProDaoInstrumentedTest {
             listOf(saleLine("sale-same-period-cancel"))
         )
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-same-period-cancel", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
+            PurchaseEntity("purchase-same-period-cancel", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("line-purchase-same-period-cancel", "purchase-same-period-cancel",
                 secondProduct.id, secondProduct.name, 1_000L, 10_000L, 10_000L))
         )
@@ -6851,7 +6851,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 "purchase-cross-period-cancel", null, 10_000L, 0L, 10_000L,
                 0L, 10_000L, "open", originalAt
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "line-purchase-cross-period-cancel", "purchase-cross-period-cancel",
                 "product-1", "Producto de prueba", 1_000L, 10_000L, 10_000L
@@ -7777,7 +7777,7 @@ class GestionProDaoInstrumentedTest {
                 discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
                 balanceCents = 5_000L, status = "open", createdAt = timestamp,
                 dueAt = LocalDate.now().minusDays(2).toString()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 id = lineId, purchaseId = purchaseId, productId = item.id,
                 description = item.name, quantityMilliUnits = 1_000L,
@@ -7821,7 +7821,7 @@ class GestionProDaoInstrumentedTest {
     fun saleAndPurchaseReturnsRollbackStockAndBalancesWhenMovementInsertFails() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val sale = SaleEntity("return-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp)
+        val sale = SaleEntity("return-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP")
         val soldLine = saleLine(sale.id)
         dao.createSaleWithLines(sale, listOf(soldLine))
         database.openHelper.writableDatabase.execSQL("""
@@ -7845,7 +7845,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "return-atomic-purchase"
         val lineId = "return-atomic-purchase-line"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(lineId, purchaseId, item.id, item.name, 1_000L, 5_000L, 5_000L))
         )
         database.openHelper.writableDatabase.execSQL("""
@@ -7869,7 +7869,7 @@ class GestionProDaoInstrumentedTest {
     fun customerAndSupplierPaymentReversalsRollbackWhenCompensatingInsertFails() = runBlocking {
         val timestamp = now()
         dao.createProductWithOpeningStock(product(stock = 1_000L))
-        val sale = SaleEntity("reversal-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp)
+        val sale = SaleEntity("reversal-atomic-sale", null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP")
         dao.createSaleWithLines(sale, listOf(saleLine(sale.id)))
         assertTrue(dao.registerPayment(sale.id, 2_500L, timestamp, "Cobro original", externalReference = "reversal-atomic-customer") is PaymentValidation.Accepted)
         val customerPayment = dao.paymentHistoryForSale(sale.id).single()
@@ -7888,7 +7888,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(item)
         val purchaseId = "reversal-atomic-purchase"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("reversal-atomic-purchase-line", purchaseId, item.id, item.name, 1_000L, 5_000L, 5_000L))
         )
         assertTrue(dao.registerSupplierPayment(purchaseId, 2_500L, timestamp, "Pago original", externalReference = "reversal-atomic-supplier") is PaymentValidation.Accepted)
@@ -7935,7 +7935,7 @@ class GestionProDaoInstrumentedTest {
 
         val purchaseId = "cancel-atomic-purchase"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("cancel-atomic-purchase-line", purchaseId, "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         val stockBeforeCancellation = dao.findProduct("product-1")!!.stockMilliUnits
@@ -7975,7 +7975,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(purchaseProduct)
         val purchaseId = "cancel-retry-purchase"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "cancel-retry-purchase-line", purchaseId, purchaseProduct.id,
                 purchaseProduct.name, 1_000L, 5_000L, 5_000L
@@ -8025,7 +8025,7 @@ class GestionProDaoInstrumentedTest {
         dao.createProductWithOpeningStock(item)
         val purchaseId = "cancel-retry-missing-purchase-ledger"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "cancel-retry-missing-purchase-line", purchaseId, item.id, item.name,
                 1_000L, 5_000L, 5_000L
@@ -8040,7 +8040,7 @@ class GestionProDaoInstrumentedTest {
 
         val emptyLinesPurchaseId = "cancel-retry-empty-purchase-lines"
         dao.createPurchaseWithLines(
-            PurchaseEntity(emptyLinesPurchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity(emptyLinesPurchaseId, null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 "cancel-retry-empty-purchase-line", emptyLinesPurchaseId, item.id, item.name,
                 1_000L, 5_000L, 5_000L
@@ -8242,7 +8242,7 @@ class GestionProDaoInstrumentedTest {
                 subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
                 paidCents = 0L, balanceCents = 10_000L, status = "open",
                 createdAt = yesterdayAt, dueAt = today.plusDays(30).toString()
-            ),
+            , currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 id = purchaseLineId, purchaseId = purchaseId,
                 productId = supplierProduct.id, description = supplierProduct.name,
@@ -8468,7 +8468,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "purchase-return-idempotency"
         val purchaseLineId = "purchase-return-idempotency-line"
         dao.createPurchaseWithLines(
-            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp),
+            PurchaseEntity(purchaseId, null, 10_000L, 0L, 10_000L, 0L, 10_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity(
                 purchaseLineId, purchaseId, supplierProduct.id, "Producto devolución idempotente",
                 1_000L, 10_000L, 10_000L
@@ -9819,7 +9819,7 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 5_000L,
             status = "open",
             createdAt = timestamp
-        )
+        , currencyCode = "DOP")
         val purchaseLine = PurchaseLineEntity(
             id = "cancel-after-refund-purchase-line",
             purchaseId = purchase.id,
@@ -9873,7 +9873,7 @@ class GestionProDaoInstrumentedTest {
             balanceCents = 5_000L,
             status = "open",
             createdAt = timestamp
-        )
+        , currencyCode = "DOP")
         val purchaseLine = PurchaseLineEntity(
             id = "cancel-with-net-purchase-payment-line",
             purchaseId = purchase.id,
