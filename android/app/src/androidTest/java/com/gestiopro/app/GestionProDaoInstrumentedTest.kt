@@ -2604,7 +2604,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "purchase-methods", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-            balanceCents = 10_000L, status = "open", createdAt = timestamp
+            balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
@@ -2680,7 +2681,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "closing-cash-purchase", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-            balanceCents = 10_000L, status = "open", createdAt = timestamp
+            balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment("closing-cash-sale", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
@@ -9052,7 +9054,8 @@ class GestionProDaoInstrumentedTest {
         val sale = SaleEntity(
             id = saleId, customerId = null, subtotalCents = 8_000L,
             discountCents = 0L, totalCents = 8_000L, paidCents = 0L,
-            balanceCents = 8_000L, status = "open", createdAt = timestamp
+            balanceCents = 8_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         )
 
         dao.createSaleWithInitialPayment(
