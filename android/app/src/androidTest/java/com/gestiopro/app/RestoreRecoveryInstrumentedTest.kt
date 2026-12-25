@@ -520,7 +520,7 @@ class RestoreRecoveryInstrumentedTest {
             )
             assertEquals("BANK_TO_CASH", restoredReversal?.direction)
             assertEquals("backup-bank-account", restoredReversal?.sourceBankAccountId)
-            assertEquals(-1, restoredReversal?.reversalOfTransferId?.compareTo("backup-cash-bank-transfer"))
+            assertEquals("backup-cash-bank-transfer", restoredReversal?.reversalOfTransferId)
             assertEquals(2_500L, restoredReversal?.amountCents)
             val restoredBankMovement = restoredDao.bankAccountMovementByReference(
                 "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
