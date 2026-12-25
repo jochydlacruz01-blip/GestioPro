@@ -2528,7 +2528,7 @@ catch (e: Exception) {
                                 val productLowStock = !productOutOfStock && isBelowReorderPoint(
                                     soldLast90Days, p.stockMilliUnits, p.leadTimeDays, p.safetyStockDays
                                 )
-                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
+                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents, p.priceCurrencyCode) + " · Costo: " + money(p.costCents, p.costCurrencyCode) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
                                 if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
                                     Row(
                                         Modifier.fillMaxWidth(),
