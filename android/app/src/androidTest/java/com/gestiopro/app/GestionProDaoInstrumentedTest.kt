@@ -2931,6 +2931,7 @@ class GestionProDaoInstrumentedTest {
         // 2,000 cash collected - 1,000 cash supplier payment - 500 cash expense.
         // Transfers 3,000 + 2,000 + 700 must not affect the cash closing.
         assertEquals(500L, closing.netCashFlowCents)
+        assertEquals("DOP", closing.currencyCode)
     }
 
     @Test
@@ -4786,6 +4787,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(2_500L, closing.purchasesTotalCents)
         assertEquals(2_500L, closing.supplierRefundsCents)
         assertEquals(-2_500L, closing.netCashFlowCents)
+        assertEquals("DOP", closing.currencyCode)
     }
 
     @Test
@@ -4814,6 +4816,7 @@ class GestionProDaoInstrumentedTest {
         dao.voidExpense("expense-cross-period-void", "Anulación posterior", cancellationAt)
 
         assertEquals(2_500L, closing.expensesTotalCents)
+        assertEquals("DOP", closing.currencyCode)
         assertEquals(2_500L, dao.periodReport(originalStart, cancellationStart).expensesCents)
         assertEquals(-2_500L, dao.periodReport(cancellationStart, nextMonthStart).expensesCents)
         val rows = dao.periodTransactionsPage(cancellationStart, nextMonthStart, 50, 0)
