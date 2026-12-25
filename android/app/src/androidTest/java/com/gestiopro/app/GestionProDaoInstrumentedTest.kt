@@ -5918,6 +5918,20 @@ class GestionProDaoInstrumentedTest {
             val saved = dao.findProduct(product.id)!!
             assertEquals("DOP", saved.costCurrencyCode)
             assertEquals("USD", saved.priceCurrencyCode)
+            dao.updateProductDetails(
+                productId = product.id,
+                sku = product.sku,
+                name = product.name,
+                description = product.description,
+                costCents = product.costCents,
+                priceCents = product.priceCents,
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "EUR",
+                leadTimeDays = product.leadTimeDays,
+                safetyStockDays = product.safetyStockDays,
+                updatedAt = now()
+            )
+            assertEquals("EUR", dao.findProduct(product.id)!!.priceCurrencyCode)
 
             val invalidCurrency = runCatching {
                 dao.createProductWithOpeningStock(
