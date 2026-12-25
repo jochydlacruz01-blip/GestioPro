@@ -3744,7 +3744,7 @@ catch (failure: Exception) {
                         }
                         if (bankHistoryExpanded) {
                             item {
-                                Text("Depósitos, retiros y transferencias internas", color = Color.White,
+                                Text("Operaciones internas · estado y reversión", color = Color.White,
                                     fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                             }
                             if (cashBankTransfers.isEmpty()) {
@@ -3770,6 +3770,11 @@ catch (failure: Exception) {
                                         transfer.destinationBankAccountId == null -> "Cuenta bancaria de destino no identificada"
                                         else -> "Cuenta bancaria no disponible (${transfer.destinationBankAccountId.take(8)})"
                                     }
+                                    val transferCurrency = when (transfer.direction) {
+                                        "CASH_TO_BANK" -> destinationAccount?.currency
+                                        "BANK_TO_CASH" -> sourceAccount?.currency
+                                        else -> sourceAccount?.currency ?: destinationAccount?.currency
+                                    }
                                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(when (transfer.direction) {
@@ -3777,7 +3782,7 @@ catch (failure: Exception) {
                                             "BANK_TO_CASH" -> "Retiro · Banco → Caja"
                                             else -> "Transferencia · Banco → Banco"
                                         }, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                        Text("${transfer.occurredAt.replace('T', ' ')}\n$sourceName → $destinationName\nImporte: ${money(transfer.amountCents)}\n${transfer.note}",
+                                        Text("${transfer.occurredAt.replace('T', ' ')}\n$sourceName → $destinationName\nImporte: ${money(transfer.amountCents, transferCurrency)}\n${transfer.note}",
                                             color = Muted, fontSize = 12.sp)
                                         if (reversal != null) {
                                             Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
