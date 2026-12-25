@@ -28,7 +28,8 @@ class ReportPdfExportInstrumentedTest {
                 amountCents = 10_000L + index,
                 cashImpactCents = 5_000L,
                 balanceImpactCents = 5_000L + index,
-                status = "Registrada"
+                status = "Registrada",
+                currencyCode = "DOP"
             )
         }
         val requestedOffsets = mutableListOf<Int>()
