@@ -712,6 +712,29 @@ abstract class GestionProDao {
                 }
             }
         }
+        // Validate persisted account currencies again at reversal time. Legacy or
+        // externally modified rows may outlive the validation performed when the
+        // original transfer was created; never reverse an invalid currency record.
+        val referencedAccounts = listOfNotNull(
+            original.sourceBankAccountId,
+            original.destinationBankAccountId
+        ).map { accountId ->
+            bankAccountById(accountId)
+                ?: throw IllegalArgumentException("Una de las cuentas bancarias de la transferencia ya no existe.")
+        }
+        fun requireIsoCurrency(account: BankAccountEntity): String {
+            val code = account.currency.trim().uppercase(java.util.Locale.ROOT)
+            require(code.length == 3 && runCatching {
+                java.util.Currency.getInstance(code).currencyCode == code
+            }.getOrDefault(false)) {
+                "La cuenta bancaria contiene una moneda ISO 4217 no válida."
+            }
+            return code
+        }
+        val referencedCurrencies = referencedAccounts.map(::requireIsoCurrency).distinct()
+        require(referencedCurrencies.size == 1) {
+            "No se puede revertir una transferencia entre cuentas de monedas distintas."
+        }
         val reversed = when (original.direction) {
             "CASH_TO_BANK" -> original.copy(
                 id = reversalId, direction = "BANK_TO_CASH",
