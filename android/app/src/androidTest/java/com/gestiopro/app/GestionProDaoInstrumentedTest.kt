@@ -2633,12 +2633,12 @@ class GestionProDaoInstrumentedTest {
         val currentCustomer = CustomerEntity(
             id = "created-open-customer", name = "Cliente actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 2_500L, openingBalanceAt = currentDate
+            openingBalanceCents = 2_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
         )
         val currentSupplier = SupplierEntity(
             id = "created-open-supplier", name = "Proveedor actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 3_500L, openingBalanceAt = currentDate
+            openingBalanceCents = 3_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
         )
         dao.createCustomerWithOpeningBalance(currentCustomer)
         dao.createSupplierWithOpeningBalance(currentSupplier)
@@ -2713,12 +2713,12 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "existing-opening-customer", name = "Cliente", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate
+            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "existing-opening-supplier", name = "Proveedor", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate
+            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
         ))
         dao.closePeriod(closedMonth, timestamp)
 
@@ -2905,7 +2905,7 @@ class GestionProDaoInstrumentedTest {
         val bankAccountId = createTestBankAccount("bank-period-closing", timestamp)
         val closedAt = LocalDate.now().atTime(12, 0).toString()
 
-        dao.insertSale(sale("closing-cash-sale", 10_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("closing-cash-sale", 10_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         dao.insertPurchase(PurchaseEntity(
             id = "closing-cash-purchase", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
@@ -2916,7 +2916,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("closing-cash-sale", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("closing-cash-purchase", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp))
+        dao.recordExpense(ExpenseEntity("closing-cash-expense", "Operativo", "Gasto efectivo", 500L, timestamp, "Efectivo", "", timestamp, currencyCode = "DOP"))
         dao.recordExpense(ExpenseEntity("closing-noncash-expense", "Operativo", "Gasto transferencia", 700L, timestamp, "Transferencia", "", timestamp, currencyCode = "DOP"), bankAccountId)
 
         val closing = dao.closePeriod(month, closedAt)
@@ -3051,7 +3051,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun openingStockSaleAndPaymentKeepInventoryAndReceivableInSync() = runBlocking {
-        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createSaleWithLines(sale("sale-1", 10_000L), listOf(saleLine("sale-1")))
 
         val payment = dao.registerPayment("sale-1", 4_000L, now(), "Abono de prueba")
@@ -3756,7 +3756,7 @@ class GestionProDaoInstrumentedTest {
         val purchaseId = "purchase-bank-refund"
         val returnId = "purchase-bank-refund-return"
         val lineId = "purchase-bank-refund-line"
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 id = purchaseId, supplierId = null, subtotalCents = 10_000L,
@@ -4764,7 +4764,7 @@ class GestionProDaoInstrumentedTest {
         val timestamp = month.plusDays(5).atTime(10, 0).toString()
         dao.createProductWithOpeningStock(product(stock = 0L))
         dao.createPurchaseWithLines(
-            PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp),
+            PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-closing-return-line", "purchase-closing-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
         )
         dao.registerSupplierPayment("purchase-closing-return", 5_000L, timestamp, "Pago completo", paymentMethod = "Efectivo")
@@ -4799,7 +4799,8 @@ class GestionProDaoInstrumentedTest {
             occurredAt = originalAt,
             paymentMethod = "Efectivo",
             note = "",
-            createdAt = originalAt
+            createdAt = originalAt,
+            currencyCode = "DOP"
         ))
         val closing = dao.closePeriod(originalMonthKey, cancellationAt)
 
@@ -5413,7 +5414,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(
-            sale("cross-period-cash-sale", 10_000L).copy(createdAt = originalAt),
+            sale("cross-period-cash-sale", 10_000L).copy(createdAt = originalAt, currencyCode = "DOP"),
             listOf(saleLine("cross-period-cash-sale"))
         )
         assertTrue(
@@ -5425,7 +5426,7 @@ class GestionProDaoInstrumentedTest {
         dao.createPurchaseWithLines(
             PurchaseEntity(
                 "cross-period-cash-purchase", null, 8_000L, 0L, 8_000L,
-                0L, 8_000L, "open", originalAt
+                0L, 8_000L, "open", originalAt, currencyCode = "DOP"
             ),
             listOf(PurchaseLineEntity(
                 "cross-period-cash-purchase-line", "cross-period-cash-purchase",
@@ -5505,7 +5506,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(
-            sale("sale-after-period-close", 10_000L).copy(createdAt = originalAt),
+            sale("sale-after-period-close", 10_000L).copy(createdAt = originalAt, currencyCode = "DOP"),
             listOf(saleLine("sale-after-period-close"))
         )
 
