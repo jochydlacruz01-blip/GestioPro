@@ -13,7 +13,16 @@ object Money {
         val parsed = amount.trim().replace(",", ".").toBigDecimalOrNull()
             ?: throw IllegalArgumentException("Importe no válido.")
         require(parsed >= BigDecimal.ZERO) { "El importe no puede ser negativo." }
-        val cents = parsed.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact()
+        val exact = try {
+            parsed.setScale(2, RoundingMode.UNNECESSARY)
+        } catch (_: ArithmeticException) {
+            throw IllegalArgumentException("El importe no puede tener fracciones menores que un centavo.")
+        }
+        val cents = try {
+            exact.movePointRight(2).longValueExact()
+        } catch (_: ArithmeticException) {
+            throw IllegalArgumentException("El importe supera el límite admitido.")
+        }
         return Cents(cents)
     }
 
