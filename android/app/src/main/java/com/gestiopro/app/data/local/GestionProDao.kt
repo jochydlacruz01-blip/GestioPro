@@ -167,7 +167,9 @@ data class ReportTransactionRow(
     val amountCents: Long,
     val cashImpactCents: Long,
     val balanceImpactCents: Long,
-    val status: String
+    val status: String,
+    /** Currency inherited from the originating document; null means unverified or unavailable. */
+    val currencyCode: String? = null
 )
 
 data class InventoryMovementReportRow(
@@ -2421,7 +2423,7 @@ abstract class GestionProDao {
                              AND ret.createdAt < :endExclusive), 0)) <= 0 THEN 'paid'
                    WHEN COALESCE((SELECT SUM(pay.amountCents) FROM payments pay
                        WHERE pay.saleId = s.id AND pay.paidAt < :endExclusive), 0) > 0 THEN 'partial'
-                   ELSE 'open' END AS status
+                   ELSE 'open' END AS status, s.currencyCode
             FROM sales s
             LEFT JOIN customers c ON c.id = s.customerId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
@@ -2451,7 +2453,7 @@ abstract class GestionProDao {
                      WHEN COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
                          WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
                            AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0) > 0 THEN 'partial'
-                     ELSE 'open' END
+                     ELSE 'open' END, sc.currencyCode
             FROM service_charges sc
             LEFT JOIN customers c ON c.id = sc.customerId
             WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
@@ -2464,7 +2466,7 @@ abstract class GestionProDao {
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod,
                    pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', sc.currencyCode
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
             LEFT JOIN customers c ON c.id = sc.customerId
@@ -2478,7 +2480,7 @@ abstract class GestionProDao {
                    COALESCE(pay.reversalReason, 'Reversión') || ' · ' || pay.paymentMethod,
                    -pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
-                   0, 'revertido'
+                   0, 'revertido', sc.currencyCode
             FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
             LEFT JOIN customers c ON c.id = sc.customerId
@@ -2515,7 +2517,7 @@ abstract class GestionProDao {
                              AND ret.createdAt < :endExclusive), 0)) <= 0 THEN 'paid'
                    WHEN COALESCE((SELECT SUM(pay.amountCents) FROM supplier_payments pay
                        WHERE pay.purchaseId = p.id AND pay.paidAt < :endExclusive), 0) > 0 THEN 'partial'
-                   ELSE 'open' END
+                   ELSE 'open' END, p.currencyCode
             FROM purchases p
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
             LEFT JOIN purchase_lines pl ON pl.purchaseId = p.id
@@ -2539,7 +2541,7 @@ abstract class GestionProDao {
                        LEFT JOIN products ingredient ON ingredient.id = pc.productId
                        WHERE pc.batchId = pb.id
                    ), 'No desglosados en producción rápida'),
-                   pb.totalCostCents, 0, 0, 'registrado'
+                   pb.totalCostCents, 0, 0, 'registrado', NULL
             FROM production_batches pb
             LEFT JOIN products output ON output.id = pb.productId
             WHERE pb.createdAt >= :startInclusive AND pb.createdAt < :endExclusive
@@ -2549,7 +2551,7 @@ abstract class GestionProDao {
             SELECT cancel.createdAt, 'Anulación de venta', s.id,
                    COALESCE(c.name, 'Cliente ocasional'),
                    COALESCE(GROUP_CONCAT(sl.description, ' / '), ''),
-                   -(s.subtotalCents - s.discountCents + s.deliveryCents), 0, 0, 'anulado'
+                   -(s.subtotalCents - s.discountCents + s.deliveryCents), 0, 0, 'anulado', s.currencyCode
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
                 FROM stock_movements WHERE movementType = 'SALE_CANCEL'
@@ -2566,7 +2568,7 @@ abstract class GestionProDao {
             SELECT cancel.createdAt, 'Anulación de compra', p.id,
                    COALESCE(sp.name, 'Sin proveedor'),
                    COALESCE(GROUP_CONCAT(pl.description || ' × ' || printf('%.3f', pl.quantityMilliUnits / 1000.0) || ' · costo ¤ ' || printf('%d.%02d', pl.unitCostCents / 100, pl.unitCostCents % 100) || ' · subtotal ¤ ' || printf('%d.%02d', pl.lineTotalCents / 100, pl.lineTotalCents % 100), ' | '), ''),
-                   -(p.subtotalCents - p.discountCents), 0, 0, 'anulado'
+                   -(p.subtotalCents - p.discountCents), 0, 0, 'anulado', p.currencyCode
             FROM (
                 SELECT sourceId, MIN(createdAt) AS createdAt
                 FROM stock_movements WHERE movementType = 'PURCHASE_CANCEL'
@@ -2586,7 +2588,7 @@ abstract class GestionProDao {
                    sr.amountCents,
                    CASE WHEN sr.settlement = 'refund' AND sr.refundStatus = 'completed' AND LOWER(TRIM(sr.paymentMethod)) IN ('efectivo', 'cash') THEN -sr.amountCents ELSE 0 END,
                    CASE WHEN sr.settlement = 'credit' THEN -sr.amountCents ELSE 0 END,
-                   sr.settlement
+                   sr.settlement, s.currencyCode
             FROM sales_returns sr
             INNER JOIN sales s ON s.id = sr.saleId
             LEFT JOIN customers c ON c.id = s.customerId
@@ -2604,7 +2606,7 @@ abstract class GestionProDao {
                    pr.amountCents,
                    CASE WHEN pr.settlement = 'refund' AND pr.refundStatus = 'completed' AND LOWER(TRIM(pr.paymentMethod)) IN ('efectivo', 'cash') THEN pr.amountCents ELSE 0 END,
                    CASE WHEN pr.settlement = 'credit' THEN -pr.amountCents ELSE 0 END,
-                   pr.settlement
+                   pr.settlement, p.currencyCode
             FROM purchase_returns pr
             INNER JOIN purchases p ON p.id = pr.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2617,7 +2619,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Cobro', pay.id, COALESCE(c.name, 'Cliente ocasional'),
-                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END, 0, 'registrado', s.currencyCode
             FROM payments pay
             INNER JOIN sales s ON s.id = pay.saleId
             LEFT JOIN customers c ON c.id = s.customerId
@@ -2632,7 +2634,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, c.name,
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', c.currencyCode
             FROM customer_opening_balance_payments pay
             INNER JOIN customers c ON c.id = pay.customerId
             WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
@@ -2640,7 +2642,7 @@ abstract class GestionProDao {
             UNION ALL
 
             SELECT pay.paidAt, 'Pago a proveedor', pay.id, COALESCE(sp.name, 'Sin proveedor'),
-                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END, 0, 'registrado'
+                   COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents, CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END, 0, 'registrado', p.currencyCode
             FROM supplier_payments pay
             INNER JOIN purchases p ON p.id = pay.purchaseId
             LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2651,7 +2653,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, sp.name,
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', sp.currencyCode
             FROM supplier_opening_balance_payments pay
             INNER JOIN suppliers sp ON sp.id = pay.supplierId
             WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
@@ -2660,14 +2662,14 @@ abstract class GestionProDao {
 
             SELECT e.occurredAt, 'Gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod, e.amountCents,
                    CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN -e.amountCents ELSE 0 END,
-                   0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END
+                   0, CASE WHEN e.voidedAt IS NULL OR e.voidedAt >= :endExclusive THEN 'registrado' ELSE 'anulado' END, e.currencyCode
             FROM expenses e
             WHERE e.occurredAt >= :startInclusive AND e.occurredAt < :endExclusive
 
             UNION ALL
 
             SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category, e.description || ' · ' || e.paymentMethod,
-                   -e.amountCents, CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END, 0, 'anulado'
+                   -e.amountCents, CASE WHEN LOWER(TRIM(e.paymentMethod)) IN ('efectivo', 'cash') THEN e.amountCents ELSE 0 END, 0, 'anulado', e.currencyCode
             FROM expenses e
             WHERE e.voidedAt >= :startInclusive AND e.voidedAt < :endExclusive
 
@@ -2677,7 +2679,11 @@ abstract class GestionProDao {
                    CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN 'Depósito de efectivo a banco' WHEN transfer.direction = 'BANK_TO_CASH' THEN 'Retiro de banco a caja' ELSE 'Transferencia entre cuentas bancarias' END,
                    transfer.id, 'Transferencia interna', COALESCE(transfer.note, ''), transfer.amountCents,
                    CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN -transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN transfer.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado',
+                   CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+                        WHEN transfer.direction = 'BANK_TO_CASH' THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                        WHEN transfer.direction = 'BANK_TO_BANK' THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                        ELSE NULL END
             FROM cash_bank_transfers transfer
             WHERE transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_CASH')
               AND transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
@@ -2753,7 +2759,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', c.currencyCode
             FROM customer_opening_balance_payments pay
             INNER JOIN customers c ON c.id = pay.customerId
 
@@ -2772,7 +2778,7 @@ abstract class GestionProDao {
             SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, COALESCE(sp.name, 'Proveedor archivado'),
                    COALESCE(pay.note, '') || ' · ' || pay.paymentMethod, pay.amountCents,
                    CASE WHEN LOWER(TRIM(pay.paymentMethod)) IN ('efectivo', 'cash') THEN -pay.amountCents ELSE 0 END,
-                   0, 'registrado'
+                   0, 'registrado', sp.currencyCode
             FROM supplier_opening_balance_payments pay
             INNER JOIN suppliers sp ON sp.id = pay.supplierId
 
@@ -2816,7 +2822,7 @@ abstract class GestionProDao {
 
             SELECT pb.createdAt, 'Producción propia', pb.id, 'Producción interna',
                    COALESCE(output.name, 'Producto terminado') || ' × ' || printf('%.3f', pb.quantityMilliUnits / 1000.0),
-                   pb.totalCostCents, 0, 0, 'registrado'
+                   pb.totalCostCents, 0, 0, 'registrado', NULL
             FROM production_batches pb LEFT JOIN products output ON output.id = pb.productId
 
             UNION ALL
