@@ -5915,7 +5915,7 @@ class GestionProDaoInstrumentedTest {
 
             val invalidCurrency = runCatching {
                 dao.createProductWithOpeningStock(
-                    product(stock = 0L).copy(id = "invalid-product-currency", costCurrencyCode = "DOP", priceCurrencyCode = "XXX")
+                    product(stock = 0L).copy(id = "invalid-product-currency", costCurrencyCode = "DOP", priceCurrencyCode = "ZZZ")
                 )
             }
             assertTrue("La moneda inválida de precio debe rechazarse.", invalidCurrency.isFailure)
