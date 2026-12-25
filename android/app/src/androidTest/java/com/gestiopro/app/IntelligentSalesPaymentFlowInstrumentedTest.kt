@@ -191,7 +191,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             totalCents = 3_000L, paidCents = 0L, balanceCents = 3_000L,
             status = "open", createdAt = createdAt,
             dueAt = LocalDate.now().plusDays(30).toString()
-        )
+        , currencyCode = "DOP")
         val line = SaleLineEntity(
             id = "line-conflict-1", saleId = sale.id, productId = "product-conflict",
             description = "Producto conflicto", quantityMilliUnits = 1_000L,
@@ -237,7 +237,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             totalCents = 5_000L, paidCents = 0L, balanceCents = 5_000L,
             status = "open", createdAt = createdAt,
             dueAt = LocalDate.now().plusDays(30).toString()
-        )
+        , currencyCode = "DOP")
         val line = SaleLineEntity(
             id = "line-payment-conflict", saleId = sale.id, productId = "product-payment-conflict",
             description = "Producto pago", quantityMilliUnits = 1_000L,
