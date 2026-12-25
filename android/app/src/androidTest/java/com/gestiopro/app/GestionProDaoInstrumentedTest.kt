@@ -6462,7 +6462,8 @@ class GestionProDaoInstrumentedTest {
             balanceCents = totalCents,
             status = "open",
             createdAt = timestamp,
-            dueAt = "2027-01-30"
+            dueAt = "2027-01-30",
+            currencyCode = "DOP"
         )
         fun line(id: String, totalCents: Long = 100_000L) = PurchaseLineEntity(
             id = "line-$id",
