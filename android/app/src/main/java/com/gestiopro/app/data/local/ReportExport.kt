@@ -173,8 +173,10 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, cu
 }
 
 /** Replaces the neutral ledger marker with the selected business currency for readable details. */
-fun currencyDetails(details: String, currencyCode: String): String =
-    details.replace("¤", if (currencyCode == "USD") "US$" else "RD$")
+fun currencyDetails(details: String, currencyCode: String?): String {
+    val symbol = currencyCode?.let { code -> runCatching { java.util.Currency.getInstance(code).getSymbol(java.util.Locale.getDefault()) }.getOrNull() } ?: "Moneda no identificada"
+    return details.replace("¤", symbol)
+}
 
 /** CSV export for supplier payables, with the selected business currency in its monetary columns. */
 @Suppress("UNUSED_PARAMETER") // Kept for source compatibility; row currency is authoritative.
@@ -202,28 +204,30 @@ fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String, currency
 }
 
 /** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
+@Suppress("UNUSED_PARAMETER") // Each transaction carries its own verified currency.
 fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
         if (includeHeader) {
             append("\r\n")
             appendCsvLine("Detalle de operaciones")
-            appendCsvLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (${currencyCode}),Impacto en caja (${currencyCode}),Saldo o ajuste de saldo (${currencyCode}),Estado")
+            appendCsvLine("Fecha,Moneda (ISO 4217; UNKNOWN = no verificada),Tipo,Referencia,Cliente o proveedor,Detalle,Importe,Impacto en caja,Saldo o ajuste de saldo,Estado")
         }
         rows.forEach { row ->
             appendCsvLine(
                 listOf(
                     row.occurredAt,
+                    row.currencyCode ?: "UNKNOWN",
                     row.operationType,
                     row.referenceId,
                     row.counterparty,
-                    currencyDetails(row.details, currencyCode),
+                    currencyDetails(row.details, row.currencyCode),
                     amount(row.amountCents),
                     amount(row.cashImpactCents),
                     amount(row.balanceImpactCents),
                     row.status
                 ).mapIndexed { index, value ->
-                    if (index in 0..4 || index == 8) csvTextCell(value) else csvCell(value)
+                    if (index in 0..5 || index == 9) csvTextCell(value) else csvCell(value)
                 }.joinToString(",")
             )
         }
