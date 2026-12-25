@@ -1608,22 +1608,37 @@ catch (error: Exception) {
                             val payableUpcoming = dashboardPayablesAging.filter {
                                 it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
                             }
-                            val pendingEntries = listOf(
-                                Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
-                                Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
-                            )
+                            val pendingEntries = buildList {
+                                dashboardReceivablesAging.groupBy { it.currencyCode ?: "UNKNOWN" }.values.forEach { rows ->
+                                    val code = rows.first().currencyCode
+                                    add(Triple(
+                                        Triple("Por cobrar · ${code ?: "Moneda desconocida"}", rows.sumOf { it.balanceCents }, Section.RECEIVABLES),
+                                        Pair(rows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }, rows.filter { it.dueDate?.take(10)?.let { due -> due >= todayKey } == true }.sumOf { it.balanceCents }),
+                                        code
+                                    ))
+                                }
+                                dashboardPayablesAging.groupBy { it.currencyCode ?: "UNKNOWN" }.values.forEach { rows ->
+                                    val code = rows.first().currencyCode
+                                    add(Triple(
+                                        Triple("Por pagar · ${code ?: "Moneda desconocida"}", rows.sumOf { it.balanceCents }, Section.PAYABLES),
+                                        Pair(rows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }, rows.filter { it.dueDate?.take(10)?.let { due -> due >= todayKey } == true }.sumOf { it.balanceCents }),
+                                        code
+                                    ))
+                                }
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Pendiente de gestionar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("Tus cobros y compromisos, reunidos en una sola vista.", color = Muted, fontSize = 11.sp)
                                 if (wideLayout) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        pendingEntries.forEach { (main, breakdown) ->
+                                        pendingEntries.forEach { (main, breakdown, currencyCode) ->
                                             PendingManagementCard(
                                                 title = main.first,
                                                 amount = main.second,
                                                 destination = main.third,
                                                 overdue = breakdown.first,
                                                 upcoming = breakdown.second,
+                                                currencyCode = currencyCode,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = { section = main.third }
                                             )
@@ -1631,7 +1646,7 @@ catch (error: Exception) {
                                     }
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pendingEntries.forEach { (main, breakdown) ->
+                                        pendingEntries.forEach { (main, breakdown, currencyCode) ->
                                             PendingManagementCard(
                                                 title = main.first,
                                                 amount = main.second,
@@ -9492,6 +9507,7 @@ private fun PendingManagementCard(
     destination: Section,
     overdue: Long,
     upcoming: Long,
+    currencyCode: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -9536,7 +9552,7 @@ private fun PendingManagementCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    money(amount),
+                    money(amount, currencyCode),
                     color = accent,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -9546,7 +9562,7 @@ private fun PendingManagementCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Vencido  ${money(overdue)}",
+                    "Vencido  ${money(overdue, currencyCode)}",
                     color = if (overdue > 0L) Red else Muted,
                     fontSize = 10.sp,
                     modifier = Modifier.weight(1f),
@@ -9554,7 +9570,7 @@ private fun PendingManagementCard(
                     softWrap = false
                 )
                 Text(
-                    "Por vencer  ${money(upcoming)}",
+                    "Por vencer  ${money(upcoming, currencyCode)}",
                     color = Blue,
                     fontSize = 10.sp,
                     modifier = Modifier.weight(1f),
