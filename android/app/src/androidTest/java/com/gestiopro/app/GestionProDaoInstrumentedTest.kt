@@ -1124,7 +1124,7 @@ class GestionProDaoInstrumentedTest {
             phone = "", address = "", createdAt = timestamp
         ))
         dao.insertPurchase(PurchaseEntity(
-            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement",, currencyCode = "DOP"
+            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement", currencyCode = "DOP",
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
             paidCents = 0L, balanceCents = 10_000L, status = "open",
             createdAt = timestamp, dueAt = today.minusDays(2).toString()
@@ -3566,7 +3566,7 @@ class GestionProDaoInstrumentedTest {
             PurchaseEntity(
                 id = purchaseId, supplierId = null, subtotalCents = 10_000L,
                 discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
-                balanceCents = 10_000L, status = "open", createdAt = timestamp
+                balanceCents = 10_000L, status = "open", createdAt = timestamp, currencyCode = "DOP"
             ),
             listOf(PurchaseLineEntity(
                 id = lineId, purchaseId = purchaseId, productId = "product-1",
