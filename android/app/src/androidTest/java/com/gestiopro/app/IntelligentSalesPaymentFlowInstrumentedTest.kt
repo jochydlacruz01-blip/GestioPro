@@ -76,7 +76,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             subtotalCents = 22_000L, discountCents = 5_000L,
             totalCents = 20_000L, paidCents = 0L, balanceCents = 20_000L,
             status = "open", createdAt = createdAt,
-            dueAt = LocalDate.now().plusDays(30).toString(), deliveryCents = 3_000L
+            dueAt = LocalDate.now().plusDays(30).toString(), deliveryCents = 3_000L,
+            currencyCode = "DOP"
         )
         val line = SaleLineEntity(
             id = "sale-line-1", saleId = sale.id, productId = "product-1",
@@ -142,7 +143,7 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             subtotalCents = 10_000L, discountCents = 0L,
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
             status = "open", createdAt = createdAt,
-            dueAt = LocalDate.now().plusDays(30).toString()
+            dueAt = LocalDate.now().plusDays(30).toString(), currencyCode = "DOP"
         )
         val line = SaleLineEntity(
             id = "line-idem-1", saleId = sale.id, productId = "product-idem",

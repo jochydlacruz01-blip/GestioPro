@@ -1012,7 +1012,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "method-purchase", supplierId = null,
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
-            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
 
         assertTrue(runCatching {
@@ -1564,7 +1565,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "bank-purchase", supplierId = null,
             subtotalCents = 20_000L, discountCents = 0L, totalCents = 20_000L,
-            paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 20_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerSupplierPayment(
             "bank-purchase", 10_000L, timestamp, "Pago por transferencia", paymentMethod = "Transferencia", bankAccountId = bankAccountId
@@ -1572,7 +1574,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertExpense(ExpenseEntity(
             id = "bank-expense", category = "Servicios", description = "Internet",
             amountCents = 5_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
-            note = "", createdAt = timestamp
+            note = "", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         dao.insertSaleReturn(SaleReturnEntity(
             id = "bank-sale-refund", saleId = "bank-sale", amountCents = 2_000L,
@@ -1639,7 +1642,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "combined-purchase", supplierId = null,
             subtotalCents = 30_000L, discountCents = 0L, totalCents = 30_000L,
-            paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 30_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerSupplierPayment(
             "combined-purchase", 5_000L, timestamp, "Abono efectivo", paymentMethod = "Efectivo"
@@ -1656,7 +1660,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertExpense(ExpenseEntity(
             id = "combined-bank-expense", category = "Prueba", description = "Gasto transferencia",
             amountCents = 3_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
-            note = "", createdAt = timestamp
+            note = "", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         dao.voidExpense("combined-cash-expense", "Anulación sintética", timestamp)
 
@@ -2606,7 +2611,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
-        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp), bankAccountId)
+        dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp, currencyCode = "DOP"), bankAccountId)
 
         val start = timestamp.substring(0, 10)
         val end = LocalDate.parse(start).plusDays(1).toString()
@@ -8008,7 +8013,8 @@ class GestionProDaoInstrumentedTest {
         balanceCents = total,
         status = "open",
         createdAt = now(),
-        dueAt = LocalDate.now().plusDays(30).toString()
+        dueAt = LocalDate.now().plusDays(30).toString(),
+        currencyCode = "DOP"
     )
 
     private fun saleLine(saleId: String) = SaleLineEntity(
