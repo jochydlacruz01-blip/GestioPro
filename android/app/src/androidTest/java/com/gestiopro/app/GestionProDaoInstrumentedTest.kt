@@ -6146,6 +6146,18 @@ class GestionProDaoInstrumentedTest {
             persistentDao.createProductWithOpeningStock(
                 product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución")
             )
+            persistentDao.insertPeriodClosing(PeriodClosingEntity(
+                id = "backup-closing-usd", month = "2026-10",
+                salesTotalCents = 12_500L, collectionsCents = 10_000L, receivablesCents = 2_500L,
+                purchasesTotalCents = 0L, supplierPaymentsCents = 0L, payablesCents = 0L,
+                grossProfitCents = 5_000L, closedAt = now(), currencyCode = "USD"
+            ))
+            persistentDao.insertPeriodClosing(PeriodClosingEntity(
+                id = "backup-closing-unknown", month = "2026-09",
+                salesTotalCents = 7_500L, collectionsCents = 7_500L, receivablesCents = 0L,
+                purchasesTotalCents = 0L, supplierPaymentsCents = 0L, payablesCents = 0L,
+                grossProfitCents = 0L, closedAt = now(), currencyCode = null
+            ))
             persistentDao.insertSupplier(SupplierEntity("backup-supplier", "Proveedor respaldo", null, "", "", now()))
             persistentDao.createPurchaseWithLines(
                 PurchaseEntity("backup-purchase", "backup-supplier", 2_000L, 0L, 2_000L, 0L, 2_000L, "open", now()),
@@ -6192,6 +6204,12 @@ class GestionProDaoInstrumentedTest {
             assertEquals(500L, restoredLegacyProduct.stockMilliUnits)
             assertEquals(null, restoredLegacyProduct.costCurrencyCode)
             assertEquals(null, restoredLegacyProduct.priceCurrencyCode)
+            val restoredUsdClosing = restored.gestionProDao().periodClosingForMonth("2026-10")!!
+            assertEquals("USD", restoredUsdClosing.currencyCode)
+            assertEquals(12_500L, restoredUsdClosing.salesTotalCents)
+            val restoredUnknownClosing = restored.gestionProDao().periodClosingForMonth("2026-09")!!
+            assertEquals(null, restoredUnknownClosing.currencyCode)
+            assertEquals(7_500L, restoredUnknownClosing.salesTotalCents)
             assertEquals(1, restored.gestionProDao().purchaseReturnCount("backup-purchase"))
             assertEquals(1_000L, restored.gestionProDao().purchaseById("backup-purchase")!!.totalCents)
         } finally {
