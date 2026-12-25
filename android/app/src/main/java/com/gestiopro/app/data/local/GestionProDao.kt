@@ -377,7 +377,10 @@ abstract class GestionProDao {
         require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
         require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
         require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
-        require(currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        val currencyCode = currency.trim().uppercase(java.util.Locale.ROOT)
+        require(runCatching {
+            java.util.Currency.getInstance(currencyCode).currencyCode == currencyCode
+        }.getOrDefault(false)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
         require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
         val existing = bankAccountById(accountId)
             ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
@@ -387,7 +390,7 @@ abstract class GestionProDao {
         val hasTransferHistory = cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59")
             .any { it.sourceBankAccountId == accountId || it.destinationBankAccountId == accountId }
         val hasFinancialHistory = hasOpeningHistory || hasLedgerHistory || hasTransferHistory
-        require(!hasFinancialHistory || existing.currency == currency) {
+        require(!hasFinancialHistory || existing.currency == currencyCode) {
             "No se puede cambiar la moneda de una cuenta con movimientos o saldos. Registra otra cuenta bancaria."
         }
         require(!hasFinancialHistory || existing.accountNumber.isBlank() || existing.accountNumber == normalizedNumber) {
@@ -395,7 +398,7 @@ abstract class GestionProDao {
         }
         val changed = updateBankAccountDetails(
             accountId, bankName.trim(), accountName.trim(),
-            normalizedNumber, accountType, currency, updatedAt
+            normalizedNumber, accountType, currencyCode, updatedAt
         )
         require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
     }

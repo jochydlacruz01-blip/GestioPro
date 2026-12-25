@@ -90,6 +90,19 @@ class BankAccountLedgerInstrumentedTest {
             val dopB = account("Banco B", "Cuenta corriente", "DOP", now)
             val usd = account("Banco C", "Cuenta USD", "USD", now)
             val jpy = account("Banco D", "Cuenta JPY", "JPY", now)
+            val currencyEditable = account("Banco E", "Cuenta editable", "DOP", now)
+            dao.createBankAccount(currencyEditable)
+            dao.updateBankAccount(
+                currencyEditable.id, currencyEditable.bankName, currencyEditable.accountName,
+                currencyEditable.accountNumber, currencyEditable.accountType, "jpy", now
+            )
+            assertEquals("JPY", dao.bankAccountById(currencyEditable.id)?.currency)
+            assertTrue("Una moneda que no pertenece a ISO 4217 debe rechazarse.", runCatching {
+                dao.updateBankAccount(
+                    currencyEditable.id, currencyEditable.bankName, currencyEditable.accountName,
+                    currencyEditable.accountNumber, currencyEditable.accountType, "NOT-A-CURRENCY", now
+                )
+            }.isFailure)
             dao.createBankAccount(dopA)
             dao.createBankAccount(dopB)
             dao.createBankAccount(usd)
