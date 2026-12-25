@@ -2858,6 +2858,47 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun monthlyClosingRejectsMixedAndUnknownCurrenciesBeforePersistingScalarTotals() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).withDayOfMonth(1).toString().take(7)
+        val start = "$month-01"
+        val end = LocalDate.parse(start).plusMonths(1).toString()
+        val closedAt = LocalDate.now().toString() + "T12:00:00"
+
+        dao.insertSale(sale("closing-currency-dop", 10_000L).copy(
+            createdAt = "$month-05T10:00:00",
+            currencyCode = "DOP"
+        ))
+        dao.insertSale(sale("closing-currency-usd", 5_000L).copy(
+            createdAt = "$month-06T10:00:00",
+            currencyCode = "USD"
+        ))
+        val mixed = dao.periodCurrencyStatus(start, end)
+        assertEquals(2, mixed.knownCurrencyCount)
+        assertEquals(0, mixed.unknownEntries)
+        assertTrue(
+            "El cierre no debe sumar DOP y USD en los mismos campos escalares.",
+            runCatching { dao.closePeriod(month, closedAt) }.isFailure
+        )
+        assertEquals(null, dao.periodClosingForMonth(month))
+
+        val unknownMonth = LocalDate.now().minusMonths(2).withDayOfMonth(1).toString().take(7)
+        val unknownStart = "$unknownMonth-01"
+        val unknownEnd = LocalDate.parse(unknownStart).plusMonths(1).toString()
+        dao.insertSale(sale("closing-currency-unknown", 7_500L).copy(
+            createdAt = "$unknownMonth-05T10:00:00",
+            currencyCode = null
+        ))
+        val unknown = dao.periodCurrencyStatus(unknownStart, unknownEnd)
+        assertEquals(0, unknown.knownCurrencyCount)
+        assertEquals(1, unknown.unknownEntries)
+        assertTrue(
+            "El cierre no debe asignar una moneda inventada a movimientos históricos.",
+            runCatching { dao.closePeriod(unknownMonth, closedAt) }.isFailure
+        )
+        assertEquals(null, dao.periodClosingForMonth(unknownMonth))
+    }
+
+    @Test
     fun periodClosingNetCashFlowExcludesTransfers() = runBlocking {
         val month = LocalDate.now().minusMonths(1).toString().substring(0, 7)
         val timestamp = "${month}-15T12:00:00"
