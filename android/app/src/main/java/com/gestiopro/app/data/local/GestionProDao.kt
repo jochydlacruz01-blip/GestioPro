@@ -559,6 +559,7 @@ abstract class GestionProDao {
      * used by bankAccountBalancesAt. Legacy transfers without account IDs remain
      * outside this result and continue to be shown in the unassigned history.
      */
+    @Transaction
     open suspend fun bankAccountHistoryBetween(
         startInclusive: String,
         endExclusive: String
@@ -586,7 +587,7 @@ abstract class GestionProDao {
         val ledgerMovements = bankAccountMovementsBetween(startInclusive, endExclusive)
         val reversedLedgerReferences = ledgerMovements
             .filter { it.reversalOfMovementId != null }
-            .associate { it.reversalOfMovementId!! to it.referenceId }
+            .associate { it.reversalOfMovementId!! to it.id }
         ledgerMovements.forEach { movement ->
             require(accounts.containsKey(movement.bankAccountId)) {
                 "El historial contiene un movimiento asociado a una cuenta bancaria inexistente."
