@@ -2728,7 +2728,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 require(deliveryCents >= 0L) { "El cargo de delivery no puede ser negativo." }
                                 val total = Math.addExact(subtotal - discountCents, deliveryCents)
                                 val now = LocalDateTime.now().toString()
-                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
+                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents, businessProfile.currencyCode)
                                 val lines = cart.mapNotNull { item ->
                                     item.product?.let { product ->
                                         SaleLineEntity(
@@ -2877,7 +2877,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
-                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
+                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due, businessProfile.currencyCode)
                                 val lines = cart.map { item ->
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
@@ -4273,7 +4273,8 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     database.gestionProDao().recordExpense(
                                         ExpenseEntity(
                                             operationId, category, description, cents(amount),
-                                            now, method, note, now
+                                            now, method, note, now,
+                                            currencyCode = businessProfile.currencyCode
                                         ),
                                         bankAccountId
                                     )

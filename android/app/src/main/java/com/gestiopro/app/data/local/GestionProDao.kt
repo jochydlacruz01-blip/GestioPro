@@ -14,6 +14,25 @@ import com.gestiopro.app.domain.calculateProportionalAmountCents
 import java.math.BigInteger
 import java.util.UUID
 
+private fun requireBankCurrencyMatch(
+    account: BankAccountEntity,
+    operationCurrency: String?,
+    operationLabel: String
+) {
+    val operationCode = operationCurrency?.trim()?.uppercase(java.util.Locale.ROOT)
+    require(!operationCode.isNullOrBlank()) {
+        "No se puede asociar $operationLabel a una cuenta bancaria: la moneda de la operación no está confirmada. Registra la moneda de origen o usa un medio de pago sin cuenta bancaria."
+    }
+    val validOperationCode = runCatching {
+        java.util.Currency.getInstance(operationCode).currencyCode == operationCode
+    }.getOrDefault(false)
+    require(validOperationCode) { "La moneda de $operationLabel no es un código ISO 4217 válido." }
+    val accountCode = account.currency.trim().uppercase(java.util.Locale.ROOT)
+    require(operationCode == accountCode) {
+        "La moneda de $operationLabel ($operationCode) no coincide con la cuenta bancaria ($accountCode). No se realiza conversión automática."
+    }
+}
+
 /** Identifies the phase that failed while atomically saving a purchase. */
 class PurchaseSaveException(
     val stage: String,
@@ -1824,6 +1843,7 @@ abstract class GestionProDao {
             val account = bankAccountById(bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
             require(account.active) { "No se pueden registrar gastos en una cuenta bancaria inactiva." }
+            requireBankCurrencyMatch(account, normalized.currencyCode, "el gasto")
         }
         insertExpense(normalized)
         if (bankAccountId != null) {
@@ -3647,6 +3667,10 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        if (selectedBank != null) {
+            val sale = findSale(refund.saleId) ?: throw IllegalArgumentException("La venta de origen no existe.")
+            requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el reembolso de venta")
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
@@ -3753,6 +3777,10 @@ LIMIT :limit OFFSET :offset
         }
         val selectedBank = bankAccountId?.let { bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.") }
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
+        if (selectedBank != null) {
+            val purchase = findPurchase(refund.purchaseId) ?: throw IllegalArgumentException("La compra de origen no existe.")
+            requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el reembolso de compra")
+        }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
         requireOpenPeriod(completedAt)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
@@ -4611,6 +4639,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el pago de compra")
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -4707,6 +4736,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el cobro de venta")
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5620,6 +5650,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, charge.currencyCode, "el cobro de servicio")
         if (!externalReference.isNullOrBlank()) {
             val existing = servicePaymentByExternalReference(externalReference)
             if (existing != null) {

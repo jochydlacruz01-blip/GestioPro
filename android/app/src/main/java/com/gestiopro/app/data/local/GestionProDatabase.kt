@@ -47,7 +47,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 41,
+    version = 42,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -949,6 +949,16 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds nullable ISO currency metadata without guessing legacy operation currencies. */
+        internal val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sales ADD COLUMN currencyCode TEXT")
+                db.execSQL("ALTER TABLE purchases ADD COLUMN currencyCode TEXT")
+                db.execSQL("ALTER TABLE expenses ADD COLUMN currencyCode TEXT")
+                db.execSQL("ALTER TABLE service_charges ADD COLUMN currencyCode TEXT")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -959,7 +969,8 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41,
+            MIGRATION_41_42
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
