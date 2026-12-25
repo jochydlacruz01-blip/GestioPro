@@ -2287,6 +2287,11 @@ class GestionProDaoInstrumentedTest {
             dueAt = today.plusDays(10).toString(),
             currencyCode = "USD"
         ))
+        dao.insertSale(sale("aging-currency-sale-dop", 3_000L).copy(
+            createdAt = timestamp,
+            dueAt = today.plusDays(10).toString(),
+            currencyCode = "DOP"
+        ))
         dao.insertCustomer(CustomerEntity(
             id = "aging-currency-customer-unknown", name = "Cliente histórico sin moneda",
             document = null, phone = "", address = "", createdAt = timestamp,
@@ -2306,6 +2311,13 @@ class GestionProDaoInstrumentedTest {
             createdAt = timestamp, dueAt = today.plusDays(10).toString(),
             currencyCode = "EUR"
         ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "aging-currency-purchase-dop", supplierId = null,
+            subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
+            paidCents = 0L, balanceCents = 4_000L, status = "open",
+            createdAt = timestamp, dueAt = today.plusDays(10).toString(),
+            currencyCode = "DOP"
+        ))
         dao.insertSupplier(SupplierEntity(
             id = "aging-currency-supplier-unknown", name = "Proveedor histórico sin moneda",
             document = null, phone = "", address = "", createdAt = timestamp,
@@ -2321,6 +2333,18 @@ class GestionProDaoInstrumentedTest {
         val payables = dao.payablesAging(today.toString())
         assertEquals("EUR", payables.single { it.purchaseId == "aging-currency-purchase-eur" }.currencyCode)
         assertEquals(null, payables.single { it.sourceType == "Saldo inicial" }.currencyCode)
+
+        val transactionRows = dao.periodTransactionsPage(today.toString(), today.plusDays(1).toString(), 100, 0)
+        assertEquals("USD", transactionRows.single { it.referenceId == "aging-currency-sale-usd" }.currencyCode)
+        assertEquals("EUR", transactionRows.single { it.referenceId == "aging-currency-purchase-eur" }.currencyCode)
+
+        val month = today.toString().take(7)
+        val monthlySales = dao.monthlySalesTotals().filter { it.month == month }.associate { it.currencyCode to it.totalCents }
+        assertEquals(12_500L, monthlySales["USD"])
+        assertEquals(3_000L, monthlySales["DOP"])
+        val monthlyPurchases = dao.monthlyPurchaseTotals().filter { it.month == month }.associate { it.currencyCode to it.totalCents }
+        assertEquals(20_000L, monthlyPurchases["EUR"])
+        assertEquals(4_000L, monthlyPurchases["DOP"])
     }
 
     @Test
