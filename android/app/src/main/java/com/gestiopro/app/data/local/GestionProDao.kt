@@ -83,6 +83,20 @@ data class BankAccountBalanceRow(
     val openingBusinessDate: String?,
     val availableCents: Long
 )
+
+data class BankCurrencyBalance(val currency: String, val availableCents: Long)
+
+/** Aggregates only account-assigned balances; currencies are never converted or combined. */
+fun aggregateBankBalancesByCurrency(rows: List<BankAccountBalanceRow>): List<BankCurrencyBalance> =
+    rows.groupBy { it.currency.trim().uppercase() }
+        .toSortedMap()
+        .map { (currency, accounts) ->
+            require(currency.isNotBlank()) { "La moneda de una cuenta bancaria no puede estar vacía." }
+            BankCurrencyBalance(
+                currency = currency,
+                availableCents = accounts.fold(0L) { total, account -> Math.addExact(total, account.availableCents) }
+            )
+        }
 data class BankMovementRow(
     val occurredAt: String,
     val operationType: String,

@@ -6,6 +6,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.BankAccountMovementEntity
+import com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity
+import com.gestiopro.app.data.local.BankOpeningBalanceEntity
+import com.gestiopro.app.data.local.aggregateBankBalancesByCurrency
 import com.gestiopro.app.data.local.CashBankTransferEntity
 import com.gestiopro.app.data.local.ExpenseEntity
 import com.gestiopro.app.data.local.SaleEntity
@@ -1037,6 +1040,61 @@ class BankAccountLedgerInstrumentedTest {
             assertTrue("Un ID vacío debe rechazarse.", runCatching {
                 dao.recordCashBankTransfer(original.copy(id = " "))
             }.isFailure)
+        } finally {
+            database.close()
+        }
+    }
+
+
+    @Test
+    fun bankDashboardTotalsArePerCurrencyAndExcludeUnassignedLegacyOpening() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0)
+            val timestamp = now.toString()
+            val businessDate = now.toLocalDate().toString()
+            val dopA = account("Banco DOP A", "Cuenta A", "DOP", timestamp)
+            val dopB = account("Banco DOP B", "Cuenta B", "DOP", timestamp)
+            val usd = account("Banco USD", "Cuenta USD", "USD", timestamp)
+            listOf(dopA, dopB, usd).forEach { dao.createBankAccount(it) }
+
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity("opening-dop-a", dopA.id, businessDate, 100_000L, "Apertura A", timestamp)
+            )
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity("opening-dop-b", dopB.id, businessDate, 200_000L, "Apertura B", timestamp)
+            )
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity("opening-usd", usd.id, businessDate, 50_000L, "Apertura USD", timestamp)
+            )
+            dao.recordBankAccountTransfer(
+                transfer("CASH_TO_BANK", timestamp, destination = dopA.id).copy(id = "deposit-dop-a", amountCents = 5_000L),
+                "DOP"
+            )
+            dao.recordBankOpeningBalance(
+                BankOpeningBalanceEntity("legacy-global-opening", businessDate, 900_000L, "Apertura global antigua sin cuenta", timestamp)
+            )
+
+            val accountRows = dao.bankAccountBalancesAt(now.toLocalDate().plusDays(1).toString())
+            val totals = aggregateBankBalancesByCurrency(accountRows).associate { it.currency to it.availableCents }
+
+            assertEquals(105_000L, accountRows.single { it.accountId == dopA.id }.availableCents)
+            assertEquals(200_000L, accountRows.single { it.accountId == dopB.id }.availableCents)
+            assertEquals(50_000L, accountRows.single { it.accountId == usd.id }.availableCents)
+            assertEquals(mapOf("DOP" to 305_000L, "USD" to 50_000L), totals)
+
+            val legacy = dao.bankBalanceAt(now.toLocalDate().plusDays(1).toString())
+            assertEquals(900_000L, legacy.availableCents)
+            assertEquals(
+                "El total por moneda no debe incorporar la apertura global legacy sin cuenta.",
+                305_000L,
+                totals.getValue("DOP")
+            )
         } finally {
             database.close()
         }

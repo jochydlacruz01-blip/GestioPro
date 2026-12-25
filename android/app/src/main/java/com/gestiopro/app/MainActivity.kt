@@ -1662,7 +1662,10 @@ catch (error: Exception) {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Efectivo disponible", report?.let { money(it.cashAvailableCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
-                                    Metric("Banco disponible", bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                    val bankCurrencySummary = aggregateBankBalancesByCurrency(bankAccountBalances).joinToString(" · ") { balance ->
+                                        "${balance.currency} ${java.math.BigDecimal.valueOf(balance.availableCents, 2).toPlainString()}"
+                                    }.ifBlank { "Sin cuentas" }
+                                    Metric("Banco por moneda", bankCurrencySummary, Modifier.weight(1f), Green, compact = true)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric(
@@ -3581,11 +3584,11 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard(
-                                "Banco global (incluye saldo sin asignar) al ${reportEndDate}",
+                                "Banco global legacy (sin conciliar con cuentas) al ${reportEndDate}",
                                 bankBalanceSnapshot?.let { snapshot ->
                                     if (snapshot.openingConfigured)
-                                        "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
-                                    else "No hay saldo inicial bancario registrado. Se muestra el movimiento neto de transferencias desde ${BusinessCurrency.symbol()}0; registra una apertura si necesitas incluir un saldo previo."
+                                        "Apertura global legacy del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo global histórico: ${money(snapshot.availableCents)}\nEste libro no identifica todas las cuentas ni monedas de sus operaciones y no se suma al total por cuenta."
+                                    else "No hay apertura global legacy registrada. El total por cuenta se presenta por moneda y permanece separado de este libro histórico."
                                 } ?: "No disponible"
                             )
                         }
