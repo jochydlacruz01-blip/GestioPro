@@ -395,7 +395,7 @@ jobs:
             set -eu
             adb wait-for-device
             adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
-            page_size="$(adb shell getconf PAGE_SIZE | tr -d '\\r')"
+            page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
             echo "Android 15 emulator kernel page size: $page_size bytes"
             if [ "$page_size" != "16384" ]; then
               echo "::error::The dedicated 16 KB emulator booted with $page_size-byte pages instead of 16384."
