@@ -7361,12 +7361,21 @@ catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." 
     }
 }
 @Composable
-private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String) -> Unit) {
+private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String, String, String) -> Unit) {
     var sku by rememberSaveable(product.id) { mutableStateOf(product.sku) }
     var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
     var description by rememberSaveable(product.id) { mutableStateOf(product.description) }
     var cost by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
     var price by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
+    var costCurrencyCode by rememberSaveable(product.id) { mutableStateOf(product.costCurrencyCode.orEmpty()) }
+    var priceCurrencyCode by rememberSaveable(product.id) { mutableStateOf(product.priceCurrencyCode.orEmpty()) }
+    var costCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    var priceCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    val productCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { it.defaultFractionDigits == 2 && it.currencyCode.matches(Regex("[A-Z]{3}")) }
+            .sortedBy { it.getDisplayName(Locale.getDefault()).lowercase(Locale.ROOT) }
+    }
     var leadTimeDays by rememberSaveable(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
     var safetyStockDays by rememberSaveable(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
     AlertDialog(
@@ -7385,13 +7394,39 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 Text("Puedes colocar aquí el código impreso del producto. El lector busca una coincidencia exacta con este código.", color = Muted, fontSize = 12.sp)
                 DialogField(name, { name = it }, "Nombre")
                 DialogField(description, { description = it }, "Descripción", singleLine = false, minLines = 2)
-                DialogField(cost, { cost = it }, "Costo (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
-                DialogField(price, { price = it }, "Precio (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
+                DialogField(cost, { cost = it }, "Costo (${costCurrencyCode.ifBlank { "moneda no identificada" }})", KeyboardType.Decimal)
+                Box {
+                    OutlinedButton(onClick = { costCurrencyMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))) {
+                        Text(if (costCurrencyCode.isBlank()) "Asignar moneda del costo" else "Moneda del costo: $costCurrencyCode")
+                    }
+                    DropdownMenu(expanded = costCurrencyMenuExpanded, onDismissRequest = { costCurrencyMenuExpanded = false }) {
+                        productCurrencies.forEach { currency ->
+                            DropdownMenuItem(
+                                text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                                onClick = { costCurrencyCode = currency.currencyCode; costCurrencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
+                DialogField(price, { price = it }, "Precio (${priceCurrencyCode.ifBlank { "moneda no identificada" }})", KeyboardType.Decimal)
+                Box {
+                    OutlinedButton(onClick = { priceCurrencyMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))) {
+                        Text(if (priceCurrencyCode.isBlank()) "Asignar moneda del precio" else "Moneda del precio: $priceCurrencyCode")
+                    }
+                    DropdownMenu(expanded = priceCurrencyMenuExpanded, onDismissRequest = { priceCurrencyMenuExpanded = false }) {
+                        productCurrencies.forEach { currency ->
+                            DropdownMenuItem(
+                                text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                                onClick = { priceCurrencyCode = currency.currencyCode; priceCurrencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
                 DialogField(leadTimeDays, { leadTimeDays = it }, "Plazo de entrega (días)", KeyboardType.Number)
                 DialogField(safetyStockDays, { safetyStockDays = it }, "Días de seguridad", KeyboardType.Number)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, costCurrencyCode, priceCurrencyCode, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && costCurrencyCode.isNotBlank() && priceCurrencyCode.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9FB4D2))) { Text("Cancelar") } }
     )
 }
