@@ -32,6 +32,16 @@ class MoneyTest {
         assertEquals("12.345", Money.amountToDecimal(CurrencyAmount(12345L, "KWD")))
     }
 
+    @Test fun rejectsNegativeInternationalUserEnteredAmounts() {
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.amountFromDecimal("-0.01", "USD")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Money.amountFromDecimal("-1", "JPY")
+        }
+        assertEquals(CurrencyAmount(100L, "USD"), Money.amountFromDecimal("1.00", "USD"))
+    }
+
     @Test fun rejectsPrecisionBeyondIsoMinorUnitsAndLongOverflow() {
         assertThrows(IllegalArgumentException::class.java) {
             Money.amountFromDecimal("1.4", "JPY")
