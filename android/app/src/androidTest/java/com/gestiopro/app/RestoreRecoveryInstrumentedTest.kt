@@ -441,6 +441,13 @@ class RestoreRecoveryInstrumentedTest {
                 ),
                 cashCurrency = "DOP"
             )
+            val reversal = dao.reverseCashBankTransfer(
+                originalTransferId = "backup-cash-bank-transfer",
+                reversalId = "backup-cash-bank-transfer-reversal",
+                reversedAt = createdAt,
+                reason = "Prueba de restauración"
+            )
+            assertEquals("backup-cash-bank-transfer", reversal.reversalOfTransferId)
             dao.recordBankAccountMovement(
                 com.gestiopro.app.data.local.BankAccountMovementEntity(
                     id = "backup-bank-movement",
@@ -508,6 +515,13 @@ class RestoreRecoveryInstrumentedTest {
             assertEquals("CASH_TO_BANK", restoredTransfer?.direction)
             assertEquals("backup-bank-account", restoredTransfer?.destinationBankAccountId)
             assertEquals(2_500L, restoredTransfer?.amountCents)
+            val restoredReversal = restoredDao.cashBankTransferById(
+                "backup-cash-bank-transfer-reversal"
+            )
+            assertEquals("BANK_TO_CASH", restoredReversal?.direction)
+            assertEquals("backup-bank-account", restoredReversal?.sourceBankAccountId)
+            assertEquals(-1, restoredReversal?.reversalOfTransferId?.compareTo("backup-cash-bank-transfer"))
+            assertEquals(2_500L, restoredReversal?.amountCents)
             val restoredBankMovement = restoredDao.bankAccountMovementByReference(
                 "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
             )
