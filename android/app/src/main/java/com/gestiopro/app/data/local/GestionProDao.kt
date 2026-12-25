@@ -14,20 +14,22 @@ import com.gestiopro.app.domain.calculateProportionalAmountCents
 import java.math.BigInteger
 import java.util.UUID
 
+private fun requireValidOperationCurrency(operationCurrency: String?, operationLabel: String): String {
+    val code = operationCurrency?.trim()?.uppercase(java.util.Locale.ROOT)
+    require(!code.isNullOrBlank()) { "La moneda de $operationLabel es obligatoria para una operación nueva." }
+    require(runCatching {
+        java.util.Currency.getInstance(code).currencyCode == code
+    }.getOrDefault(false)) { "La moneda de $operationLabel no es un código ISO 4217 válido." }
+    return code
+}
+
 private fun requireBankCurrencyMatch(
     account: BankAccountEntity,
     operationCurrency: String?,
     operationLabel: String
 ) {
-    val operationCode = operationCurrency?.trim()?.uppercase(java.util.Locale.ROOT)
-    require(!operationCode.isNullOrBlank()) {
-        "No se puede asociar $operationLabel a una cuenta bancaria: la moneda de la operación no está confirmada. Registra la moneda de origen o usa un medio de pago sin cuenta bancaria."
-    }
-    val validOperationCode = runCatching {
-        java.util.Currency.getInstance(operationCode).currencyCode == operationCode
-    }.getOrDefault(false)
-    require(validOperationCode) { "La moneda de $operationLabel no es un código ISO 4217 válido." }
-    val accountCode = account.currency.trim().uppercase(java.util.Locale.ROOT)
+    val operationCode = requireValidOperationCurrency(operationCurrency, operationLabel)
+    val accountCode = requireValidOperationCurrency(account.currency, "la cuenta bancaria")
     require(operationCode == accountCode) {
         "La moneda de $operationLabel ($operationCode) no coincide con la cuenta bancaria ($accountCode). No se realiza conversión automática."
     }
@@ -1831,6 +1833,7 @@ abstract class GestionProDao {
             }
             return
         }
+        requireValidOperationCurrency(normalized.currencyCode, "el gasto")
         requireOpenPeriod(expense.occurredAt)
         if (normalized.paymentMethod == "Transferencia") {
             require(!bankAccountId.isNullOrBlank()) {
@@ -4462,6 +4465,7 @@ LIMIT :limit OFFSET :offset
             require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
                 "El pago inicial debe estar entre cero y el total de la venta."
             }
+            requireValidOperationCurrency(sale.currencyCode, "la venta")
             requireCreditDueDate(sale.dueAt, sale.createdAt, sale.totalCents - initialPaymentCents, "venta")
             require(sale.customerId != null || initialPaymentCents == sale.totalCents) {
                 "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
@@ -4508,6 +4512,7 @@ LIMIT :limit OFFSET :offset
         serviceLines: List<SaleServiceLineEntity> = emptyList(),
         bankAccountId: String? = null
     ): Boolean {
+        requireValidOperationCurrency(sale.currencyCode, "la venta")
         require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
         require(sale.id == idempotencyKey) {
             "La clave de idempotencia debe coincidir con el identificador único de la venta."
@@ -4522,7 +4527,8 @@ LIMIT :limit OFFSET :offset
                 existing.totalCents == sale.totalCents &&
                 existing.createdAt == sale.createdAt &&
                 existing.dueAt == sale.dueAt &&
-                existing.deliveryCents == sale.deliveryCents
+                existing.deliveryCents == sale.deliveryCents &&
+                existing.currencyCode == sale.currencyCode
             require(sameHeader) {
                 "La clave de esta venta ya fue utilizada con otros datos."
             }
@@ -4589,6 +4595,7 @@ LIMIT :limit OFFSET :offset
     ) {
         var stage = "VALIDATE_INPUT"
         try {
+            requireValidOperationCurrency(purchase.currencyCode, "la compra")
             require(purchase.totalCents > 0L) { "El total de la compra debe ser mayor que cero." }
             require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
                 "El abono inicial debe estar entre cero y el total de la compra."
@@ -5599,6 +5606,7 @@ LIMIT :limit OFFSET :offset
      */
     @Transaction
     open suspend fun recordPerformedServiceCharge(charge: ServiceChargeEntity) {
+        requireValidOperationCurrency(charge.currencyCode, "el cargo de servicio")
         requireOpenPeriod(charge.performedAt)
         require(charge.id.isNotBlank() && charge.description.isNotBlank()) {
             "La descripción del servicio es obligatoria."
