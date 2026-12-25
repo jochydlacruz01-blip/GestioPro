@@ -56,6 +56,7 @@ class SaleSaveException(
 data class MonthlyAmount(val month: String, val totalCents: Long, val currencyCode: String? = null)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
+data class PeriodCurrencyStatus(val knownCurrencyCount: Int, val unknownEntries: Int)
 data class PeriodReport(
     val salesCents: Long,
     val collectionsCents: Long,
@@ -1713,6 +1714,79 @@ abstract class GestionProDao {
     """)
     abstract suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit
 
+    /**
+     * Detects whether a legacy scalar closing would combine different or
+     * unverified currencies. It includes period flows and outstanding balances
+     * carried into the period end, plus the currencies of inventory cost/price
+     * snapshots used by sales and purchases.
+     */
+    @Query("""
+        WITH currency_entries(currencyCode) AS (
+          SELECT currencyCode FROM sales
+            WHERE createdAt < :endExclusive
+              AND (createdAt >= :startInclusive OR balanceCents > 0)
+              AND (status != 'cancelled' OR EXISTS (
+                SELECT 1 FROM stock_movements sm WHERE sm.sourceId = sales.id AND sm.movementType = 'SALE_CANCEL'))
+          UNION ALL SELECT s.currencyCode FROM payments pay
+            INNER JOIN sales s ON s.id = pay.saleId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT s.currencyCode FROM sales_returns sr
+            INNER JOIN sales s ON s.id = sr.saleId
+            WHERE (sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive)
+               OR (sr.refundCompletedAt >= :startInclusive AND sr.refundCompletedAt < :endExclusive)
+          UNION ALL SELECT currencyCode FROM purchases
+            WHERE createdAt < :endExclusive
+              AND (createdAt >= :startInclusive OR balanceCents > 0)
+              AND (status != 'cancelled' OR EXISTS (
+                SELECT 1 FROM stock_movements sm WHERE sm.sourceId = purchases.id AND sm.movementType = 'PURCHASE_CANCEL'))
+          UNION ALL SELECT p.currencyCode FROM supplier_payments pay
+            INNER JOIN purchases p ON p.id = pay.purchaseId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT p.currencyCode FROM purchase_returns pr
+            INNER JOIN purchases p ON p.id = pr.purchaseId
+            WHERE (pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive)
+               OR (pr.refundCompletedAt >= :startInclusive AND pr.refundCompletedAt < :endExclusive)
+          UNION ALL SELECT currencyCode FROM expenses
+            WHERE (occurredAt >= :startInclusive AND occurredAt < :endExclusive)
+               OR (voidedAt >= :startInclusive AND voidedAt < :endExclusive)
+          UNION ALL SELECT currencyCode FROM service_charges
+            WHERE performedAt < :endExclusive AND (performedAt >= :startInclusive OR status IN ('open', 'partially_paid'))
+          UNION ALL SELECT sc.currencyCode FROM service_payments pay
+            INNER JOIN service_charges sc ON sc.id = pay.chargeId
+            WHERE (pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive)
+               OR (pay.reversedAt >= :startInclusive AND pay.reversedAt < :endExclusive)
+          UNION ALL SELECT currencyCode FROM customers
+            WHERE openingBalanceCents > 0 AND COALESCE(openingBalanceAt || 'T00:00:00', createdAt) < :endExclusive
+          UNION ALL SELECT c.currencyCode FROM customer_opening_balance_payments pay
+            INNER JOIN customers c ON c.id = pay.customerId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT currencyCode FROM suppliers
+            WHERE openingBalanceCents > 0 AND COALESCE(openingBalanceAt || 'T00:00:00', createdAt) < :endExclusive
+          UNION ALL SELECT s.currencyCode FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers s ON s.id = pay.supplierId
+            WHERE pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive
+          UNION ALL SELECT pr.costCurrencyCode FROM products pr
+            INNER JOIN sale_lines sl ON sl.productId = pr.id
+            INNER JOIN sales s ON s.id = sl.saleId
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+          UNION ALL SELECT pr.priceCurrencyCode FROM products pr
+            INNER JOIN sale_lines sl ON sl.productId = pr.id
+            INNER JOIN sales s ON s.id = sl.saleId
+            WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
+          UNION ALL SELECT pr.costCurrencyCode FROM products pr
+            INNER JOIN purchase_lines pl ON pl.productId = pr.id
+            INNER JOIN purchases p ON p.id = pl.purchaseId
+            WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
+        )
+        SELECT COUNT(DISTINCT NULLIF(TRIM(currencyCode), '')) AS knownCurrencyCount,
+               COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries
+        FROM currency_entries
+    """)
+    abstract suspend fun periodCurrencyStatus(
+        startInclusive: String,
+        endExclusive: String
+    ): PeriodCurrencyStatus
+
     @Transaction
     open suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity {
         require(month.matches(Regex("\\d{4}-\\d{2}"))) { "El período debe tener formato AAAA-MM." }
@@ -1730,6 +1804,10 @@ abstract class GestionProDao {
         }
         val start = "$month-01"
         val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
+        val currencyStatus = periodCurrencyStatus(start, end)
+        require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
+            "No se puede cerrar $month con un total único: hay monedas diferentes o importes históricos sin moneda verificada. Consulta y regulariza cada moneda antes del cierre; no se convertirán ni asignarán monedas automáticamente."
+        }
         val totals = periodReport(start, end)
         val profit = periodProfit(start, end)
         val closing = PeriodClosingEntity(
