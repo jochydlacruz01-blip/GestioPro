@@ -536,11 +536,22 @@ abstract class GestionProDao {
             bankAccountById(id) ?: throw IllegalArgumentException("Una de las cuentas bancarias seleccionadas ya no existe.")
         }
         require(accounts.all { it.active }) { "No se pueden usar cuentas bancarias inactivas." }
-        require(accounts.map { it.currency }.distinct().size <= 1) {
+        fun normalizedIsoCurrency(value: String): String {
+            val code = value.trim().uppercase(java.util.Locale.ROOT)
+            require(code.length == 3 && runCatching {
+                java.util.Currency.getInstance(code).currencyCode == code
+            }.getOrDefault(false)) {
+                "La moneda debe ser un código ISO 4217 válido."
+            }
+            return code
+        }
+        val accountCurrencies = accounts.map { normalizedIsoCurrency(it.currency) }.distinct()
+        require(accountCurrencies.size <= 1) {
             "No se puede transferir directamente entre cuentas de monedas distintas."
         }
         if (transfer.direction != "BANK_TO_BANK") {
-            require(cashCurrency in setOf("DOP", "USD") && accounts.single().currency == cashCurrency) {
+            val normalizedCashCurrency = normalizedIsoCurrency(cashCurrency)
+            require(accountCurrencies.single() == normalizedCashCurrency) {
                 "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
             }
         }

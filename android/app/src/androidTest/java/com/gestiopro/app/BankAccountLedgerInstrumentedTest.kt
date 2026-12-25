@@ -89,9 +89,11 @@ class BankAccountLedgerInstrumentedTest {
             val dopA = account("Banco A", "Ahorro principal", "DOP", now)
             val dopB = account("Banco B", "Cuenta corriente", "DOP", now)
             val usd = account("Banco C", "Cuenta USD", "USD", now)
+            val jpy = account("Banco D", "Cuenta JPY", "JPY", now)
             dao.createBankAccount(dopA)
             dao.createBankAccount(dopB)
             dao.createBankAccount(usd)
+            dao.createBankAccount(jpy)
 
             val missingDestination = runCatching {
                 dao.recordBankAccountTransfer(
@@ -116,6 +118,20 @@ class BankAccountLedgerInstrumentedTest {
                 )
             }
             assertTrue("No se deben mezclar DOP y USD en una transferencia interna.", crossCurrency.isFailure)
+
+            // A valid ISO currency outside the former DOP/USD allowlist remains usable.
+            dao.recordBankAccountTransfer(
+                transfer("CASH_TO_BANK", now, destination = jpy.id).copy(
+                    id = "deposit-jpy",
+                    amountCents = 25_000L
+                ),
+                "JPY"
+            )
+            assertEquals(
+                25_000L,
+                dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                    .single { it.accountId == jpy.id }.availableCents
+            )
 
             val sameAccount = runCatching {
                 dao.recordBankAccountTransfer(
