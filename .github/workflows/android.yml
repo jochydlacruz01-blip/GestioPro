@@ -79,8 +79,7 @@ jobs:
           grep -q '"currencyCode"' "$schema"
           grep -q '"costCurrencyCode"' "$schema"
           grep -q '"priceCurrencyCode"' "$schema"
-          grep -q '"currencyCode"' "$schema"
-          grep -q '"period_closings"' "$schema"
+          grep -A120 '"tableName": "period_closings"' "$schema" | grep -q '"currencyCode"'
           echo "Room schema v44 exported with operation and product currency metadata: $schema"
       - name: Upload Room schema snapshots
         if: always()
