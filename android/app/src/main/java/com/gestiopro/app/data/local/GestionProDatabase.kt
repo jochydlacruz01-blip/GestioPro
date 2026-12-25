@@ -47,7 +47,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 43,
+    version = 44,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -996,6 +996,24 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds a verified currency to new monthly closings; historical rows stay NULL. */
+        internal val MIGRATION_43_44 = object : Migration(43, 44) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val exists = db.query("PRAGMA table_info(period_closings)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "currencyCode") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!exists) db.execSQL("ALTER TABLE period_closings ADD COLUMN currencyCode TEXT DEFAULT NULL")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -1007,7 +1025,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
             MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41,
-            MIGRATION_41_42, MIGRATION_42_43
+            MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
