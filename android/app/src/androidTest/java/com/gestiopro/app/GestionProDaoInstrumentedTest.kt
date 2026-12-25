@@ -8393,7 +8393,9 @@ class GestionProDaoInstrumentedTest {
         priceCents = 10_000L,
         stockMilliUnits = stock,
         active = true,
-        updatedAt = now()
+        updatedAt = now(),
+        costCurrencyCode = "DOP",
+        priceCurrencyCode = "DOP"
     )
 
     private fun sale(id: String, total: Long) = SaleEntity(
