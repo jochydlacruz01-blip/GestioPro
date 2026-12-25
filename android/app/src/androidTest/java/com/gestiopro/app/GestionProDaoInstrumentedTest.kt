@@ -1482,7 +1482,7 @@ class GestionProDaoInstrumentedTest {
         assertEquals(10_000L, reversedReport.cashAvailableCents)
         assertEquals(6_000L, reversedReport.receivablesCents)
         assertEquals(5_000L, reversedReport.payablesCents)
-        assertEquals(0L, dao.bankBalanceAt(end).availableCents)
+        assertEquals(0L, dao.bankAccountBalancesAt(end).single { it.accountId == bankAccountId }.availableCents)
         assertEquals(0L, dao.bankMovementsBetween(start, end, 50).sumOf { it.impactCents })
         val reversedPeriodRows = dao.periodTransactionsPage(start, end, 50, 0)
         assertTrue(reversedPeriodRows.any { it.operationType == "Reversión de abono saldo inicial cliente" && it.amountCents == -2_000L })
