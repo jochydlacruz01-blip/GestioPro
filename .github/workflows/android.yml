@@ -426,7 +426,7 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/41.json"
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/42.json"
           test -s "$schema"
           git add android/app/schemas/
           if git diff --cached --quiet; then

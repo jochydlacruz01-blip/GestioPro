@@ -329,6 +329,11 @@ class BankAccountLedgerInstrumentedTest {
                 dao.recordExpense(expense, null)
             }.isFailure)
             dao.createBankAccount(account)
+            val usdAccount = account("Banco USD", "Cuenta USD", "USD", now)
+            dao.createBankAccount(usdAccount)
+            assertTrue("Un gasto DOP no puede registrarse en una cuenta USD.", runCatching {
+                dao.recordExpense(expense, usdAccount.id)
+            }.isFailure)
             dao.recordExpense(expense, account.id)
             val afterExpense = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
                 .single { it.accountId == account.id }
@@ -521,6 +526,15 @@ class BankAccountLedgerInstrumentedTest {
 
             dao.createBankAccount(accountA)
             dao.createBankAccount(accountB)
+            val usdAccount = account("Banco USD", "Cuenta USD", "USD", now)
+            dao.createBankAccount(usdAccount)
+            assertTrue("Un cobro de servicio DOP no puede registrarse en una cuenta USD.", runCatching {
+                dao.registerServicePayment(
+                    charge.id, 30000L, now, "Cobro de servicio",
+                    externalReference = "service-bank-ledger-wrong-currency",
+                    paymentMethod = "Transferencia", bankAccountId = usdAccount.id
+                )
+            }.isFailure)
 
             dao.registerServicePayment(
                 charge.id, 30000L, now, "Cobro de servicio",
@@ -737,6 +751,8 @@ class BankAccountLedgerInstrumentedTest {
             val supplierAccount = account("Banco B", "Reembolsos de proveedor", "DOP", now)
             dao.createBankAccount(salesAccount)
             dao.createBankAccount(supplierAccount)
+            val usdAccount = account("Banco USD", "Cuenta USD", "USD", now)
+            dao.createBankAccount(usdAccount)
 
             dao.insertSale(SaleEntity(
                 id = "sale-refund-bank-ledger-test", customerId = null,
@@ -765,6 +781,12 @@ class BankAccountLedgerInstrumentedTest {
 
             assertTrue("El reembolso de venta por transferencia debe exigir cuenta.", runCatching {
                 dao.completeSaleRefund("sale-refund-bank-ledger-test-return", completedAt, "Transferencia", null)
+            }.isFailure)
+            assertTrue("Un reembolso DOP no puede enviarse a una cuenta USD.", runCatching {
+                dao.completeSaleRefund("sale-refund-bank-ledger-test-return", completedAt, "Transferencia", usdAccount.id)
+            }.isFailure)
+            assertTrue("Un reembolso de compra DOP no puede enviarse a una cuenta USD.", runCatching {
+                dao.completePurchaseRefund("purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", usdAccount.id)
             }.isFailure)
             assertTrue("El reembolso al proveedor por transferencia debe exigir cuenta.", runCatching {
                 dao.completePurchaseRefund("purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", null)
