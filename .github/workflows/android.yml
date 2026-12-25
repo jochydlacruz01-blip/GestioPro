@@ -403,7 +403,7 @@ jobs:
       needs.android-build.result == 'success' &&
       needs.android-instrumented-tests.result == 'success' &&
       needs.android-16kb-runtime-tests.result == 'success' &&
-      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/integration/primordiasyn-release-candidate') &&
+      (github.ref == 'refs/heads/playstore-production' || startsWith(github.ref, 'refs/heads/integration/primordiasyn-release-candidate')) &&
       github.event_name != 'pull_request'
     needs:
       - android-build
