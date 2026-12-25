@@ -989,7 +989,7 @@ class BankAccountLedgerInstrumentedTest {
             dao.recordBankAccountTransfer(damagedCurrencyDeposit, "DOP")
             database.openHelper.writableDatabase.execSQL(
                 "UPDATE bank_accounts SET currency = ? WHERE id = ?",
-                arrayOf("BAD", damagedCurrencyAccount.id)
+                arrayOf("D0P", damagedCurrencyAccount.id)
             )
             assertTrue(
                 "No debe revertirse un movimiento cuando la moneda persistida de su cuenta dejó de ser ISO 4217.",
