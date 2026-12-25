@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -288,21 +289,7 @@ catch (failure: Exception) {
 
 
 @Composable
-private fun PrimordiaSynLaunchSplash() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Navy),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painter = painterResource(R.drawable.primordiasyn_neural_tree),
-            contentDescription = "PrimordiaSyn: árbol luminoso, nombre comercial y lema",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit
-        )
-    }
-}
+private fun PrimordiaSynLaunchSplash() { PrimordiaSynBrandExperience() }
 
 private data class DashboardLoad(
     val summary: DashboardSummary,
@@ -9942,67 +9929,80 @@ private fun HelpCenterScreen(productionEnabled: Boolean) {
 
 @Composable
 private fun PrimordiaSynWelcomeIntro(ownerName: String, businessName: String, onContinue: () -> Unit) {
-    Box(
+    PrimordiaSynBrandExperience(ownerName = ownerName, businessName = businessName, onContinue = onContinue)
+}
+
+@Composable
+private fun PrimordiaSynBrandExperience(
+    ownerName: String = "",
+    businessName: String = "",
+    onContinue: (() -> Unit)? = null
+) {
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF08283D), Color(0xFF0D5268), Color(0xFF164A63))
+                listOf(Color(0xFF030817), Color(0xFF071B38), Color(0xFF101A3B), Color(0xFF07152E))
             )
-        ).padding(28.dp),
-        contentAlignment = Alignment.Center
+        )
     ) {
+        val compact = maxHeight < 700.dp
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            val cyan = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w*.12f,h*.20f); cubicTo(w*.22f,h*.02f,w*.58f,h*.34f,w*1.12f,h*.12f)
+            }
+            drawPath(cyan,Color(0xFF16D9FF).copy(alpha=.16f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=5.dp.toPx()))
+            val gold = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w*.1f,h*.82f); cubicTo(w*.28f,h*.62f,w*.66f,h*1.02f,w*1.1f,h*.78f)
+            }
+            drawPath(gold,Color(0xFFFFC45C).copy(alpha=.19f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=4.dp.toPx()))
+        }
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal=26.dp, vertical=16.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(if(compact) 9.dp else 14.dp)
         ) {
-            PrimordiaSynBrandMark(116.dp)
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val brandFontSize = (maxWidth.value / 9f).coerceIn(27f, 40f).sp
-                Text(
-                    "PrimordiaSyn",
-                    color = Color.White,
-                    fontSize = brandFontSize,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 2.5.sp,
-                    maxLines = 1
-                )
+            Canvas(Modifier.fillMaxWidth().height(if(compact) 225.dp else 295.dp)) {
+                val cx=size.width/2f; val ht=size.height
+                fun limb(x1:Float,y1:Float,x2:Float,y2:Float,c:Color,sw:Float=4f) {
+                    drawLine(c.copy(alpha=.16f),androidx.compose.ui.geometry.Offset(x1,y1),androidx.compose.ui.geometry.Offset(x2,y2),sw*3f,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(c,androidx.compose.ui.geometry.Offset(x1,y1),androidx.compose.ui.geometry.Offset(x2,y2),sw,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                }
+                val green=Color(0xFF36E6A0); val aqua=Color(0xFF35D9E8); val teal=Color(0xFF37E7C5); val gold=Color(0xFFFFC45C)
+                val y=ht*.78f
+                limb(cx,y,cx,ht*.15f,teal,7f)
+                limb(cx,ht*.48f,cx-size.width*.17f,ht*.25f,aqua,4.5f)
+                limb(cx-size.width*.17f,ht*.25f,cx-size.width*.31f,ht*.12f,green)
+                limb(cx-size.width*.17f,ht*.25f,cx-size.width*.34f,ht*.29f,aqua)
+                limb(cx-size.width*.10f,ht*.37f,cx-size.width*.26f,ht*.40f,teal)
+                limb(cx,ht*.40f,cx+size.width*.17f,ht*.22f,aqua,4.5f)
+                limb(cx+size.width*.17f,ht*.22f,cx+size.width*.31f,ht*.10f,green)
+                limb(cx+size.width*.17f,ht*.22f,cx+size.width*.35f,ht*.28f,aqua)
+                limb(cx+size.width*.10f,ht*.36f,cx+size.width*.27f,ht*.39f,teal)
+                limb(cx,ht*.30f,cx-size.width*.05f,ht*.03f,green,3.2f)
+                limb(cx,ht*.31f,cx+size.width*.06f,ht*.04f,aqua,3.2f)
+                limb(cx,y,cx-size.width*.12f,ht*.91f,gold,3.8f)
+                limb(cx-size.width*.12f,ht*.91f,cx-size.width*.29f,ht*.97f,gold,2.7f)
+                limb(cx-size.width*.12f,ht*.91f,cx-size.width*.20f,ht*.99f,gold,2.4f)
+                limb(cx,y,cx+size.width*.13f,ht*.91f,gold,3.8f)
+                limb(cx+size.width*.13f,ht*.91f,cx+size.width*.30f,ht*.97f,gold,2.7f)
+                limb(cx+size.width*.13f,ht*.91f,cx+size.width*.21f,ht*.99f,gold,2.4f)
+                drawCircle(Color(0xFFFFD77A),5.dp.toPx(),androidx.compose.ui.geometry.Offset(cx,ht*.12f))
             }
-            Box(Modifier.width(86.dp).height(3.dp).background(Color(0xFF08DFFF), RoundedCornerShape(3.dp)))
-            Text(
-                "Inteligencia para administrar.\nControl para crecer.",
-                color = Color(0xFFE4F3F0),
-                fontSize = 17.sp,
-                lineHeight = 25.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
-            if (businessName.isNotBlank()) {
-                Text(
-                    businessName.trim(),
-                    color = Color.White,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
-            if (ownerName.isNotBlank()) {
+            Text("PrimordiaSyn",color=Color.White,fontSize=if(compact)32.sp else 40.sp,fontWeight=FontWeight.Black,letterSpacing=1.8.sp,maxLines=1,softWrap=false)
+            Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES",color=Color(0xFF65E8E7),fontSize=if(compact)11.sp else 13.sp,fontWeight=FontWeight.Bold,letterSpacing=if(compact)1.1.sp else 1.8.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,softWrap=false)
+            Box(Modifier.width(76.dp).height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF36E6A0),Color(0xFF16D9FF),Color(0xFFFFC45C))),RoundedCornerShape(2.dp)))
+            if(businessName.isNotBlank()) Text(businessName.trim(),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+            if(ownerName.isNotBlank()) Text("PROPIETARIO  •  ${ownerName.trim()}",color=Color(0xFFB8CBE5),fontSize=12.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+            if(onContinue!=null) {
                 Spacer(Modifier.height(4.dp))
-                Text("PROPIETARIO", color = Muted, fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-                Text(ownerName.trim(), color = Color(0xFF9B70FF), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = onContinue,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF08DFFF), contentColor = Navy),
-                contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)
-            ) {
-                Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Button(onClick=onContinue,shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF16D9FF),contentColor=Navy),contentPadding=PaddingValues(horizontal=30.dp,vertical=14.dp)) {
+                    Text("Entrar a PrimordiaSyn",fontSize=15.sp,fontWeight=FontWeight.ExtraBold)
+                }
             }
         }
     }
 }
-
 @Composable
 private fun Header(profile: BusinessProfile) {
     val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
