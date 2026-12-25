@@ -1749,12 +1749,15 @@ abstract class GestionProDao {
           UNION ALL SELECT currencyCode FROM expenses
             WHERE (occurredAt >= :startInclusive AND occurredAt < :endExclusive)
                OR (voidedAt >= :startInclusive AND voidedAt < :endExclusive)
-          UNION ALL SELECT currencyCode FROM service_charges
-            WHERE performedAt < :endExclusive AND (performedAt >= :startInclusive OR status IN ('open', 'partially_paid'))
+          UNION ALL SELECT sc.currencyCode FROM service_charges sc
+            WHERE sc.performedAt < :endExclusive
+              AND (sc.performedAt >= :startInclusive OR sc.status IN ('open', 'partially_paid'))
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
           UNION ALL SELECT sc.currencyCode FROM service_payments pay
             INNER JOIN service_charges sc ON sc.id = pay.chargeId
-            WHERE (pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive)
-               OR (pay.reversedAt >= :startInclusive AND pay.reversedAt < :endExclusive)
+            WHERE ((pay.paidAt >= :startInclusive AND pay.paidAt < :endExclusive)
+               OR (pay.reversedAt >= :startInclusive AND pay.reversedAt < :endExclusive))
+              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)
           UNION ALL SELECT currencyCode FROM customers
             WHERE openingBalanceCents > 0 AND COALESCE(openingBalanceAt || 'T00:00:00', createdAt) < :endExclusive
           UNION ALL SELECT c.currencyCode FROM customer_opening_balance_payments pay
