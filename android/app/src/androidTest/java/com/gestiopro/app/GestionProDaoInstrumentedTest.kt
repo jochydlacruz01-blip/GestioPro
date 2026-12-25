@@ -2633,12 +2633,12 @@ class GestionProDaoInstrumentedTest {
         val currentCustomer = CustomerEntity(
             id = "created-open-customer", name = "Cliente actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 2_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
+            openingBalanceCents = 2_500L, openingBalanceAt = currentDate, currencyCode = "DOP", currencyCode = "DOP"
         )
         val currentSupplier = SupplierEntity(
             id = "created-open-supplier", name = "Proveedor actual", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 3_500L, openingBalanceAt = currentDate, currencyCode = "DOP"
+            openingBalanceCents = 3_500L, openingBalanceAt = currentDate, currencyCode = "DOP", currencyCode = "DOP"
         )
         dao.createCustomerWithOpeningBalance(currentCustomer)
         dao.createSupplierWithOpeningBalance(currentSupplier)
@@ -2713,12 +2713,12 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "existing-opening-customer", name = "Cliente", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
+            openingBalanceCents = 5_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP", currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "existing-opening-supplier", name = "Proveedor", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP"
+            openingBalanceCents = 7_000L, openingBalanceAt = closedOpeningDate, currencyCode = "DOP", currencyCode = "DOP"
         ))
         dao.closePeriod(closedMonth, timestamp)
 
@@ -3051,7 +3051,7 @@ class GestionProDaoInstrumentedTest {
 
     @Test
     fun openingStockSaleAndPaymentKeepInventoryAndReceivableInSync() = runBlocking {
-        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
+        dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(sale("sale-1", 10_000L), listOf(saleLine("sale-1")))
 
         val payment = dao.registerPayment("sale-1", 4_000L, now(), "Abono de prueba")
@@ -4762,7 +4762,7 @@ class GestionProDaoInstrumentedTest {
     fun monthlyClosingSnapshotsNetSupplierReturnsAndRefundCashFlow() = runBlocking {
         val month = LocalDate.now().minusMonths(1).withDayOfMonth(1)
         val timestamp = month.plusDays(5).atTime(10, 0).toString()
-        dao.createProductWithOpeningStock(product(stock = 0L))
+        dao.createProductWithOpeningStock(product(stock = 0L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createPurchaseWithLines(
             PurchaseEntity("purchase-closing-return", null, 5_000L, 0L, 5_000L, 0L, 5_000L, "open", timestamp, currencyCode = "DOP"),
             listOf(PurchaseLineEntity("purchase-closing-return-line", "purchase-closing-return", "product-1", "Producto de prueba", 1_000L, 5_000L, 5_000L))
@@ -5412,7 +5412,7 @@ class GestionProDaoInstrumentedTest {
         val nextMonthStart = currentDate.plusMonths(1).toString()
         val openingAt = now()
 
-        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createSaleWithLines(
             sale("cross-period-cash-sale", 10_000L).copy(createdAt = originalAt, currencyCode = "DOP"),
             listOf(saleLine("cross-period-cash-sale"))
@@ -5504,7 +5504,7 @@ class GestionProDaoInstrumentedTest {
         val nextMonthStart = LocalDate.now().withDayOfMonth(1).plusMonths(1).toString()
         val cancellationAt = now()
 
-        dao.createProductWithOpeningStock(product(stock = 2_000L))
+        dao.createProductWithOpeningStock(product(stock = 2_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "DOP"))
         dao.createSaleWithLines(
             sale("sale-after-period-close", 10_000L).copy(createdAt = originalAt, currencyCode = "DOP"),
             listOf(saleLine("sale-after-period-close"))
