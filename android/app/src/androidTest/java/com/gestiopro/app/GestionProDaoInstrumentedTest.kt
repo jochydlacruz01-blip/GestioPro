@@ -120,13 +120,13 @@ class GestionProDaoInstrumentedTest {
             note = "Banco inicial", createdAt = timestamp
         ))
 
-        dao.recordCashBankTransfer(CashBankTransferEntity(
+        dao.recordBankAccountTransfer(CashBankTransferEntity(
             id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
             amountCents = 30_000L, occurredAt = timestamp, note = "Depósito de prueba", createdAt = timestamp,
             destinationBankAccountId = bankAccountId
         ), "DOP")
         val withdrawalAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
-        dao.recordCashBankTransfer(CashBankTransferEntity(
+        dao.recordBankAccountTransfer(CashBankTransferEntity(
             id = "cash-bank-withdrawal-test", direction = "BANK_TO_CASH",
             amountCents = 10_000L, occurredAt = withdrawalAt, note = "Retiro de prueba", createdAt = withdrawalAt,
             sourceBankAccountId = bankAccountId
@@ -155,19 +155,19 @@ class GestionProDaoInstrumentedTest {
         assertTrue(bankRows.any { it.operationType == "Depósito de caja a banco" && it.impactCents == 30_000L })
         assertTrue(bankRows.any { it.operationType == "Retiro de banco a caja" && it.impactCents == -10_000L })
         assertTrue(runCatching {
-            dao.recordCashBankTransfer(CashBankTransferEntity(
+            dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
                 amountCents = 30_000L, occurredAt = timestamp, note = "Duplicado", createdAt = timestamp
             ))
         }.isFailure)
         assertTrue(runCatching {
-            dao.recordCashBankTransfer(CashBankTransferEntity(
+            dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "invalid-cash-bank-transfer", direction = "CASH_TO_BANK",
                 amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp
             ))
         }.isFailure)
         assertTrue(runCatching {
-            dao.recordCashBankTransfer(CashBankTransferEntity(
+            dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "invalid-transfer-direction", direction = "OTHER",
                 amountCents = 1_000L, occurredAt = timestamp, note = "", createdAt = timestamp
             ))
