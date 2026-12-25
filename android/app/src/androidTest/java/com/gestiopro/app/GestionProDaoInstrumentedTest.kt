@@ -3946,6 +3946,8 @@ class GestionProDaoInstrumentedTest {
             description = "Costo corregido manualmente",
             costCents = 7_500L,
             priceCents = 10_000L,
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
             leadTimeDays = 7,
             safetyStockDays = 7,
             updatedAt = now()
