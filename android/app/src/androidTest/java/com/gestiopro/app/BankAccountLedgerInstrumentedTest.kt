@@ -1199,6 +1199,99 @@ class BankAccountLedgerInstrumentedTest {
 
 
     @Test
+    fun bankAccountHistoryReconcilesIndependentBalancesTransfersAndReversals() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val start = "2026-12-20T00:00:00"
+            val end = "2026-12-24T00:00:00"
+            val createdAt = "2026-12-20T08:00:00"
+            val dopA = account("Banco A", "Cuenta A", "DOP", createdAt)
+            val dopB = account("Banco B", "Cuenta B", "DOP", createdAt)
+            val usd = account("Banco USD", "Cuenta USD", "USD", createdAt)
+            listOf(dopA, dopB, usd).forEach { dao.createBankAccount(it) }
+
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity("history-opening-a", dopA.id, "2026-12-20", 10_000L, "Apertura A", createdAt)
+            )
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity("history-opening-b", dopB.id, "2026-12-20", 20_000L, "Apertura B", createdAt)
+            )
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity("history-opening-usd", usd.id, "2026-12-20", 5_000L, "Apertura USD", createdAt)
+            )
+
+            val deposit = transfer("CASH_TO_BANK", "2026-12-21T09:00:00", destination = dopA.id)
+                .copy(id = "history-deposit-a", amountCents = 5_000L, createdAt = "2026-12-21T09:00:00")
+            dao.recordBankAccountTransfer(deposit, "DOP")
+            val bankTransfer = transfer("BANK_TO_BANK", "2026-12-22T09:00:00", source = dopA.id, destination = dopB.id)
+                .copy(id = "history-transfer-a-b", amountCents = 2_000L, createdAt = "2026-12-22T09:00:00")
+            dao.recordBankAccountTransfer(bankTransfer, "DOP")
+            val depositReversal = dao.reverseCashBankTransfer(
+                originalTransferId = deposit.id,
+                reversalId = "history-deposit-a-reversal",
+                reversedAt = "2026-12-23T09:00:00",
+                reason = "Prueba de reversión"
+            )
+
+            val expense = BankAccountMovementEntity(
+                id = "history-bank-expense",
+                bankAccountId = dopB.id,
+                movementType = "BANK_EXPENSE",
+                referenceType = "EXPENSE",
+                referenceId = "history-expense-reference",
+                amountCents = -1_000L,
+                occurredAt = "2026-12-22T10:00:00",
+                createdAt = "2026-12-22T10:00:00"
+            )
+            dao.recordBankAccountMovement(expense)
+            dao.recordBankAccountMovement(
+                BankAccountMovementEntity(
+                    id = "history-bank-expense-reversal",
+                    bankAccountId = dopB.id,
+                    movementType = "BANK_EXPENSE_REVERSAL",
+                    referenceType = "EXPENSE_REVERSAL",
+                    referenceId = "history-expense-reference",
+                    amountCents = 1_000L,
+                    occurredAt = "2026-12-23T10:00:00",
+                    createdAt = "2026-12-23T10:00:00",
+                    reversalOfMovementId = expense.id
+                )
+            )
+
+            val legacyTransfer = transfer("CASH_TO_BANK", "2026-12-22T11:00:00")
+                .copy(id = "history-legacy-unassigned", createdAt = "2026-12-22T11:00:00")
+            dao.recordCashBankTransfer(legacyTransfer)
+
+            val history = dao.bankAccountHistoryBetween(start, end)
+            val balancesAtStart = dao.bankAccountBalancesAt(start).associate { it.accountId to it.availableCents }
+            val balancesAtEnd = dao.bankAccountBalancesAt(end).associate { it.accountId to it.availableCents }
+
+            val accountAHistory = history.filter { it.accountId == dopA.id }
+            val accountBHistory = history.filter { it.accountId == dopB.id }
+            assertEquals(listOf(5_000L, -2_000L, -5_000L), accountAHistory.map { it.impactCents })
+            assertEquals(listOf(22_000L, 21_000L, 22_000L), accountBHistory.map { it.balanceAfterCents })
+            assertEquals(8_000L, accountAHistory.last().balanceAfterCents)
+            assertEquals(22_000L, accountBHistory.last().balanceAfterCents)
+            assertEquals(5_000L, balancesAtStart.getValue(usd.id))
+            assertEquals(5_000L, balancesAtEnd.getValue(usd.id))
+            assertEquals(balancesAtEnd.getValue(dopA.id), accountAHistory.last().balanceAfterCents)
+            assertEquals(balancesAtEnd.getValue(dopB.id), accountBHistory.last().balanceAfterCents)
+            assertEquals(deposit.id, accountAHistory.last().reversalOfReferenceId)
+            assertEquals(depositReversal.id, accountAHistory.first().reversedByReferenceId)
+            assertTrue("Los movimientos históricos sin cuenta no deben atribuirse a ninguna cuenta.", history.none {
+                it.referenceId == legacyTransfer.id
+            })
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun bankDashboardTotalsArePerCurrencyAndExcludeUnassignedLegacyOpening() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
