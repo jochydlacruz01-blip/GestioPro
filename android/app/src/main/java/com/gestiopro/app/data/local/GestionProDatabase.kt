@@ -956,6 +956,8 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE purchases ADD COLUMN currencyCode TEXT")
                 db.execSQL("ALTER TABLE expenses ADD COLUMN currencyCode TEXT")
                 db.execSQL("ALTER TABLE service_charges ADD COLUMN currencyCode TEXT")
+                db.execSQL("ALTER TABLE customers ADD COLUMN currencyCode TEXT")
+                db.execSQL("ALTER TABLE suppliers ADD COLUMN currencyCode TEXT")
             }
         }
 

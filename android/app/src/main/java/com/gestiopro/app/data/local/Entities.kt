@@ -16,7 +16,9 @@ data class CustomerEntity(
     val createdAt: String,
     @ColumnInfo(defaultValue = "1") val active: Boolean = true,
     @ColumnInfo(defaultValue = "0") val openingBalanceCents: Long = 0L,
-    val openingBalanceAt: String? = null
+    val openingBalanceAt: String? = null,
+    /** Null means the legacy opening balance currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 @Entity(tableName = "products", indices = [Index(value = ["sku"], unique = true), Index(value = ["supplierId"])])
@@ -122,7 +124,9 @@ data class SupplierEntity(
     val createdAt: String,
     @ColumnInfo(defaultValue = "1") val active: Boolean = true,
     @ColumnInfo(defaultValue = "0") val openingBalanceCents: Long = 0L,
-    val openingBalanceAt: String? = null
+    val openingBalanceAt: String? = null,
+    /** Null means the legacy opening balance currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 @Entity(

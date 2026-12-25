@@ -1186,6 +1186,7 @@ abstract class GestionProDao {
                 )
             }
         }
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, customer.currencyCode, "el abono al saldo inicial del cliente")
         requireOpenPeriod(paidAt)
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
@@ -1267,6 +1268,7 @@ abstract class GestionProDao {
                 )
             }
         }
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, supplier.currencyCode, "el pago del saldo inicial del proveedor")
         requireOpenPeriod(paidAt)
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }

@@ -1207,7 +1207,8 @@ class GestionProDaoInstrumentedTest {
         dao.insertPurchase(PurchaseEntity(
             id = "statement-purchase", supplierId = "statement-supplier",
             subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
-            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment(
             "statement-sale", 3_000L, timestamp, "Abono cliente", paymentMethod = "Efectivo"
@@ -1236,12 +1237,14 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "opening-customer", name = "Cliente con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 6_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
+            openingBalanceCents = 6_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString(),
+            currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "opening-supplier", name = "Proveedor con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 5_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString()
+            openingBalanceCents = 5_000L, openingBalanceAt = LocalDate.now().minusDays(2).toString(),
+            currencyCode = "DOP"
         ))
 
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
@@ -1472,12 +1475,14 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "reversal-customer", name = "Cliente reversión", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = openingDate
+            openingBalanceCents = 10_000L, openingBalanceAt = openingDate,
+            currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "reversal-supplier", name = "Proveedor reversión", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = openingDate
+            openingBalanceCents = 10_000L, openingBalanceAt = openingDate,
+            currencyCode = "DOP"
         ))
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "reversal-cash-opening", businessDate = openingDate,
@@ -7184,7 +7189,8 @@ class GestionProDaoInstrumentedTest {
         val otherSupplier = SupplierEntity(
             id = "idem-opening-supplier-other", name = "Otro proveedor",
             document = null, phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 10_000L, openingBalanceAt = businessDate
+            openingBalanceCents = 10_000L, openingBalanceAt = businessDate,
+            currencyCode = "DOP"
         )
         dao.insertCustomer(customer)
         dao.insertCustomer(otherCustomer)

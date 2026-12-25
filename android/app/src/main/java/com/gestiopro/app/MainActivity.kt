@@ -2111,7 +2111,8 @@ catch (error: Exception) {
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
-                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate,
+                                            currencyCode = businessProfile.currencyCode
                                         ))
                                     }
                                     message = "Cliente guardado."
@@ -2628,7 +2629,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
-                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate,
+                                        currencyCode = businessProfile.currencyCode
                                     ))
                                 }
                                 message = "Proveedor guardado."
