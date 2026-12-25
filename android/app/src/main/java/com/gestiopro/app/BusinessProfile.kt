@@ -167,6 +167,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
     var currencyMenuExpanded by remember { mutableStateOf(false) }
     var currencySearchQuery by remember { mutableStateOf("") }
     val currencyLocale = remember { Locale.getDefault() }
+    val countryNamesByCurrency = remember(currencyLocale) { currencyCountryNamesByCode(currencyLocale) }
     val availableCurrencies = remember {
         Currency.getAvailableCurrencies()
             .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
@@ -270,7 +271,12 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                     }
                     if (currencyMenuExpanded) {
                         val filteredCurrencies = availableCurrencies.filter { currency ->
-                            currencyMatchesSearch(currency, currencySearchQuery, currencyLocale)
+                            currencyMatchesSearch(
+                                currency,
+                                currencySearchQuery,
+                                currencyLocale,
+                                countryNamesByCurrency[currency.currencyCode].orEmpty()
+                            )
                         }
                         Dialog(onDismissRequest = { currencyMenuExpanded = false }) {
                             Surface(
@@ -285,7 +291,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                                 ) {
                                     Text("Seleccionar moneda", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
                                     Text(
-                                        "Busca por nombre, código ISO o símbolo. La lista muestra las monedas compatibles con el registro monetario actual.",
+                                        "Busca por nombre, código ISO, símbolo o país/región. La lista muestra las monedas compatibles con el registro monetario actual.",
                                         color = Color(0xFFB9C9E8),
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -446,11 +452,30 @@ internal fun normalizeCurrencySearch(value: String): String =
         .trim()
 
 
-internal fun currencyMatchesSearch(currency: Currency, query: String, locale: Locale): Boolean {
+internal fun currencyCountryNamesByCode(displayLocale: Locale): Map<String, Set<String>> =
+    Locale.getAvailableLocales()
+        .asSequence()
+        .filter { it.country.isNotBlank() }
+        .mapNotNull { countryLocale ->
+            runCatching { Currency.getInstance(countryLocale)?.currencyCode to countryLocale.country }
+                .getOrNull()
+                ?.takeIf { !it.first.isNullOrBlank() }
+                ?.let { it.first!! to Locale("", it.second).getDisplayCountry(displayLocale) }
+        }
+        .filter { it.second.isNotBlank() }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { (_, names) -> names.toSet() }
+
+internal fun currencyMatchesSearch(
+    currency: Currency,
+    query: String,
+    locale: Locale,
+    countryNames: Collection<String> = emptyList()
+): Boolean {
     val normalizedQuery = normalizeCurrencySearch(query)
     if (normalizedQuery.isBlank()) return true
     val searchable = normalizeCurrencySearch(
-        "${currency.currencyCode} ${currency.getDisplayName(locale)} ${currency.getSymbol(locale)}"
+        "${currency.currencyCode} ${currency.getDisplayName(locale)} ${currency.getSymbol(locale)} ${countryNames.joinToString(" ")}"
     )
     return searchable.contains(normalizedQuery)
 }
