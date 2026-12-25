@@ -174,7 +174,14 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, cu
 
 /** Replaces the neutral ledger marker with the selected business currency for readable details. */
 fun currencyDetails(details: String, currencyCode: String?): String {
-    val symbol = currencyCode?.let { code -> runCatching { java.util.Currency.getInstance(code).getSymbol(java.util.Locale.getDefault()) }.getOrNull() } ?: "Moneda no identificada"
+    val symbol = when (currencyCode?.uppercase()) {
+        "USD" -> "US$"
+        "DOP" -> "RD$"
+        null -> "Moneda no identificada"
+        else -> runCatching {
+            java.util.Currency.getInstance(currencyCode).getSymbol(java.util.Locale.getDefault())
+        }.getOrDefault("Moneda no identificada")
+    }
     return details.replace("¤", symbol)
 }
 
