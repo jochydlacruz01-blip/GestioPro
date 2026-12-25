@@ -350,7 +350,6 @@ private fun GestionProApp(
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
-    var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
     var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
@@ -948,7 +947,6 @@ catch (e: Exception) {
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         // Do not display a bank balance calculated for the previous end date.
-        bankBalanceSnapshot = null
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
@@ -963,7 +961,6 @@ catch (e: Exception) {
             bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
-            bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
@@ -3602,12 +3599,10 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard(
-                                "Banco global legacy (sin conciliar con cuentas) al ${reportEndDate}",
-                                bankBalanceSnapshot?.let { snapshot ->
-                                    if (snapshot.openingConfigured)
-                                        "Apertura global legacy del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo global histórico: ${money(snapshot.availableCents)}\nEste libro no identifica todas las cuentas ni monedas de sus operaciones y no se suma al total por cuenta."
-                                    else "No hay apertura global legacy registrada. El total por cuenta se presenta por moneda y permanece separado de este libro histórico."
-                                } ?: "No disponible"
+                                "Saldo bancario consolidado por moneda al ${reportEndDate}",
+                                aggregateBankBalancesByCurrency(bankAccountBalances).takeIf { it.isNotEmpty() }?.joinToString("\n") { balance ->
+                                    "${balance.currency}: ${money(balance.availableCents)}"
+                                } ?: "No hay cuentas bancarias registradas para este período. Los saldos se calculan desde los libros por cuenta; las monedas nunca se suman entre sí."
                             )
                         }
                         item {
