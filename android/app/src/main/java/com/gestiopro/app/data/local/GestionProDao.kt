@@ -731,7 +731,7 @@ abstract class GestionProDao {
             }
             return code
         }
-        val referencedCurrencies = referencedAccounts.map(::requireIsoCurrency).distinct()
+        val referencedCurrencies = referencedAccounts.map { account -> requireIsoCurrency(account) }.distinct()
         require(referencedCurrencies.size == 1) {
             "No se puede revertir una transferencia entre cuentas de monedas distintas."
         }
