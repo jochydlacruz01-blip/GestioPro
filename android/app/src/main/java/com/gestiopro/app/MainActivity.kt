@@ -3609,15 +3609,14 @@ catch (failure: Exception) {
                             )
                         }
                         item {
-                            BankOpeningBalanceEditor(bankOpeningHistory) { operationId, businessDate, amount, note ->
-                                withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordBankOpeningBalance(
-                                        BankOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
-                                    )
+                            PanelCard(
+                                "Aperturas bancarias históricas sin cuenta",
+                                if (bankOpeningHistory.isEmpty()) {
+                                    "No hay aperturas globales antiguas. Registra el saldo inicial dentro de cada cuenta bancaria para que forme parte de su ledger."
+                                } else {
+                                    "${bankOpeningHistory.size} registro(s) histórico(s) conservados sin cuenta asignada. No se suman al saldo actual ni se reparten entre cuentas. Los saldos nuevos se registran desde cada cuenta."
                                 }
-                                message = "Saldo inicial bancario registrado; el historial conserva las aperturas anteriores."
-                                refresh++
-                            }
+                            )
                         }
                         item {
                             BankAccountsLedgerSettings(
