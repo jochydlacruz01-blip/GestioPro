@@ -2421,7 +2421,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
-                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
+                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId,
+                                            costCurrencyCode = BusinessCurrency.code,
+                                            priceCurrencyCode = BusinessCurrency.code
                                         ), additionalBarcodes)
                                         // Keep a camera capture available until the product transaction
                                         // succeeds; a failed save must remain retryable from this form.
