@@ -88,6 +88,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         val databaseName = "room-v40-to-v43-currency-${java.util.UUID.randomUUID()}.db"
         val legacy = helper.createDatabase(databaseName, 40)
         legacy.execSQL("INSERT INTO customers(id, name, phone, address, createdAt, openingBalanceCents) VALUES('legacy-customer-currency', 'Cliente histórico', '', '', '2026-12-20T09:00:00', 12500)")
+        legacy.execSQL("INSERT INTO products(id, sku, name, costCents, priceCents, stockMilliUnits, active, updatedAt) VALUES('legacy-product-currency', 'LEGACY-CURRENCY', 'Producto histórico', 3250, 6500, 1000, 1, '2026-12-20T09:00:00')")
         // Simulate an interrupted import where one currency column already exists.
         legacy.execSQL("ALTER TABLE customers ADD COLUMN currencyCode TEXT")
         legacy.execSQL("INSERT INTO suppliers(id, name, document, phone, address, createdAt, openingBalanceCents) VALUES('legacy-supplier-currency', 'Proveedor histórico', NULL, '', '', '2026-12-20T09:00:00', 7500)")
@@ -121,6 +122,13 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertEquals(expectedAmount, cursor.getLong(0))
                         assertTrue("Los registros históricos deben permanecer con moneda desconocida.", cursor.isNull(1))
                     }
+                }
+                migrated.query("SELECT costCents, priceCents, costCurrencyCode, priceCurrencyCode FROM products WHERE id = 'legacy-product-currency'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(3250L, cursor.getLong(0))
+                    assertEquals(6500L, cursor.getLong(1))
+                    assertTrue("El costo histórico del producto debe seguir sin moneda verificada.", cursor.isNull(2))
+                    assertTrue("El precio histórico del producto debe seguir sin moneda verificada.", cursor.isNull(3))
                 }
                 migrated.query("PRAGMA integrity_check").use { cursor -> assertTrue(cursor.moveToFirst()); assertEquals("ok", cursor.getString(0)) }
                 migrated.query("PRAGMA foreign_key_check").use { cursor -> assertTrue(!cursor.moveToFirst()) }
