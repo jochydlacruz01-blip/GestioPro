@@ -926,6 +926,15 @@ abstract class GestionProDao {
         require(product.sku.isNotBlank()) { "El código SKU es obligatorio." }
         require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
         require(product.costCents >= 0L && product.priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
+        require((product.costCurrencyCode == null) == (product.priceCurrencyCode == null)) {
+            "El costo y el precio del producto deben tener moneda identificada de forma conjunta."
+        }
+        listOf(product.costCurrencyCode, product.priceCurrencyCode).filterNotNull().forEach { currency ->
+            val normalized = currency.trim().uppercase(java.util.Locale.ROOT)
+            require(runCatching { java.util.Currency.getInstance(normalized).currencyCode == normalized }.getOrDefault(false)) {
+                "La moneda de costo/precio del producto no es un código ISO 4217 válido."
+            }
+        }
         require(product.stockMilliUnits >= 0L) { "La existencia inicial no puede ser negativa." }
         require(product.leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(product.safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
