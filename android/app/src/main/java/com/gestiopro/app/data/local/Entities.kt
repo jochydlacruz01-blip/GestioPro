@@ -35,7 +35,11 @@ data class ProductEntity(
     @ColumnInfo(defaultValue = "7") val leadTimeDays: Int = 7,
     @ColumnInfo(defaultValue = "7") val safetyStockDays: Int = 7,
     @ColumnInfo(defaultValue = "''") val description: String = "",
-    val supplierId: String? = null
+    val supplierId: String? = null,
+    /** Null means the historical product cost currency is unknown; never inferred. */
+    val costCurrencyCode: String? = null,
+    /** Null means the historical product selling-price currency is unknown; never inferred. */
+    val priceCurrencyCode: String? = null
 )
 
 @Entity(
