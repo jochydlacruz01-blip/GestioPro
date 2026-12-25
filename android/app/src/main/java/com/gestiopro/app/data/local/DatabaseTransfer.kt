@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 42
+    private const val SUPPORTED_SCHEMA_VERSION = 43
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -489,6 +489,17 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
             if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
+            if (backupSchemaVersion >= 43) {
+                val requiredProductCurrencyColumns = setOf("costCurrencyCode", "priceCurrencyCode")
+                val productColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(products)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) productColumns += cursor.getString(nameIndex)
+                }
+                check(productColumns.containsAll(requiredProductCurrencyColumns)) {
+                    "La copia v43 no conserva las monedas independientes de costo y precio de productos."
+                }
+            }
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
