@@ -338,14 +338,18 @@ abstract class GestionProDao {
         require(account.accountType in setOf("Ahorro", "Corriente")) {
             "El tipo de cuenta debe ser Ahorro o Corriente."
         }
-        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        val currencyCode = account.currency.trim().uppercase(java.util.Locale.ROOT)
+        require(runCatching {
+            java.util.Currency.getInstance(currencyCode).currencyCode == currencyCode
+        }.getOrDefault(false)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
         insertBankAccount(account.copy(
             bankName = account.bankName.trim(),
             accountName = account.accountName.trim(),
-            accountNumber = account.accountNumber.trim().replace(" ", "")
+            accountNumber = account.accountNumber.trim().replace(" ", ""),
+            currency = currencyCode
         ))
     }
 

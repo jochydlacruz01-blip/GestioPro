@@ -1090,7 +1090,7 @@ class GestionProDaoInstrumentedTest {
         val bankAccountId = createTestBankAccount("bank-idempotency-supplier", timestamp)
         val purchaseId = "payment-idempotency-purchase"
         dao.insertPurchase(PurchaseEntity(
-            id = purchaseId, supplierId = null, subtotalCents = 10_000L, discountCents = 0L,
+            id = purchaseId, supplierId = null, subtotalCents = 10_000L, currencyCode = "DOP", discountCents = 0L,
             totalCents = 10_000L, paidCents = 0L, balanceCents = 10_000L,
             status = "open", createdAt = timestamp
         ))
@@ -1124,7 +1124,7 @@ class GestionProDaoInstrumentedTest {
             phone = "", address = "", createdAt = timestamp
         ))
         dao.insertPurchase(PurchaseEntity(
-            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement",
+            id = "supplier-reversal-purchase", supplierId = "supplier-reversal-statement",, currencyCode = "DOP"
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
             paidCents = 0L, balanceCents = 10_000L, status = "open",
             createdAt = timestamp, dueAt = today.minusDays(2).toString()
@@ -1330,8 +1330,8 @@ class GestionProDaoInstrumentedTest {
         assertEquals(5_000L, supplierRows.single { it.operationType == "Saldo inicial" }.debitCents)
         assertEquals(2_000L, supplierRows.filter { it.operationType == "Abono saldo inicial" }.sumOf { it.creditCents })
         assertEquals(3_000L, supplierRows.sumOf { it.debitCents - it.creditCents })
-        assertEquals(4_000L, dao.openCustomerOpeningBalances().single().balanceCents)
-        assertEquals(3_000L, dao.openSupplierOpeningBalances().single().balanceCents)
+        assertEquals(4_000L, dao.openCustomerOpeningBalances().single { it.id == "opening-customer" }.balanceCents)
+        assertEquals(3_000L, dao.openSupplierOpeningBalances().single { it.id == "opening-supplier" }.balanceCents)
 
         assertTrue(runCatching {
             dao.registerCustomerOpeningBalancePayment(
