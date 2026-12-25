@@ -414,7 +414,9 @@ data class PeriodClosingEntity(
     @ColumnInfo(defaultValue = "0") val refundsTotalCents: Long = 0L,
     val closedAt: String,
     @ColumnInfo(defaultValue = "0") val profitReliable: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val supplierRefundsCents: Long = 0L
+    @ColumnInfo(defaultValue = "0") val supplierRefundsCents: Long = 0L,
+    /** Null is retained for historical closings whose currency was never verified. */
+    @ColumnInfo(defaultValue = "NULL") val currencyCode: String? = null
 )
 
 
