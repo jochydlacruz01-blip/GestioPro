@@ -1136,6 +1136,17 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
         assertTrue("El reintento exacto debe ser idempotente.", dao.reverseSupplierPayment(original.id, timestamp, "Pago duplicado"))
         assertTrue(runCatching { dao.reverseSupplierPayment(original.id, timestamp, "Motivo diferente") }.isFailure)
+        val originalBankMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT"
+        )
+        val reversalBankMovement = dao.bankAccountMovementByReference(
+            "SUPPLIER_PAYMENT_REVERSAL", original.id, "SUPPLIER_PAYMENT_REVERSAL"
+        )
+        assertTrue("El pago bancario original debe conservar su movimiento.", originalBankMovement != null)
+        assertTrue("La reversión del pago al proveedor debe quedar en el ledger.", reversalBankMovement != null)
+        assertEquals(originalBankMovement!!.bankAccountId, reversalBankMovement!!.bankAccountId)
+        assertEquals(-originalBankMovement.amountCents, reversalBankMovement.amountCents)
+        assertEquals(originalBankMovement.id, reversalBankMovement.reversalOfMovementId)
 
         val purchase = dao.findPurchase("supplier-reversal-purchase")!!
         assertEquals(0L, purchase.paidCents)
@@ -5641,6 +5652,17 @@ class GestionProDaoInstrumentedTest {
         assertTrue("El reintento exacto de reversión debe ser idempotente.", dao.reverseSalePayment(
             original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Cobro aplicado por error"
         ))
+        val originalBankMovement = dao.bankAccountMovementByReference(
+            "SALE_PAYMENT", original.id, "SALE_PAYMENT"
+        )
+        val reversalBankMovement = dao.bankAccountMovementByReference(
+            "SALE_PAYMENT_REVERSAL", original.id, "SALE_PAYMENT_REVERSAL"
+        )
+        assertTrue("El cobro bancario original debe conservar su movimiento.", originalBankMovement != null)
+        assertTrue("La reversión del cobro debe quedar en el ledger.", reversalBankMovement != null)
+        assertEquals(originalBankMovement!!.bankAccountId, reversalBankMovement!!.bankAccountId)
+        assertEquals(-originalBankMovement.amountCents, reversalBankMovement.amountCents)
+        assertEquals(originalBankMovement.id, reversalBankMovement.reversalOfMovementId)
         val mismatchedReversal = runCatching {
             dao.reverseSalePayment(original.id, LocalDateTime.parse(timestamp).plusSeconds(1).toString(), "Motivo diferente")
         }
