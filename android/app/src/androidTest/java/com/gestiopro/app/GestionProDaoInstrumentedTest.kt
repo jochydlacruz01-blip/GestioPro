@@ -64,8 +64,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(41, migrations.size)
-        for (version in 1 until 42) {
+        assertEquals(42, migrations.size)
+        for (version in 1 until 43) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
