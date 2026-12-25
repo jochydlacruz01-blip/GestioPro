@@ -157,20 +157,22 @@ class GestionProDaoInstrumentedTest {
         assertTrue(runCatching {
             dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "cash-bank-deposit-test", direction = "CASH_TO_BANK",
-                amountCents = 30_000L, occurredAt = timestamp, note = "Duplicado", createdAt = timestamp
-            ))
+                amountCents = 30_000L, occurredAt = timestamp, note = "Duplicado", createdAt = timestamp,
+                destinationBankAccountId = bankAccountId
+            ), "DOP")
         }.isFailure)
         assertTrue(runCatching {
             dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "invalid-cash-bank-transfer", direction = "CASH_TO_BANK",
-                amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp
-            ))
+                amountCents = 0L, occurredAt = timestamp, note = "", createdAt = timestamp,
+                destinationBankAccountId = bankAccountId
+            ), "DOP")
         }.isFailure)
         assertTrue(runCatching {
             dao.recordBankAccountTransfer(CashBankTransferEntity(
                 id = "invalid-transfer-direction", direction = "OTHER",
                 amountCents = 1_000L, occurredAt = timestamp, note = "", createdAt = timestamp
-            ))
+            ), "DOP")
         }.isFailure)
     }
 
