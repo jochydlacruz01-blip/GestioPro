@@ -66,7 +66,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-1", sku = "POS-001", name = "Producto POS",
                 costCents = 5_000L, priceCents = 11_000L,
-                stockMilliUnits = 10_000L, updatedAt = createdAt
+                stockMilliUnits = 10_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
 
@@ -135,7 +136,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-idem", sku = "POS-IDEM", name = "Producto idempotente",
                 costCents = 2_000L, priceCents = 5_000L,
-                stockMilliUnits = 5_000L, updatedAt = createdAt
+                stockMilliUnits = 5_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
         val sale = SaleEntity(
@@ -179,7 +181,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-conflict", sku = "POS-CONFLICT", name = "Producto conflicto",
                 costCents = 1_000L, priceCents = 3_000L,
-                stockMilliUnits = 4_000L, updatedAt = createdAt
+                stockMilliUnits = 4_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
         val sale = SaleEntity(
@@ -224,7 +227,8 @@ class IntelligentSalesPaymentFlowInstrumentedTest {
             ProductEntity(
                 id = "product-payment-conflict", sku = "POS-PAYMENT", name = "Producto pago",
                 costCents = 1_000L, priceCents = 5_000L,
-                stockMilliUnits = 3_000L, updatedAt = createdAt
+                stockMilliUnits = 3_000L, updatedAt = createdAt,
+                costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
             )
         )
         val sale = SaleEntity(
