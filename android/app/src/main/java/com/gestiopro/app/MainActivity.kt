@@ -353,6 +353,7 @@ private fun GestionProApp(
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
+    var bankAccountHistory by remember { mutableStateOf(emptyList<BankAccountHistoryRow>()) }
     var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
     var transferToReverse by remember { mutableStateOf<CashBankTransferEntity?>(null) }
     var transferReversalReason by rememberSaveable { mutableStateOf("") }
@@ -391,6 +392,7 @@ private fun GestionProApp(
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var bankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var unassignedBankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var cashMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1016,12 +1018,14 @@ catch (error: Exception) {
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         bankMovementPageIndex = 0
+        unassignedBankMovementPageIndex = 0
         cashMovementPageIndex = 0
         val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
         val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
         if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            bankAccountHistory = emptyList()
             return@LaunchedEffect
         }
         try {
@@ -1049,16 +1053,21 @@ catch (error: Exception) {
                     if (page.size < 500) break
                 }
                 val transferRows = dao.cashBankTransferPairsBetween(start + "T00:00:00", end + "T00:00:00")
-                Triple(rows, bankRows, transferRows)
+                val accountHistoryRows = dao.bankAccountHistoryBetween(
+                    start + "T00:00:00", end + "T00:00:00"
+                )
+                Pair(Triple(rows, bankRows, transferRows), accountHistoryRows)
             }
-            cashTransactions = loadedLedgers.first
-            bankTransactions = loadedLedgers.second
-            cashBankTransfers = loadedLedgers.third
+            cashTransactions = loadedLedgers.first.first
+            bankTransactions = loadedLedgers.first.second
+            cashBankTransfers = loadedLedgers.first.third
+            bankAccountHistory = loadedLedgers.second
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudieron cargar los movimientos de efectivo y banco."
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            bankAccountHistory = emptyList()
             cashBankTransfers = emptyList()
         }
     }
@@ -3671,27 +3680,63 @@ catch (failure: Exception) {
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Movimientos bancarios · Transferencias", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("Historial bancario por cuenta", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
                             }
                         }
+                        val unassignedBankTransactions = bankTransactions.filterNot { legacy ->
+                            bankAccountHistory.any { assigned -> assigned.referenceId == legacy.referenceId }
+                        }
                         if (bankHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                            else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                            items(historyPage(bankTransactions, bankMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
-                            PanelCard(
-                                row.operationType + " · " + row.counterparty,
-                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
-                            )
+                            else if (bankAccountHistory.isEmpty()) item {
+                                PanelCard("Sin movimientos asignados a cuentas", "No hay movimientos del libro bancario por cuenta en este período.")
+                            }
+                            items(historyPage(bankAccountHistory, bankMovementPageIndex),
+                                key = { it.accountId + it.operationType + it.referenceId + it.occurredAt }) { row ->
+                                val reversalStatus = buildString {
+                                    row.reversalOfReferenceId?.let { append("\nRevierte: $it") }
+                                    row.reversedByReferenceId?.let { append("\nRevertido por: $it") }
+                                }
+                                PanelCard(
+                                    "${row.bankName} · ${row.accountName} (${row.currency}) · ${row.operationType}",
+                                    "${row.occurredAt.replace('T', ' ')}\n${row.description}\nImpacto en cuenta: ${money(row.impactCents, row.currency)}\nSaldo de ${row.accountName}: ${money(row.balanceAfterCents, row.currency)}$reversalStatus"
+                                )
+                            }
                         }
-                        }
-                        if (bankHistoryExpanded && bankTransactions.isNotEmpty()) item {
+                        if (bankHistoryExpanded && bankAccountHistory.isNotEmpty()) item {
                             HistoryPaginationBar(
                                 pageIndex = bankMovementPageIndex,
-                                total = bankTransactions.size,
+                                total = bankAccountHistory.size,
                                 pageSize = LEDGER_PAGE_SIZE,
                                 onPrevious = { bankMovementPageIndex = (bankMovementPageIndex - 1).coerceAtLeast(0) },
                                 onNext = { bankMovementPageIndex++ }
+                            )
+                        }
+                        if (bankHistoryExpanded) {
+                            item {
+                                Text("Movimientos históricos sin cuenta identificada", color = Gold,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (unassignedBankTransactions.isEmpty()) item {
+                                PanelCard("Sin movimientos históricos pendientes de identificar", "Los movimientos heredados sin cuenta o moneda verificable se conservan separados y nunca se incorporan a los saldos individuales.")
+                            } else {
+                                items(historyPage(unassignedBankTransactions, unassignedBankMovementPageIndex),
+                                    key = { "legacy-" + it.operationType + it.referenceId + it.occurredAt }) { row ->
+                                    PanelCard(
+                                        row.operationType + " · " + row.counterparty,
+                                        "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImporte histórico: ${money(row.impactCents, null)}\nCuenta y moneda no verificadas; no se incluye en saldos por cuenta."
+                                    )
+                                }
+                            }
+                        }
+                        if (bankHistoryExpanded && unassignedBankTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = unassignedBankMovementPageIndex,
+                                total = unassignedBankTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { unassignedBankMovementPageIndex = (unassignedBankMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { unassignedBankMovementPageIndex++ }
                             )
                         }
                         if (bankHistoryExpanded) {
