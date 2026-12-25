@@ -28,6 +28,46 @@ import java.util.UUID
 class BankAccountLedgerInstrumentedTest {
 
     @Test
+    fun bankMovementRetryMustMatchImmutableIdentityAndCreationTimestamp() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.of(2026, 12, 25, 10, 0).toString()
+            val bank = account("Banco de prueba", "Cuenta de prueba", "DOP", now)
+            dao.createBankAccount(bank)
+            val movement = BankAccountMovementEntity(
+                id = "immutable-ledger-retry",
+                bankAccountId = bank.id,
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST_OPERATION",
+                referenceId = "immutable-reference",
+                amountCents = 5_000L,
+                occurredAt = now,
+                createdAt = now
+            )
+
+            dao.recordBankAccountMovement(movement)
+            dao.recordBankAccountMovement(movement)
+
+            assertTrue("Un reintento con otro ID no debe aceptarse como la misma operación.", runCatching {
+                dao.recordBankAccountMovement(movement.copy(id = "different-ledger-id"))
+            }.isFailure)
+            assertTrue("Un reintento con otra fecha de creación no debe aceptarse.", runCatching {
+                dao.recordBankAccountMovement(
+                    movement.copy(createdAt = LocalDateTime.parse(now).plusSeconds(1).toString())
+                )
+            }.isFailure)
+            assertEquals(1, dao.bankAccountMovementCount())
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun transferReversalRequiresEveryReferencedBankAccountToResolve() {
         val now = LocalDateTime.of(2026, 12, 24, 12, 0).toString()
         val account = account("Banco conocido", "Cuenta operativa", "DOP", now)
