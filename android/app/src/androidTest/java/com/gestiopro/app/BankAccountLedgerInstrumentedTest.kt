@@ -1240,8 +1240,10 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(50_000L, accountRows.single { it.accountId == usd.id }.availableCents)
             assertEquals(mapOf("DOP" to 305_000L, "USD" to 50_000L), totals)
 
-            val legacy = dao.bankBalanceAt(now.toLocalDate().plusDays(1).toString())
-            assertEquals(905_000L, legacy.availableCents)
+            assertTrue(
+                "El snapshot escalar debe rechazar cuentas en varias monedas y no sumar la apertura global legacy sin cuenta.",
+                runCatching { dao.bankBalanceAt(now.toLocalDate().plusDays(1).toString()) }.isFailure
+            )
             assertEquals(
                 "El total por moneda no debe incorporar la apertura global legacy sin cuenta.",
                 305_000L,
