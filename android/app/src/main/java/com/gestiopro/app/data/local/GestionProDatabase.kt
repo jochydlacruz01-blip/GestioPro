@@ -952,12 +952,25 @@ abstract class GestionProDatabase : RoomDatabase() {
         /** Adds nullable ISO currency metadata without guessing legacy operation currencies. */
         internal val MIGRATION_41_42 = object : Migration(41, 42) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE sales ADD COLUMN currencyCode TEXT")
-                db.execSQL("ALTER TABLE purchases ADD COLUMN currencyCode TEXT")
-                db.execSQL("ALTER TABLE expenses ADD COLUMN currencyCode TEXT")
-                db.execSQL("ALTER TABLE service_charges ADD COLUMN currencyCode TEXT")
-                db.execSQL("ALTER TABLE customers ADD COLUMN currencyCode TEXT")
-                db.execSQL("ALTER TABLE suppliers ADD COLUMN currencyCode TEXT")
+                // Some encrypted backups may have been interrupted after a subset of
+                // columns was added. Reconcile each column independently and never
+                // rewrite historical amounts or infer a currency.
+                fun addCurrencyColumnIfMissing(table: String) {
+                    val exists = db.query("PRAGMA table_info($table)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == "currencyCode") {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                    if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN currencyCode TEXT")
+                }
+                listOf("sales", "purchases", "expenses", "service_charges", "customers", "suppliers")
+                    .forEach(::addCurrencyColumnIfMissing)
             }
         }
 
