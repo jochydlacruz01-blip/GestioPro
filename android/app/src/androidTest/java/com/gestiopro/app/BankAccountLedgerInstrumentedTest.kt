@@ -52,6 +52,7 @@ class BankAccountLedgerInstrumentedTest {
 
             dao.recordBankAccountMovement(movement)
             dao.recordBankAccountMovement(movement)
+            assertEquals(movement, dao.bankAccountMovementById(movement.id))
 
             assertTrue("Un reintento con otro ID no debe aceptarse como la misma operación.", runCatching {
                 dao.recordBankAccountMovement(movement.copy(id = "different-ledger-id"))
