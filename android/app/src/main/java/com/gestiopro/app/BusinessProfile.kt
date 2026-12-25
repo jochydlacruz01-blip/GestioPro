@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -21,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,6 +35,7 @@ import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.Currency
+import java.text.Normalizer
 import com.gestiopro.app.domain.Money
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -158,6 +165,14 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
     var taxId by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.taxId) }
     var currencyCode by remember(profile.businessName, profile.ownerName, profile.phone, profile.whatsapp, profile.address, profile.email, profile.taxId, profile.currencyCode) { mutableStateOf(profile.currencyCode) }
     var currencyMenuExpanded by remember { mutableStateOf(false) }
+    var currencySearchQuery by remember { mutableStateOf("") }
+    val currencyLocale = remember { Locale.getDefault() }
+    val countryNamesByCurrency = remember(currencyLocale) { currencyCountryNamesByCode(currencyLocale) }
+    val availableCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
+            .sortedBy { normalizeCurrencySearch(it.getDisplayName(currencyLocale)) }
+    }
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
@@ -242,7 +257,7 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                 Text("Se aplicará a precios, ventas, compras, caja, saldos, reportes y recibos.", color = Color(0xFFB9C9E8), style = MaterialTheme.typography.bodySmall)
                 Box {
                     androidx.compose.material3.OutlinedButton(
-                        onClick = { currencyMenuExpanded = true },
+                        onClick = { currencySearchQuery = ""; currencyMenuExpanded = true },
                         enabled = currencyChangeAllowed,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(13.dp),
@@ -254,16 +269,97 @@ fun BusinessProfileEditor(profile: BusinessProfile, currencyChangeAllowed: Boole
                     ) {
                         Text(currencyLabel(currencyCode), maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
-                    androidx.compose.material3.DropdownMenu(expanded = currencyMenuExpanded, onDismissRequest = { currencyMenuExpanded = false }) {
-                        Currency.getAvailableCurrencies()
-                            .filter { Money.isCompatibleWithLegacyCentStorage(it.currencyCode) }
-                            .sortedBy { it.currencyCode }
-                            .forEach { currency ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(currencyLabel(currency.currencyCode), maxLines = 2, softWrap = true) },
-                                    onClick = { currencyCode = currency.currencyCode; currencyMenuExpanded = false }
-                                )
+                    if (currencyMenuExpanded) {
+                        val filteredCurrencies = availableCurrencies.filter { currency ->
+                            currencyMatchesSearch(
+                                currency,
+                                currencySearchQuery,
+                                currencyLocale,
+                                countryNamesByCurrency[currency.currencyCode].orEmpty()
+                            )
+                        }
+                        Dialog(onDismissRequest = { currencyMenuExpanded = false }) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(0.94f).widthIn(max = 520.dp).heightIn(max = 560.dp),
+                                shape = RoundedCornerShape(22.dp),
+                                color = Color(0xFF0A1730),
+                                border = BorderStroke(1.dp, Color(0xFF08DFFF).copy(alpha = 0.75f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text("Seleccionar moneda", color = Color(0xFF08DFFF), style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        "Busca por nombre, código ISO, símbolo o país/región. La lista muestra las monedas compatibles con el registro monetario actual.",
+                                        color = Color(0xFFB9C9E8),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    OutlinedTextField(
+                                        value = currencySearchQuery,
+                                        onValueChange = { currencySearchQuery = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(13.dp),
+                                        colors = profileFieldColors,
+                                        label = { Text("Buscar moneda") },
+                                        placeholder = { Text("Ej. dólar, peso, EUR") }
+                                    )
+                                    if (filteredCurrencies.isEmpty()) {
+                                        Text(
+                                            "No se encontraron monedas con esa búsqueda.",
+                                            color = Color(0xFFB9C9E8),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
+                                        )
+                                    } else {
+                                        LazyColumn(
+                                            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 340.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            items(filteredCurrencies, key = { it.currencyCode }) { currency ->
+                                                TextButton(
+                                                    onClick = {
+                                                        currencyCode = currency.currencyCode
+                                                        currencyMenuExpanded = false
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                            Text(
+                                                                currency.getDisplayName(currencyLocale),
+                                                                color = Color.White,
+                                                                style = MaterialTheme.typography.bodyLarge
+                                                            )
+                                                            Text(
+                                                                "${currency.getSymbol(currencyLocale)}  ·  ${currency.currencyCode}",
+                                                                color = Color(0xFFB9C9E8),
+                                                                style = MaterialTheme.typography.bodySmall
+                                                            )
+                                                        }
+                                                        if (currency.currencyCode == currencyCode) {
+                                                            Text("ACTUAL", color = Color(0xFF08DFFF), style = MaterialTheme.typography.labelSmall)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        TextButton(onClick = { currencyMenuExpanded = false }) {
+                                            Text("Cancelar", color = Color(0xFFB9C9E8))
+                                        }
+                                    }
+                                }
                             }
+                        }
                     }
                 }
                 if (!currencyChangeAllowed) {
@@ -346,6 +442,42 @@ object BusinessCurrency {
         }
         return symbol() + " " + formatter.format(BigDecimal.valueOf(amountCents, 2))
     }
+}
+
+
+internal fun normalizeCurrencySearch(value: String): String =
+    Normalizer.normalize(value, Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase(Locale.ROOT)
+        .trim()
+
+
+internal fun currencyCountryNamesByCode(displayLocale: Locale): Map<String, Set<String>> =
+    Locale.getAvailableLocales()
+        .asSequence()
+        .filter { it.country.isNotBlank() }
+        .mapNotNull { countryLocale ->
+            runCatching { Currency.getInstance(countryLocale)?.currencyCode to countryLocale.country }
+                .getOrNull()
+                ?.takeIf { !it.first.isNullOrBlank() }
+                ?.let { it.first!! to Locale("", it.second).getDisplayCountry(displayLocale) }
+        }
+        .filter { it.second.isNotBlank() }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { (_, names) -> names.toSet() }
+
+internal fun currencyMatchesSearch(
+    currency: Currency,
+    query: String,
+    locale: Locale,
+    countryNames: Collection<String> = emptyList()
+): Boolean {
+    val normalizedQuery = normalizeCurrencySearch(query)
+    if (normalizedQuery.isBlank()) return true
+    val searchable = normalizeCurrencySearch(
+        "${currency.currencyCode} ${currency.getDisplayName(locale)} ${currency.getSymbol(locale)} ${countryNames.joinToString(" ")}"
+    )
+    return searchable.contains(normalizedQuery)
 }
 
 /** Localized ISO 4217 label used by the business-currency selector. */
