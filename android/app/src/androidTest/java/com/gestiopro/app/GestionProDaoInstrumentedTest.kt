@@ -4347,7 +4347,7 @@ class GestionProDaoInstrumentedTest {
             "sale-rounding-line", sale.id, "product-1", "Producto de prueba",
             2_000L, 3L, 6L, 1L, true
         )
-        dao.createSaleWithLines(sale, listOf(line))
+        dao.createSaleWithLines(sale, listOf(saleLine))
         dao.createSaleReturn(
             SaleReturnEntity("sale-rounding-return-1", sale.id, 3L, "credit", "Primera mitad", now()),
             listOf(SaleReturnLineEntity("sale-rounding-line-1", "sale-rounding-return-1", saleLine.id, "product-1", 1_000L, 3L, 1L, "restock"))
@@ -5978,7 +5978,7 @@ class GestionProDaoInstrumentedTest {
             )
             assertTrue(
                 "No se debe calcular margen de una venta USD con costo de producto DOP.",
-                runCatching { dao.createSaleWithLines(sale, listOf(saleLine)) }.isFailure
+                runCatching { dao.createSaleWithLines(sale, listOf(line)) }.isFailure
             )
 
             val purchase = PurchaseEntity(
