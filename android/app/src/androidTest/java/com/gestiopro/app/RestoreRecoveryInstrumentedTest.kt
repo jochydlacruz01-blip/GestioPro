@@ -403,7 +403,8 @@ class RestoreRecoveryInstrumentedTest {
                 com.gestiopro.app.data.local.CustomerEntity(
                     id = "backup-original",
                     name = "Cliente guardado",
-                    createdAt = createdAt
+                    createdAt = createdAt,
+                    currencyCode = "DOP"
                 )
             )
             val bankAccount = com.gestiopro.app.data.local.BankAccountEntity(
@@ -419,6 +420,15 @@ class RestoreRecoveryInstrumentedTest {
             )
             dao.createBankAccount(bankAccount)
 
+            dao.insertSupplier(com.gestiopro.app.data.local.SupplierEntity(
+                id = "backup-supplier",
+                name = "Proveedor de respaldo",
+                document = null,
+                phone = "",
+                address = "",
+                createdAt = createdAt,
+                currencyCode = "DOP"
+            ))
             // Snapshot representative commercial, inventory and expense records,
             // including parent-child links and operation currency metadata.
             dao.createProductWithOpeningStock(com.gestiopro.app.data.local.ProductEntity(
@@ -464,7 +474,7 @@ class RestoreRecoveryInstrumentedTest {
             ))
             dao.insertPurchase(com.gestiopro.app.data.local.PurchaseEntity(
                 id = "backup-purchase",
-                supplierId = null,
+                supplierId = "backup-supplier",
                 subtotalCents = 18_000L,
                 discountCents = 0L,
                 totalCents = 18_000L,
@@ -491,6 +501,20 @@ class RestoreRecoveryInstrumentedTest {
                 note = "Pago incluido en respaldo",
                 externalReference = "backup-purchase-payment-ref",
                 paymentMethod = "Efectivo"
+            ))
+            dao.insertServiceCharge(com.gestiopro.app.data.local.ServiceChargeEntity(
+                id = "backup-service-charge",
+                appointmentId = null,
+                serviceId = null,
+                customerId = null,
+                description = "Servicio incluido en respaldo",
+                performedAt = createdAt,
+                amountCents = 4_500L,
+                costCents = null,
+                status = "open",
+                createdAt = createdAt,
+                updatedAt = createdAt,
+                currencyCode = "DOP"
             ))
             dao.insertExpense(com.gestiopro.app.data.local.ExpenseEntity(
                 id = "backup-expense",
@@ -637,7 +661,9 @@ class RestoreRecoveryInstrumentedTest {
             assertEquals(1, restoredDao.paymentsForSale("backup-sale").size)
             assertEquals(12_000L, restoredDao.paymentsForSale("backup-sale").single().amountCents)
             assertEquals("backup-sale-payment-ref", restoredDao.paymentsForSale("backup-sale").single().externalReference)
+            assertEquals("DOP", restoredDao.allSuppliers().single { it.id == "backup-supplier" }.currencyCode)
             val restoredPurchase = restoredDao.findPurchase("backup-purchase")
+            assertEquals("backup-supplier", restoredPurchase?.supplierId)
             assertEquals(18_000L, restoredPurchase?.totalCents)
             assertEquals("DOP", restoredPurchase?.currencyCode)
             assertEquals(1, restoredDao.purchaseLinesForPurchase("backup-purchase").size)
@@ -645,6 +671,9 @@ class RestoreRecoveryInstrumentedTest {
             assertEquals(1, restoredDao.supplierPaymentsForPurchase("backup-purchase").size)
             assertEquals(5_000L, restoredDao.supplierPaymentsForPurchase("backup-purchase").single().amountCents)
             assertEquals("backup-purchase-payment-ref", restoredDao.supplierPaymentsForPurchase("backup-purchase").single().externalReference)
+            val restoredServiceCharge = restoredDao.serviceChargeById("backup-service-charge")
+            assertEquals(4_500L, restoredServiceCharge?.amountCents)
+            assertEquals("DOP", restoredServiceCharge?.currencyCode)
             val restoredExpense = restoredDao.expenseById("backup-expense")
             assertEquals(2_500L, restoredExpense?.amountCents)
             assertEquals("DOP", restoredExpense?.currencyCode)
