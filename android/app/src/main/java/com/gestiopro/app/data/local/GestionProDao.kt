@@ -1526,8 +1526,15 @@ abstract class GestionProDao {
     @Query("UPDATE suppliers SET active = :active WHERE id = :supplierId")
     abstract suspend fun setSupplierActive(supplierId: String, active: Boolean): Int
 
-    @Query("UPDATE products SET sku = :sku, name = :name, description = :description, costCents = :costCents, priceCents = :priceCents, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
-    abstract suspend fun updateProductRecord(productId: String, sku: String, name: String, description: String, costCents: Long, priceCents: Long, leadTimeDays: Int, safetyStockDays: Int, updatedAt: String): Int
+    @Query("UPDATE products SET sku = :sku, name = :name, description = :description, costCents = :costCents, priceCents = :priceCents, costCurrencyCode = :costCurrencyCode, priceCurrencyCode = :priceCurrencyCode, leadTimeDays = :leadTimeDays, safetyStockDays = :safetyStockDays, updatedAt = :updatedAt WHERE id = :productId")
+    abstract suspend fun updateProductRecord(
+        productId: String, sku: String, name: String, description: String,
+        costCents: Long, priceCents: Long, costCurrencyCode: String, priceCurrencyCode: String,
+        leadTimeDays: Int, safetyStockDays: Int, updatedAt: String
+    ): Int
+
+    @Query("SELECT (SELECT COUNT(*) FROM sale_lines WHERE productId = :productId) + (SELECT COUNT(*) FROM purchase_lines WHERE productId = :productId)")
+    abstract suspend fun productDocumentLineCount(productId: String): Int
 
     @Transaction
     open suspend fun updateProductDetails(
@@ -1537,16 +1544,32 @@ abstract class GestionProDao {
         description: String,
         costCents: Long,
         priceCents: Long,
+        costCurrencyCode: String,
+        priceCurrencyCode: String,
         leadTimeDays: Int,
         safetyStockDays: Int,
         updatedAt: String
     ): Int {
         require(sku.isNotBlank() && name.isNotBlank()) { "El código y el nombre son obligatorios." }
         require(costCents >= 0L && priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
+        listOf(costCurrencyCode, priceCurrencyCode).forEach { currency ->
+            val normalized = currency.trim().uppercase(java.util.Locale.ROOT)
+            require(runCatching { java.util.Currency.getInstance(normalized).currencyCode == normalized }.getOrDefault(false)) {
+                "La moneda de costo/precio del producto no es un código ISO 4217 válido."
+            }
+            require(currency == normalized) { "Los códigos de moneda del producto deben estar normalizados en mayúsculas." }
+        }
         require(leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
         require(safetyStockDays in 0..365) { "Los días de seguridad deben estar entre 0 y 365." }
         val previous = findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
-        if (previous.costCents != costCents) requireOpenPeriod(updatedAt)
+        val hasFinancialHistory = productDocumentLineCount(productId) > 0
+        require(!hasFinancialHistory || previous.costCurrencyCode == null || previous.costCurrencyCode == costCurrencyCode) {
+            "No se puede cambiar la moneda de costo de un producto con ventas o compras históricas."
+        }
+        require(!hasFinancialHistory || previous.priceCurrencyCode == null || previous.priceCurrencyCode == priceCurrencyCode) {
+            "No se puede cambiar la moneda de precio de un producto con ventas o compras históricas."
+        }
+        if (previous.costCents != costCents || previous.costCurrencyCode != costCurrencyCode) requireOpenPeriod(updatedAt)
         val normalizedSku = sku.trim()
         val barcodeOwner = productIdForBarcode(normalizedSku)
         require(barcodeOwner == null || barcodeOwner == productId) {
@@ -1554,7 +1577,8 @@ abstract class GestionProDao {
         }
         val changed = updateProductRecord(
             productId, normalizedSku, name.trim(), description.trim(),
-            costCents, priceCents, leadTimeDays, safetyStockDays, updatedAt
+            costCents, priceCents, costCurrencyCode, priceCurrencyCode,
+            leadTimeDays, safetyStockDays, updatedAt
         )
         check(changed == 1) { "No se pudo actualizar el producto." }
         if (barcodeOwner == null) {
