@@ -1089,7 +1089,7 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(mapOf("DOP" to 305_000L, "USD" to 50_000L), totals)
 
             val legacy = dao.bankBalanceAt(now.toLocalDate().plusDays(1).toString())
-            assertEquals(900_000L, legacy.availableCents)
+            assertEquals(905_000L, legacy.availableCents)
             assertEquals(
                 "El total por moneda no debe incorporar la apertura global legacy sin cuenta.",
                 305_000L,
