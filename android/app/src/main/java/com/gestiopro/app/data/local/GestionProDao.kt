@@ -197,7 +197,9 @@ data class ReceivableAgingRow(
     val paidCents: Long,
     val balanceCents: Long,
     val overdueDays: Int,
-    val sourceType: String = "Factura"
+    val sourceType: String = "Factura",
+    /** Null means the source currency has not been verified; never infer from the business profile. */
+    val currencyCode: String? = null
 )
 
 data class PayableAgingRow(
@@ -210,7 +212,9 @@ data class PayableAgingRow(
     val paidCents: Long,
     val balanceCents: Long,
     val overdueDays: Int,
-    val sourceType: String = "Factura"
+    val sourceType: String = "Factura",
+    /** Null means the source currency has not been verified; never infer from the business profile. */
+    val currencyCode: String? = null
 )
 
 data class DashboardSummary(
@@ -3407,6 +3411,7 @@ LIMIT :limit OFFSET :offset
             SELECT s.id AS saleId, s.customerId AS customerId,
                    COALESCE(c.name, 'Venta directa') AS customerName,
                    s.createdAt AS saleDate, s.dueAt AS dueDate,
+                   s.currencyCode AS currencyCode,
                     (s.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM sales_returns ret
                         WHERE ret.saleId = s.id
                           AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) AS totalCents,
@@ -3448,6 +3453,7 @@ LIMIT :limit OFFSET :offset
             SELECT 'OPENING-' || c.id AS saleId, c.id AS customerId, c.name AS customerName,
                    COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) AS saleDate,
                    COALESCE(c.openingBalanceAt, substr(c.createdAt, 1, 10)) AS dueDate,
+                   c.currencyCode AS currencyCode,
                    c.openingBalanceCents AS totalCents,
                    COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
                        WHERE pay.customerId = c.id
@@ -3484,6 +3490,7 @@ LIMIT :limit OFFSET :offset
             SELECT p.id AS purchaseId, p.supplierId AS supplierId,
                    COALESCE(s.name, 'Proveedor no asignado') AS supplierName,
                    p.createdAt AS purchaseDate, p.dueAt AS dueDate,
+                   p.currencyCode AS currencyCode,
                    (p.totalCents + COALESCE((SELECT SUM(ret.amountCents) FROM purchase_returns ret
                        WHERE ret.purchaseId = p.id
                          AND ret.createdAt >= date(:today, '+1 day') || 'T00:00:00'), 0)) AS totalCents,
@@ -3523,6 +3530,7 @@ LIMIT :limit OFFSET :offset
             SELECT 'OPENING-' || s.id AS purchaseId, s.id AS supplierId, s.name AS supplierName,
                    COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) AS purchaseDate,
                    COALESCE(s.openingBalanceAt, substr(s.createdAt, 1, 10)) AS dueDate,
+                   s.currencyCode AS currencyCode,
                    s.openingBalanceCents AS totalCents,
                    COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
                        WHERE pay.supplierId = s.id
