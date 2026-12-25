@@ -66,7 +66,7 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/42.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/43.json"
           test -s "$schema"
           grep -q '"bank_accounts"' "$schema"
           grep -q '"bank_account_opening_balances"' "$schema"
@@ -77,7 +77,9 @@ jobs:
           grep -q '"accountType"' "$schema"
           grep -q '"reversalOfTransferId"' "$schema"
           grep -q '"currencyCode"' "$schema"
-          echo "Room schema v42 exported with operation currency metadata: $schema"
+          grep -q '"costCurrencyCode"' "$schema"
+          grep -q '"priceCurrencyCode"' "$schema"
+          echo "Room schema v43 exported with operation and product currency metadata: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
