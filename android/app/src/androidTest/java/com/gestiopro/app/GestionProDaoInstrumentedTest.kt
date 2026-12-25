@@ -5905,7 +5905,9 @@ class GestionProDaoInstrumentedTest {
         try {
             var persistent = GestionProDatabase.getInstance(context)
             val persistentDao = persistent.gestionProDao()
-            persistentDao.createProductWithOpeningStock(product(stock = 1_000L))
+            persistentDao.createProductWithOpeningStock(
+                product(stock = 1_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "USD")
+            )
             persistentDao.createProductWithOpeningStock(
                 product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución")
             )
@@ -5947,8 +5949,14 @@ class GestionProDaoInstrumentedTest {
             )
             GestionProDatabase.closeInstance()
             val restored = GestionProDatabase.getInstance(context)
-            assertEquals(1_000L, restored.gestionProDao().findProduct("product-1")!!.stockMilliUnits)
-            assertEquals(500L, restored.gestionProDao().findProduct("product-2")!!.stockMilliUnits)
+            val restoredFirstProduct = restored.gestionProDao().findProduct("product-1")!!
+            assertEquals(1_000L, restoredFirstProduct.stockMilliUnits)
+            assertEquals("DOP", restoredFirstProduct.costCurrencyCode)
+            assertEquals("USD", restoredFirstProduct.priceCurrencyCode)
+            val restoredLegacyProduct = restored.gestionProDao().findProduct("product-2")!!
+            assertEquals(500L, restoredLegacyProduct.stockMilliUnits)
+            assertEquals(null, restoredLegacyProduct.costCurrencyCode)
+            assertEquals(null, restoredLegacyProduct.priceCurrencyCode)
             assertEquals(1, restored.gestionProDao().purchaseReturnCount("backup-purchase"))
             assertEquals(1_000L, restored.gestionProDao().purchaseById("backup-purchase")!!.totalCents)
         } finally {
