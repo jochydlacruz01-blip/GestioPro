@@ -23,13 +23,13 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
 
     @Test
     fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(43)
+        assertUnsupportedSchemaRejected(44)
     }
 
     @Test
-    fun acceptsCompleteCurrentVersionFortyTwoDatabase() {
+    fun acceptsCompleteCurrentVersionFortyThreeDatabase() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "backup-schema-v42-${java.util.UUID.randomUUID()}.db"
+        val name = "backup-schema-v43-${java.util.UUID.randomUUID()}.db"
         val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
             .build()
@@ -37,11 +37,18 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
         try {
             database.openHelper.writableDatabase
             database.close()
-            assertTrue("La base v42 de Room debe existir.", file.isFile)
+            assertTrue("La base v43 de Room debe existir.", file.isFile)
             DatabaseTransfer.validate(file)
             val check = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             try {
-                assertEquals(42, check.version)
+                assertEquals(43, check.version)
+                check.rawQuery("PRAGMA table_info(products)", null).use { cursor ->
+                    val names = mutableSetOf<String>()
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) names += cursor.getString(nameIndex)
+                    assertTrue(names.contains("costCurrencyCode"))
+                    assertTrue(names.contains("priceCurrencyCode"))
+                }
                 check.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("ok", cursor.getString(0))
