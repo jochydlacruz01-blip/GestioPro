@@ -497,7 +497,7 @@ object DatabaseTransfer {
                     while (cursor.moveToNext()) if (nameIndex >= 0) productColumns += cursor.getString(nameIndex)
                 }
                 check(productColumns.containsAll(requiredProductCurrencyColumns)) {
-                    "La copia v43 no conserva las monedas independientes de costo y precio de productos."
+                    "La copia no conserva las monedas independientes de costo y precio de productos."
                 }
             }
             if (backupSchemaVersion >= 44) {
