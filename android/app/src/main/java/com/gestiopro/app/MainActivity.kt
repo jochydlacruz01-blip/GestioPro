@@ -803,7 +803,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(receivablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
+                            it.write(receivablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
                         freshRows
                     }
@@ -834,7 +834,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().payablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(payablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
+                            it.write(payablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
                         freshRows
                     }
@@ -4070,22 +4070,27 @@ catch (error: Exception) {
                             Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
-                            val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
-                            val overdue = receivablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            val receivableCurrencySummary = receivablesAgingRows.groupBy { it.currencyCode ?: "UNKNOWN" }.values.joinToString("\n") { currencyRows ->
+                                val code = currencyRows.first().currencyCode
+                                val pending = currencyRows.sumOf { it.balanceCents }
+                                val overdue = currencyRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                                "${code ?: "Moneda no identificada"}: ${money(pending, code)} · vencido ${money(overdue, code)}"
+                            }
                             PanelCard(
-                                "Resumen de cuentas por cobrar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido o con antigüedad: ${money(overdue)}\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
+                                "Resumen de cuentas por cobrar por moneda",
+                                "$receivableCurrencySummary\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && receivablesAgingRows.isEmpty()) item {
                             PanelCard("Cartera al día", "No hay registros con saldo pendiente.")
                         }
-                        receivablesAgingRows.groupBy { it.customerId ?: "direct:${it.saleId}" }.values.forEach { customerRows ->
+                        receivablesAgingRows.groupBy { (it.customerId ?: "direct:${it.saleId}") + "|" + (it.currencyCode ?: "UNKNOWN") }.values.forEach { customerRows ->
                             val customerName = customerRows.first().customerName
+                            val customerCurrency = customerRows.first().currencyCode
                             item {
                                 PanelCard(
-                                    customerName,
-                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents })} · Registros: ${customerRows.size}"
+                                    customerName + " · " + (customerCurrency ?: "Moneda no identificada"),
+                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents }, customerCurrency)} · Registros: ${customerRows.size}"
                                 )
                             }
                             items(customerRows, key = { it.saleId }) { row ->
@@ -4102,8 +4107,8 @@ catch (error: Exception) {
                                     (if (isOpeningDebt) "Saldo inicial" else "Factura ${row.saleId.take(10)}") + " · $agingStatus",
                                     (if (isOpeningDebt) "Fecha del saldo inicial: " else "Venta: ") + row.saleDate.take(10) +
                                         (if (isOpeningDebt) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        "\nTotal: ${money(row.totalCents, row.currencyCode)} · Abonado: ${money(row.paidCents, row.currencyCode)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents, row.currencyCode)}"
                                 )
                             }
                         }
@@ -4113,21 +4118,26 @@ catch (error: Exception) {
                             Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
-                            val outstanding = payablesAgingRows.sumOf { it.balanceCents }
-                            val overdue = payablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            val payableCurrencySummary = payablesAgingRows.groupBy { it.currencyCode ?: "UNKNOWN" }.values.joinToString("\n") { currencyRows ->
+                                val code = currencyRows.first().currencyCode
+                                val pending = currencyRows.sumOf { it.balanceCents }
+                                val overdue = currencyRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                                "${code ?: "Moneda no identificada"}: ${money(pending, code)} · vencido ${money(overdue, code)}"
+                            }
                             PanelCard(
-                                "Resumen de cuentas por pagar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
+                                "Resumen de cuentas por pagar por moneda",
+                                "$payableCurrencySummary\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && payablesAgingRows.isEmpty()) item {
                             PanelCard("Cuentas por pagar al día", "No hay registros con saldo pendiente.")
                         }
-                        payablesAgingRows.groupBy { it.supplierId ?: "unassigned:${it.purchaseId}" }.values.forEach { supplierRows ->
+                        payablesAgingRows.groupBy { (it.supplierId ?: "unassigned:${it.purchaseId}") + "|" + (it.currencyCode ?: "UNKNOWN") }.values.forEach { supplierRows ->
+                            val supplierCurrency = supplierRows.first().currencyCode
                             item {
                                 PanelCard(
-                                    supplierRows.first().supplierName,
-                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents })} · Registros: ${supplierRows.size}"
+                                    supplierRows.first().supplierName + " · " + (supplierCurrency ?: "Moneda no identificada"),
+                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents }, supplierCurrency)} · Registros: ${supplierRows.size}"
                                 )
                             }
                             items(supplierRows, key = { it.purchaseId }) { row ->
@@ -4144,8 +4154,8 @@ catch (error: Exception) {
                                     (if (opening) "Saldo inicial" else "Compra ${row.purchaseId.take(10)}") + " · " + status,
                                     (if (opening) "Fecha del saldo inicial: " else "Compra: ") + row.purchaseDate.take(10) +
                                         (if (opening) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        "\nTotal: ${money(row.totalCents, row.currencyCode)} · Abonado: ${money(row.paidCents, row.currencyCode)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents, row.currencyCode)}"
                                 )
                             }
                         }
@@ -10331,6 +10341,17 @@ private fun milli(value: String): Long {
 }
 
 private fun money(value: Long): String = BusinessCurrency.format(value)
+
+/** Formats legacy two-decimal ledger values only with their verified source currency. */
+private fun money(value: Long, currencyCode: String?): String {
+    val number = java.text.NumberFormat.getNumberInstance(java.util.Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(BigDecimal.valueOf(value, 2))
+    val currency = currencyCode?.let { runCatching { java.util.Currency.getInstance(it) }.getOrNull() }
+    return if (currency == null) "Moneda no identificada · $number"
+    else "${currency.getSymbol(java.util.Locale.getDefault())} $number ($currencyCode)"
+}
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
