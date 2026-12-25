@@ -159,7 +159,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
 
         try {
             val migrated = helper.runMigrationsAndValidate(
-                databaseName, 42, true, *GestionProDatabase.registeredMigrations()
+                databaseName, 43, true, *GestionProDatabase.registeredMigrations()
             )
             try {
                 val reversalColumnExists = migrated.query(
@@ -245,7 +245,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
 
         try {
             val migrated = helper.runMigrationsAndValidate(
-                databaseName, 42, true, *GestionProDatabase.registeredMigrations()
+                databaseName, 43, true, *GestionProDatabase.registeredMigrations()
             )
             try {
                 migrated.query("""
@@ -480,7 +480,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v43.", 42, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v43.", 43, cursor.getInt(0))
             }
             database.query("""
                 SELECT costCents, priceCents, costCurrencyCode, priceCurrencyCode
