@@ -547,9 +547,10 @@ class RestoreRecoveryInstrumentedTest {
                 createdAt = createdAt,
                 currencyCode = "DOP"
             ))
+            val backupClosingMonth = java.time.LocalDate.now().minusMonths(1).toString().take(7)
             dao.insertPeriodClosing(com.gestiopro.app.data.local.PeriodClosingEntity(
                 id = "backup-period-closing",
-                month = createdAt.take(7),
+                month = backupClosingMonth,
                 salesTotalCents = 32_000L,
                 collectionsCents = 12_000L,
                 receivablesCents = 20_000L,
@@ -713,7 +714,7 @@ class RestoreRecoveryInstrumentedTest {
             assertEquals(2_500L, restoredProduction.totalCostCents)
             assertEquals(1, restoredDao.productionConsumptionsForBatch("backup-production-batch").size)
             assertEquals(1_000L, restoredDao.productionConsumptionsForBatch("backup-production-batch").single().totalCostCents)
-            val restoredClosing = restoredDao.periodClosingForMonth(createdAt.take(7))
+            val restoredClosing = restoredDao.periodClosingForMonth(backupClosingMonth)
             assertEquals("backup-period-closing", restoredClosing?.id)
             assertEquals(32_000L, restoredClosing?.salesTotalCents)
             assertEquals(2_500L, restoredClosing?.expensesTotalCents)
