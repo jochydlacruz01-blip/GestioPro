@@ -1800,6 +1800,8 @@ class GestionProDaoInstrumentedTest {
             description = original.description,
             costCents = original.costCents,
             priceCents = 2_500L,
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
             leadTimeDays = original.leadTimeDays,
             safetyStockDays = original.safetyStockDays,
             updatedAt = timestamp
@@ -6979,6 +6981,8 @@ class GestionProDaoInstrumentedTest {
                 description = finished.description,
                 costCents = finished.costCents,
                 priceCents = 2_000L,
+                costCurrencyCode = "DOP",
+                priceCurrencyCode = "DOP",
                 leadTimeDays = finished.leadTimeDays,
                 safetyStockDays = finished.safetyStockDays,
                 updatedAt = now()
