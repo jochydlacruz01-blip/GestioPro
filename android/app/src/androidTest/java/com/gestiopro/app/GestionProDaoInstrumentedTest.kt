@@ -64,8 +64,8 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(40, migrations.size)
-        for (version in 1 until 41) {
+        assertEquals(41, migrations.size)
+        for (version in 1 until 42) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
@@ -8879,7 +8879,8 @@ class GestionProDaoInstrumentedTest {
             serviceId = "service-ledger-catalog", customerId = "service-ledger-customer",
             description = "Mantenimiento realizado", performedAt = timestamp,
             amountCents = 10_000L, costCents = null, status = "open",
-            createdAt = timestamp, updatedAt = timestamp
+            createdAt = timestamp, updatedAt = timestamp,
+            currencyCode = "DOP"
         )
 
         assertTrue("Una cita confirmada no puede generar ingreso.", runCatching {
