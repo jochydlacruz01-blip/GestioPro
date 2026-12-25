@@ -4184,9 +4184,9 @@ catch (error: Exception) {
                             if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
                             items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
-                                closing.month,
-                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras netas: ${money(closing.purchasesTotalCents)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
+                                closing.month + " · " + (closing.currencyCode ?: "Moneda no identificada"),
+                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents, closing.currencyCode)} · Cobros: ${money(closing.collectionsCents, closing.currencyCode)} · Compras netas: ${money(closing.purchasesTotalCents, closing.currencyCode)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents, closing.currencyCode)} · Gastos: ${money(closing.expensesTotalCents, closing.currencyCode)} · Reembolsos: ${money(closing.refundsTotalCents, closing.currencyCode)} · Flujo neto: ${money(closing.netCashFlowCents, closing.currencyCode)} · Resultado bruto: " +
+                                    if (closing.profitReliable) money(closing.grossProfitCents, closing.currencyCode) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents), closing.currencyCode) else "No disponible por costos históricos no verificados."
                             )
                         }
                         }
