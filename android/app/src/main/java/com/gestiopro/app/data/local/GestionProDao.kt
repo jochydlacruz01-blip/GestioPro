@@ -1833,7 +1833,11 @@ abstract class GestionProDao {
             }
             return
         }
-        requireValidOperationCurrency(normalized.currencyCode, "el gasto")
+        if (bankAccountId != null) requireBankCurrencyMatch(
+            bankAccountById(bankAccountId) ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe."),
+            normalized.currencyCode,
+            "el gasto"
+        )
         requireOpenPeriod(expense.occurredAt)
         if (normalized.paymentMethod == "Transferencia") {
             require(!bankAccountId.isNullOrBlank()) {
@@ -4465,7 +4469,6 @@ LIMIT :limit OFFSET :offset
             require(initialPaymentCents >= 0L && initialPaymentCents <= sale.totalCents) {
                 "El pago inicial debe estar entre cero y el total de la venta."
             }
-            requireValidOperationCurrency(sale.currencyCode, "la venta")
             requireCreditDueDate(sale.dueAt, sale.createdAt, sale.totalCents - initialPaymentCents, "venta")
             require(sale.customerId != null || initialPaymentCents == sale.totalCents) {
                 "Las ventas a clientes ocasionales deben pagarse completas al contado. Registra al cliente para venderle a crédito."
@@ -4512,7 +4515,6 @@ LIMIT :limit OFFSET :offset
         serviceLines: List<SaleServiceLineEntity> = emptyList(),
         bankAccountId: String? = null
     ): Boolean {
-        requireValidOperationCurrency(sale.currencyCode, "la venta")
         require(idempotencyKey.isNotBlank()) { "La clave de idempotencia es obligatoria." }
         require(sale.id == idempotencyKey) {
             "La clave de idempotencia debe coincidir con el identificador único de la venta."
@@ -4595,7 +4597,6 @@ LIMIT :limit OFFSET :offset
     ) {
         var stage = "VALIDATE_INPUT"
         try {
-            requireValidOperationCurrency(purchase.currencyCode, "la compra")
             require(purchase.totalCents > 0L) { "El total de la compra debe ser mayor que cero." }
             require(initialPaymentCents >= 0L && initialPaymentCents <= purchase.totalCents) {
                 "El abono inicial debe estar entre cero y el total de la compra."
