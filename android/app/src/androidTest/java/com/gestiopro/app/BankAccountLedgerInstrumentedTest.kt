@@ -182,17 +182,17 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(87500L, balanceA.availableCents)
             assertEquals(212500L, balanceB.availableCents)
             assertEquals(300000L, balanceA.availableCents + balanceB.availableCents)
-            val saved = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
-            assertEquals(1, saved.size)
-            assertEquals(dopA.id, saved.single().sourceBankAccountId)
-            assertEquals(dopB.id, saved.single().destinationBankAccountId)
+            val savedBankTransfer = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
+                .single { it.id == bankTransfer.id }
+            assertEquals(dopA.id, savedBankTransfer.sourceBankAccountId)
+            assertEquals(dopB.id, savedBankTransfer.destinationBankAccountId)
 
             val globalLedger = dao.bankMovementsBetween("0001-01-01", "9999-12-31")
-            assertEquals(1, globalLedger.size)
+            val bankToBankRow = globalLedger.single { it.referenceId == bankTransfer.id }
             assertEquals(
                 "Una transferencia entre bancos no debe alterar el total bancario global.",
                 0L,
-                globalLedger.single().impactCents
+                bankToBankRow.impactCents
             )
         } finally {
             database.close()

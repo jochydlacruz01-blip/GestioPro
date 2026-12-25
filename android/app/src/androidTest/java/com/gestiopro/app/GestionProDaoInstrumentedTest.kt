@@ -1232,6 +1232,25 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun unknownCurrencyOpeningBalanceCannotBePaidFromAnArbitraryBankAccount() = runBlocking {
+        val timestamp = now()
+        val bankAccountId = createTestBankAccount("bank-opening-unknown-currency", timestamp)
+        dao.insertCustomer(CustomerEntity(
+            id = "opening-customer-unknown-currency", name = "Cliente histórico sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 1_000L,
+            openingBalanceAt = LocalDate.now().minusDays(2).toString()
+        ))
+        assertTrue("Un saldo inicial de moneda desconocida no debe asociarse a una cuenta arbitraria.", runCatching {
+            dao.registerCustomerOpeningBalancePayment(
+                "opening-customer-unknown-currency", 500L, timestamp, "Moneda no confirmada",
+                externalReference = "opening-customer-unknown-currency-ref",
+                paymentMethod = "Transferencia", bankAccountId = bankAccountId
+            )
+        }.isFailure)
+    }
+
+    @Test
     fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-opening-balances", timestamp)
@@ -1254,12 +1273,6 @@ class GestionProDaoInstrumentedTest {
             currency = "USD"
         )
         dao.createBankAccount(usdAccount)
-        dao.insertCustomer(CustomerEntity(
-            id = "opening-customer-unknown-currency", name = "Cliente histórico sin moneda",
-            document = null, phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 1_000L,
-            openingBalanceAt = LocalDate.now().minusDays(2).toString()
-        ))
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "opening-cash-test", businessDate = LocalDate.now().minusDays(1).toString(),
             amountCents = 10_000L, note = "Apertura de prueba", createdAt = timestamp
@@ -1269,13 +1282,6 @@ class GestionProDaoInstrumentedTest {
                 "opening-customer", 500L, timestamp, "Moneda distinta",
                 externalReference = "opening-customer-wrong-currency",
                 paymentMethod = "Transferencia", bankAccountId = usdAccount.id
-            )
-        }.isFailure)
-        assertTrue("Un saldo inicial de moneda desconocida no debe asociarse a una cuenta arbitraria.", runCatching {
-            dao.registerCustomerOpeningBalancePayment(
-                "opening-customer-unknown-currency", 500L, timestamp, "Moneda no confirmada",
-                externalReference = "opening-customer-unknown-currency-ref",
-                paymentMethod = "Transferencia", bankAccountId = bankAccountId
             )
         }.isFailure)
         assertTrue(dao.registerCustomerOpeningBalancePayment(
