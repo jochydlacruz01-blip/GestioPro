@@ -61,7 +61,7 @@ class BankAccountLedgerInstrumentedTest {
                     movement.copy(createdAt = LocalDateTime.parse(now).plusSeconds(1).toString())
                 )
             }.isFailure)
-            assertEquals(1, dao.bankAccountMovementCount())
+            assertEquals(1, dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59").size)
         } finally {
             database.close()
         }
