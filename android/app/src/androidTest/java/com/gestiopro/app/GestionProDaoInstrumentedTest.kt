@@ -6158,7 +6158,7 @@ class GestionProDaoInstrumentedTest {
                 product(stock = 1_000L).copy(costCurrencyCode = "DOP", priceCurrencyCode = "USD")
             )
             persistentDao.createProductWithOpeningStock(
-                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución")
+                product(stock = 0L).copy(id = "product-2", sku = "SKU-2", name = "Producto con devolución", costCurrencyCode = null, priceCurrencyCode = null)
             )
             persistentDao.insertPeriodClosing(PeriodClosingEntity(
                 id = "backup-closing-usd", month = "2026-10",
