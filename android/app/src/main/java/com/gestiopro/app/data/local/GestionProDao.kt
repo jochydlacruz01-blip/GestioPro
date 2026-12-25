@@ -56,7 +56,7 @@ class SaleSaveException(
 data class MonthlyAmount(val month: String, val totalCents: Long, val currencyCode: String? = null)
 data class ProductDemand(val productId: String, val soldMilliUnits: Long)
 data class PeriodProfit(val grossProfitCents: Long, val profitReliable: Boolean)
-data class PeriodCurrencyStatus(val knownCurrencyCount: Int, val unknownEntries: Int)
+data class PeriodCurrencyStatus(val knownCurrencyCount: Int, val unknownEntries: Int, val currencyCode: String? = null)
 data class PeriodReport(
     val salesCents: Long,
     val collectionsCents: Long,
@@ -1782,7 +1782,8 @@ abstract class GestionProDao {
             WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
         )
         SELECT COUNT(DISTINCT NULLIF(TRIM(currencyCode), '')) AS knownCurrencyCount,
-               COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries
+               COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries,
+               MIN(NULLIF(TRIM(currencyCode), '')) AS currencyCode
         FROM currency_entries
     """)
     abstract suspend fun periodCurrencyStatus(
@@ -1834,7 +1835,8 @@ abstract class GestionProDao {
             ),
             closedAt = closedAt,
             profitReliable = profit.profitReliable,
-            supplierRefundsCents = totals.supplierRefundsCents
+            supplierRefundsCents = totals.supplierRefundsCents,
+            currencyCode = currencyStatus.currencyCode
         )
         insertPeriodClosing(closing)
         return closing
