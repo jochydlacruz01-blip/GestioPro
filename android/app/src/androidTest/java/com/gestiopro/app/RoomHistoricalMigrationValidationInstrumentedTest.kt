@@ -38,7 +38,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    42,
+                    43,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
@@ -298,7 +298,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                42,
+                43,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )
