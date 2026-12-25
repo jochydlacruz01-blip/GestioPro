@@ -203,13 +203,15 @@ class ReportExportTest {
                     saleId = "sale-usd", customerId = "c-usd", customerName = "Cliente",
                     saleDate = "2026-12-01", dueDate = "2026-12-10",
                     totalCents = 12_345L, paidCents = 2_345L, balanceCents = 10_000L,
-                    overdueDays = 2
+                    overdueDays = 2,
+                    currencyCode = "USD"
                 )
             ),
             "2026-12-12",
             "USD"
         )
-        assertTrue(aging.contains("Total (USD),Abonado (USD),Saldo pendiente (USD)"))
+        assertTrue(aging.contains("Moneda (ISO 4217; UNKNOWN = no verificada)"))
+        assertTrue(aging.contains("\"USD\""))
         assertTrue(aging.contains("\"123.45\",\"23.45\",\"100.00\""))
 
         val transactions = reportTransactionsCsv(
@@ -271,13 +273,15 @@ class ReportExportTest {
                     totalCents = 12_345L,
                     paidCents = 2_345L,
                     balanceCents = 10_000L,
-                    overdueDays = 2
+                    overdueDays = 2,
+                    currencyCode = "USD"
                 )
             ),
             calculatedAt = "2026-12-12",
             currencyCode = "USD"
         )
-        assertTrue(csv.contains("Total (USD),Abonado neto (USD),Saldo pendiente (USD)"))
+        assertTrue(csv.contains("Moneda (ISO 4217; UNKNOWN = no verificada)"))
+        assertTrue(csv.contains("\"USD\""))
         assertTrue(csv.contains("\"'=Proveedor\""))
         assertTrue(csv.contains("\"123.45\",\"23.45\",\"100.00\",\"2\",\"Vencido\""))
     }
@@ -305,6 +309,7 @@ class ReportExportTest {
             )
         ), "2026-12-08")
         assertTrue(csv.contains("\"Cliente A\""))
+        assertTrue(csv.contains("\"UNKNOWN\"")) // Historical currency remains explicitly unverified.
         assertTrue(csv.contains("\"75.00\",\"8\",\"En mora\""))
         assertTrue(csv.contains("\"50.00\",\"0\",\"Sin fecha de vencimiento\""))
         assertTrue(csv.contains("\"Saldo inicial\""))
