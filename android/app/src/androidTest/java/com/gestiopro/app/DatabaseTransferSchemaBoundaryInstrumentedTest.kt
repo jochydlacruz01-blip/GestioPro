@@ -23,13 +23,13 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
 
     @Test
     fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(44)
+        assertUnsupportedSchemaRejected(45)
     }
 
     @Test
-    fun acceptsCompleteCurrentVersionFortyThreeDatabase() {
+    fun acceptsCompleteCurrentVersionFortyFourDatabase() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "backup-schema-v43-${java.util.UUID.randomUUID()}.db"
+        val name = "backup-schema-v44-${java.util.UUID.randomUUID()}.db"
         val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
             .build()
@@ -37,11 +37,11 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
         try {
             database.openHelper.writableDatabase
             database.close()
-            assertTrue("La base v43 de Room debe existir.", file.isFile)
+            assertTrue("La base v44 de Room debe existir.", file.isFile)
             DatabaseTransfer.validate(file)
             val check = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             try {
-                assertEquals(43, check.version)
+                assertEquals(44, check.version)
                 check.rawQuery("PRAGMA table_info(products)", null).use { cursor ->
                     val names = mutableSetOf<String>()
                     val nameIndex = cursor.getColumnIndex("name")
@@ -80,7 +80,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
             assertTrue("El esquema v$version debe rechazarse explícitamente.", failure != null)
             assertTrue(
                 "El error debe identificar el intervalo admitido.",
-                failure!!.message.orEmpty().contains("24 a 43")
+                failure!!.message.orEmpty().contains("24 a 44")
             )
 
             val unchanged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
