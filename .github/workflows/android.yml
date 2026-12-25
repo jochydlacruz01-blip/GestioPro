@@ -66,7 +66,7 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/43.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/44.json"
           test -s "$schema"
           grep -q '"bank_accounts"' "$schema"
           grep -q '"bank_account_opening_balances"' "$schema"
@@ -79,7 +79,9 @@ jobs:
           grep -q '"currencyCode"' "$schema"
           grep -q '"costCurrencyCode"' "$schema"
           grep -q '"priceCurrencyCode"' "$schema"
-          echo "Room schema v43 exported with operation and product currency metadata: $schema"
+          grep -q '"currencyCode"' "$schema"
+          grep -q '"period_closings"' "$schema"
+          echo "Room schema v44 exported with operation and product currency metadata: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -428,7 +430,7 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/43.json"
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/44.json"
           test -s "$schema"
           git add android/app/schemas/
           if git diff --cached --quiet; then
