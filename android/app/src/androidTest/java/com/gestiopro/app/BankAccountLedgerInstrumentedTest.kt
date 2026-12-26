@@ -1556,7 +1556,7 @@ class BankAccountLedgerInstrumentedTest {
             assertEquals(deposit.id, accountAHistory.last().reversalOfReferenceId)
             assertEquals(depositReversal.id, accountAHistory.single { it.referenceId == deposit.id }.reversedByReferenceId)
             assertEquals("history-bank-expense", accountBHistory.last().reversalOfReferenceId)
-            assertEquals("history-bank-expense-reversal", accountBHistory.single { it.referenceId == "history-bank-expense" }.reversedByReferenceId)
+            assertEquals("history-bank-expense-reversal", accountBHistory.single { it.referenceId == "history-expense-reference" && it.reversalOfReferenceId == null }.reversedByReferenceId)
             assertTrue("Los movimientos históricos sin cuenta no deben atribuirse a ninguna cuenta.", history.none {
                 it.referenceId == legacyTransfer.id
             })
