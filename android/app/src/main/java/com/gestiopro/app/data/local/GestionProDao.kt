@@ -493,7 +493,7 @@ abstract class GestionProDao {
                 SELECT opening.amountCents
                 FROM bank_account_opening_balances opening
                 WHERE opening.bankAccountId = account.id
-                  AND opening.businessDate < :endExclusive
+                  AND (opening.businessDate || 'T00:00:00') < :endExclusive
                 ORDER BY opening.businessDate DESC, opening.createdAt DESC
                 LIMIT 1
             ), 0) AS openingBalanceCents,
@@ -501,7 +501,7 @@ abstract class GestionProDao {
                 SELECT opening.businessDate
                 FROM bank_account_opening_balances opening
                 WHERE opening.bankAccountId = account.id
-                  AND opening.businessDate < :endExclusive
+                  AND (opening.businessDate || 'T00:00:00') < :endExclusive
                 ORDER BY opening.businessDate DESC, opening.createdAt DESC
                 LIMIT 1
             ) AS openingBusinessDate,
@@ -509,7 +509,7 @@ abstract class GestionProDao {
                 SELECT opening.amountCents
                 FROM bank_account_opening_balances opening
                 WHERE opening.bankAccountId = account.id
-                  AND opening.businessDate < :endExclusive
+                  AND (opening.businessDate || 'T00:00:00') < :endExclusive
                 ORDER BY opening.businessDate DESC, opening.createdAt DESC
                 LIMIT 1
             ), 0) + COALESCE((
@@ -529,7 +529,7 @@ abstract class GestionProDao {
                     SELECT opening.businessDate || 'T00:00:00'
                     FROM bank_account_opening_balances opening
                     WHERE opening.bankAccountId = account.id
-                      AND opening.businessDate < :endExclusive
+                      AND (opening.businessDate || 'T00:00:00') < :endExclusive
                     ORDER BY opening.businessDate DESC, opening.createdAt DESC
                     LIMIT 1
                 ), '0001-01-01T00:00:00')
@@ -543,7 +543,7 @@ abstract class GestionProDao {
                     SELECT opening.businessDate || 'T00:00:00'
                     FROM bank_account_opening_balances opening
                     WHERE opening.bankAccountId = account.id
-                      AND opening.businessDate < :endExclusive
+                      AND (opening.businessDate || 'T00:00:00') < :endExclusive
                     ORDER BY opening.businessDate DESC, opening.createdAt DESC
                     LIMIT 1
                   ), '0001-01-01T00:00:00')
