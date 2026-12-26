@@ -403,7 +403,8 @@ class RestoreRecoveryInstrumentedTest {
                 com.gestiopro.app.data.local.CustomerEntity(
                     id = "backup-original",
                     name = "Cliente guardado",
-                    createdAt = createdAt
+                    createdAt = createdAt,
+                    currencyCode = "DOP"
                 )
             )
             val bankAccount = com.gestiopro.app.data.local.BankAccountEntity(
@@ -418,6 +419,251 @@ class RestoreRecoveryInstrumentedTest {
                 updatedAt = createdAt
             )
             dao.createBankAccount(bankAccount)
+            val usdBankAccount = com.gestiopro.app.data.local.BankAccountEntity(
+                id = "backup-usd-bank-account",
+                bankName = "Banco USD de respaldo",
+                accountName = "Cuenta dólares",
+                accountNumber = "USD12345678",
+                accountType = "Ahorro",
+                currency = "USD",
+                active = true,
+                createdAt = createdAt,
+                updatedAt = createdAt
+            )
+            dao.createBankAccount(usdBankAccount)
+
+            dao.insertSupplier(com.gestiopro.app.data.local.SupplierEntity(
+                id = "backup-supplier",
+                name = "Proveedor de respaldo",
+                document = null,
+                phone = "",
+                address = "",
+                createdAt = createdAt,
+                currencyCode = "DOP"
+            ))
+            // Snapshot representative commercial, inventory and expense records,
+            // including parent-child links and operation currency metadata.
+            dao.createProductWithOpeningStock(com.gestiopro.app.data.local.ProductEntity(
+                id = "backup-product",
+                sku = "BACKUP-001",
+                name = "Producto de respaldo",
+                costCents = 1_000L,
+                priceCents = 2_000L,
+                stockMilliUnits = 5_000L,
+                updatedAt = createdAt
+            ))
+            dao.insertProductionBatch(com.gestiopro.app.data.local.ProductionBatchEntity(
+                id = "backup-production-batch",
+                operationId = "backup-production-operation",
+                productId = "backup-product",
+                quantityMilliUnits = 2_000L,
+                totalCostCents = 2_500L,
+                unitCostCents = 1_250L,
+                additionalCostCents = 500L,
+                mode = "quick",
+                notes = "Producción incluida en respaldo",
+                createdAt = createdAt
+            ))
+            dao.insertProductionConsumptions(listOf(com.gestiopro.app.data.local.ProductionConsumptionEntity(
+                id = "backup-production-consumption",
+                batchId = "backup-production-batch",
+                productId = "backup-product",
+                quantityMilliUnits = 1_000L,
+                unitCostCents = 1_000L,
+                totalCostCents = 1_000L
+            )))
+            dao.insertSale(com.gestiopro.app.data.local.SaleEntity(
+                id = "backup-sale",
+                customerId = null,
+                subtotalCents = 32_000L,
+                discountCents = 0L,
+                totalCents = 32_000L,
+                paidCents = 12_000L,
+                balanceCents = 20_000L,
+                status = "partial",
+                createdAt = createdAt,
+                currencyCode = "DOP"
+            ))
+            dao.insertSaleLines(listOf(com.gestiopro.app.data.local.SaleLineEntity(
+                id = "backup-sale-line",
+                saleId = "backup-sale",
+                productId = "backup-product",
+                description = "Producto vendido",
+                quantityMilliUnits = 1_000L,
+                unitPriceCents = 32_000L,
+                lineTotalCents = 32_000L,
+                unitCostCents = 1_000L,
+                costSnapshotKnown = true
+            )))
+            dao.insertPayment(com.gestiopro.app.data.local.PaymentEntity(
+                id = "backup-sale-payment",
+                saleId = "backup-sale",
+                amountCents = 12_000L,
+                paidAt = createdAt,
+                note = "Cobro incluido en respaldo",
+                externalReference = "backup-sale-payment-ref",
+                paymentMethod = "Efectivo"
+            ))
+            dao.insertPurchase(com.gestiopro.app.data.local.PurchaseEntity(
+                id = "backup-purchase",
+                supplierId = "backup-supplier",
+                subtotalCents = 18_000L,
+                discountCents = 0L,
+                totalCents = 18_000L,
+                paidCents = 5_000L,
+                balanceCents = 13_000L,
+                status = "partial",
+                createdAt = createdAt,
+                currencyCode = "DOP"
+            ))
+            dao.insertPurchaseLines(listOf(com.gestiopro.app.data.local.PurchaseLineEntity(
+                id = "backup-purchase-line",
+                purchaseId = "backup-purchase",
+                productId = "backup-product",
+                description = "Producto comprado",
+                quantityMilliUnits = 1_000L,
+                unitCostCents = 18_000L,
+                lineTotalCents = 18_000L
+            )))
+            dao.insertSupplierPayment(com.gestiopro.app.data.local.SupplierPaymentEntity(
+                id = "backup-purchase-payment",
+                purchaseId = "backup-purchase",
+                amountCents = 5_000L,
+                paidAt = createdAt,
+                note = "Pago incluido en respaldo",
+                externalReference = "backup-purchase-payment-ref",
+                paymentMethod = "Efectivo"
+            ))
+            dao.insertServiceCharge(com.gestiopro.app.data.local.ServiceChargeEntity(
+                id = "backup-service-charge",
+                appointmentId = null,
+                serviceId = null,
+                customerId = null,
+                description = "Servicio incluido en respaldo",
+                performedAt = createdAt,
+                amountCents = 4_500L,
+                costCents = null,
+                status = "open",
+                createdAt = createdAt,
+                updatedAt = createdAt,
+                currencyCode = "DOP"
+            ))
+            dao.insertExpense(com.gestiopro.app.data.local.ExpenseEntity(
+                id = "backup-expense",
+                category = "Operativo",
+                description = "Gasto incluido en respaldo",
+                amountCents = 2_500L,
+                occurredAt = createdAt,
+                paymentMethod = "Efectivo",
+                note = "Conservar historial",
+                createdAt = createdAt,
+                currencyCode = "DOP"
+            ))
+            val backupClosingMonth = java.time.LocalDate.now().minusMonths(1).toString().take(7)
+            dao.insertPeriodClosing(com.gestiopro.app.data.local.PeriodClosingEntity(
+                id = "backup-period-closing",
+                month = backupClosingMonth,
+                salesTotalCents = 32_000L,
+                collectionsCents = 12_000L,
+                receivablesCents = 20_000L,
+                purchasesTotalCents = 18_000L,
+                supplierPaymentsCents = 5_000L,
+                payablesCents = 13_000L,
+                grossProfitCents = 15_000L,
+                expensesTotalCents = 2_500L,
+                netCashFlowCents = 9_500L,
+                refundsTotalCents = 1_500L,
+                closedAt = createdAt,
+                profitReliable = true,
+                supplierRefundsCents = 1_000L
+            ))
+            dao.insertSaleReturn(com.gestiopro.app.data.local.SaleReturnEntity(
+                id = "backup-sale-return",
+                saleId = "backup-sale",
+                amountCents = 1_500L,
+                settlement = "credit",
+                reason = "Devolución de prueba",
+                createdAt = createdAt
+            ))
+            dao.insertSaleReturnLines(listOf(com.gestiopro.app.data.local.SaleReturnLineEntity(
+                id = "backup-sale-return-line",
+                returnId = "backup-sale-return",
+                saleLineId = "backup-sale-line",
+                productId = "backup-product",
+                quantityMilliUnits = 100L,
+                amountCents = 1_500L,
+                costCents = 100L,
+                condition = "restock"
+            )))
+            dao.insertPurchaseReturn(com.gestiopro.app.data.local.PurchaseReturnEntity(
+                id = "backup-purchase-return",
+                purchaseId = "backup-purchase",
+                amountCents = 1_000L,
+                settlement = "credit",
+                reason = "Devolución de proveedor de prueba",
+                createdAt = createdAt
+            ))
+            dao.insertPurchaseReturnLines(listOf(com.gestiopro.app.data.local.PurchaseReturnLineEntity(
+                id = "backup-purchase-return-line",
+                returnId = "backup-purchase-return",
+                purchaseLineId = "backup-purchase-line",
+                productId = "backup-product",
+                quantityMilliUnits = 100L,
+                amountCents = 1_000L
+            )))
+
+            val openingDate = java.time.LocalDate.now().minusDays(1).toString()
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = "backup-bank-opening",
+                    bankAccountId = bankAccount.id,
+                    businessDate = openingDate,
+                    amountCents = 80_000L,
+                    note = "Apertura de respaldo",
+                    createdAt = createdAt
+                )
+            )
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = "backup-usd-bank-opening",
+                    bankAccountId = usdBankAccount.id,
+                    businessDate = openingDate,
+                    amountCents = 125_000L,
+                    note = "Apertura USD de respaldo",
+                    createdAt = createdAt
+                )
+            )
+            dao.recordBankAccountMovement(
+                com.gestiopro.app.data.local.BankAccountMovementEntity(
+                    id = "backup-usd-bank-movement",
+                    bankAccountId = usdBankAccount.id,
+                    movementType = "USD_TEST_CREDIT",
+                    referenceType = "USD_TEST",
+                    referenceId = "backup-usd-bank-reference",
+                    amountCents = 25_000L,
+                    occurredAt = createdAt,
+                    createdAt = createdAt
+                )
+            )
+            dao.recordBankAccountTransfer(
+                com.gestiopro.app.data.local.CashBankTransferEntity(
+                    id = "backup-cash-bank-transfer",
+                    direction = "CASH_TO_BANK",
+                    amountCents = 2_500L,
+                    occurredAt = createdAt,
+                    note = "Depósito de respaldo",
+                    createdAt = createdAt,
+                    destinationBankAccountId = bankAccount.id
+                ),
+                cashCurrency = "DOP"
+            )
+            val reversal = dao.reverseCashBankTransfer(
+                originalTransferId = "backup-cash-bank-transfer",
+                reversalId = "backup-cash-bank-transfer-reversal",
+                reversedAt = createdAt,
+                reason = "Prueba de restauración"
+            )
+            assertEquals("backup-cash-bank-transfer", reversal.reversalOfTransferId)
             dao.recordBankAccountMovement(
                 com.gestiopro.app.data.local.BankAccountMovementEntity(
                     id = "backup-bank-movement",
@@ -454,7 +700,9 @@ class RestoreRecoveryInstrumentedTest {
                 "Ab3xY9".toCharArray()
             )
 
-            // Add data after the snapshot, then prove restore returns to the exact snapshot.
+            // Mutate inventory and add data after the snapshot, then prove restore
+            // returns the entire business graph to the exact saved state.
+            dao.adjustStock("backup-product", 1_000L, "Mutación posterior al respaldo", createdAt, "backup-after-adjustment")
             com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
                 .gestionProDao().insertCustomer(
                     com.gestiopro.app.data.local.CustomerEntity(
@@ -477,6 +725,73 @@ class RestoreRecoveryInstrumentedTest {
             val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
             assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
+            assertEquals("USD", restoredDao.bankAccountById("backup-usd-bank-account")?.currency)
+            val restoredUsdOpening = restoredDao.bankAccountOpeningBalances("backup-usd-bank-account")
+            assertEquals(1, restoredUsdOpening.size)
+            assertEquals(125_000L, restoredUsdOpening.single().amountCents)
+            val restoredUsdMovement = restoredDao.bankAccountMovementByReference(
+                "USD_TEST", "backup-usd-bank-reference", "USD_TEST_CREDIT"
+            )
+            assertEquals("backup-usd-bank-account", restoredUsdMovement?.bankAccountId)
+            assertEquals(25_000L, restoredUsdMovement?.amountCents)
+            val restoredUsdBalance = restoredDao.bankAccountBalancesAt(
+                java.time.LocalDate.now().plusDays(1).toString()
+            ).single { it.accountId == "backup-usd-bank-account" }
+            assertEquals(150_000L, restoredUsdBalance.availableCents)
+            val restoredSale = restoredDao.findSale("backup-sale")
+            assertEquals(32_000L, restoredSale?.totalCents)
+            assertEquals("DOP", restoredSale?.currencyCode)
+            assertEquals(1, restoredDao.saleLinesForSale("backup-sale").size)
+            assertEquals("backup-product", restoredDao.saleLinesForSale("backup-sale").single().productId)
+            assertEquals(1, restoredDao.paymentsForSale("backup-sale").size)
+            assertEquals(12_000L, restoredDao.paymentsForSale("backup-sale").single().amountCents)
+            assertEquals("backup-sale-payment-ref", restoredDao.paymentsForSale("backup-sale").single().externalReference)
+            assertEquals("DOP", restoredDao.allSuppliers().single { it.id == "backup-supplier" }.currencyCode)
+            val restoredPurchase = restoredDao.findPurchase("backup-purchase")
+            assertEquals("backup-supplier", restoredPurchase?.supplierId)
+            assertEquals(18_000L, restoredPurchase?.totalCents)
+            assertEquals("DOP", restoredPurchase?.currencyCode)
+            assertEquals(1, restoredDao.purchaseLinesForPurchase("backup-purchase").size)
+            assertEquals("backup-product", restoredDao.purchaseLinesForPurchase("backup-purchase").single().productId)
+            assertEquals(1, restoredDao.supplierPaymentsForPurchase("backup-purchase").size)
+            assertEquals(5_000L, restoredDao.supplierPaymentsForPurchase("backup-purchase").single().amountCents)
+            assertEquals("backup-purchase-payment-ref", restoredDao.supplierPaymentsForPurchase("backup-purchase").single().externalReference)
+            val restoredProduction = restoredDao.productionBatchesPage(100, 0)
+                .single { it.id == "backup-production-batch" }
+            assertEquals(2_500L, restoredProduction.totalCostCents)
+            assertEquals(1, restoredDao.productionConsumptionsForBatch("backup-production-batch").size)
+            assertEquals(1_000L, restoredDao.productionConsumptionsForBatch("backup-production-batch").single().totalCostCents)
+            val restoredClosing = restoredDao.periodClosingForMonth(backupClosingMonth)
+            assertEquals("backup-period-closing", restoredClosing?.id)
+            assertEquals(32_000L, restoredClosing?.salesTotalCents)
+            assertEquals(2_500L, restoredClosing?.expensesTotalCents)
+            val restoredServiceCharge = restoredDao.serviceChargeById("backup-service-charge")
+            assertEquals(4_500L, restoredServiceCharge?.amountCents)
+            assertEquals("DOP", restoredServiceCharge?.currencyCode)
+            val restoredExpense = restoredDao.expenseById("backup-expense")
+            assertEquals(2_500L, restoredExpense?.amountCents)
+            assertEquals("DOP", restoredExpense?.currencyCode)
+            assertEquals(1_500L, restoredDao.saleReturnById("backup-sale-return")?.amountCents)
+            assertEquals(1, restoredDao.saleReturnLinesById("backup-sale-return").size)
+            assertEquals(1_000L, restoredDao.purchaseReturnById("backup-purchase-return")?.amountCents)
+            assertEquals(1, restoredDao.purchaseReturnLinesById("backup-purchase-return").size)
+            assertEquals(5_000L, restoredDao.findProduct("backup-product")?.stockMilliUnits)
+            assertEquals(1, restoredDao.stockMovementsForProduct("backup-product").size)
+            val restoredOpening = restoredDao.bankAccountOpeningBalances("backup-bank-account")
+            assertEquals(1, restoredOpening.size)
+            assertEquals("backup-bank-opening", restoredOpening.single().id)
+            assertEquals(80_000L, restoredOpening.single().amountCents)
+            val restoredTransfer = restoredDao.cashBankTransferById("backup-cash-bank-transfer")
+            assertEquals("CASH_TO_BANK", restoredTransfer?.direction)
+            assertEquals("backup-bank-account", restoredTransfer?.destinationBankAccountId)
+            assertEquals(2_500L, restoredTransfer?.amountCents)
+            val restoredReversal = restoredDao.cashBankTransferById(
+                "backup-cash-bank-transfer-reversal"
+            )
+            assertEquals("BANK_TO_CASH", restoredReversal?.direction)
+            assertEquals("backup-bank-account", restoredReversal?.sourceBankAccountId)
+            assertEquals("backup-cash-bank-transfer", restoredReversal?.reversalOfTransferId)
+            assertEquals(2_500L, restoredReversal?.amountCents)
             val restoredBankMovement = restoredDao.bankAccountMovementByReference(
                 "SALE_PAYMENT", "backup-bank-reference", "SALE_PAYMENT"
             )
@@ -643,7 +958,7 @@ class RestoreRecoveryInstrumentedTest {
                 }
                 migrated.rawQuery("PRAGMA user_version", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(40, cursor.getInt(0))
+                    assertEquals(44, cursor.getInt(0))
                 }
             } finally {
                 migrated.close()

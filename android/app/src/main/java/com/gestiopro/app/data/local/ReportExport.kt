@@ -147,10 +147,11 @@ fun inventoryMovementsCsv(
 }
 
 /** Invoice-level receivables aging export; overdue days are supplied by the DAO's due-date calculation. */
+@Suppress("UNUSED_PARAMETER") // Kept for source compatibility; row currency is authoritative.
 fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, currencyCode: String = "DOP"): String {
     fun amount(cents: Long) = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
-        appendCsvLine("Fecha de cálculo,Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total (${currencyCode}),Abonado (${currencyCode}),Saldo pendiente (${currencyCode}),Días de mora o antigüedad,Estado")
+        appendCsvLine("Fecha de cálculo,Moneda (ISO 4217; UNKNOWN = no verificada),Cliente,Tipo de saldo,Referencia,Fecha de registro o venta,Fecha de vencimiento o saldo inicial,Total,Abonado,Saldo pendiente,Días de mora o antigüedad,Estado")
         rows.forEach { row ->
             val status = when {
                 row.sourceType == "Saldo inicial" && row.overdueDays > 0 -> "Antigüedad"
@@ -161,25 +162,35 @@ fun receivablesAgingCsv(rows: List<ReceivableAgingRow>, calculatedAt: String, cu
                 else -> "Al día"
             }
             appendCsvLine(listOf(
-                calculatedAt, row.customerName, row.sourceType, row.saleId, row.saleDate,
+                calculatedAt, row.currencyCode ?: "UNKNOWN", row.customerName, row.sourceType, row.saleId, row.saleDate,
                 row.dueDate ?: "", amount(row.totalCents), amount(row.paidCents),
                 amount(row.balanceCents), row.overdueDays.toString(), status
             ).mapIndexed { index, value ->
-                if (index in 0..5 || index == 10) csvTextCell(value) else csvCell(value)
+                if (index in 0..6 || index >= 10) csvTextCell(value) else csvCell(value)
             }.joinToString(","))
         }
     }
 }
 
 /** Replaces the neutral ledger marker with the selected business currency for readable details. */
-fun currencyDetails(details: String, currencyCode: String): String =
-    details.replace("¤", if (currencyCode == "USD") "US$" else "RD$")
+fun currencyDetails(details: String, currencyCode: String?): String {
+    val symbol = when (currencyCode?.uppercase()) {
+        "USD" -> "US$"
+        "DOP" -> "RD$"
+        null -> "Moneda no identificada"
+        else -> runCatching {
+            java.util.Currency.getInstance(currencyCode).getSymbol(java.util.Locale.getDefault())
+        }.getOrDefault("Moneda no identificada")
+    }
+    return details.replace("¤", symbol)
+}
 
 /** CSV export for supplier payables, with the selected business currency in its monetary columns. */
+@Suppress("UNUSED_PARAMETER") // Kept for source compatibility; row currency is authoritative.
 fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
-        appendCsvLine("Fecha de cálculo,Proveedor,Tipo,Referencia,Fecha,Vencimiento,Total (${currencyCode}),Abonado neto (${currencyCode}),Saldo pendiente (${currencyCode}),Días de atraso,Estado")
+        appendCsvLine("Fecha de cálculo,Moneda (ISO 4217; UNKNOWN = no verificada),Proveedor,Tipo,Referencia,Fecha,Vencimiento,Total,Abonado neto,Saldo pendiente,Días de atraso,Estado")
         rows.forEach { row ->
             val status = when {
                 row.dueDate == null -> "Sin fecha de vencimiento"
@@ -188,40 +199,42 @@ fun payablesAgingCsv(rows: List<PayableAgingRow>, calculatedAt: String, currency
                 else -> "Al día"
             }
             appendCsvLine(listOf(
-                calculatedAt, row.supplierName, row.sourceType, row.purchaseId,
+                calculatedAt, row.currencyCode ?: "UNKNOWN", row.supplierName, row.sourceType, row.purchaseId,
                 row.purchaseDate.take(10), row.dueDate?.take(10) ?: "",
                 amount(row.totalCents), amount(row.paidCents), amount(row.balanceCents),
                 row.overdueDays.toString(), status
             ).mapIndexed { index, value ->
-                if (index in 0..5 || index >= 9) csvTextCell(value) else csvCell(value)
+                if (index in 0..6 || index >= 10) csvTextCell(value) else csvCell(value)
             }.joinToString(","))
         }
     }
 }
 
 /** Writes one bounded page of transaction-level report details as RFC-4180 CSV. */
+@Suppress("UNUSED_PARAMETER") // Each transaction carries its own verified currency.
 fun reportTransactionsCsv(rows: List<ReportTransactionRow>, includeHeader: Boolean = true, currencyCode: String = "DOP"): String {
     fun amount(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString()
     return buildString {
         if (includeHeader) {
             append("\r\n")
             appendCsvLine("Detalle de operaciones")
-            appendCsvLine("Fecha,Tipo,Referencia,Cliente o proveedor,Detalle,Importe (${currencyCode}),Impacto en caja (${currencyCode}),Saldo o ajuste de saldo (${currencyCode}),Estado")
+            appendCsvLine("Fecha,Moneda (ISO 4217; UNKNOWN = no verificada),Tipo,Referencia,Cliente o proveedor,Detalle,Importe,Impacto en caja,Saldo o ajuste de saldo,Estado")
         }
         rows.forEach { row ->
             appendCsvLine(
                 listOf(
                     row.occurredAt,
+                    row.currencyCode ?: "UNKNOWN",
                     row.operationType,
                     row.referenceId,
                     row.counterparty,
-                    currencyDetails(row.details, currencyCode),
+                    currencyDetails(row.details, row.currencyCode),
                     amount(row.amountCents),
                     amount(row.cashImpactCents),
                     amount(row.balanceImpactCents),
                     row.status
                 ).mapIndexed { index, value ->
-                    if (index in 0..4 || index == 8) csvTextCell(value) else csvCell(value)
+                    if (index in 0..5 || index == 9) csvTextCell(value) else csvCell(value)
                 }.joinToString(",")
             )
         }

@@ -45,8 +45,8 @@ class RoomV24MigrationRegistrationInstrumentedTest {
 
         assertNotNull("Room debe rechazar la apertura si el builder histórico omite 24→25.", failure)
         assertTrue(
-            "Room debe identificar que no existe una ruta desde la versión 24 hasta la versión actual 40: ${failure?.message}",
-            failure?.message.orEmpty().contains("from 24 to 40") &&
+            "Room debe identificar que no existe una ruta desde la versión 24 hasta la versión actual 42: ${failure?.message}",
+            failure?.message.orEmpty().contains("from 24 to 44") &&
                 failure?.message.orEmpty().contains("required but not found")
         )
     }

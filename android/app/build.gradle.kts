@@ -17,6 +17,10 @@ val prepareRoomMigrationTestAssets = tasks.register<Copy>("prepareRoomMigrationT
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/38.json")
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/39.json")
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/40.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/41.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/42.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/43.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/44.json")
     into(layout.buildDirectory.dir(
         "generated/roomMigrationTestAssets/com.gestiopro.app.data.local.GestionProDatabase"
     ))
@@ -84,7 +88,7 @@ android {
     }
 
     // Supply authentic checked-in Room snapshots for every available historical
-    // version (v26-v28) and the current schema (v40) at MigrationTestHelper's
+    // versions (v26-v28) and current schemas (v40-v42) at MigrationTestHelper's
     // canonical asset path. Never synthesize or edit historical schema snapshots.
     sourceSets {
         getByName("androidTest") {

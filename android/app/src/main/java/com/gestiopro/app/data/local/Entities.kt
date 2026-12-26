@@ -16,7 +16,9 @@ data class CustomerEntity(
     val createdAt: String,
     @ColumnInfo(defaultValue = "1") val active: Boolean = true,
     @ColumnInfo(defaultValue = "0") val openingBalanceCents: Long = 0L,
-    val openingBalanceAt: String? = null
+    val openingBalanceAt: String? = null,
+    /** Null means the legacy opening balance currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 @Entity(tableName = "products", indices = [Index(value = ["sku"], unique = true), Index(value = ["supplierId"])])
@@ -33,7 +35,11 @@ data class ProductEntity(
     @ColumnInfo(defaultValue = "7") val leadTimeDays: Int = 7,
     @ColumnInfo(defaultValue = "7") val safetyStockDays: Int = 7,
     @ColumnInfo(defaultValue = "''") val description: String = "",
-    val supplierId: String? = null
+    val supplierId: String? = null,
+    /** Null means the historical product cost currency is unknown; never inferred. */
+    val costCurrencyCode: String? = null,
+    /** Null means the historical product selling-price currency is unknown; never inferred. */
+    val priceCurrencyCode: String? = null
 )
 
 @Entity(
@@ -57,7 +63,9 @@ data class SaleEntity(
     val status: String = "open",
     val createdAt: String,
     val dueAt: String? = null,
-    @ColumnInfo(defaultValue = "0") val deliveryCents: Long = 0L
+    @ColumnInfo(defaultValue = "0") val deliveryCents: Long = 0L,
+    /** Null means the legacy operation currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 @Entity(
@@ -120,7 +128,9 @@ data class SupplierEntity(
     val createdAt: String,
     @ColumnInfo(defaultValue = "1") val active: Boolean = true,
     @ColumnInfo(defaultValue = "0") val openingBalanceCents: Long = 0L,
-    val openingBalanceAt: String? = null
+    val openingBalanceAt: String? = null,
+    /** Null means the legacy opening balance currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 @Entity(
@@ -143,7 +153,9 @@ data class PurchaseEntity(
     val balanceCents: Long,
     val status: String,
     val createdAt: String,
-    val dueAt: String? = null
+    val dueAt: String? = null,
+    /** Null means the legacy operation currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 @Entity(
@@ -402,7 +414,9 @@ data class PeriodClosingEntity(
     @ColumnInfo(defaultValue = "0") val refundsTotalCents: Long = 0L,
     val closedAt: String,
     @ColumnInfo(defaultValue = "0") val profitReliable: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val supplierRefundsCents: Long = 0L
+    @ColumnInfo(defaultValue = "0") val supplierRefundsCents: Long = 0L,
+    /** Null is retained for historical closings whose currency was never verified. */
+    @ColumnInfo(defaultValue = "NULL") val currencyCode: String? = null
 )
 
 
@@ -471,7 +485,8 @@ data class BankAccountOpeningBalanceEntity(
     indices = [
         Index("occurredAt"),
         Index("sourceBankAccountId"),
-        Index("destinationBankAccountId")
+        Index("destinationBankAccountId"),
+        Index(value = ["reversalOfTransferId"], unique = true)
     ]
 )
 data class CashBankTransferEntity(
@@ -483,7 +498,8 @@ data class CashBankTransferEntity(
     val note: String,
     val createdAt: String,
     val sourceBankAccountId: String? = null,
-    val destinationBankAccountId: String? = null
+    val destinationBankAccountId: String? = null,
+    val reversalOfTransferId: String? = null
 )
 
 @Entity(
@@ -534,7 +550,9 @@ data class ExpenseEntity(
     val note: String,
     val createdAt: String,
     val voidedAt: String? = null,
-    val voidReason: String? = null
+    val voidReason: String? = null,
+    /** Null means the legacy operation currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 
@@ -631,7 +649,9 @@ data class ServiceChargeEntity(
     /** open, partially_paid, paid, voided */
     val status: String,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    /** Null means the legacy operation currency has not been verified. */
+    val currencyCode: String? = null
 )
 
 /** Payment history is retained; reversals mark rather than delete the original row. */

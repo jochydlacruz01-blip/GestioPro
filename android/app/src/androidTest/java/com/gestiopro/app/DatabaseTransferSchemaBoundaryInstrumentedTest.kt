@@ -23,13 +23,13 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
 
     @Test
     fun rejectsSchemaImmediatelyAboveMaximumWithoutTouchingSourceFile() {
-        assertUnsupportedSchemaRejected(41)
+        assertUnsupportedSchemaRejected(45)
     }
 
     @Test
-    fun acceptsCompleteCurrentVersionFortyDatabase() {
+    fun acceptsCompleteCurrentVersionFortyFourDatabase() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "backup-schema-v40-${java.util.UUID.randomUUID()}.db"
+        val name = "backup-schema-v44-${java.util.UUID.randomUUID()}.db"
         val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
             .build()
@@ -37,11 +37,24 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
         try {
             database.openHelper.writableDatabase
             database.close()
-            assertTrue("La base v40 de Room debe existir.", file.isFile)
+            assertTrue("La base v44 de Room debe existir.", file.isFile)
             DatabaseTransfer.validate(file)
             val check = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             try {
-                assertEquals(40, check.version)
+                assertEquals(44, check.version)
+                check.rawQuery("PRAGMA table_info(products)", null).use { cursor ->
+                    val names = mutableSetOf<String>()
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) names += cursor.getString(nameIndex)
+                    assertTrue(names.contains("costCurrencyCode"))
+                    assertTrue(names.contains("priceCurrencyCode"))
+                }
+                check.rawQuery("PRAGMA table_info(period_closings)", null).use { cursor ->
+                    val names = mutableSetOf<String>()
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) names += cursor.getString(nameIndex)
+                    assertTrue("La base v44 debe conservar la moneda verificada de cada cierre.", names.contains("currencyCode"))
+                }
                 check.rawQuery("PRAGMA integrity_check", null).use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals("ok", cursor.getString(0))
@@ -73,7 +86,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
             assertTrue("El esquema v$version debe rechazarse explícitamente.", failure != null)
             assertTrue(
                 "El error debe identificar el intervalo admitido.",
-                failure!!.message.orEmpty().contains("24 a 40")
+                failure!!.message.orEmpty().contains("24 a 44")
             )
 
             val unchanged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)

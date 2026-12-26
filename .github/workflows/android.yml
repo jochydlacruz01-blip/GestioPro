@@ -2,7 +2,7 @@ name: GestiónPro Android
 
 on:
   push:
-    branches: [playstore-production, demo-estable, fix/abono-inicial-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
+    branches: [playstore-production, demo-estable, fix/abono-inicial-ui, fix/cash-bank-transfer-reversal-ui, feature/primordiasyn-settings-center, 'ui/**', 'integration/**']
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
@@ -22,7 +22,8 @@ permissions:
 # Only the newest commit on a branch should consume emulator runners.
 concurrency:
   group: gestiopro-android-${{ github.ref }}-validation-final
-  cancel-in-progress: true
+  # Keep the running validation alive when a newer commit is pushed.
+  cancel-in-progress: false
 
 jobs:
   android-build:
@@ -66,7 +67,7 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/40.json"
+          schema="app/schemas/com.gestiopro.app.data.local.GestionProDatabase/44.json"
           test -s "$schema"
           grep -q '"bank_accounts"' "$schema"
           grep -q '"bank_account_opening_balances"' "$schema"
@@ -75,7 +76,12 @@ jobs:
           grep -q '"destinationBankAccountId"' "$schema"
           grep -q '"accountNumber"' "$schema"
           grep -q '"accountType"' "$schema"
-          echo "Room schema v40 exported with unified bank-account identity and append-only per-account movements: $schema"
+          grep -q '"reversalOfTransferId"' "$schema"
+          grep -q '"currencyCode"' "$schema"
+          grep -q '"costCurrencyCode"' "$schema"
+          grep -q '"priceCurrencyCode"' "$schema"
+          grep -A120 '"tableName": "period_closings"' "$schema" | grep -q '"currencyCode"'
+          echo "Room schema v44 exported with operation and product currency metadata: $schema"
       - name: Upload Room schema snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -265,6 +271,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android-instrumented-tests:
+    needs: android-build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -299,6 +306,11 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Download generated Room schema snapshots for migration tests
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Execute instrumented tests on Android 16 emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -326,6 +338,7 @@ jobs:
           retention-days: 7
 
   android-16kb-runtime-tests:
+    needs: android-build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -360,6 +373,11 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/hostedtoolcache/CodeQL
           df -h /
+      - name: Download generated Room schema snapshots for migration tests
+        uses: actions/download-artifact@v4
+        with:
+          name: primordiasyn-room-schemas
+          path: android/app/schemas/
       - name: Execute instrumented tests on Android 15 16 KB emulator
         timeout-minutes: 45
         uses: reactivecircus/android-emulator-runner@v2
@@ -377,11 +395,10 @@ jobs:
             set -eu
             adb wait-for-device
             adb shell 'for attempt in $(seq 1 120); do if [ "$(getprop sys.boot_completed)" = "1" ] && cmd package list packages >/dev/null 2>&1 && service check activity | grep -q found; then exit 0; fi; sleep 2; done; exit 1' || { echo "::error::Android 15 16 KB emulator did not keep PackageManager and ActivityManager services ready."; adb logcat -b all -d -v threadtime | tail -n 500 || true; exit 1; }
-            adb shell getprop ro.build.version.sdk
-            adb shell getconf PAGE_SIZE
+            page_size="$(adb shell getconf PAGE_SIZE | tr -d '\r')"; echo "Android 15 emulator kernel page size: $page_size bytes"; test "$page_size" = "16384" || { echo "::error::The dedicated 16 KB emulator returned '$page_size' instead of 16384 bytes."; exit 1; }
             echo "Android framework services are ready; the instrumented app will assert the 16 KB page size."
             adb logcat -c || true
-            { set +e; (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); test_status=$?; set -e; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"; }
+            if (cd android && gradle :app:compileDebugKotlin && gradle :app:prepareRoomMigrationTestAssets :app:connectedDebugAndroidTest); then test_status=0; else test_status=$?; fi; adb logcat -b all -d -v threadtime > android-15-16kb-logcat.txt || true; adb shell dumpsys activity services > android-15-16kb-activity-services.txt || true; adb shell getprop > android-15-16kb-getprop.txt || true; exit "$test_status"
       - name: Upload Android 15 16 KB runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -402,7 +419,7 @@ jobs:
       needs.android-build.result == 'success' &&
       needs.android-instrumented-tests.result == 'success' &&
       needs.android-16kb-runtime-tests.result == 'success' &&
-      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/integration/primordiasyn-release-candidate') &&
+      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/fix/cash-bank-transfer-reversal-ui' || startsWith(github.ref, 'refs/heads/integration/primordiasyn-release-candidate')) &&
       github.event_name != 'pull_request'
     needs:
       - android-build
@@ -424,7 +441,7 @@ jobs:
       - name: Commit generated Room schema snapshots
         run: |
           set -euo pipefail
-          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/40.json"
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/44.json"
           test -s "$schema"
           git add android/app/schemas/
           if git diff --cached --quiet; then

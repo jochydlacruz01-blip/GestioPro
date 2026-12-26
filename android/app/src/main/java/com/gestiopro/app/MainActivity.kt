@@ -87,6 +87,7 @@ import java.time.LocalDateTime
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
+import java.util.Currency
 import java.util.UUID
 
 private val Navy = Color(0xFF030817)
@@ -337,9 +338,12 @@ private fun GestionProApp(
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
-    var bankBalanceSnapshot by remember { mutableStateOf<BankBalanceSnapshot?>(null) }
     var cashTransactions by remember { mutableStateOf(emptyList<ReportTransactionRow>()) }
     var bankTransactions by remember { mutableStateOf(emptyList<BankMovementRow>()) }
+    var bankAccountHistory by remember { mutableStateOf(emptyList<BankAccountHistoryRow>()) }
+    var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
+    var transferToReverse by remember { mutableStateOf<CashBankTransferEntity?>(null) }
+    var transferReversalReason by rememberSaveable { mutableStateOf("") }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var payablesAgingRows by remember { mutableStateOf(emptyList<PayableAgingRow>()) }
@@ -375,6 +379,7 @@ private fun GestionProApp(
     var bankHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var cashHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var bankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
+    var unassignedBankMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var cashMovementPageIndex by rememberSaveable { mutableIntStateOf(0) }
     var closingHistoryExpanded by rememberSaveable { mutableStateOf(false) }
     var reportBreakdownsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -787,7 +792,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().receivablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(receivablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
+                            it.write(receivablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por cobrar.")
                         freshRows
                     }
@@ -818,7 +823,7 @@ catch (error: Exception) {
                     val rows = withContext(Dispatchers.IO) {
                         val freshRows = database.gestionProDao().payablesAging(calculatedAt)
                         context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
-                            it.write(payablesAgingCsv(freshRows, calculatedAt, BusinessCurrency.code))
+                            it.write(payablesAgingCsv(freshRows, calculatedAt))
                         } ?: throw IllegalStateException("No se pudo abrir el archivo de cuentas por pagar.")
                         freshRows
                     }
@@ -880,7 +885,7 @@ catch (error: Exception) {
             val loaded = withContext(Dispatchers.IO) {
                 val salesHistory = dao.monthlySalesTotals()
                 val purchaseHistory = dao.monthlyPurchaseTotals()
-                val monthlySales = salesHistory.associate { YearMonth.parse(it.month) to it.totalCents }
+                val monthlySales = salesHistory.filter { it.currencyCode == BusinessCurrency.code }.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
                     summary = dao.dashboardSummary(today.toString()),
                     receivablesAging = dao.receivablesAging(today.toString()),
@@ -932,7 +937,6 @@ catch (e: Exception) {
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         // Do not display a bank balance calculated for the previous end date.
-        bankBalanceSnapshot = null
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
@@ -947,7 +951,6 @@ catch (e: Exception) {
             bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
-            bankBalanceSnapshot = if (end != null) withContext(Dispatchers.IO) { dao.bankBalanceAt(end) } else null
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudo cargar el historial de aperturas de caja."
@@ -1002,12 +1005,14 @@ catch (error: Exception) {
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate) {
         bankMovementPageIndex = 0
+        unassignedBankMovementPageIndex = 0
         cashMovementPageIndex = 0
         val startDate = runCatching { LocalDate.parse(reportStartDate) }.getOrNull()
         val endDate = runCatching { LocalDate.parse(reportEndDate) }.getOrNull()
         if (startDate == null || endDate == null || endDate.isBefore(startDate) || endDate.isAfter(LocalDate.now())) {
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            bankAccountHistory = emptyList()
             return@LaunchedEffect
         }
         try {
@@ -1027,22 +1032,30 @@ catch (error: Exception) {
                 val bankRows = mutableListOf<BankMovementRow>()
                 var bankOffset = 0
                 while (true) {
-                    val page = dao.bankMovementsBetween(
+                    val page = dao.unassignedBankMovementsBetween(
                         start + "T00:00:00", end + "T00:00:00", 500, bankOffset
                     )
                     bankRows.addAll(page)
                     bankOffset = Math.addExact(bankOffset, page.size)
                     if (page.size < 500) break
                 }
-                rows to bankRows
+                val transferRows = dao.cashBankTransferPairsBetween(start + "T00:00:00", end + "T00:00:00")
+                val accountHistoryRows = dao.bankAccountHistoryBetween(
+                    start + "T00:00:00", end + "T00:00:00"
+                )
+                Pair(Triple(rows, bankRows, transferRows), accountHistoryRows)
             }
-            cashTransactions = loadedLedgers.first
-            bankTransactions = loadedLedgers.second
+            cashTransactions = loadedLedgers.first.first
+            bankTransactions = loadedLedgers.first.second
+            cashBankTransfers = loadedLedgers.first.third
+            bankAccountHistory = loadedLedgers.second
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (error: Exception) {
             failure = error.message ?: "No se pudieron cargar los movimientos de efectivo y banco."
             cashTransactions = emptyList()
             bankTransactions = emptyList()
+            bankAccountHistory = emptyList()
+            cashBankTransfers = emptyList()
         }
     }
 
@@ -1589,22 +1602,37 @@ catch (error: Exception) {
                             val payableUpcoming = dashboardPayablesAging.filter {
                                 it.balanceCents > 0L && it.dueDate?.take(10)?.let { due -> due >= todayKey } == true
                             }
-                            val pendingEntries = listOf(
-                                Triple("Por cobrar", summary?.receivablesCents ?: 0L, Section.RECEIVABLES) to Pair(receivableOverdue.sumOf { it.balanceCents }, receivableUpcoming.sumOf { it.balanceCents }),
-                                Triple("Por pagar", summary?.payablesCents ?: 0L, Section.PAYABLES) to Pair(payableOverdue.sumOf { it.balanceCents }, payableUpcoming.sumOf { it.balanceCents })
-                            )
+                            val pendingEntries = buildList {
+                                dashboardReceivablesAging.groupBy { it.currencyCode ?: "UNKNOWN" }.values.forEach { rows ->
+                                    val code = rows.first().currencyCode
+                                    add(Triple(
+                                        Triple("Por cobrar · ${code ?: "Moneda desconocida"}", rows.sumOf { it.balanceCents }, Section.RECEIVABLES),
+                                        Pair(rows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }, rows.filter { it.dueDate?.take(10)?.let { due -> due >= todayKey } == true }.sumOf { it.balanceCents }),
+                                        code
+                                    ))
+                                }
+                                dashboardPayablesAging.groupBy { it.currencyCode ?: "UNKNOWN" }.values.forEach { rows ->
+                                    val code = rows.first().currencyCode
+                                    add(Triple(
+                                        Triple("Por pagar · ${code ?: "Moneda desconocida"}", rows.sumOf { it.balanceCents }, Section.PAYABLES),
+                                        Pair(rows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }, rows.filter { it.dueDate?.take(10)?.let { due -> due >= todayKey } == true }.sumOf { it.balanceCents }),
+                                        code
+                                    ))
+                                }
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Pendiente de gestionar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 Text("Tus cobros y compromisos, reunidos en una sola vista.", color = Muted, fontSize = 11.sp)
                                 if (wideLayout) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        pendingEntries.forEach { (main, breakdown) ->
+                                        pendingEntries.forEach { (main, breakdown, currencyCode) ->
                                             PendingManagementCard(
                                                 title = main.first,
                                                 amount = main.second,
                                                 destination = main.third,
                                                 overdue = breakdown.first,
                                                 upcoming = breakdown.second,
+                                                currencyCode = currencyCode,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = { section = main.third }
                                             )
@@ -1612,13 +1640,14 @@ catch (error: Exception) {
                                     }
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pendingEntries.forEach { (main, breakdown) ->
+                                        pendingEntries.forEach { (main, breakdown, currencyCode) ->
                                             PendingManagementCard(
                                                 title = main.first,
                                                 amount = main.second,
                                                 destination = main.third,
                                                 overdue = breakdown.first,
                                                 upcoming = breakdown.second,
+                                                currencyCode = currencyCode,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 onClick = { section = main.third }
                                             )
@@ -1643,7 +1672,10 @@ catch (error: Exception) {
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric("Efectivo disponible", report?.let { money(it.cashAvailableCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
-                                    Metric("Banco disponible", bankBalanceSnapshot?.let { money(it.availableCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                    val bankCurrencySummary = aggregateBankBalancesByCurrency(bankAccountBalances).joinToString(" · ") { balance ->
+                                        "${balance.currency} ${java.math.BigDecimal.valueOf(balance.availableCents, 2).toPlainString()}"
+                                    }.ifBlank { "Sin cuentas" }
+                                    Metric("Banco por moneda", bankCurrencySummary, Modifier.weight(1f), Green, compact = true)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Metric(
@@ -2089,7 +2121,8 @@ catch (error: Exception) {
                                             id = UUID.randomUUID().toString(), name = name.trim(),
                                             document = doc.trim().ifBlank { null }, phone = phone.trim(),
                                             address = address.trim(), createdAt = LocalDateTime.now().toString(),
-                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                            openingBalanceCents = openingCents, openingBalanceAt = openingDate,
+                                            currencyCode = businessProfile.currencyCode
                                         ))
                                     }
                                     message = "Cliente guardado."
@@ -2375,7 +2408,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 products = products,
                                 onExternalPickerStarted = onExternalPickerStarted,
                                 onExternalPickerFinished = onExternalPickerFinished
-                            ) { sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
+                            ) { sku, additionalBarcodes, name, description, cost, price, costCurrencyCode, priceCurrencyCode, stock, leadTimeDays, safetyStockDays, imageUri, supplierId ->
                                 val productId = UUID.randomUUID().toString()
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -2385,7 +2418,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         database.gestionProDao().createProductWithOpeningStock(ProductEntity(
                                             productId, sku.trim(), name.trim(),
                                             cents(cost), cents(price), milli(stock), true, LocalDateTime.now().toString(),
-                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId
+                                            leadTimeDays.toInt(), safetyStockDays.toInt(), description.trim(), supplierId,
+                                            costCurrencyCode = costCurrencyCode,
+                                            priceCurrencyCode = priceCurrencyCode
                                         ), additionalBarcodes)
                                         // Keep a camera capture available until the product transaction
                                         // succeeds; a failed save must remain retryable from this form.
@@ -2489,7 +2524,7 @@ catch (e: Exception) {
                                 val productLowStock = !productOutOfStock && isBelowReorderPoint(
                                     soldLast90Days, p.stockMilliUnits, p.leadTimeDays, p.safetyStockDays
                                 )
-                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents) + " · Costo: " + money(p.costCents) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
+                                val productDetails = "SKU: " + p.sku + (if (p.description.isNotBlank()) "\n" + p.description else "") + "\nPrecio: " + money(p.priceCents, p.priceCurrencyCode) + " · Costo: " + money(p.costCents, p.costCurrencyCode) + "\nStock: " + quantity(p.stockMilliUnits) + (if (productOutOfStock) " · Agotado" else "") + (if (ProductPhotoSharing.hasProductPhoto(context, p.id)) "\nImagen de referencia agregada" else "") + if (p.active) "\nActivo" else "\nArchivado"
                                 if (ProductPhotoSharing.hasProductPhoto(context, p.id)) {
                                     Row(
                                         Modifier.fillMaxWidth(),
@@ -2606,7 +2641,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         id = UUID.randomUUID().toString(), name = name.trim(),
                                         document = document.trim().ifBlank { null }, phone = phone.trim(),
                                         address = address.trim(), createdAt = LocalDateTime.now().toString(),
-                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate
+                                        openingBalanceCents = openingCents, openingBalanceAt = openingDate,
+                                        currencyCode = businessProfile.currencyCode
                                     ))
                                 }
                                 message = "Proveedor guardado."
@@ -2706,7 +2742,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                 require(deliveryCents >= 0L) { "El cargo de delivery no puede ser negativo." }
                                 val total = Math.addExact(subtotal - discountCents, deliveryCents)
                                 val now = LocalDateTime.now().toString()
-                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents)
+                                val sale = SaleEntity(id, partyId, subtotal, discountCents, total, 0L, total, "open", now, due, deliveryCents, businessProfile.currencyCode)
                                 val lines = cart.mapNotNull { item ->
                                     item.product?.let { product ->
                                         SaleLineEntity(
@@ -2855,7 +2891,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                 val discountCents = cents(discount)
                                 require(discountCents <= subtotal) { "El descuento supera el subtotal." }
                                 val now = LocalDateTime.now().toString()
-                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due)
+                                val purchase = PurchaseEntity(id, partyId, subtotal, discountCents, subtotal - discountCents, 0L, subtotal - discountCents, "open", now, due, businessProfile.currencyCode)
                                 val lines = cart.map { item ->
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
@@ -3562,24 +3598,21 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard(
-                                "Banco global (incluye saldo sin asignar) al ${reportEndDate}",
-                                bankBalanceSnapshot?.let { snapshot ->
-                                    if (snapshot.openingConfigured)
-                                        "Saldo inicial del ${snapshot.openingBusinessDate}: ${money(snapshot.openingBalanceCents)}\nSaldo calculado: ${money(snapshot.availableCents)}\nIncluye únicamente transferencias registradas desde esa apertura."
-                                    else "No hay saldo inicial bancario registrado. Se muestra el movimiento neto de transferencias desde ${BusinessCurrency.symbol()}0; registra una apertura si necesitas incluir un saldo previo."
-                                } ?: "No disponible"
+                                "Saldo bancario consolidado por moneda al ${reportEndDate}",
+                                aggregateBankBalancesByCurrency(bankAccountBalances).takeIf { it.isNotEmpty() }?.joinToString("\n") { balance ->
+                                    "${balance.currency}: ${money(balance.availableCents)}"
+                                } ?: "No hay cuentas bancarias registradas para este período. Los saldos se calculan desde los libros por cuenta; las monedas nunca se suman entre sí."
                             )
                         }
                         item {
-                            BankOpeningBalanceEditor(bankOpeningHistory) { operationId, businessDate, amount, note ->
-                                withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordBankOpeningBalance(
-                                        BankOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
-                                    )
+                            PanelCard(
+                                "Aperturas bancarias históricas sin cuenta",
+                                if (bankOpeningHistory.isEmpty()) {
+                                    "No hay aperturas globales antiguas. Registra el saldo inicial dentro de cada cuenta bancaria para que forme parte de su ledger."
+                                } else {
+                                    "${bankOpeningHistory.size} registro(s) histórico(s) conservados sin cuenta asignada. No se suman al saldo actual ni se reparten entre cuentas. Los saldos nuevos se registran desde cada cuenta."
                                 }
-                                message = "Saldo inicial bancario registrado; el historial conserva las aperturas anteriores."
-                                refresh++
-                            }
+                            )
                         }
                         item {
                             BankAccountsLedgerSettings(
@@ -3634,28 +3667,123 @@ catch (failure: Exception) {
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Movimientos bancarios · Transferencias", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text("Historial bancario por cuenta", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
                             }
                         }
+                        // The DAO filtered assigned movements before calculating the legacy running balance.
+                        val unassignedBankTransactions = bankTransactions
                         if (bankHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
-                            else if (bankTransactions.isEmpty()) item { PanelCard("Sin movimientos bancarios", "No hay transferencias, pagos, gastos ni reembolsos bancarios en este período.") }
-                            items(historyPage(bankTransactions, bankMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
-                            PanelCard(
-                                row.operationType + " · " + row.counterparty,
-                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en banco: ${money(row.impactCents)}\nSaldo después: ${money(row.balanceAfterCents)}"
-                            )
+                            else if (bankAccountHistory.isEmpty()) item {
+                                PanelCard("Sin movimientos asignados a cuentas", "No hay movimientos del libro bancario por cuenta en este período.")
+                            }
+                            items(historyPage(bankAccountHistory, bankMovementPageIndex),
+                                key = { it.accountId + it.operationType + it.referenceId + it.occurredAt }) { row ->
+                                val reversalStatus = buildString {
+                                    row.reversalOfReferenceId?.let { append("\nRevierte: $it") }
+                                    row.reversedByReferenceId?.let { append("\nRevertido por: $it") }
+                                }
+                                val openingLabel = if (bankAccountHistory.firstOrNull { it.accountId == row.accountId } == row) {
+                                    "\nSaldo inicial del período: ${money(row.openingBalanceCents, row.currency)}"
+                                } else ""
+                                PanelCard(
+                                    "${row.bankName} · ${row.accountName} (${row.currency}) · ${row.operationType}",
+                                    "${row.occurredAt.replace('T', ' ')}\n${row.description}$openingLabel\nImpacto en cuenta: ${money(row.impactCents, row.currency)}\nSaldo de ${row.accountName}: ${money(row.balanceAfterCents, row.currency)}$reversalStatus"
+                                )
+                            }
                         }
-                        }
-                        if (bankHistoryExpanded && bankTransactions.isNotEmpty()) item {
+                        if (bankHistoryExpanded && bankAccountHistory.isNotEmpty()) item {
                             HistoryPaginationBar(
                                 pageIndex = bankMovementPageIndex,
-                                total = bankTransactions.size,
+                                total = bankAccountHistory.size,
                                 pageSize = LEDGER_PAGE_SIZE,
                                 onPrevious = { bankMovementPageIndex = (bankMovementPageIndex - 1).coerceAtLeast(0) },
                                 onNext = { bankMovementPageIndex++ }
                             )
+                        }
+                        if (bankHistoryExpanded) {
+                            item {
+                                Text("Movimientos históricos sin cuenta identificada", color = Gold,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (unassignedBankTransactions.isEmpty()) item {
+                                PanelCard("Sin movimientos históricos pendientes de identificar", "Los movimientos heredados sin cuenta o moneda verificable se conservan separados y nunca se incorporan a los saldos individuales.")
+                            } else {
+                                items(historyPage(unassignedBankTransactions, unassignedBankMovementPageIndex),
+                                    key = { "legacy-" + it.operationType + it.referenceId + it.occurredAt }) { row ->
+                                    PanelCard(
+                                        row.operationType + " · " + row.counterparty,
+                                        "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImporte histórico: ${money(row.impactCents, null)}\nCuenta y moneda no verificadas; no se incluye en saldos por cuenta."
+                                    )
+                                }
+                            }
+                        }
+                        if (bankHistoryExpanded && unassignedBankTransactions.isNotEmpty()) item {
+                            HistoryPaginationBar(
+                                pageIndex = unassignedBankMovementPageIndex,
+                                total = unassignedBankTransactions.size,
+                                pageSize = LEDGER_PAGE_SIZE,
+                                onPrevious = { unassignedBankMovementPageIndex = (unassignedBankMovementPageIndex - 1).coerceAtLeast(0) },
+                                onNext = { unassignedBankMovementPageIndex++ }
+                            )
+                        }
+                        if (bankHistoryExpanded) {
+                            item {
+                                Text("Operaciones internas · estado y reversión", color = Color.White,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            if (cashBankTransfers.isEmpty()) {
+                                item { PanelCard("Sin transferencias internas", "No hay depósitos, retiros ni transferencias entre bancos en este período.") }
+                            } else {
+                                items(cashBankTransfers.filter { it.reversalOfTransferId == null }, key = { it.id }) { transfer ->
+                                    val reversal = cashBankTransfers.firstOrNull { it.reversalOfTransferId == transfer.id }
+                                    val sourceAccount = transfer.sourceBankAccountId?.let { id ->
+                                        bankAccountBalances.firstOrNull { it.accountId == id }
+                                    }
+                                    val destinationAccount = transfer.destinationBankAccountId?.let { id ->
+                                        bankAccountBalances.firstOrNull { it.accountId == id }
+                                    }
+                                    val sourceName = when {
+                                        sourceAccount != null -> "${sourceAccount.bankName} · ${sourceAccount.accountName}" + if (sourceAccount.active) "" else " · Inactiva"
+                                        transfer.direction == "CASH_TO_BANK" && transfer.sourceBankAccountId == null -> "Caja"
+                                        transfer.sourceBankAccountId == null -> "Cuenta bancaria de origen no identificada"
+                                        else -> "Cuenta bancaria no disponible (${transfer.sourceBankAccountId.take(8)})"
+                                    }
+                                    val destinationName = when {
+                                        destinationAccount != null -> "${destinationAccount.bankName} · ${destinationAccount.accountName}" + if (destinationAccount.active) "" else " · Inactiva"
+                                        transfer.direction == "BANK_TO_CASH" && transfer.destinationBankAccountId == null -> "Caja"
+                                        transfer.destinationBankAccountId == null -> "Cuenta bancaria de destino no identificada"
+                                        else -> "Cuenta bancaria no disponible (${transfer.destinationBankAccountId.take(8)})"
+                                    }
+                                    val transferCurrency = when (transfer.direction) {
+                                        "CASH_TO_BANK" -> destinationAccount?.currency
+                                        "BANK_TO_CASH" -> sourceAccount?.currency
+                                        else -> sourceAccount?.currency ?: destinationAccount?.currency
+                                    }
+                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(when (transfer.direction) {
+                                            "CASH_TO_BANK" -> "Depósito · Caja → Banco"
+                                            "BANK_TO_CASH" -> "Retiro · Banco → Caja"
+                                            else -> "Transferencia · Banco → Banco"
+                                        }, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text("${transfer.occurredAt.replace('T', ' ')}\n$sourceName → $destinationName\nImporte: ${money(transfer.amountCents, transferCurrency)}\n${transfer.note}",
+                                            color = Muted, fontSize = 12.sp)
+                                        if (reversal != null) {
+                                            Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
+                                        } else {
+                                            val knownBankAccountIds = bankAccountBalances.mapTo(mutableSetOf()) { it.accountId }
+                                            val identified = canReverseCashBankTransfer(transfer, knownBankAccountIds)
+                                            TextButton(enabled = identified, onClick = {
+                                                transferReversalReason = ""
+                                                transferToReverse = transfer
+                                            }) { Text(if (identified) "Revertir movimiento" else "No reversible: cuenta sin identificar",
+                                                color = if (identified) Red else Muted) }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3996,22 +4124,27 @@ catch (error: Exception) {
                             Text("Cartera vigente calculada a la fecha de hoy: facturas con vencimiento y saldos iniciales, con abonos y días de mora o antigüedad. No está limitada al rango de fechas del inventario.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
-                            val outstanding = receivablesAgingRows.sumOf { it.balanceCents }
-                            val overdue = receivablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            val receivableCurrencySummary = receivablesAgingRows.groupBy { it.currencyCode ?: "UNKNOWN" }.values.joinToString("\n") { currencyRows ->
+                                val code = currencyRows.first().currencyCode
+                                val pending = currencyRows.sumOf { it.balanceCents }
+                                val overdue = currencyRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                                "${code ?: "Moneda no identificada"}: ${money(pending, code)} · vencido ${money(overdue, code)}"
+                            }
                             PanelCard(
-                                "Resumen de cuentas por cobrar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido o con antigüedad: ${money(overdue)}\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
+                                "Resumen de cuentas por cobrar por moneda",
+                                "$receivableCurrencySummary\nRegistros pendientes: ${receivablesAgingRows.size}\nFecha de cálculo de mora y antigüedad: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && receivablesAgingRows.isEmpty()) item {
                             PanelCard("Cartera al día", "No hay registros con saldo pendiente.")
                         }
-                        receivablesAgingRows.groupBy { it.customerId ?: "direct:${it.saleId}" }.values.forEach { customerRows ->
+                        receivablesAgingRows.groupBy { (it.customerId ?: "direct:${it.saleId}") + "|" + (it.currencyCode ?: "UNKNOWN") }.values.forEach { customerRows ->
                             val customerName = customerRows.first().customerName
+                            val customerCurrency = customerRows.first().currencyCode
                             item {
                                 PanelCard(
-                                    customerName,
-                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents })} · Registros: ${customerRows.size}"
+                                    customerName + " · " + (customerCurrency ?: "Moneda no identificada"),
+                                    "Saldo pendiente: ${money(customerRows.sumOf { it.balanceCents }, customerCurrency)} · Registros: ${customerRows.size}"
                                 )
                             }
                             items(customerRows, key = { it.saleId }) { row ->
@@ -4028,8 +4161,8 @@ catch (error: Exception) {
                                     (if (isOpeningDebt) "Saldo inicial" else "Factura ${row.saleId.take(10)}") + " · $agingStatus",
                                     (if (isOpeningDebt) "Fecha del saldo inicial: " else "Venta: ") + row.saleDate.take(10) +
                                         (if (isOpeningDebt) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        "\nTotal: ${money(row.totalCents, row.currencyCode)} · Abonado: ${money(row.paidCents, row.currencyCode)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents, row.currencyCode)}"
                                 )
                             }
                         }
@@ -4039,21 +4172,26 @@ catch (error: Exception) {
                             Text("Cartera pendiente por proveedor calculada a hoy: facturas y saldos iniciales, con abonos, reversiones y días de atraso. No modifica los saldos contables.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                         }
                         item {
-                            val outstanding = payablesAgingRows.sumOf { it.balanceCents }
-                            val overdue = payablesAgingRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                            val payableCurrencySummary = payablesAgingRows.groupBy { it.currencyCode ?: "UNKNOWN" }.values.joinToString("\n") { currencyRows ->
+                                val code = currencyRows.first().currencyCode
+                                val pending = currencyRows.sumOf { it.balanceCents }
+                                val overdue = currencyRows.filter { it.overdueDays > 0 }.sumOf { it.balanceCents }
+                                "${code ?: "Moneda no identificada"}: ${money(pending, code)} · vencido ${money(overdue, code)}"
+                            }
                             PanelCard(
-                                "Resumen de cuentas por pagar",
-                                "Saldo pendiente total: ${money(outstanding)}\nSaldo vencido: ${money(overdue)}\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
+                                "Resumen de cuentas por pagar por moneda",
+                                "$payableCurrencySummary\nRegistros pendientes: ${payablesAgingRows.size}\nFecha de cálculo: ${LocalDate.now()}"
                             )
                         }
                         if (!reportAuxiliariesLoading && payablesAgingRows.isEmpty()) item {
                             PanelCard("Cuentas por pagar al día", "No hay registros con saldo pendiente.")
                         }
-                        payablesAgingRows.groupBy { it.supplierId ?: "unassigned:${it.purchaseId}" }.values.forEach { supplierRows ->
+                        payablesAgingRows.groupBy { (it.supplierId ?: "unassigned:${it.purchaseId}") + "|" + (it.currencyCode ?: "UNKNOWN") }.values.forEach { supplierRows ->
+                            val supplierCurrency = supplierRows.first().currencyCode
                             item {
                                 PanelCard(
-                                    supplierRows.first().supplierName,
-                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents })} · Registros: ${supplierRows.size}"
+                                    supplierRows.first().supplierName + " · " + (supplierCurrency ?: "Moneda no identificada"),
+                                    "Saldo pendiente: ${money(supplierRows.sumOf { it.balanceCents }, supplierCurrency)} · Registros: ${supplierRows.size}"
                                 )
                             }
                             items(supplierRows, key = { it.purchaseId }) { row ->
@@ -4070,8 +4208,8 @@ catch (error: Exception) {
                                     (if (opening) "Saldo inicial" else "Compra ${row.purchaseId.take(10)}") + " · " + status,
                                     (if (opening) "Fecha del saldo inicial: " else "Compra: ") + row.purchaseDate.take(10) +
                                         (if (opening) "" else "\nVencimiento: ${row.dueDate ?: "No definido"}") +
-                                        "\nTotal: ${money(row.totalCents)} · Abonado: ${money(row.paidCents)}" +
-                                        "\nSaldo pendiente: ${money(row.balanceCents)}"
+                                        "\nTotal: ${money(row.totalCents, row.currencyCode)} · Abonado: ${money(row.paidCents, row.currencyCode)}" +
+                                        "\nSaldo pendiente: ${money(row.balanceCents, row.currencyCode)}"
                                 )
                             }
                         }
@@ -4087,9 +4225,9 @@ catch (error: Exception) {
                             if (closingHistory.isEmpty()) item { PanelCard("Sin cierres anteriores", "Los cierres confirmados aparecerán aquí y conservarán sus cifras aunque continúen las operaciones de meses posteriores.") }
                             items(closingHistory, key = { it.id }) { closing ->
                             PanelCard(
-                                closing.month,
-                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents)} · Cobros: ${money(closing.collectionsCents)} · Compras netas: ${money(closing.purchasesTotalCents)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents)} · Gastos: ${money(closing.expensesTotalCents)} · Reembolsos: ${money(closing.refundsTotalCents)} · Flujo neto: ${money(closing.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closing.profitReliable) money(closing.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents)) else "No disponible por costos históricos no verificados."
+                                closing.month + " · " + (closing.currencyCode ?: "Moneda no identificada"),
+                                "Cerrado: ${closing.closedAt.take(10)} · Ventas netas: ${money(closing.salesTotalCents, closing.currencyCode)} · Cobros: ${money(closing.collectionsCents, closing.currencyCode)} · Compras netas: ${money(closing.purchasesTotalCents, closing.currencyCode)} · Reembolsos proveedor: ${money(closing.supplierRefundsCents, closing.currencyCode)} · Gastos: ${money(closing.expensesTotalCents, closing.currencyCode)} · Reembolsos: ${money(closing.refundsTotalCents, closing.currencyCode)} · Flujo neto: ${money(closing.netCashFlowCents, closing.currencyCode)} · Resultado bruto: " +
+                                    if (closing.profitReliable) money(closing.grossProfitCents, closing.currencyCode) + " · Después de gastos: " + money(calculateOperatingResultCents(closing.grossProfitCents, closing.expensesTotalCents), closing.currencyCode) else "No disponible por costos históricos no verificados."
                             )
                         }
                         }
@@ -4201,7 +4339,8 @@ catch (error: Exception) { onExternalPickerFinished(); failure = error.message ?
                                     database.gestionProDao().recordExpense(
                                         ExpenseEntity(
                                             operationId, category, description, cents(amount),
-                                            now, method, note, now
+                                            now, method, note, now,
+                                            currencyCode = businessProfile.currencyCode
                                         ),
                                         bankAccountId
                                     )
@@ -4359,6 +4498,45 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                 dismissButton = { TextButton(onClick = { purchaseCancelTarget = null }) { Text("Volver") } }
             )
         }
+        if (transferToReverse != null) {
+            val originalTransfer = transferToReverse!!
+            AlertDialog(
+                shape = RoundedCornerShape(22.dp), containerColor = Color(0xFF101D3A),
+                titleContentColor = Color.White, textContentColor = Color(0xFFC2D5EE),
+                onDismissRequest = { transferToReverse = null; transferReversalReason = "" },
+                title = { Text("Revertir movimiento bancario") },
+                text = {
+                    Column(Modifier.fillMaxWidth()
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp)
+                        .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Se agregará un movimiento inverso por el mismo importe. El registro original no se eliminará y los saldos se recalcularán con ambos movimientos.")
+                        Text("Importe: ${money(originalTransfer.amountCents)}", color = Color.White, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = transferReversalReason, onValueChange = { transferReversalReason = it },
+                            label = { Text("Motivo obligatorio") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = transferReversalReason.trim().length >= 3,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Red), onClick = {
+                        transferScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().reverseCashBankTransfer(originalTransfer.id,
+                                        UUID.randomUUID().toString(), LocalDateTime.now().withNano(0).toString(),
+                                        transferReversalReason.trim())
+                                }
+                                transferToReverse = null
+                                transferReversalReason = ""
+                                message = "Reversión registrada. El movimiento original permanece en el historial."
+                                refresh++
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (error: Exception) { failure = error.message ?: "No se pudo revertir el movimiento bancario." }
+                        }
+                    }) { Text("Confirmar reversión") }
+                },
+                dismissButton = { TextButton(onClick = { transferToReverse = null; transferReversalReason = "" }) { Text("Cancelar") } }
+            )
+        }
         if (expenseToVoid != null) {
             val expenseTarget = expenseToVoid!!
             AlertDialog(
@@ -4410,14 +4588,14 @@ catch (error: Exception) {
             ProductEditDialog(
                 product = productToEdit,
                 onDismiss = { editingProductId = null },
-                onSave = { sku, name, description, cost, price, leadTimeDays, safetyStockDays ->
+                onSave = { sku, name, description, cost, price, costCurrencyCode, priceCurrencyCode, leadTimeDays, safetyStockDays ->
                     transferScope.launch {
                         try {
                             withContext(Dispatchers.IO) {
                                 database.gestionProDao().updateProductDetails(
                                     productToEdit.id, sku, name, description,
-                                    cents(cost), cents(price), leadTimeDays.toInt(),
-                                    safetyStockDays.toInt(), LocalDateTime.now().toString()
+                                    cents(cost), cents(price), costCurrencyCode, priceCurrencyCode,
+                                    leadTimeDays.toInt(), safetyStockDays.toInt(), LocalDateTime.now().toString()
                                 )
                             }
                             editingProductId = null
@@ -7223,12 +7401,21 @@ catch (e: Exception) { error = e.message ?: "No se pudo ajustar el inventario." 
     }
 }
 @Composable
-private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String) -> Unit) {
+private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onSave: (String, String, String, String, String, String, String, String, String) -> Unit) {
     var sku by rememberSaveable(product.id) { mutableStateOf(product.sku) }
     var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
     var description by rememberSaveable(product.id) { mutableStateOf(product.description) }
     var cost by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.costCents, 2).toPlainString()) }
     var price by rememberSaveable(product.id) { mutableStateOf(BigDecimal.valueOf(product.priceCents, 2).toPlainString()) }
+    var costCurrencyCode by rememberSaveable(product.id) { mutableStateOf(product.costCurrencyCode.orEmpty()) }
+    var priceCurrencyCode by rememberSaveable(product.id) { mutableStateOf(product.priceCurrencyCode.orEmpty()) }
+    var costCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    var priceCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    val productCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { it.defaultFractionDigits == 2 && it.currencyCode.matches(Regex("[A-Z]{3}")) }
+            .sortedBy { it.getDisplayName(Locale.getDefault()).lowercase(Locale.ROOT) }
+    }
     var leadTimeDays by rememberSaveable(product.id) { mutableStateOf(product.leadTimeDays.toString()) }
     var safetyStockDays by rememberSaveable(product.id) { mutableStateOf(product.safetyStockDays.toString()) }
     AlertDialog(
@@ -7247,13 +7434,39 @@ private fun ProductEditDialog(product: ProductEntity, onDismiss: () -> Unit, onS
                 Text("Puedes colocar aquí el código impreso del producto. El lector busca una coincidencia exacta con este código.", color = Muted, fontSize = 12.sp)
                 DialogField(name, { name = it }, "Nombre")
                 DialogField(description, { description = it }, "Descripción", singleLine = false, minLines = 2)
-                DialogField(cost, { cost = it }, "Costo (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
-                DialogField(price, { price = it }, "Precio (${BusinessCurrency.symbol()})", KeyboardType.Decimal)
+                DialogField(cost, { cost = it }, "Costo (${costCurrencyCode.ifBlank { "moneda no identificada" }})", KeyboardType.Decimal)
+                Box {
+                    OutlinedButton(onClick = { costCurrencyMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))) {
+                        Text(if (costCurrencyCode.isBlank()) "Asignar moneda del costo" else "Moneda del costo: $costCurrencyCode")
+                    }
+                    DropdownMenu(expanded = costCurrencyMenuExpanded, onDismissRequest = { costCurrencyMenuExpanded = false }) {
+                        productCurrencies.forEach { currency ->
+                            DropdownMenuItem(
+                                text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                                onClick = { costCurrencyCode = currency.currencyCode; costCurrencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
+                DialogField(price, { price = it }, "Precio (${priceCurrencyCode.ifBlank { "moneda no identificada" }})", KeyboardType.Decimal)
+                Box {
+                    OutlinedButton(onClick = { priceCurrencyMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF08DFFF))) {
+                        Text(if (priceCurrencyCode.isBlank()) "Asignar moneda del precio" else "Moneda del precio: $priceCurrencyCode")
+                    }
+                    DropdownMenu(expanded = priceCurrencyMenuExpanded, onDismissRequest = { priceCurrencyMenuExpanded = false }) {
+                        productCurrencies.forEach { currency ->
+                            DropdownMenuItem(
+                                text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                                onClick = { priceCurrencyCode = currency.currencyCode; priceCurrencyMenuExpanded = false }
+                            )
+                        }
+                    }
+                }
                 DialogField(leadTimeDays, { leadTimeDays = it }, "Plazo de entrega (días)", KeyboardType.Number)
                 DialogField(safetyStockDays, { safetyStockDays = it }, "Días de seguridad", KeyboardType.Number)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(onClick = { onSave(sku.trim(), name.trim(), description, cost, price, costCurrencyCode, priceCurrencyCode, leadTimeDays, safetyStockDays) }, enabled = sku.isNotBlank() && name.isNotBlank() && costCurrencyCode.isNotBlank() && priceCurrencyCode.isNotBlank() && (leadTimeDays.toIntOrNull()?.let { it in 1..365 } == true) && (safetyStockDays.toIntOrNull()?.let { it in 0..365 } == true), colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF08DFFF), disabledContentColor = Muted)) { Text("Guardar", fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9FB4D2))) { Text("Cancelar") } }
     )
 }
@@ -7361,7 +7574,7 @@ private fun ProductEditor(
     products: List<ProductEntity>,
     onExternalPickerStarted: () -> Unit,
     onExternalPickerFinished: () -> Unit,
-    save: suspend (String, List<String>, String, String, String, String, String, String, String, Uri?, String?) -> Unit
+    save: suspend (String, List<String>, String, String, String, String, String, String, String, String, String, Uri?, String?) -> Unit
 ) {
     var sku by rememberSaveable { mutableStateOf(generateUniqueProductSku(products)) }
     var additionalBarcodes by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -7370,6 +7583,15 @@ private fun ProductEditor(
     var description by rememberSaveable { mutableStateOf("") }
     var cost by rememberSaveable { mutableStateOf("0.00") }
     var price by rememberSaveable { mutableStateOf("0.00") }
+    var costCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var priceCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
+    var costCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    var priceCurrencyMenuExpanded by remember { mutableStateOf(false) }
+    val productCurrencies = remember {
+        Currency.getAvailableCurrencies()
+            .filter { it.defaultFractionDigits == 2 && it.currencyCode.matches(Regex("[A-Z]{3}")) }
+            .sortedBy { it.getDisplayName(Locale.getDefault()).lowercase(Locale.ROOT) }
+    }
     var stock by rememberSaveable { mutableStateOf("0") }
     var leadTimeDays by rememberSaveable { mutableStateOf("7") }
     var safetyStockDays by rememberSaveable { mutableStateOf("7") }
@@ -7611,8 +7833,40 @@ catch (error: Exception) {
         if (imageUri != null) {
             Text("Imagen seleccionada. Se guardará junto al producto.", color = Green, fontSize = 12.sp)
         }
-        Field("Costo (${BusinessCurrency.symbol()})", cost, { cost = it }, KeyboardType.Decimal)
-        Field("Precio de venta (${BusinessCurrency.symbol()})", price, { price = it }, KeyboardType.Decimal)
+        Field("Costo (${costCurrencyCode})", cost, { cost = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { costCurrencyMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del costo: $costCurrencyCode", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = costCurrencyMenuExpanded, onDismissRequest = { costCurrencyMenuExpanded = false }) {
+                productCurrencies.forEach { currency ->
+                    DropdownMenuItem(
+                        text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                        onClick = { costCurrencyCode = currency.currencyCode; costCurrencyMenuExpanded = false }
+                    )
+                }
+            }
+        }
+        Field("Precio de venta (${priceCurrencyCode})", price, { price = it }, KeyboardType.Decimal)
+        Box {
+            OutlinedButton(
+                onClick = { priceCurrencyMenuExpanded = true },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)
+            ) { Text("Moneda del precio: $priceCurrencyCode", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            DropdownMenu(expanded = priceCurrencyMenuExpanded, onDismissRequest = { priceCurrencyMenuExpanded = false }) {
+                productCurrencies.forEach { currency ->
+                    DropdownMenuItem(
+                        text = { Text("${currency.getDisplayName(Locale.getDefault())} · ${currency.currencyCode}") },
+                        onClick = { priceCurrencyCode = currency.currencyCode; priceCurrencyMenuExpanded = false }
+                    )
+                }
+            }
+        }
         Field("Existencia", stock, { stock = it }, KeyboardType.Decimal)
         Box {
             OutlinedButton(onClick = { supplierMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
@@ -7636,8 +7890,8 @@ catch (error: Exception) {
             formError = null
             scope.launch {
                 try {
-                    save(sku, additionalBarcodes, name, description, cost, price, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
-                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; stock = "0"
+                    save(sku, additionalBarcodes, name, description, cost, price, costCurrencyCode, priceCurrencyCode, stock, leadTimeDays, safetyStockDays, imageUri, selectedSupplierId)
+                    sku = generateUniqueProductSku(products); additionalBarcodes = emptyList(); newBarcode = ""; name = ""; description = ""; cost = "0.00"; price = "0.00"; costCurrencyCode = BusinessCurrency.code; priceCurrencyCode = BusinessCurrency.code; stock = "0"
                     leadTimeDays = "7"; safetyStockDays = "7"; selectedSupplierId = null; imageUri = null
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
 catch (e: Exception) { formError = e.message ?: "No se pudo guardar el producto." }
@@ -8319,6 +8573,23 @@ private fun BankAccountPicker(
                 )
             }
         }
+    }
+}
+
+internal fun canReverseCashBankTransfer(
+    transfer: CashBankTransferEntity,
+    knownBankAccountIds: Set<String>
+): Boolean {
+    fun isKnownAccount(id: String?): Boolean =
+        !id.isNullOrBlank() && id in knownBankAccountIds
+
+    return when (transfer.direction) {
+        "CASH_TO_BANK" -> isKnownAccount(transfer.destinationBankAccountId)
+        "BANK_TO_CASH" -> isKnownAccount(transfer.sourceBankAccountId)
+        "BANK_TO_BANK" -> isKnownAccount(transfer.sourceBankAccountId) &&
+            isKnownAccount(transfer.destinationBankAccountId) &&
+            transfer.sourceBankAccountId != transfer.destinationBankAccountId
+        else -> false
     }
 }
 
@@ -9351,6 +9622,7 @@ private fun PendingManagementCard(
     destination: Section,
     overdue: Long,
     upcoming: Long,
+    currencyCode: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -9395,7 +9667,7 @@ private fun PendingManagementCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    money(amount),
+                    money(amount, currencyCode),
                     color = accent,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.ExtraBold,
@@ -9405,7 +9677,7 @@ private fun PendingManagementCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Vencido  ${money(overdue)}",
+                    "Vencido  ${money(overdue, currencyCode)}",
                     color = if (overdue > 0L) Red else Muted,
                     fontSize = 10.sp,
                     modifier = Modifier.weight(1f),
@@ -9413,7 +9685,7 @@ private fun PendingManagementCard(
                     softWrap = false
                 )
                 Text(
-                    "Por vencer  ${money(upcoming)}",
+                    "Por vencer  ${money(upcoming, currencyCode)}",
                     color = Blue,
                     fontSize = 10.sp,
                     modifier = Modifier.weight(1f),
@@ -10213,6 +10485,17 @@ private fun milli(value: String): Long {
 }
 
 private fun money(value: Long): String = BusinessCurrency.format(value)
+
+/** Formats legacy two-decimal ledger values only with their verified source currency. */
+private fun money(value: Long, currencyCode: String?): String {
+    val number = java.text.NumberFormat.getNumberInstance(java.util.Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(BigDecimal.valueOf(value, 2))
+    val currency = currencyCode?.let { runCatching { java.util.Currency.getInstance(it) }.getOrNull() }
+    return if (currency == null) "Moneda no identificada · $number"
+    else "${currency.getSymbol(java.util.Locale.getDefault())} $number ($currencyCode)"
+}
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 

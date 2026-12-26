@@ -47,7 +47,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 40,
+    version = 44,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -926,6 +926,94 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds a traceable, one-time reversal link to internal cash/bank transfers. */
+        internal val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Historical encrypted backups may already contain the column while
+                // their user_version still reports 40. Keep restoration idempotent.
+                val hasReversalColumn = db.query("PRAGMA table_info(`cash_bank_transfers`)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "reversalOfTransferId") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!hasReversalColumn) {
+                    db.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN reversalOfTransferId TEXT")
+                }
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cash_bank_transfers_reversalOfTransferId ON cash_bank_transfers(reversalOfTransferId)")
+            }
+        }
+
+        /** Adds nullable ISO currency metadata without guessing legacy operation currencies. */
+        internal val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Some encrypted backups may have been interrupted after a subset of
+                // columns was added. Reconcile each column independently and never
+                // rewrite historical amounts or infer a currency.
+                fun addCurrencyColumnIfMissing(table: String) {
+                    val exists = db.query("PRAGMA table_info($table)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == "currencyCode") {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                    if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN currencyCode TEXT")
+                }
+                listOf("sales", "purchases", "expenses", "service_charges", "customers", "suppliers")
+                    .forEach(::addCurrencyColumnIfMissing)
+            }
+        }
+
+        /** Adds explicit product price/cost currencies; historical values remain unknown. */
+        internal val MIGRATION_42_43 = object : Migration(42, 43) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                fun addCurrencyColumnIfMissing(column: String) {
+                    val exists = db.query("PRAGMA table_info(products)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                    if (!exists) db.execSQL("ALTER TABLE products ADD COLUMN $column TEXT")
+                }
+                addCurrencyColumnIfMissing("costCurrencyCode")
+                addCurrencyColumnIfMissing("priceCurrencyCode")
+            }
+        }
+
+        /** Adds a verified currency to new monthly closings; historical rows stay NULL. */
+        internal val MIGRATION_43_44 = object : Migration(43, 44) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val exists = db.query("PRAGMA table_info(period_closings)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "currencyCode") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                if (!exists) db.execSQL("ALTER TABLE period_closings ADD COLUMN currencyCode TEXT DEFAULT NULL")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -936,7 +1024,8 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41,
+            MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null

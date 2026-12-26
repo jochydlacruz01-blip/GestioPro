@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 class RoomHistoricalMigrationValidationInstrumentedTest {
 
     @Test
-    fun historicalRoomMigrationsThroughFortyPassRoomSchemaValidation() {
+    fun historicalRoomMigrationsThroughFortyFourPassRoomSchemaValidation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    40,
+                    44,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(40, cursor.getInt(0))
+                        assertEquals(44, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -68,7 +68,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                         assertEquals("ok", cursor.getString(0))
                     }
                     migrated.query("PRAGMA foreign_key_check").use { cursor ->
-                        assertTrue("La migración Room v${sourceVersion}→v40 no debe crear referencias rotas.", !cursor.moveToFirst())
+                        assertTrue("La migración Room v${sourceVersion}→v44 no debe crear referencias rotas.", !cursor.moveToFirst())
                     }
                 } finally {
                     migrated.close()
@@ -80,7 +80,218 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
-    fun migrationThirtySevenToFortyPreservesLegacyTransfersAsUnassigned() {
+    fun migrationFortyToFortyFourPreservesUnknownProductCurrenciesAndLegacyAmounts() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation, GestionProDatabase::class.java, emptyList(), FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v40-to-v44-currency-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("INSERT INTO customers(id, name, phone, address, createdAt, openingBalanceCents) VALUES('legacy-customer-currency', 'Cliente histórico', '', '', '2026-12-20T09:00:00', 12500)")
+        legacy.execSQL("INSERT INTO products(id, sku, name, costCents, priceCents, stockMilliUnits, active, updatedAt) VALUES('legacy-product-currency', 'LEGACY-CURRENCY', 'Producto histórico', 3250, 6500, 1000, 1, '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO period_closings(id, month, salesTotalCents, collectionsCents, receivablesCents, purchasesTotalCents, supplierPaymentsCents, payablesCents, grossProfitCents, closedAt) VALUES('legacy-closing-currency', '2026-11', 12000, 9000, 3000, 7000, 4000, 3000, 5000, '2026-12-20T09:00:00')")
+        // Simulate an interrupted import where one currency column already exists.
+        legacy.execSQL("ALTER TABLE customers ADD COLUMN currencyCode TEXT")
+        legacy.execSQL("INSERT INTO suppliers(id, name, document, phone, address, createdAt, openingBalanceCents) VALUES('legacy-supplier-currency', 'Proveedor histórico', NULL, '', '', '2026-12-20T09:00:00', 7500)")
+        legacy.execSQL("INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt) VALUES('legacy-sale-currency', 'legacy-customer-currency', 12500, 0, 12500, 0, 12500, 'open', '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO purchases(id, supplierId, subtotalCents, discountCents, totalCents, paidCents, balanceCents, status, createdAt) VALUES('legacy-purchase-currency', 'legacy-supplier-currency', 7500, 0, 7500, 0, 7500, 'open', '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO expenses(id, category, description, amountCents, occurredAt, paymentMethod, note, createdAt) VALUES('legacy-expense-currency', 'Operativo', 'Gasto histórico', 3500, '2026-12-20T09:00:00', 'Efectivo', '', '2026-12-20T09:00:00')")
+        legacy.execSQL("INSERT INTO service_charges(id, description, performedAt, amountCents, status, createdAt, updatedAt) VALUES('legacy-service-currency', 'Servicio histórico', '2026-12-20T09:00:00', 5000, 'open', '2026-12-20T09:00:00', '2026-12-20T09:00:00')")
+        legacy.close()
+        try {
+            val migrated = helper.runMigrationsAndValidate(databaseName, 44, true, *GestionProDatabase.registeredMigrations())
+            try {
+                listOf("customers", "suppliers", "sales", "purchases", "expenses", "service_charges").forEach { table ->
+                    migrated.query("PRAGMA table_info($table)").use { cursor ->
+                        val index = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) if (index >= 0 && cursor.getString(index) == "currencyCode") found = true
+                        assertTrue("La tabla $table debe tener currencyCode.", found)
+                    }
+                }
+                val checks = listOf(
+                    "SELECT openingBalanceCents, currencyCode FROM customers WHERE id = 'legacy-customer-currency'" to 12500L,
+                    "SELECT openingBalanceCents, currencyCode FROM suppliers WHERE id = 'legacy-supplier-currency'" to 7500L,
+                    "SELECT totalCents, currencyCode FROM sales WHERE id = 'legacy-sale-currency'" to 12500L,
+                    "SELECT totalCents, currencyCode FROM purchases WHERE id = 'legacy-purchase-currency'" to 7500L,
+                    "SELECT amountCents, currencyCode FROM expenses WHERE id = 'legacy-expense-currency'" to 3500L,
+                    "SELECT amountCents, currencyCode FROM service_charges WHERE id = 'legacy-service-currency'" to 5000L
+                )
+                checks.forEach { (query, expectedAmount) ->
+                    migrated.query(query).use { cursor ->
+                        assertTrue(cursor.moveToFirst())
+                        assertEquals(expectedAmount, cursor.getLong(0))
+                        assertTrue("Los registros históricos deben permanecer con moneda desconocida.", cursor.isNull(1))
+                    }
+                }
+                migrated.query("SELECT costCents, priceCents, costCurrencyCode, priceCurrencyCode FROM products WHERE id = 'legacy-product-currency'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(3250L, cursor.getLong(0))
+                    assertEquals(6500L, cursor.getLong(1))
+                    assertTrue("El costo histórico del producto debe seguir sin moneda verificada.", cursor.isNull(2))
+                    assertTrue("El precio histórico del producto debe seguir sin moneda verificada.", cursor.isNull(3))
+                }
+                migrated.query("SELECT salesTotalCents, currencyCode FROM period_closings WHERE id = 'legacy-closing-currency'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(12000L, cursor.getLong(0))
+                    assertTrue("Los cierres históricos no deben recibir una moneda inventada.", cursor.isNull(1))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor -> assertTrue(cursor.moveToFirst()); assertEquals("ok", cursor.getString(0)) }
+                migrated.query("PRAGMA foreign_key_check").use { cursor -> assertTrue(!cursor.moveToFirst()) }
+            } finally { migrated.close() }
+        } finally { instrumentation.targetContext.deleteDatabase(databaseName) }
+    }
+    @Test
+    fun migrationFortyToFortyOneAddsUniqueReversalLinkAndPreservesExistingTransfers() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v40-to-v41-reversal-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("""
+            INSERT INTO bank_accounts(
+                id, bankName, accountName, currency, createdAt, updatedAt
+            ) VALUES(
+                'bank-v40', 'Banco de prueba', 'Cuenta histórica', 'DOP',
+                '2026-12-20T09:00:00', '2026-12-20T09:00:00'
+            )
+        """.trimIndent())
+        legacy.execSQL("""
+            INSERT INTO cash_bank_transfers(
+                id, direction, amountCents, occurredAt, note, createdAt,
+                sourceBankAccountId, destinationBankAccountId
+            ) VALUES(
+                'v40-transfer', 'CASH_TO_BANK', 12500, '2026-12-20T10:00:00',
+                'Depósito histórico', '2026-12-20T10:00:00', NULL, 'bank-v40'
+            )
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName, 44, true, *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                val reversalColumnExists = migrated.query(
+                    "PRAGMA table_info(cash_bank_transfers)"
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && cursor.getString(nameIndex) == "reversalOfTransferId") {
+                            found = true
+                            break
+                        }
+                    }
+                    found
+                }
+                assertTrue("Room v41 debe añadir reversalOfTransferId.", reversalColumnExists)
+
+                migrated.query("""
+                    SELECT direction, amountCents, reversalOfTransferId
+                    FROM cash_bank_transfers WHERE id = 'v40-transfer'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("CASH_TO_BANK", cursor.getString(0))
+                    assertEquals(12500L, cursor.getLong(1))
+                    assertTrue("El movimiento original no debe convertirse en reversión.", cursor.isNull(2))
+                }
+
+                migrated.query("""
+                    SELECT sql FROM sqlite_master
+                    WHERE type = 'index'
+                      AND name = 'index_cash_bank_transfers_reversalOfTransferId'
+                """.trimIndent()).use { cursor ->
+                    assertTrue("Debe existir el índice único de reversión.", cursor.moveToFirst())
+                    assertTrue(cursor.getString(0).contains("UNIQUE", ignoreCase = true))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue("La migración no debe crear referencias rotas.", !cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun migrationFortyToFortyOneAcceptsBackupWithReversalColumnAlreadyPresent() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v40-backup-with-reversal-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 40)
+        legacy.execSQL("""
+            INSERT INTO bank_accounts(
+                id, bankName, accountName, currency, createdAt, updatedAt
+            ) VALUES(
+                'bank-v40', 'Banco de prueba', 'Cuenta histórica', 'DOP',
+                '2026-12-20T09:00:00', '2026-12-20T09:00:00'
+            )
+        """.trimIndent())
+        legacy.execSQL("""
+            INSERT INTO cash_bank_transfers(
+                id, direction, amountCents, occurredAt, note, createdAt,
+                sourceBankAccountId, destinationBankAccountId
+            ) VALUES(
+                'backup-transfer', 'BANK_TO_CASH', 7500, '2026-12-21T10:00:00',
+                'Retiro de respaldo', '2026-12-21T10:00:00', 'bank-v40', NULL
+            )
+        """.trimIndent())
+        // Reproduce a historical encrypted backup whose user_version is 40
+        // even though its schema already contains the reversal column.
+        legacy.execSQL("ALTER TABLE cash_bank_transfers ADD COLUMN reversalOfTransferId TEXT")
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName, 44, true, *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("""
+                    SELECT amountCents, reversalOfTransferId
+                    FROM cash_bank_transfers WHERE id = 'backup-transfer'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(7500L, cursor.getLong(0))
+                    assertTrue(cursor.isNull(1))
+                }
+                migrated.query("""
+                    SELECT sql FROM sqlite_master
+                    WHERE type = 'index'
+                      AND name = 'index_cash_bank_transfers_reversalOfTransferId'
+                """.trimIndent()).use { cursor ->
+                    assertTrue("La migración idempotente debe crear el índice faltante.", cursor.moveToFirst())
+                    assertTrue(cursor.getString(0).contains("UNIQUE", ignoreCase = true))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
+    fun migrationThirtySevenToFortyTwoPreservesLegacyTransfersAsUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -101,7 +312,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                40,
+                44,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )
@@ -283,7 +494,17 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v40.", 40, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v44.", 44, cursor.getInt(0))
+            }
+            database.query("""
+                SELECT costCents, priceCents, costCurrencyCode, priceCurrencyCode
+                FROM products WHERE id = 'v28-product'
+            """.trimIndent()).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(2500L, cursor.getLong(0))
+                assertEquals(5000L, cursor.getLong(1))
+                assertTrue("La migración no debe inventar moneda del costo histórico.", cursor.isNull(2))
+                assertTrue("La migración no debe inventar moneda del precio histórico.", cursor.isNull(3))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
