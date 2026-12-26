@@ -32,6 +32,43 @@ import java.util.UUID
 class BankAccountLedgerInstrumentedTest {
 
     @Test
+    fun bankOpeningBalanceIsExcludedAtItsExactMidnightBoundary() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val businessDate = java.time.LocalDate.now().toString()
+            val createdAt = "${businessDate}T00:00:00"
+            val bank = account("Banco de prueba", "Cuenta de apertura", "DOP", createdAt)
+            dao.createBankAccount(bank)
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity(
+                    id = "opening-boundary-${bank.id}",
+                    bankAccountId = bank.id,
+                    businessDate = businessDate,
+                    amountCents = 10_000L,
+                    note = "Saldo inicial",
+                    createdAt = createdAt
+                )
+            )
+
+            val atMidnight = dao.bankAccountBalancesAt("${businessDate}T00:00:00").single()
+            assertEquals("La apertura no es efectiva antes de su instante de inicio.", 0L, atMidnight.availableCents)
+            assertEquals(0L, atMidnight.openingBalanceCents)
+
+            val afterMidnight = dao.bankAccountBalancesAt("${businessDate}T00:00:01").single()
+            assertEquals(10_000L, afterMidnight.availableCents)
+            assertEquals(10_000L, afterMidnight.openingBalanceCents)
+        } finally {
+            database.close()
+        }
+    }
+
+
+    @Test
     fun bankHistoryDeduplicationRequiresMatchingOriginAndReference() {
         val legacyExpense = BankMovementRow(
             occurredAt = "2026-12-25T10:00:00",
