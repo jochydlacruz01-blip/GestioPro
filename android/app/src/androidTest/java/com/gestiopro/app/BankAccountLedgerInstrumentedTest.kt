@@ -1406,6 +1406,16 @@ class BankAccountLedgerInstrumentedTest {
             assertTrue("Un ID vacío debe rechazarse.", runCatching {
                 dao.recordCashBankTransfer(original.copy(id = " "))
             }.isFailure)
+
+            val identifiedBank = account("Banco validado", "Cuenta validada", "DOP", now)
+            dao.createBankAccount(identifiedBank)
+            val bypassAttempt = transfer("CASH_TO_BANK", now, destination = identifiedBank.id)
+                .copy(id = "legacy-api-must-not-create-assigned-transfer")
+            assertTrue(
+                "El método legacy no debe saltarse la validación de transferencias con cuenta.",
+                runCatching { dao.recordCashBankTransfer(bypassAttempt) }.isFailure
+            )
+            assertEquals(null, dao.cashBankTransferById(bypassAttempt.id))
         } finally {
             database.close()
         }

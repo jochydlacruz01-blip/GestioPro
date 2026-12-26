@@ -806,7 +806,11 @@ abstract class GestionProDao {
         require(transfer.occurredAt.isNotBlank() && transfer.createdAt.isNotBlank()) {
             "La fecha del movimiento es obligatoria."
         }
+        require(transfer.sourceBankAccountId == null && transfer.destinationBankAccountId == null) {
+            "Las transferencias vinculadas a cuentas deben registrarse mediante recordBankAccountTransfer()."
+        }
 
+        // This compatibility path is limited to historical transfers with no identified account.
         // Legacy callers can safely retry after an uncertain response. Reuse the
         // operation only when its complete persisted payload is identical.
         val existing = cashBankTransferById(transfer.id)
