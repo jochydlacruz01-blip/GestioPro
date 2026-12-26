@@ -71,7 +71,7 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
-    fun bankHistorySqlDeduplicatesOnlyMatchingSourceWhenTableIdsCollide() = runBlocking {
+    fun bankHistoryKeepsAssignedMovementsOutOfUnassignedRunningBalanceWhenIdsCollide() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
@@ -118,16 +118,16 @@ class BankAccountLedgerInstrumentedTest {
             val assignedRows = dao.bankAccountHistoryBetween(start, end)
                 .filter { it.referenceId == sharedId }
 
-            assertEquals(setOf("EXPENSE", "CASH_BANK_TRANSFER"), legacyRows.map { it.sourceType }.toSet())
-            assertEquals(setOf("EXPENSE", "CASH_BANK_TRANSFER"), assignedRows.map { it.sourceType }.toSet())
             assertTrue(
-                "Cada movimiento legacy debe deduplicarse solo contra su misma fuente y referencia.",
-                legacyRows.all { legacy -> assignedRows.any { assigned -> sameBankMovementOrigin(legacy, assigned) } }
+                "Los movimientos ya asignados a una cuenta no deben contaminar el saldo histórico sin cuenta.",
+                legacyRows.isEmpty()
             )
-            val unassignedRows = dao.bankMovementsBetween(start, end, 100, 0).filterNot { legacy ->
-                dao.bankAccountHistoryBetween(start, end).any { assigned -> sameBankMovementOrigin(legacy, assigned) }
-            }
-            assertTrue(unassignedRows.none { it.referenceId == sharedId })
+            assertEquals(setOf("EXPENSE", "CASH_BANK_TRANSFER"), assignedRows.map { it.sourceType }.toSet())
+            assertEquals(1_000L, dao.bankAccountBalancesAt(end).single().availableCents)
+            assertTrue(
+                "El historial global sin cuenta no debe volver a incluir referencias que ya están en el libro por cuenta.",
+                dao.bankMovementsBetween(start, end, 100, 0).none { it.referenceId == sharedId }
+            )
         } finally {
             database.close()
         }
