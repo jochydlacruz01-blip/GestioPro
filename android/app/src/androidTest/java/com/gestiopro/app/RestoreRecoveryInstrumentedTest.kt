@@ -419,6 +419,18 @@ class RestoreRecoveryInstrumentedTest {
                 updatedAt = createdAt
             )
             dao.createBankAccount(bankAccount)
+            val usdBankAccount = com.gestiopro.app.data.local.BankAccountEntity(
+                id = "backup-usd-bank-account",
+                bankName = "Banco USD de respaldo",
+                accountName = "Cuenta dólares",
+                accountNumber = "USD12345678",
+                accountType = "Ahorro",
+                currency = "USD",
+                active = true,
+                createdAt = createdAt,
+                updatedAt = createdAt
+            )
+            dao.createBankAccount(usdBankAccount)
 
             dao.insertSupplier(com.gestiopro.app.data.local.SupplierEntity(
                 id = "backup-supplier",
@@ -611,6 +623,28 @@ class RestoreRecoveryInstrumentedTest {
                     createdAt = createdAt
                 )
             )
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = "backup-usd-bank-opening",
+                    bankAccountId = usdBankAccount.id,
+                    businessDate = openingDate,
+                    amountCents = 125_000L,
+                    note = "Apertura USD de respaldo",
+                    createdAt = createdAt
+                )
+            )
+            dao.recordBankAccountMovement(
+                com.gestiopro.app.data.local.BankAccountMovementEntity(
+                    id = "backup-usd-bank-movement",
+                    bankAccountId = usdBankAccount.id,
+                    movementType = "USD_TEST_CREDIT",
+                    referenceType = "USD_TEST",
+                    referenceId = "backup-usd-bank-reference",
+                    amountCents = 25_000L,
+                    occurredAt = createdAt,
+                    createdAt = createdAt
+                )
+            )
             dao.recordBankAccountTransfer(
                 com.gestiopro.app.data.local.CashBankTransferEntity(
                     id = "backup-cash-bank-transfer",
@@ -691,6 +725,19 @@ class RestoreRecoveryInstrumentedTest {
             val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
             assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
+            assertEquals("USD", restoredDao.bankAccountById("backup-usd-bank-account")?.currency)
+            val restoredUsdOpening = restoredDao.bankAccountOpeningBalances("backup-usd-bank-account")
+            assertEquals(1, restoredUsdOpening.size)
+            assertEquals(125_000L, restoredUsdOpening.single().amountCents)
+            val restoredUsdMovement = restoredDao.bankAccountMovementByReference(
+                "USD_TEST", "backup-usd-bank-reference", "USD_TEST_CREDIT"
+            )
+            assertEquals("backup-usd-bank-account", restoredUsdMovement?.bankAccountId)
+            assertEquals(25_000L, restoredUsdMovement?.amountCents)
+            val restoredUsdBalance = restoredDao.bankAccountBalancesAt(
+                java.time.LocalDate.now().plusDays(1).toString()
+            ).single { it.accountId == "backup-usd-bank-account" }
+            assertEquals(150_000L, restoredUsdBalance.availableCents)
             val restoredSale = restoredDao.findSale("backup-sale")
             assertEquals(32_000L, restoredSale?.totalCents)
             assertEquals("DOP", restoredSale?.currencyCode)
