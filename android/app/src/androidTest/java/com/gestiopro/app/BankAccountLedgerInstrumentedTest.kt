@@ -344,14 +344,23 @@ class BankAccountLedgerInstrumentedTest {
             val dopA = account("Banco A", "Ahorro principal", "DOP", now)
             val dopB = account("Banco B", "Cuenta corriente", "DOP", now)
             val usd = account("Banco C", "Cuenta USD", "USD", now)
-            val jpy = account("Banco D", "Cuenta JPY", "JPY", now)
+            val euro = account("Banco D", "Cuenta EUR", "EUR", now)
             val currencyEditable = account("Banco E", "Cuenta editable", "DOP", now)
             dao.createBankAccount(currencyEditable)
-            dao.updateBankAccount(
-                currencyEditable.id, currencyEditable.bankName, currencyEditable.accountName,
-                currencyEditable.accountNumber, currencyEditable.accountType, "jpy", now
-            )
-            assertEquals("JPY", dao.bankAccountById(currencyEditable.id)?.currency)
+            listOf("JPY", "KWD", "NOT-A-CURRENCY").forEach { unsupported ->
+                assertTrue("La moneda $unsupported no es compatible con almacenamiento en centavos.", runCatching {
+                    dao.updateBankAccount(
+                        currencyEditable.id, currencyEditable.bankName, currencyEditable.accountName,
+                        currencyEditable.accountNumber, currencyEditable.accountType, unsupported, now
+                    )
+                }.isFailure)
+            }
+            assertEquals("DOP", dao.bankAccountById(currencyEditable.id)?.currency)
+            listOf("JPY", "KWD").forEach { unsupported ->
+                assertTrue("La creación de una cuenta $unsupported debe rechazarse.", runCatching {
+                    dao.createBankAccount(account("Banco inválido", "Cuenta $unsupported", unsupported, now))
+                }.isFailure)
+            }
             assertTrue("Una moneda que no pertenece a ISO 4217 debe rechazarse.", runCatching {
                 dao.updateBankAccount(
                     currencyEditable.id, currencyEditable.bankName, currencyEditable.accountName,
@@ -361,7 +370,7 @@ class BankAccountLedgerInstrumentedTest {
             dao.createBankAccount(dopA)
             dao.createBankAccount(dopB)
             dao.createBankAccount(usd)
-            dao.createBankAccount(jpy)
+            dao.createBankAccount(euro)
 
             val missingDestination = runCatching {
                 dao.recordBankAccountTransfer(
@@ -387,18 +396,18 @@ class BankAccountLedgerInstrumentedTest {
             }
             assertTrue("No se deben mezclar DOP y USD en una transferencia interna.", crossCurrency.isFailure)
 
-            // A valid ISO currency outside the former DOP/USD allowlist remains usable.
+            // EUR has two decimal places and remains supported without conversion.
             dao.recordBankAccountTransfer(
-                transfer("CASH_TO_BANK", now, destination = jpy.id).copy(
-                    id = "deposit-jpy",
+                transfer("CASH_TO_BANK", now, destination = euro.id).copy(
+                    id = "deposit-eur",
                     amountCents = 25_000L
                 ),
-                "JPY"
+                "EUR"
             )
             assertEquals(
                 25_000L,
                 dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
-                    .single { it.accountId == jpy.id }.availableCents
+                    .single { it.accountId == euro.id }.availableCents
             )
 
             val sameAccount = runCatching {

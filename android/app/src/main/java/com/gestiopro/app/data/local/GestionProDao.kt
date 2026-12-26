@@ -17,9 +17,13 @@ import java.util.UUID
 private fun requireValidOperationCurrency(operationCurrency: String?, operationLabel: String): String {
     val code = operationCurrency?.trim()?.uppercase(java.util.Locale.ROOT)
     require(!code.isNullOrBlank()) { "La moneda de $operationLabel es obligatoria para una operación nueva." }
-    require(runCatching {
-        java.util.Currency.getInstance(code).currencyCode == code
-    }.getOrDefault(false)) { "La moneda de $operationLabel no es un código ISO 4217 válido." }
+    val currency = runCatching { java.util.Currency.getInstance(code) }.getOrNull()
+    require(currency != null && currency.currencyCode == code) {
+        "La moneda de $operationLabel no es un código ISO 4217 válido."
+    }
+    require(currency.defaultFractionDigits == 2) {
+        "La moneda de $operationLabel debe admitir exactamente dos decimales mientras el almacenamiento use centavos."
+    }
     return code
 }
 
@@ -368,10 +372,7 @@ abstract class GestionProDao {
         require(account.accountType in setOf("Ahorro", "Corriente")) {
             "El tipo de cuenta debe ser Ahorro o Corriente."
         }
-        val currencyCode = account.currency.trim().uppercase(java.util.Locale.ROOT)
-        require(runCatching {
-            java.util.Currency.getInstance(currencyCode).currencyCode == currencyCode
-        }.getOrDefault(false)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
+        val currencyCode = requireValidOperationCurrency(account.currency, "la cuenta bancaria")
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
@@ -407,10 +408,7 @@ abstract class GestionProDao {
         require(bankName.isNotBlank() && accountName.isNotBlank()) { "Indica el banco y el titular de la cuenta." }
         require(accountNumber.trim().length in 4..34) { "Indica un número de cuenta válido." }
         require(accountType in setOf("Ahorro", "Corriente")) { "El tipo de cuenta no es válido." }
-        val currencyCode = currency.trim().uppercase(java.util.Locale.ROOT)
-        require(runCatching {
-            java.util.Currency.getInstance(currencyCode).currencyCode == currencyCode
-        }.getOrDefault(false)) { "La moneda de la cuenta debe ser un código ISO 4217 válido." }
+        val currencyCode = requireValidOperationCurrency(currency, "la cuenta bancaria")
         require(updatedAt.isNotBlank()) { "La fecha de actualización es obligatoria." }
         val existing = bankAccountById(accountId)
             ?: throw IllegalArgumentException("La cuenta bancaria ya no existe.")
@@ -472,6 +470,7 @@ abstract class GestionProDao {
         val account = bankAccountById(balance.bankAccountId)
             ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
         require(account.active) { "No se puede abrir saldo en una cuenta inactiva." }
+        requireValidOperationCurrency(account.currency, "la cuenta bancaria de apertura")
         insertBankAccountOpeningBalance(normalizedBalance)
     }
 
@@ -771,15 +770,8 @@ abstract class GestionProDao {
             bankAccountById(id) ?: throw IllegalArgumentException("Una de las cuentas bancarias seleccionadas ya no existe.")
         }
         require(accounts.all { it.active }) { "No se pueden usar cuentas bancarias inactivas." }
-        fun normalizedIsoCurrency(value: String): String {
-            val code = value.trim().uppercase(java.util.Locale.ROOT)
-            require(code.length == 3 && runCatching {
-                java.util.Currency.getInstance(code).currencyCode == code
-            }.getOrDefault(false)) {
-                "La moneda debe ser un código ISO 4217 válido."
-            }
-            return code
-        }
+        fun normalizedIsoCurrency(value: String): String =
+            requireValidOperationCurrency(value, "la transferencia bancaria")
         val accountCurrencies = accounts.map { normalizedIsoCurrency(it.currency) }.distinct()
         require(accountCurrencies.size <= 1) {
             "No se puede transferir directamente entre cuentas de monedas distintas."
@@ -1133,10 +1125,7 @@ abstract class GestionProDao {
             "El costo y el precio del producto deben tener moneda identificada de forma conjunta."
         }
         listOf(product.costCurrencyCode, product.priceCurrencyCode).filterNotNull().forEach { currency ->
-            val normalized = currency.trim().uppercase(java.util.Locale.ROOT)
-            require(runCatching { java.util.Currency.getInstance(normalized).currencyCode == normalized }.getOrDefault(false)) {
-                "La moneda de costo/precio del producto no es un código ISO 4217 válido."
-            }
+            requireValidOperationCurrency(currency, "el costo/precio del producto")
         }
         require(product.stockMilliUnits >= 0L) { "La existencia inicial no puede ser negativa." }
         require(product.leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
@@ -1756,10 +1745,7 @@ abstract class GestionProDao {
         require(sku.isNotBlank() && name.isNotBlank()) { "El código y el nombre son obligatorios." }
         require(costCents >= 0L && priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
         listOf(costCurrencyCode, priceCurrencyCode).forEach { currency ->
-            val normalized = currency.trim().uppercase(java.util.Locale.ROOT)
-            require(runCatching { java.util.Currency.getInstance(normalized).currencyCode == normalized }.getOrDefault(false)) {
-                "La moneda de costo/precio del producto no es un código ISO 4217 válido."
-            }
+            val normalized = requireValidOperationCurrency(currency, "el costo/precio del producto")
             require(currency == normalized) { "Los códigos de moneda del producto deben estar normalizados en mayúsculas." }
         }
         require(leadTimeDays in 1..365) { "El plazo de entrega debe estar entre 1 y 365 días." }
