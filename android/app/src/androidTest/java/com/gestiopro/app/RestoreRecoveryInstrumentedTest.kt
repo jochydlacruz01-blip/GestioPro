@@ -450,7 +450,9 @@ class RestoreRecoveryInstrumentedTest {
                 costCents = 1_000L,
                 priceCents = 2_000L,
                 stockMilliUnits = 5_000L,
-                updatedAt = createdAt
+                updatedAt = createdAt,
+                costCurrencyCode = null,
+                priceCurrencyCode = null
             ))
             dao.insertProductionBatch(com.gestiopro.app.data.local.ProductionBatchEntity(
                 id = "backup-production-batch",
@@ -677,6 +679,13 @@ class RestoreRecoveryInstrumentedTest {
                 )
             )
 
+            val reportStartInclusive = createdAt.take(10) + "T00:00:00"
+            val reportEndExclusive = java.time.LocalDate.parse(createdAt.take(10)).plusDays(1).toString() + "T00:00:00"
+            val reportBeforeBackup = dao.periodReport(reportStartInclusive, reportEndExclusive)
+            val profitBeforeBackup = dao.periodProfit(reportStartInclusive, reportEndExclusive)
+            val bankBalancesBeforeBackup = dao.bankAccountBalancesAt(reportEndExclusive)
+                .associate { it.accountId to it.availableCents }
+
             val photoDirectory = File(context.filesDir, "product_images").apply { mkdirs() }
             val photoName = java.util.UUID.randomUUID().toString() + ".jpg"
             val photo = File(photoDirectory, photoName).apply { writeText("photo-original") }
@@ -724,6 +733,24 @@ class RestoreRecoveryInstrumentedTest {
             val restoredDao = restored.gestionProDao()
             val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
+            assertEquals(
+                "Los informes del período deben conservar exactamente sus consultas derivadas tras restaurar.",
+                reportBeforeBackup,
+                restoredDao.periodReport(reportStartInclusive, reportEndExclusive)
+            )
+            assertEquals(
+                "La ganancia y su indicador de confiabilidad deben conservarse tras restaurar.",
+                profitBeforeBackup,
+                restoredDao.periodProfit(reportStartInclusive, reportEndExclusive)
+            )
+            assertEquals(
+                "Los saldos DOP/USD por cuenta deben conservarse tras restaurar.",
+                bankBalancesBeforeBackup,
+                restoredDao.bankAccountBalancesAt(reportEndExclusive).associate { it.accountId to it.availableCents }
+            )
+            val restoredProduct = restoredDao.findProduct("backup-product")
+            assertEquals(null, restoredProduct?.costCurrencyCode)
+            assertEquals(null, restoredProduct?.priceCurrencyCode)
             assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
             assertEquals("USD", restoredDao.bankAccountById("backup-usd-bank-account")?.currency)
             val restoredUsdOpening = restoredDao.bankAccountOpeningBalances("backup-usd-bank-account")
