@@ -672,7 +672,9 @@ abstract class GestionProDao {
 
         openingSnapshots.forEach { account ->
             bankAccountOpeningBalances(account.accountId)
-                .filter { it.businessDate + "T00:00:00" > startInclusive &&
+                // The starting snapshot is exclusive: include an opening effective exactly
+                // at startInclusive as a ledger event so it is not lost at the boundary.
+                .filter { it.businessDate + "T00:00:00" >= startInclusive &&
                     it.businessDate + "T00:00:00" < endExclusive }
                 .forEach { opening ->
                     events += Event(
