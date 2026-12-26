@@ -9961,32 +9961,11 @@ private fun PrimordiaSynBrandExperience(
             horizontalAlignment=Alignment.CenterHorizontally,
             verticalArrangement=Arrangement.spacedBy(if(compact) 9.dp else 14.dp)
         ) {
-            Canvas(Modifier.fillMaxWidth().height(if(compact) 225.dp else 295.dp)) {
-                val cx=size.width/2f; val ht=size.height
-                fun limb(x1:Float,y1:Float,x2:Float,y2:Float,c:Color,sw:Float=4f) {
-                    drawLine(c.copy(alpha=.16f),androidx.compose.ui.geometry.Offset(x1,y1),androidx.compose.ui.geometry.Offset(x2,y2),sw*3f,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawLine(c,androidx.compose.ui.geometry.Offset(x1,y1),androidx.compose.ui.geometry.Offset(x2,y2),sw,cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-                val green=Color(0xFF36E6A0); val aqua=Color(0xFF35D9E8); val teal=Color(0xFF37E7C5); val gold=Color(0xFFFFC45C)
-                val y=ht*.78f
-                limb(cx,y,cx,ht*.15f,teal,7f)
-                limb(cx,ht*.48f,cx-size.width*.17f,ht*.25f,aqua,4.5f)
-                limb(cx-size.width*.17f,ht*.25f,cx-size.width*.31f,ht*.12f,green)
-                limb(cx-size.width*.17f,ht*.25f,cx-size.width*.34f,ht*.29f,aqua)
-                limb(cx-size.width*.10f,ht*.37f,cx-size.width*.26f,ht*.40f,teal)
-                limb(cx,ht*.40f,cx+size.width*.17f,ht*.22f,aqua,4.5f)
-                limb(cx+size.width*.17f,ht*.22f,cx+size.width*.31f,ht*.10f,green)
-                limb(cx+size.width*.17f,ht*.22f,cx+size.width*.35f,ht*.28f,aqua)
-                limb(cx+size.width*.10f,ht*.36f,cx+size.width*.27f,ht*.39f,teal)
-                limb(cx,ht*.30f,cx-size.width*.05f,ht*.03f,green,3.2f)
-                limb(cx,ht*.31f,cx+size.width*.06f,ht*.04f,aqua,3.2f)
-                limb(cx,y,cx-size.width*.12f,ht*.91f,gold,3.8f)
-                limb(cx-size.width*.12f,ht*.91f,cx-size.width*.29f,ht*.97f,gold,2.7f)
-                limb(cx-size.width*.12f,ht*.91f,cx-size.width*.20f,ht*.99f,gold,2.4f)
-                limb(cx,y,cx+size.width*.13f,ht*.91f,gold,3.8f)
-                limb(cx+size.width*.13f,ht*.91f,cx+size.width*.30f,ht*.97f,gold,2.7f)
-                limb(cx+size.width*.13f,ht*.91f,cx+size.width*.21f,ht*.99f,gold,2.4f)
-                drawCircle(Color(0xFFFFD77A),5.dp.toPx(),androidx.compose.ui.geometry.Offset(cx,ht*.12f))
+            Box(
+                Modifier.fillMaxWidth().height(if (compact) 150.dp else 190.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                PrimordiaSynBrandMark(if (compact) 112.dp else 144.dp)
             }
             Text("PrimordiaSyn",color=Color.White,fontSize=if(compact)32.sp else 40.sp,fontWeight=FontWeight.Black,letterSpacing=1.8.sp,maxLines=1,softWrap=false)
             Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES",color=Color(0xFF65E8E7),fontSize=if(compact)11.sp else 13.sp,fontWeight=FontWeight.Bold,letterSpacing=if(compact)1.1.sp else 1.8.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,softWrap=false)
