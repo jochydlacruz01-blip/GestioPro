@@ -326,6 +326,11 @@ abstract class GestionProDao {
         require(account.active || movement.reversalOfMovementId != null) {
             "No se pueden registrar movimientos nuevos en una cuenta bancaria inactiva."
         }
+        // Enforce the cents-based currency contract at the lowest write boundary.
+        // Historical reversals remain exempt so they can compensate legacy rows exactly.
+        if (movement.reversalOfMovementId == null) {
+            requireValidOperationCurrency(account.currency, "la cuenta bancaria")
+        }
         val existing = bankAccountMovementByReference(
             movement.referenceType, movement.referenceId, movement.movementType
         )
