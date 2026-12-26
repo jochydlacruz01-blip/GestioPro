@@ -1668,4 +1668,59 @@ class BankAccountLedgerInstrumentedTest {
             database.close()
         }
     }
+
+    @Test
+    fun openingBalanceReversalRetryRequiresExactBankCompensatingMovement() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = "2026-12-20T10:00:00"
+            val bank = account("Banco de prueba", "Cuenta de prueba", "DOP", now)
+            dao.createBankAccount(bank)
+            val original = BankAccountMovementEntity(
+                id = "customer-opening-original",
+                bankAccountId = bank.id,
+                movementType = "CUSTOMER_OPENING_PAYMENT",
+                referenceType = "CUSTOMER_OPENING_PAYMENT",
+                referenceId = "opening-payment-1",
+                amountCents = 12_500L,
+                occurredAt = now,
+                createdAt = now
+            )
+            dao.recordBankAccountMovement(original)
+
+            assertTrue(
+                "Un retry no debe aceptar la reversión comercial si falta el contramovimiento bancario.",
+                runCatching {
+                    dao.requireExactPaymentReversalMovement(
+                        original, original.referenceId,
+                        "CUSTOMER_OPENING_PAYMENT_REVERSAL", "2026-12-21T10:00:00"
+                    )
+                }.isFailure
+            )
+
+            val compensating = BankAccountMovementEntity(
+                id = "customer-opening-payment-reversal:" + original.referenceId,
+                bankAccountId = bank.id,
+                movementType = "CUSTOMER_OPENING_PAYMENT_REVERSAL",
+                referenceType = "CUSTOMER_OPENING_PAYMENT_REVERSAL",
+                referenceId = original.referenceId,
+                amountCents = -original.amountCents,
+                occurredAt = "2026-12-21T10:00:00",
+                createdAt = "2026-12-21T10:00:00",
+                reversalOfMovementId = original.id
+            )
+            dao.recordBankAccountMovement(compensating)
+            dao.requireExactPaymentReversalMovement(
+                original, original.referenceId,
+                "CUSTOMER_OPENING_PAYMENT_REVERSAL", "2026-12-21T10:00:00"
+            )
+        } finally {
+            database.close()
+        }
+    }
 }
