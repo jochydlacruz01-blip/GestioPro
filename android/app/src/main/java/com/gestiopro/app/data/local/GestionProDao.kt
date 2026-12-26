@@ -2186,12 +2186,24 @@ abstract class GestionProDao {
                 "La referencia del gasto ya existe con datos diferentes."
             }
             val recordedMovement = bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+            val isTransfer = normalized.paymentMethod == "Transferencia"
+            require(if (isTransfer) !bankAccountId.isNullOrBlank() else bankAccountId == null) {
+                "El método de pago del gasto no coincide con la cuenta bancaria seleccionada."
+            }
             require(
-                if (bankAccountId == null) recordedMovement == null
-                else recordedMovement?.bankAccountId == bankAccountId &&
-                    recordedMovement.amountCents == -normalized.amountCents
+                if (!isTransfer) recordedMovement == null
+                else recordedMovement != null &&
+                    recordedMovement.id == "expense:${normalized.id}" &&
+                    recordedMovement.bankAccountId == bankAccountId &&
+                    recordedMovement.movementType == "EXPENSE" &&
+                    recordedMovement.referenceType == "EXPENSE" &&
+                    recordedMovement.referenceId == normalized.id &&
+                    recordedMovement.amountCents == -normalized.amountCents &&
+                    recordedMovement.occurredAt == normalized.occurredAt &&
+                    recordedMovement.createdAt == normalized.createdAt &&
+                    recordedMovement.reversalOfMovementId == null
             ) {
-                "El gasto ya existe vinculado a otra cuenta bancaria o sin la vinculación solicitada."
+                "El movimiento bancario del gasto no coincide exactamente con el registro original."
             }
             return
         }
