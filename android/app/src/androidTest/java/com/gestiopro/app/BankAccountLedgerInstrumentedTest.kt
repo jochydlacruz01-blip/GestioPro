@@ -1723,4 +1723,43 @@ class BankAccountLedgerInstrumentedTest {
             database.close()
         }
     }
+
+    @Test
+    fun expenseTransferRetryCannotLoseOrChangeItsBankAccount() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = "2026-12-20T10:00:00"
+            val bank = account("Banco gasto", "Cuenta gasto", "DOP", now)
+            dao.createBankAccount(bank)
+            val expense = ExpenseEntity(
+                id = "expense-retry-bank-account",
+                category = "Servicios",
+                description = "Internet",
+                amountCents = 2_500L,
+                occurredAt = now,
+                paymentMethod = "Transferencia",
+                note = "Prueba de retry",
+                createdAt = now,
+                currencyCode = "DOP"
+            )
+            dao.recordExpense(expense, bank.id)
+
+            assertTrue(
+                "Un retry de gasto por transferencia no puede omitir la cuenta bancaria original.",
+                runCatching { dao.recordExpense(expense, null) }.isFailure
+            )
+            dao.recordExpense(expense, bank.id)
+            val movement = dao.bankAccountMovementByReference("EXPENSE", expense.id, "EXPENSE")
+            assertTrue(movement != null)
+            assertEquals(bank.id, movement?.bankAccountId)
+            assertEquals(-expense.amountCents, movement?.amountCents)
+        } finally {
+            database.close()
+        }
+    }
 }
