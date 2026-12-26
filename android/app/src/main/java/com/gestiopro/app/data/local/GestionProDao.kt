@@ -2650,7 +2650,7 @@ abstract class GestionProDao {
           -- cannot leak into its running balance. Internal transfers have their
           -- own history section and are not duplicated here.
           SELECT currentMovement.*
-          FROM filtered_movements currentMovement
+          FROM movements currentMovement
           WHERE :onlyUnassigned = 0
              OR (
                 currentMovement.sourceType != 'CASH_BANK_TRANSFER'
@@ -2674,7 +2674,7 @@ abstract class GestionProDao {
                             AND previousMovement.operationType = currentMovement.operationType
                             AND previousMovement.referenceId <= currentMovement.referenceId)
                    ), 0) AS balanceAfterCents
-          FROM movements currentMovement
+          FROM filtered_movements currentMovement
         )
         SELECT occurredAt, operationType, referenceId, counterparty, details,
                amountCents, impactCents, sourceType, balanceAfterCents
