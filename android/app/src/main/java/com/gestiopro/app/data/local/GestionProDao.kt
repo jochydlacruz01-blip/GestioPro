@@ -1285,6 +1285,10 @@ abstract class GestionProDao {
                 existingReversal.externalReference == "REVERSAL:${original.id}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión del abono ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT"),
+                original.id, "CUSTOMER_OPENING_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
         requireOpenPeriod(reversedAt)
@@ -1340,6 +1344,10 @@ abstract class GestionProDao {
                 existingReversal.externalReference == "REVERSAL:${original.id}" &&
                 existingReversal.paymentMethod == original.paymentMethod
             ) { "La reversión del pago ya existe con datos diferentes." }
+            requireExactPaymentReversalMovement(
+                bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT"),
+                original.id, "SUPPLIER_OPENING_PAYMENT_REVERSAL", reversedAt
+            )
             return true
         }
         requireOpenPeriod(reversedAt)
