@@ -1612,4 +1612,60 @@ class BankAccountLedgerInstrumentedTest {
         sourceBankAccountId = source,
         destinationBankAccountId = destination
     )
+
+    @Test
+    fun lowLevelBankLedgerRejectsNewUnsupportedCurrencyButAllowsHistoricalReversal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = "2026-12-20T10:00:00"
+            // Simulate an account created before precision validation existed.
+            val legacyAccount = account("Banco histórico", "Cuenta JPY histórica", "JPY", now)
+            dao.insertBankAccount(legacyAccount)
+            val unsupportedNewMovement = BankAccountMovementEntity(
+                id = "unsupported-new-jpy-movement",
+                bankAccountId = legacyAccount.id,
+                movementType = "DEPOSIT",
+                referenceType = "TEST",
+                referenceId = "new-jpy-operation",
+                amountCents = 10_000L,
+                occurredAt = now,
+                createdAt = now
+            )
+            assertTrue(
+                "No se deben permitir nuevos movimientos JPY en un ledger almacenado en centavos.",
+                runCatching { dao.recordBankAccountMovement(unsupportedNewMovement) }.isFailure
+            )
+            assertTrue(dao.bankAccountMovementsBefore(legacyAccount.id, "9999-12-31T23:59:59").isEmpty())
+
+            // A legacy movement must still be reversible without conversion.
+            val historicalOriginal = unsupportedNewMovement.copy(
+                id = "historical-jpy-original",
+                movementType = "LEGACY_DEPOSIT",
+                referenceId = "legacy-jpy-operation"
+            )
+            dao.insertBankAccountMovement(historicalOriginal)
+            val historicalReversal = BankAccountMovementEntity(
+                id = "historical-jpy-reversal",
+                bankAccountId = legacyAccount.id,
+                movementType = "REVERSAL",
+                referenceType = "TEST",
+                referenceId = "legacy-jpy-operation-reversal",
+                amountCents = -historicalOriginal.amountCents,
+                occurredAt = "2026-12-21T10:00:00",
+                createdAt = "2026-12-21T10:00:00",
+                reversalOfMovementId = historicalOriginal.id
+            )
+            dao.recordBankAccountMovement(historicalReversal)
+            val saved = dao.bankAccountMovementsBefore(legacyAccount.id, "9999-12-31T23:59:59")
+            assertEquals(2, saved.size)
+            assertEquals(0L, saved.sumOf { it.amountCents })
+        } finally {
+            database.close()
+        }
+    }
 }
