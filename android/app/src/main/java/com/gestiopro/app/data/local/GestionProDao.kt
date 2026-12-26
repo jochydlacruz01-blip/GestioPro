@@ -2644,12 +2644,29 @@ abstract class GestionProDao {
           FROM cash_bank_transfers transfer
           WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND transfer.occurredAt < :endExclusive
+        ), filtered_movements AS (
+          -- Preserve the complete query for ledger reconciliation. The legacy
+          -- history uses a separate filtered stream so assigned account events
+          -- cannot leak into its running balance. Internal transfers have their
+          -- own history section and are not duplicated here.
+          SELECT currentMovement.*
+          FROM filtered_movements currentMovement
+          WHERE :onlyUnassigned = 0
+             OR (
+                currentMovement.sourceType != 'CASH_BANK_TRANSFER'
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM bank_account_movements assigned
+                    WHERE assigned.referenceType = currentMovement.sourceType
+                      AND assigned.referenceId = currentMovement.referenceId
+                )
+             )
         ), balances AS (
           SELECT currentMovement.*,
                  COALESCE((SELECT amountCents FROM opening), 0)
                  + COALESCE((
                      SELECT SUM(previousMovement.impactCents)
-                     FROM movements previousMovement
+                     FROM filtered_movements previousMovement
                      WHERE previousMovement.occurredAt < currentMovement.occurredAt
                         OR (previousMovement.occurredAt = currentMovement.occurredAt
                             AND previousMovement.operationType < currentMovement.operationType)
@@ -2666,12 +2683,29 @@ abstract class GestionProDao {
         ORDER BY occurredAt DESC, operationType DESC, referenceId DESC
         LIMIT :limit OFFSET :offset
     """)
-    abstract suspend fun bankMovementsBetween(
+    abstract suspend fun bankMovementsBetweenInternal(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int,
+        onlyUnassigned: Boolean
+    ): List<BankMovementRow>
+
+    open suspend fun bankMovementsBetween(
         startInclusive: String,
         endExclusive: String,
         limit: Int = 50,
         offset: Int = 0
-    ): List<BankMovementRow>
+    ): List<BankMovementRow> =
+        bankMovementsBetweenInternal(startInclusive, endExclusive, limit, offset, false)
+
+    open suspend fun unassignedBankMovementsBetween(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int = 50,
+        offset: Int = 0
+    ): List<BankMovementRow> =
+        bankMovementsBetweenInternal(startInclusive, endExclusive, limit, offset, true)
     @Query("""
         SELECT * FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,

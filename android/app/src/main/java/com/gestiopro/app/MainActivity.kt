@@ -1032,7 +1032,7 @@ catch (error: Exception) {
                 val bankRows = mutableListOf<BankMovementRow>()
                 var bankOffset = 0
                 while (true) {
-                    val page = dao.bankMovementsBetween(
+                    val page = dao.unassignedBankMovementsBetween(
                         start + "T00:00:00", end + "T00:00:00", 500, bankOffset
                     )
                     bankRows.addAll(page)
@@ -3671,9 +3671,8 @@ catch (failure: Exception) {
                                 TextButton(onClick = { bankHistoryExpanded = !bankHistoryExpanded }) { Text(if (bankHistoryExpanded) "Ocultar" else "Mostrar", color = Blue) }
                             }
                         }
-                        val unassignedBankTransactions = bankTransactions.filterNot { legacy ->
-                            bankAccountHistory.any { assigned -> sameBankMovementOrigin(legacy, assigned) }
-                        }
+                        // The DAO filtered assigned movements before calculating the legacy running balance.
+                        val unassignedBankTransactions = bankTransactions
                         if (bankHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
                             else if (bankAccountHistory.isEmpty()) item {

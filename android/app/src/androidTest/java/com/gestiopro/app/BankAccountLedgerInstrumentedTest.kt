@@ -134,6 +134,114 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun unassignedBankHistoryKeepsRunningBalanceSeparateFromAccountLedger() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val start = "2026-12-25T00:00:00"
+            val end = "2026-12-26T00:00:00"
+            val openingDate = "2026-12-24"
+            val openingAt = "2026-12-24T08:00:00"
+            val assignedAt = "2026-12-25T10:00:00"
+            val legacyAt = "2026-12-25T11:00:00"
+            val depositAt = "2026-12-25T12:00:00"
+            val legacyTransferAt = "2026-12-25T13:00:00"
+            val bank = account("Banco conciliación", "Cuenta asignada", "DOP", openingAt)
+            dao.createBankAccount(bank)
+            dao.recordBankOpeningBalance(
+                BankOpeningBalanceEntity(
+                    id = "legacy-global-bank-opening",
+                    businessDate = openingDate,
+                    amountCents = 50_000L,
+                    note = "Apertura histórica global sin cuenta",
+                    createdAt = openingAt
+                )
+            )
+            dao.recordBankAccountOpeningBalance(
+                BankAccountOpeningBalanceEntity(
+                    id = "assigned-account-opening",
+                    bankAccountId = bank.id,
+                    businessDate = openingDate,
+                    amountCents = 20_000L,
+                    note = "Apertura de cuenta identificada",
+                    createdAt = openingAt
+                )
+            )
+
+            val assignedExpense = ExpenseEntity(
+                id = "assigned-bank-expense",
+                category = "Operativo",
+                description = "Gasto vinculado a cuenta",
+                amountCents = 10_000L,
+                occurredAt = assignedAt,
+                paymentMethod = "Transferencia",
+                note = "",
+                createdAt = assignedAt,
+                currencyCode = "DOP"
+            )
+            dao.recordExpense(assignedExpense, bank.id)
+
+            val legacyExpense = ExpenseEntity(
+                id = "unassigned-legacy-expense",
+                category = "Operativo",
+                description = "Gasto histórico sin cuenta",
+                amountCents = 5_000L,
+                occurredAt = legacyAt,
+                paymentMethod = "Transferencia",
+                note = "",
+                createdAt = legacyAt,
+                currencyCode = null
+            )
+            // Direct insertion models an imported historical row without a bank-account link.
+            dao.insertExpense(legacyExpense)
+
+            val assignedDeposit = transfer("CASH_TO_BANK", depositAt, destination = bank.id)
+                .copy(id = "assigned-cash-bank-deposit", amountCents = 2_000L, createdAt = depositAt)
+            dao.recordBankAccountTransfer(assignedDeposit, "DOP")
+
+            val legacyTransfer = transfer("CASH_TO_BANK", legacyTransferAt)
+                .copy(
+                    id = "unassigned-legacy-transfer",
+                    amountCents = 3_000L,
+                    createdAt = legacyTransferAt,
+                    sourceBankAccountId = null,
+                    destinationBankAccountId = null
+                )
+            // Legacy transfer rows without account IDs remain visible in the dedicated transfer list.
+            dao.insertCashBankTransfer(legacyTransfer)
+
+            val completeHistory = dao.bankMovementsBetween(start, end, 100, 0)
+            val unassignedHistory = dao.unassignedBankMovementsBetween(start, end, 100, 0)
+            assertTrue(completeHistory.any { it.referenceId == assignedExpense.id })
+            assertTrue(completeHistory.any { it.referenceId == assignedDeposit.id })
+            assertTrue(completeHistory.any { it.referenceId == legacyTransfer.id })
+            assertEquals(listOf(legacyExpense.id), unassignedHistory.map { it.referenceId })
+            assertEquals(45_000L, unassignedHistory.single().balanceAfterCents)
+            assertEquals(
+                35_000L,
+                completeHistory.single { it.referenceId == legacyExpense.id }.balanceAfterCents
+            )
+
+            val accountHistory = dao.bankAccountHistoryBetween(start, end)
+            assertEquals(setOf("EXPENSE", "CASH_BANK_TRANSFER"), accountHistory.map { it.sourceType }.toSet())
+            assertEquals(12_000L, accountHistory.last().balanceAfterCents)
+            assertEquals(
+                12_000L,
+                dao.bankAccountBalancesAt(end).single { it.accountId == bank.id }.availableCents
+            )
+            assertTrue(
+                dao.cashBankTransferPairsBetween(start, end).any { it.id == legacyTransfer.id }
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun bankMovementRetryMustMatchImmutableIdentityAndCreationTimestamp() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
