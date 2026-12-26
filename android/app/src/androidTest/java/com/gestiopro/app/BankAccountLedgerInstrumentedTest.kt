@@ -71,6 +71,69 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun bankHistorySqlDeduplicatesOnlyMatchingSourceWhenTableIdsCollide() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val start = "2026-12-25T00:00:00"
+            val end = "2026-12-26T00:00:00"
+            val now = "2026-12-25T10:00:00"
+            val bank = account("Banco de prueba", "Cuenta de prueba", "DOP", now)
+            dao.createBankAccount(bank)
+            val sharedId = "same-id-across-origins"
+
+            dao.recordExpense(
+                ExpenseEntity(
+                    id = sharedId,
+                    category = "Operativo",
+                    description = "Gasto con transferencia",
+                    amountCents = 1_000L,
+                    occurredAt = now,
+                    paymentMethod = "Transferencia",
+                    note = "",
+                    createdAt = now,
+                    currencyCode = "DOP"
+                ),
+                bank.id
+            )
+            dao.recordBankAccountTransfer(
+                CashBankTransferEntity(
+                    id = sharedId,
+                    direction = "CASH_TO_BANK",
+                    amountCents = 2_000L,
+                    occurredAt = now,
+                    note = "Depósito de prueba",
+                    createdAt = now,
+                    destinationBankAccountId = bank.id
+                ),
+                "DOP"
+            )
+
+            val legacyRows = dao.bankMovementsBetween(start, end, 100, 0)
+                .filter { it.referenceId == sharedId }
+            val assignedRows = dao.bankAccountHistoryBetween(start, end)
+                .filter { it.referenceId == sharedId }
+
+            assertEquals(setOf("EXPENSE", "CASH_BANK_TRANSFER"), legacyRows.map { it.sourceType }.toSet())
+            assertEquals(setOf("EXPENSE", "CASH_BANK_TRANSFER"), assignedRows.map { it.sourceType }.toSet())
+            assertTrue(
+                "Cada movimiento legacy debe deduplicarse solo contra su misma fuente y referencia.",
+                legacyRows.all { legacy -> assignedRows.any { assigned -> sameBankMovementOrigin(legacy, assigned) } }
+            )
+            val unassignedRows = dao.bankMovementsBetween(start, end, 100, 0).filterNot { legacy ->
+                dao.bankAccountHistoryBetween(start, end).any { assigned -> sameBankMovementOrigin(legacy, assigned) }
+            }
+            assertTrue(unassignedRows.none { it.referenceId == sharedId })
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun bankMovementRetryMustMatchImmutableIdentityAndCreationTimestamp() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
