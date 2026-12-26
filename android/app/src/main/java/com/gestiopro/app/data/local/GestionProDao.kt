@@ -2644,35 +2644,12 @@ abstract class GestionProDao {
           FROM cash_bank_transfers transfer
           WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND transfer.occurredAt < :endExclusive
-        ), unassigned_movements AS (
-          -- Calculate the legacy/unassigned running balance only from events that
-          -- do not already belong to an identified bank account. Filtering after
-          -- the window calculation would leave hidden account movements inside
-          -- the displayed balance and make the remaining history mathematically false.
-          SELECT currentMovement.*
-          FROM movements currentMovement
-          WHERE NOT EXISTS (
-              SELECT 1
-              FROM bank_account_movements assigned
-              WHERE assigned.referenceType = currentMovement.sourceType
-                AND assigned.referenceId = currentMovement.referenceId
-          )
-            AND NOT (
-              currentMovement.sourceType = 'CASH_BANK_TRANSFER'
-              AND EXISTS (
-                  SELECT 1
-                  FROM cash_bank_transfers transfer
-                  WHERE transfer.id = currentMovement.referenceId
-                    AND (transfer.sourceBankAccountId IS NOT NULL
-                         OR transfer.destinationBankAccountId IS NOT NULL)
-              )
-          )
         ), balances AS (
           SELECT currentMovement.*,
                  COALESCE((SELECT amountCents FROM opening), 0)
                  + COALESCE((
                      SELECT SUM(previousMovement.impactCents)
-                     FROM unassigned_movements previousMovement
+                     FROM movements previousMovement
                      WHERE previousMovement.occurredAt < currentMovement.occurredAt
                         OR (previousMovement.occurredAt = currentMovement.occurredAt
                             AND previousMovement.operationType < currentMovement.operationType)
@@ -2680,7 +2657,7 @@ abstract class GestionProDao {
                             AND previousMovement.operationType = currentMovement.operationType
                             AND previousMovement.referenceId <= currentMovement.referenceId)
                    ), 0) AS balanceAfterCents
-          FROM unassigned_movements currentMovement
+          FROM movements currentMovement
         )
         SELECT occurredAt, operationType, referenceId, counterparty, details,
                amountCents, impactCents, sourceType, balanceAfterCents
