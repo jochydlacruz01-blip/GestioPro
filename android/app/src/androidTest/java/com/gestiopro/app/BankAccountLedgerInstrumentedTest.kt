@@ -1543,20 +1543,20 @@ class BankAccountLedgerInstrumentedTest {
 
             val accountAHistory = history.filter { it.accountId == dopA.id }
             val accountBHistory = history.filter { it.accountId == dopB.id }
-            assertEquals(listOf(5_000L, -2_000L, -5_000L), accountAHistory.map { it.impactCents })
-            assertEquals(listOf(22_000L, 21_000L, 22_000L), accountBHistory.map { it.balanceAfterCents })
+            assertEquals(listOf(10_000L, 5_000L, -2_000L, -5_000L), accountAHistory.map { it.impactCents })
+            assertEquals(listOf(20_000L, 22_000L, 21_000L, 22_000L), accountBHistory.map { it.balanceAfterCents })
             assertEquals(8_000L, accountAHistory.last().balanceAfterCents)
             assertEquals(22_000L, accountBHistory.last().balanceAfterCents)
-            assertEquals(10_000L, balancesAtStart.getValue(dopA.id))
-            assertEquals(20_000L, balancesAtStart.getValue(dopB.id))
-            assertEquals(5_000L, balancesAtStart.getValue(usd.id))
+            assertEquals(0L, balancesAtStart.getValue(dopA.id))
+            assertEquals(0L, balancesAtStart.getValue(dopB.id))
+            assertEquals(0L, balancesAtStart.getValue(usd.id))
             assertEquals(5_000L, balancesAtEnd.getValue(usd.id))
             assertEquals(balancesAtEnd.getValue(dopA.id), accountAHistory.last().balanceAfterCents)
             assertEquals(balancesAtEnd.getValue(dopB.id), accountBHistory.last().balanceAfterCents)
             assertEquals(deposit.id, accountAHistory.last().reversalOfReferenceId)
-            assertEquals(depositReversal.id, accountAHistory.first().reversedByReferenceId)
+            assertEquals(depositReversal.id, accountAHistory.single { it.referenceId == deposit.id }.reversedByReferenceId)
             assertEquals("history-bank-expense", accountBHistory.last().reversalOfReferenceId)
-            assertEquals("history-bank-expense-reversal", accountBHistory[1].reversedByReferenceId)
+            assertEquals("history-bank-expense-reversal", accountBHistory.single { it.referenceId == "history-bank-expense" }.reversedByReferenceId)
             assertTrue("Los movimientos históricos sin cuenta no deben atribuirse a ninguna cuenta.", history.none {
                 it.referenceId == legacyTransfer.id
             })
