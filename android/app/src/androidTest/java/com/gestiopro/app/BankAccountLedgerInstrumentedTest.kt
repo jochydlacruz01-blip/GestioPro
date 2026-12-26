@@ -7,6 +7,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.BankAccountMovementEntity
 import com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity
+import com.gestiopro.app.data.local.BankAccountHistoryRow
+import com.gestiopro.app.data.local.BankMovementRow
+import com.gestiopro.app.data.local.sameBankMovementOrigin
 import com.gestiopro.app.data.local.BankOpeningBalanceEntity
 import com.gestiopro.app.data.local.aggregateBankBalancesByCurrency
 import com.gestiopro.app.data.local.CashBankTransferEntity
@@ -17,6 +20,7 @@ import com.gestiopro.app.data.local.ServiceChargeEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +30,45 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class BankAccountLedgerInstrumentedTest {
+
+    @Test
+    fun bankHistoryDeduplicationRequiresMatchingOriginAndReference() {
+        val legacyExpense = BankMovementRow(
+            occurredAt = "2026-12-25T10:00:00",
+            operationType = "Gasto",
+            referenceId = "shared-reference",
+            sourceType = "EXPENSE",
+            counterparty = "Operación",
+            details = "Gasto por transferencia",
+            amountCents = 1_000L,
+            impactCents = -1_000L,
+            balanceAfterCents = 9_000L
+        )
+        val assignedExpense = BankAccountHistoryRow(
+            accountId = "account-1",
+            bankName = "Banco",
+            accountName = "Cuenta",
+            currency = "DOP",
+            occurredAt = legacyExpense.occurredAt,
+            operationType = "EXPENSE",
+            referenceId = legacyExpense.referenceId,
+            sourceType = "EXPENSE",
+            description = "EXPENSE",
+            impactCents = -1_000L,
+            openingBalanceCents = 10_000L,
+            balanceAfterCents = 9_000L
+        )
+        val unrelatedTransferWithSameId = assignedExpense.copy(
+            operationType = "Depósito desde caja",
+            sourceType = "CASH_BANK_TRANSFER"
+        )
+
+        assertTrue(sameBankMovementOrigin(legacyExpense, assignedExpense))
+        assertFalse(
+            "Dos tablas pueden reutilizar el mismo ID; el origen también debe coincidir.",
+            sameBankMovementOrigin(legacyExpense, unrelatedTransferWithSameId)
+        )
+    }
 
     @Test
     fun bankMovementRetryMustMatchImmutableIdentityAndCreationTimestamp() = runBlocking {

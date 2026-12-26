@@ -123,12 +123,17 @@ data class BankMovementRow(
     val occurredAt: String,
     val operationType: String,
     val referenceId: String,
+    val sourceType: String = "",
     val counterparty: String,
     val details: String,
     val amountCents: Long,
     val impactCents: Long,
     val balanceAfterCents: Long
 )
+fun sameBankMovementOrigin(legacy: BankMovementRow, assigned: BankAccountHistoryRow): Boolean =
+    legacy.sourceType.isNotBlank() && legacy.sourceType == assigned.sourceType &&
+        legacy.referenceId == assigned.referenceId
+
 data class BankAccountHistoryRow(
     val accountId: String,
     val bankName: String,
@@ -137,6 +142,7 @@ data class BankAccountHistoryRow(
     val occurredAt: String,
     val operationType: String,
     val referenceId: String,
+    val sourceType: String = "",
     val description: String,
     val impactCents: Long,
     val openingBalanceCents: Long,
@@ -573,6 +579,7 @@ abstract class GestionProDao {
             val priority: Int,
             val operationType: String,
             val referenceId: String,
+            val sourceType: String,
             val description: String,
             val impactCents: Long,
             val resetBalanceToCents: Long? = null,
@@ -599,6 +606,7 @@ abstract class GestionProDao {
                 priority = 0,
                 operationType = movement.movementType,
                 referenceId = movement.referenceId,
+                sourceType = movement.referenceType,
                 description = movement.referenceType,
                 impactCents = movement.amountCents,
                 reversalOfReferenceId = movement.reversalOfMovementId,
@@ -631,6 +639,7 @@ abstract class GestionProDao {
                     priority = 0,
                     operationType = if (transfer.direction == "BANK_TO_BANK") "Transferencia enviada" else operation,
                     referenceId = transfer.id,
+                    sourceType = "CASH_BANK_TRANSFER",
                     description = description,
                     impactCents = -transfer.amountCents,
                     reversalOfReferenceId = transfer.reversalOfTransferId,
@@ -648,6 +657,7 @@ abstract class GestionProDao {
                     priority = 0,
                     operationType = if (transfer.direction == "BANK_TO_BANK") "Transferencia recibida" else operation,
                     referenceId = transfer.id,
+                    sourceType = "CASH_BANK_TRANSFER",
                     description = description,
                     impactCents = transfer.amountCents,
                     reversalOfReferenceId = transfer.reversalOfTransferId,
@@ -668,6 +678,7 @@ abstract class GestionProDao {
                         priority = -1,
                         operationType = "Nuevo saldo inicial",
                         referenceId = opening.id,
+                        sourceType = "BANK_ACCOUNT_OPENING_BALANCE",
                         description = opening.note,
                         impactCents = 0L,
                         resetBalanceToCents = opening.amountCents
@@ -697,6 +708,7 @@ abstract class GestionProDao {
                 occurredAt = event.occurredAt,
                 operationType = event.operationType,
                 referenceId = event.referenceId,
+                sourceType = event.sourceType,
                 description = event.description,
                 impactCents = impact,
                 openingBalanceCents = openingSnapshots.first { it.accountId == event.accountId }.availableCents,
@@ -2512,10 +2524,11 @@ abstract class GestionProDao {
           WHERE businessDate < :endExclusive
           ORDER BY businessDate DESC, createdAt DESC LIMIT 1
         ), movements AS (
-          SELECT pay.paidAt AS occurredAt, 'Cobro / abono' AS operationType, pay.id AS referenceId,
+          SELECT pay.paidAt AS occurredAt, 'Cobro / abono' AS operationType, CASE WHEN pay.amountCents < 0 AND pay.externalReference LIKE 'REVERSAL:%' THEN substr(pay.externalReference, 10) ELSE pay.id END AS referenceId,
                  COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                  COALESCE(pay.note, '') || ' · Transferencia' AS details,
-                 pay.amountCents AS amountCents, pay.amountCents AS impactCents
+                 pay.amountCents AS amountCents, pay.amountCents AS impactCents,
+                 CASE WHEN pay.amountCents < 0 THEN 'SALE_PAYMENT_REVERSAL' ELSE 'SALE_PAYMENT' END AS sourceType
           FROM payments pay
           INNER JOIN sales s ON s.id = pay.saleId
           LEFT JOIN customers c ON c.id = s.customerId
@@ -2525,7 +2538,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT pay.paidAt, 'Cobro de servicio', pay.id, COALESCE(c.name, 'Cliente ocasional'),
-                 COALESCE(pay.note, '') || ' · Servicio · Transferencia', pay.amountCents, pay.amountCents
+                 COALESCE(pay.note, '') || ' · Servicio · Transferencia', pay.amountCents, pay.amountCents, 'SERVICE_PAYMENT' AS sourceType
           FROM service_payments pay
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
@@ -2537,7 +2550,7 @@ abstract class GestionProDao {
           UNION ALL
           SELECT pay.reversedAt, 'Reversión de cobro de servicio', pay.id, COALESCE(c.name, 'Cliente ocasional'),
                  COALESCE(pay.reversalReason, 'Reversión') || ' · Servicio · Reversión de transferencia',
-                 pay.amountCents, -pay.amountCents
+                 pay.amountCents, -pay.amountCents, 'SERVICE_PAYMENT_REVERSAL' AS sourceType
           FROM service_payments pay
           INNER JOIN service_charges sc ON sc.id = pay.chargeId
           LEFT JOIN customers c ON c.id = sc.customerId
@@ -2548,8 +2561,9 @@ abstract class GestionProDao {
             AND pay.reversedAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, pay.id, COALESCE(c.name, 'Cliente archivado'),
-                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, pay.amountCents
+          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial cliente' ELSE 'Reversión de abono saldo inicial cliente' END, COALESCE(pay.reversalOfPaymentId, pay.id), COALESCE(c.name, 'Cliente archivado'),
+                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, pay.amountCents,
+                 CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'CUSTOMER_OPENING_PAYMENT' ELSE 'CUSTOMER_OPENING_PAYMENT_REVERSAL' END AS sourceType
           FROM customer_opening_balance_payments pay
           INNER JOIN customers c ON c.id = pay.customerId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
@@ -2559,9 +2573,10 @@ abstract class GestionProDao {
           UNION ALL
           SELECT pay.paidAt,
                  CASE WHEN pay.amountCents < 0 THEN 'Reversión de pago a proveedor' ELSE 'Pago a proveedor' END,
-                 pay.id, COALESCE(sp.name, 'Sin proveedor'),
+                 CASE WHEN pay.amountCents < 0 AND pay.externalReference LIKE 'REVERSAL:%' THEN substr(pay.externalReference, 10) ELSE pay.id END, COALESCE(sp.name, 'Sin proveedor'),
                  COALESCE(pay.note, '') || CASE WHEN pay.amountCents < 0 THEN ' · Reversión de transferencia' ELSE ' · Transferencia' END,
-                 pay.amountCents, -pay.amountCents
+                 pay.amountCents, -pay.amountCents,
+                 CASE WHEN pay.amountCents < 0 THEN 'SUPPLIER_PAYMENT_REVERSAL' ELSE 'SUPPLIER_PAYMENT' END AS sourceType
           FROM supplier_payments pay
           INNER JOIN purchases p ON p.id = pay.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2570,8 +2585,9 @@ abstract class GestionProDao {
             AND pay.paidAt < :endExclusive
 
           UNION ALL
-          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, pay.id, COALESCE(sp.name, 'Proveedor archivado'),
-                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, -pay.amountCents
+          SELECT pay.paidAt, CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'Abono saldo inicial proveedor' ELSE 'Reversión de pago de saldo inicial proveedor' END, COALESCE(pay.reversalOfPaymentId, pay.id), COALESCE(sp.name, 'Proveedor archivado'),
+                 COALESCE(pay.note, '') || ' · Transferencia', pay.amountCents, -pay.amountCents,
+                 CASE WHEN pay.reversalOfPaymentId IS NULL THEN 'SUPPLIER_OPENING_PAYMENT' ELSE 'SUPPLIER_OPENING_PAYMENT_REVERSAL' END AS sourceType
           FROM supplier_opening_balance_payments pay
           INNER JOIN suppliers sp ON sp.id = pay.supplierId
           WHERE LOWER(TRIM(pay.paymentMethod)) IN ('transferencia', 'transfer')
@@ -2580,7 +2596,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT e.occurredAt, 'Gasto', e.id, e.category,
-                 e.description || ' · Transferencia', e.amountCents, -e.amountCents
+                 e.description || ' · Transferencia', e.amountCents, -e.amountCents, 'EXPENSE' AS sourceType
           FROM expenses e
           WHERE LOWER(TRIM(e.paymentMethod)) IN ('transferencia', 'transfer')
             AND e.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
@@ -2588,7 +2604,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT e.voidedAt, 'Anulación de gasto', e.id, e.category,
-                 e.description || ' · Reversión de transferencia', e.amountCents, e.amountCents
+                 e.description || ' · Reversión de transferencia', e.amountCents, e.amountCents, 'EXPENSE_REVERSAL' AS sourceType
           FROM expenses e
           WHERE e.voidedAt IS NOT NULL
             AND LOWER(TRIM(e.paymentMethod)) IN ('transferencia', 'transfer')
@@ -2597,7 +2613,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT ret.refundCompletedAt, 'Devolución de venta', ret.id, COALESCE(c.name, 'Cliente ocasional'),
-                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, -ret.amountCents
+                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, -ret.amountCents, 'SALE_REFUND' AS sourceType
           FROM sales_returns ret
           INNER JOIN sales s ON s.id = ret.saleId
           LEFT JOIN customers c ON c.id = s.customerId
@@ -2608,7 +2624,7 @@ abstract class GestionProDao {
 
           UNION ALL
           SELECT ret.refundCompletedAt, 'Reembolso de proveedor', ret.id, COALESCE(sp.name, 'Sin proveedor'),
-                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, ret.amountCents
+                 ret.reason || ' · Reembolso por transferencia', ret.amountCents, ret.amountCents, 'PURCHASE_REFUND' AS sourceType
           FROM purchase_returns ret
           INNER JOIN purchases p ON p.id = ret.purchaseId
           LEFT JOIN suppliers sp ON sp.id = p.supplierId
@@ -2623,7 +2639,8 @@ abstract class GestionProDao {
                  transfer.id, 'Transferencia interna',
                  COALESCE(transfer.note, '') || CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN ' · Depósito de efectivo' WHEN transfer.direction = 'BANK_TO_CASH' THEN ' · Retiro de efectivo' ELSE ' · Movimiento interno entre bancos' END,
                  transfer.amountCents,
-                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN -transfer.amountCents ELSE 0 END
+                 CASE WHEN transfer.direction = 'CASH_TO_BANK' THEN transfer.amountCents WHEN transfer.direction = 'BANK_TO_CASH' THEN -transfer.amountCents ELSE 0 END,
+                 'CASH_BANK_TRANSFER' AS sourceType
           FROM cash_bank_transfers transfer
           WHERE transfer.occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM opening), '0001-01-01T00:00:00')
             AND transfer.occurredAt < :endExclusive
@@ -2643,7 +2660,7 @@ abstract class GestionProDao {
           FROM movements currentMovement
         )
         SELECT occurredAt, operationType, referenceId, counterparty, details,
-               amountCents, impactCents, balanceAfterCents
+               amountCents, impactCents, sourceType, balanceAfterCents
         FROM balances
         WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive
         ORDER BY occurredAt DESC, operationType DESC, referenceId DESC

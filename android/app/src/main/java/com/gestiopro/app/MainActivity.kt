@@ -3672,7 +3672,7 @@ catch (failure: Exception) {
                             }
                         }
                         val unassignedBankTransactions = bankTransactions.filterNot { legacy ->
-                            bankAccountHistory.any { assigned -> assigned.referenceId == legacy.referenceId }
+                            bankAccountHistory.any { assigned -> sameBankMovementOrigin(legacy, assigned) }
                         }
                         if (bankHistoryExpanded) {
                             if (!validRange) item { PanelCard("Rango inválido", "Introduce fechas válidas; la fecha final no puede ser anterior a la inicial ni futura.") }
