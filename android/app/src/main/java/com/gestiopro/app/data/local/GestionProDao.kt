@@ -212,7 +212,9 @@ data class InventoryMovementReportRow(
     val sourceId: String?,
     val createdAt: String,
     val costBeforeCents: Long?,
-    val costAfterCents: Long?
+    val costAfterCents: Long?,
+    /** Null means the movement's historical cost currency is unverified. */
+    val costCurrencyCode: String? = null
 )
 
 data class ReceivableAgingRow(
@@ -5646,7 +5648,7 @@ LIMIT :limit OFFSET :offset
                sm.balanceBeforeMilliUnits AS balanceBeforeMilliUnits,
                sm.balanceAfterMilliUnits AS balanceAfterMilliUnits,
                sm.reference AS reference, sm.sourceId AS sourceId, sm.createdAt AS createdAt,
-               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents
+               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents, sm.costCurrencyCode AS costCurrencyCode
         FROM stock_movements sm
         INNER JOIN products p ON p.id = sm.productId
         WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
@@ -5666,7 +5668,7 @@ LIMIT :limit OFFSET :offset
                sm.balanceBeforeMilliUnits AS balanceBeforeMilliUnits,
                sm.balanceAfterMilliUnits AS balanceAfterMilliUnits,
                sm.reference AS reference, sm.sourceId AS sourceId, sm.createdAt AS createdAt,
-               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents
+               sm.costBeforeCents AS costBeforeCents, sm.costAfterCents AS costAfterCents, sm.costCurrencyCode AS costCurrencyCode
         FROM stock_movements sm
         INNER JOIN products p ON p.id = sm.productId
         WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
