@@ -1562,8 +1562,14 @@ class GestionProDaoInstrumentedTest {
 
         assertEquals(1, dao.paymentHistoryForSale("retry-identity-sale").size)
         assertEquals(1, dao.supplierPaymentsForPurchase("retry-identity-purchase").size)
-        assertEquals(1, dao.customerOpeningBalancePaymentsForCustomer("retry-identity-customer").size)
-        assertEquals(1, dao.supplierOpeningBalancePaymentsForSupplier("retry-identity-supplier").size)
+        db.query("SELECT COUNT(*) FROM customer_opening_balance_payments WHERE customerId = 'retry-identity-customer'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+        }
+        db.query("SELECT COUNT(*) FROM supplier_opening_balance_payments WHERE supplierId = 'retry-identity-supplier'").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+        }
     }
 
     @Test
