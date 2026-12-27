@@ -2374,7 +2374,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                         if (inventoryHistoryExpanded) items(stockMovementHistory, key = { it.id }) { movement ->
                             val productName = products.firstOrNull { it.id == movement.productId }?.name ?: movement.productId.take(8)
                             val movementDetail = if (movement.movementType == "COST_ADJUSTMENT") {
-                                "Costo promedio: " + money(movement.costBeforeCents ?: 0L) + " → " + money(movement.costAfterCents ?: 0L)
+                                "Costo promedio: " + money(movement.costBeforeCents ?: 0L, movement.costCurrencyCode) + " → " + money(movement.costAfterCents ?: 0L, movement.costCurrencyCode)
                             } else {
                                 movement.movementType + " · " +
                                     (if (movement.direction == "IN") "+" else "−") +
