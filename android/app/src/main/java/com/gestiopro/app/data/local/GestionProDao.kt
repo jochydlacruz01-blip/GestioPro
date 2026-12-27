@@ -977,53 +977,6 @@ abstract class GestionProDao {
             }
             return existingReversal
         }
-        // Resolve every referenced bank account before creating the reversal.
-        // Historical rows can contain non-null IDs that no longer resolve; checking
-        // only the two-account direction left CASH_TO_BANK/BANK_TO_CASH vulnerable.
-        when (original.direction) {
-            "CASH_TO_BANK" -> {
-                val destination = bankAccountById(original.destinationBankAccountId!!)
-                    ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
-                require(destination.id == original.destinationBankAccountId)
-            }
-            "BANK_TO_CASH" -> {
-                val source = bankAccountById(original.sourceBankAccountId!!)
-                    ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
-                require(source.id == original.sourceBankAccountId)
-            }
-            "BANK_TO_BANK" -> {
-                val sourceAccount = bankAccountById(original.sourceBankAccountId!!)
-                    ?: throw IllegalArgumentException("La cuenta bancaria de origen ya no existe.")
-                val destinationAccount = bankAccountById(original.destinationBankAccountId!!)
-                    ?: throw IllegalArgumentException("La cuenta bancaria de destino ya no existe.")
-                require(sourceAccount.currency == destinationAccount.currency) {
-                    "No se puede revertir una transferencia entre cuentas de monedas distintas."
-                }
-            }
-        }
-        // Validate persisted account currencies again at reversal time. Legacy or
-        // externally modified rows may outlive the validation performed when the
-        // original transfer was created; never reverse an invalid currency record.
-        val referencedAccounts = listOfNotNull(
-            original.sourceBankAccountId,
-            original.destinationBankAccountId
-        ).map { accountId ->
-            bankAccountById(accountId)
-                ?: throw IllegalArgumentException("Una de las cuentas bancarias de la transferencia ya no existe.")
-        }
-        fun requireIsoCurrency(account: BankAccountEntity): String {
-            val code = account.currency.trim().uppercase(java.util.Locale.ROOT)
-            require(code.length == 3 && runCatching {
-                java.util.Currency.getInstance(code).currencyCode == code
-            }.getOrDefault(false)) {
-                "La cuenta bancaria contiene una moneda ISO 4217 no válida."
-            }
-            return code
-        }
-        val referencedCurrencies = referencedAccounts.map { account -> requireIsoCurrency(account) }.distinct()
-        require(referencedCurrencies.size == 1) {
-            "No se puede revertir una transferencia entre cuentas de monedas distintas."
-        }
         val reversed = when (original.direction) {
             "CASH_TO_BANK" -> original.copy(
                 id = reversalId, direction = "BANK_TO_CASH",
