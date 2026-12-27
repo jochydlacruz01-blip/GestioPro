@@ -7369,6 +7369,13 @@ class GestionProDaoInstrumentedTest {
             assertTrue(cursor.moveToFirst())
             assertEquals("DOP", cursor.getString(0))
         }
+        val reportStart = timestamp.take(10) + "T00:00:00"
+        val reportEnd = LocalDate.parse(timestamp.take(10)).plusDays(1).toString() + "T00:00:00"
+        val productionReportRow = dao.periodTransactionsPage(reportStart, reportEnd, 100, 0)
+            .single { it.referenceId == batch.id }
+        assertEquals("DOP", productionReportRow.currencyCode)
+        val recentProductionRow = dao.recentBusinessActivities(100).single { it.referenceId == batch.id }
+        assertEquals("DOP", recentProductionRow.currencyCode)
 
         // La repetición de la misma operación confirmada debe ser idempotente y no fallar.
         dao.registerProductionBatch(batch, ingredients)
