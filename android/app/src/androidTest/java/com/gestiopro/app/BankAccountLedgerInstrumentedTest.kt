@@ -318,7 +318,7 @@ class BankAccountLedgerInstrumentedTest {
             // historical source row whose amount no longer matches the compensation.
             database.openHelper.writableDatabase.execSQL(
                 "UPDATE bank_account_movements SET amountCents = ? WHERE id = ?",
-                arrayOf(4_000L, original.id)
+                arrayOf<Any>(4_000L, original.id)
             )
 
             assertTrue(
