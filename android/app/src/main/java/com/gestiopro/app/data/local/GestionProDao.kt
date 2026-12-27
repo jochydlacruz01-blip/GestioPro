@@ -363,20 +363,9 @@ abstract class GestionProDao {
         if (movement.reversalOfMovementId == null) {
             requireValidOperationCurrency(account.currency, "la cuenta bancaria")
         }
-        val existing = bankAccountMovementByReference(
-            movement.referenceType, movement.referenceId, movement.movementType
-        )
-        if (existing != null) {
-            require(existing.id == movement.id &&
-                existing.bankAccountId == movement.bankAccountId &&
-                existing.amountCents == movement.amountCents &&
-                existing.occurredAt == movement.occurredAt &&
-                existing.createdAt == movement.createdAt &&
-                existing.reversalOfMovementId == movement.reversalOfMovementId) {
-                "La referencia bancaria ya existe con datos diferentes."
-            }
-            return
-        }
+        // Revalidate the original even on idempotent retries. Otherwise an existing
+        // compensating row could be accepted after its source movement was removed
+        // or changed in a damaged/imported historical database.
         if (movement.reversalOfMovementId != null) {
             val original = bankAccountMovementById(movement.reversalOfMovementId)
                 ?: throw IllegalArgumentException("No existe el movimiento bancario original que se desea revertir.")
@@ -390,6 +379,20 @@ abstract class GestionProDao {
             require(movement.occurredAt >= original.occurredAt) {
                 "La reversión no puede tener fecha anterior al movimiento original."
             }
+        }
+        val existing = bankAccountMovementByReference(
+            movement.referenceType, movement.referenceId, movement.movementType
+        )
+        if (existing != null) {
+            require(existing.id == movement.id &&
+                existing.bankAccountId == movement.bankAccountId &&
+                existing.amountCents == movement.amountCents &&
+                existing.occurredAt == movement.occurredAt &&
+                existing.createdAt == movement.createdAt &&
+                existing.reversalOfMovementId == movement.reversalOfMovementId) {
+                "La referencia bancaria ya existe con datos diferentes."
+            }
+            return
         }
         insertBankAccountMovement(movement)
     }
