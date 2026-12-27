@@ -524,9 +524,8 @@ class BankAccountLedgerInstrumentedTest {
                 "DOP"
             )
 
-            // The completion timestamp may fall on the next calendar day when the
-            // test starts close to midnight; keep both refund movements in the cutoff.
-            val balances = dao.bankAccountBalancesAt(LocalDateTime.parse(completedAt).plusDays(1).toString())
+            // Anchor the cutoff to the transfers' timestamp so midnight rollover is harmless.
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.parse(now).plusDays(1).toString())
             assertEquals(12500L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(-12500L, balances.single { it.accountId == accountB.id }.availableCents)
             val movements = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
@@ -1190,7 +1189,8 @@ class BankAccountLedgerInstrumentedTest {
                 "purchase-refund-bank-ledger-test-return", completedAt, "Transferencia", supplierAccount.id
             )
 
-            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            // Include both refund movements using their shared completion timestamp.
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.parse(completedAt).plusDays(1).toString())
             assertEquals(-10000L, balances.single { it.accountId == salesAccount.id }.availableCents)
             assertEquals(7000L, balances.single { it.accountId == supplierAccount.id }.availableCents)
             assertEquals(
