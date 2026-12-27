@@ -3744,18 +3744,14 @@ catch (failure: Exception) {
                                     val destinationAccount = transfer.destinationBankAccountId?.let { id ->
                                         bankAccountBalances.firstOrNull { it.accountId == id }
                                     }
-                                    val sourceName = when {
-                                        sourceAccount != null -> "${sourceAccount.bankName} · ${sourceAccount.accountName}" + if (sourceAccount.active) "" else " · Inactiva"
-                                        transfer.direction == "CASH_TO_BANK" && transfer.sourceBankAccountId == null -> "Caja"
-                                        transfer.sourceBankAccountId == null -> "Cuenta bancaria de origen no identificada"
-                                        else -> "Cuenta bancaria no disponible (${transfer.sourceBankAccountId.take(8)})"
-                                    }
-                                    val destinationName = when {
-                                        destinationAccount != null -> "${destinationAccount.bankName} · ${destinationAccount.accountName}" + if (destinationAccount.active) "" else " · Inactiva"
-                                        transfer.direction == "BANK_TO_CASH" && transfer.destinationBankAccountId == null -> "Caja"
-                                        transfer.destinationBankAccountId == null -> "Cuenta bancaria de destino no identificada"
-                                        else -> "Cuenta bancaria no disponible (${transfer.destinationBankAccountId.take(8)})"
-                                    }
+                                    val sourceName = bankTransferAccountDisplayName(
+                                        sourceAccount, transfer.sourceBankAccountId,
+                                        isCashSide = transfer.direction == "CASH_TO_BANK", role = "origen"
+                                    )
+                                    val destinationName = bankTransferAccountDisplayName(
+                                        destinationAccount, transfer.destinationBankAccountId,
+                                        isCashSide = transfer.direction == "BANK_TO_CASH", role = "destino"
+                                    )
                                     val transferCurrency = when (transfer.direction) {
                                         "CASH_TO_BANK" -> destinationAccount?.currency
                                         "BANK_TO_CASH" -> sourceAccount?.currency
@@ -8574,6 +8570,19 @@ private fun BankAccountPicker(
             }
         }
     }
+}
+
+internal fun bankTransferAccountDisplayName(
+    account: BankAccountBalanceRow?,
+    accountId: String?,
+    isCashSide: Boolean,
+    role: String
+): String = when {
+    account != null -> "${account.bankName} · ${account.accountName}" +
+        if (account.active) "" else " · Inactiva"
+    accountId == null && isCashSide -> "Caja"
+    accountId == null -> "Cuenta bancaria de $role no identificada"
+    else -> "Cuenta bancaria no disponible (${accountId.take(8)})"
 }
 
 internal fun canReverseCashBankTransfer(
