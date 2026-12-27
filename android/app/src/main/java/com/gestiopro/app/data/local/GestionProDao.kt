@@ -2042,6 +2042,14 @@ abstract class GestionProDao {
             INNER JOIN purchase_lines pl ON pl.productId = pr.id
             INNER JOIN purchases p ON p.id = pl.purchaseId
             WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
+          UNION ALL SELECT costCurrencyCode FROM production_batches
+            WHERE createdAt >= :startInclusive AND createdAt < :endExclusive
+          UNION ALL SELECT pc.costCurrencyCode FROM production_consumptions pc
+            INNER JOIN production_batches pb ON pb.id = pc.batchId
+            WHERE pb.createdAt >= :startInclusive AND pb.createdAt < :endExclusive
+          UNION ALL SELECT sm.costCurrencyCode FROM stock_movements sm
+            WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
+              AND (sm.costBeforeCents IS NOT NULL OR sm.costAfterCents IS NOT NULL)
         )
         SELECT COUNT(DISTINCT NULLIF(TRIM(currencyCode), '')) AS knownCurrencyCount,
                COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries,
