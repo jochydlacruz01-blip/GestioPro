@@ -1405,6 +1405,7 @@ abstract class GestionProDao {
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val customer = findCustomer(customerId) ?: return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, customer.currencyCode, "el abono al saldo inicial del cliente")
         if (!externalReference.isNullOrBlank()) {
             val existing = customerOpeningBalancePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -1442,7 +1443,6 @@ abstract class GestionProDao {
                 )
             }
         }
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, customer.currencyCode, "el abono al saldo inicial del cliente")
         requireOpenPeriod(paidAt)
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
@@ -1487,6 +1487,7 @@ abstract class GestionProDao {
         require(selectedBank == null || selectedBank.active) { "La cuenta bancaria seleccionada está inactiva." }
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val supplier = findSupplier(supplierId) ?: return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, supplier.currencyCode, "el pago del saldo inicial del proveedor")
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierOpeningBalancePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -1524,7 +1525,6 @@ abstract class GestionProDao {
                 )
             }
         }
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, supplier.currencyCode, "el pago del saldo inicial del proveedor")
         requireOpenPeriod(paidAt)
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
@@ -2182,6 +2182,10 @@ abstract class GestionProDao {
             paymentMethod = expense.paymentMethod.trim(),
             note = expense.note.trim()
         )
+        val retryBankAccount = bankAccountId?.let {
+            bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe.")
+        }
+        if (retryBankAccount != null) requireBankCurrencyMatch(retryBankAccount, normalized.currencyCode, "el gasto")
         val existing = expenseById(expense.id)
         if (existing != null) {
             require(existing == normalized) {
@@ -2209,11 +2213,6 @@ abstract class GestionProDao {
             }
             return
         }
-        if (bankAccountId != null) requireBankCurrencyMatch(
-            bankAccountById(bankAccountId) ?: throw IllegalArgumentException("La cuenta bancaria seleccionada no existe."),
-            normalized.currencyCode,
-            "el gasto"
-        )
         requireOpenPeriod(expense.occurredAt)
         if (normalized.paymentMethod == "Transferencia") {
             require(!bankAccountId.isNullOrBlank()) {
@@ -4042,7 +4041,13 @@ LIMIT :limit OFFSET :offset
                 "SALE_REFUND", returnId, "SALE_REFUND"
             )
             if (paymentMethod == "Transferencia") {
-                require(!bankAccountId.isNullOrBlank() && existingMovement != null &&
+                val selectedBank = bankAccountId?.let {
+                    bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.")
+                } ?: throw IllegalArgumentException("Selecciona la cuenta bancaria del reembolso.")
+                val sale = findSale(refund.saleId)
+                    ?: throw IllegalArgumentException("La venta de origen no existe.")
+                requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el reembolso de venta")
+                require(existingMovement != null &&
                     existingMovement.id == "sale-refund:$returnId" &&
                     existingMovement.bankAccountId == bankAccountId &&
                     existingMovement.amountCents == -refund.amountCents &&
@@ -4152,7 +4157,13 @@ LIMIT :limit OFFSET :offset
                 "PURCHASE_REFUND", returnId, "PURCHASE_REFUND"
             )
             if (paymentMethod == "Transferencia") {
-                require(!bankAccountId.isNullOrBlank() && existingMovement != null &&
+                val selectedBank = bankAccountId?.let {
+                    bankAccountById(it) ?: throw IllegalArgumentException("La cuenta bancaria no existe.")
+                } ?: throw IllegalArgumentException("Selecciona la cuenta bancaria del reembolso.")
+                val purchase = findPurchase(refund.purchaseId)
+                    ?: throw IllegalArgumentException("La compra de origen no existe.")
+                requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el reembolso de compra")
+                require(existingMovement != null &&
                     existingMovement.id == "purchase-refund:$returnId" &&
                     existingMovement.bankAccountId == bankAccountId &&
                     existingMovement.amountCents == refund.amountCents &&
@@ -5053,6 +5064,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val purchase = findPurchase(purchaseId) ?: return PaymentValidation.InvalidAmount
         if (purchase.status == "cancelled") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el pago de compra")
         if (!externalReference.isNullOrBlank()) {
             val existing = supplierPaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5082,7 +5094,6 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el pago de compra")
         requireOpenPeriod(paidAt)
         val validation = applyPayment(
             total = Cents(purchase.totalCents),
@@ -5150,6 +5161,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0) return PaymentValidation.InvalidAmount
         val sale = findSale(saleId) ?: return PaymentValidation.InvalidAmount
         if (sale.status == "cancelled") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el cobro de venta")
         if (!externalReference.isNullOrBlank()) {
             val existing = paymentByExternalReference(externalReference)
             if (existing != null) {
@@ -5179,7 +5191,6 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el cobro de venta")
         requireOpenPeriod(paidAt)
         val validation = applyPayment(
             total = Cents(sale.totalCents),
@@ -6065,6 +6076,7 @@ LIMIT :limit OFFSET :offset
         if (amountCents <= 0L) return PaymentValidation.InvalidAmount
         val charge = serviceChargeById(chargeId) ?: return PaymentValidation.InvalidAmount
         if (charge.status == "voided") return PaymentValidation.InvalidAmount
+        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, charge.currencyCode, "el cobro de servicio")
         if (!externalReference.isNullOrBlank()) {
             val existing = servicePaymentByExternalReference(externalReference)
             if (existing != null) {
@@ -6095,7 +6107,6 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        if (selectedBank != null) requireBankCurrencyMatch(selectedBank, charge.currencyCode, "el cobro de servicio")
         requireOpenPeriod(paidAt)
         val alreadyPaid = netServicePaymentsCents(chargeId)
         val validation = applyPayment(
