@@ -7376,6 +7376,13 @@ class GestionProDaoInstrumentedTest {
         assertEquals("DOP", productionReportRow.currencyCode)
         val recentProductionRow = dao.recentBusinessActivities(100).single { it.referenceId == batch.id }
         assertEquals("DOP", recentProductionRow.currencyCode)
+        val periodCurrencyStatus = dao.periodCurrencyStatus(
+            timestamp.take(7) + "-01",
+            LocalDate.parse(timestamp.take(7) + "-01").plusMonths(1).toString()
+        )
+        assertEquals("La moneda del costo de producción debe entrar en la validación del período.", "DOP", periodCurrencyStatus.currencyCode)
+        assertEquals(1, periodCurrencyStatus.knownCurrencyCount)
+        assertEquals(0, periodCurrencyStatus.unknownEntries)
 
         // La repetición de la misma operación confirmada debe ser idempotente y no fallar.
         dao.registerProductionBatch(batch, ingredients)
