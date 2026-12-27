@@ -1257,6 +1257,127 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun financialRetriesRejectBankAccountsWhoseCurrencyNoLongerMatchesTheOperation() = runBlocking {
+        val timestamp = now()
+        val previousDate = LocalDate.now().minusDays(2).toString()
+        suspend fun account(id: String) = createTestBankAccount(id, timestamp)
+        fun changeCurrency(id: String, currency: String) {
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_accounts SET currency = ? WHERE id = ?",
+                arrayOf(currency, id)
+            )
+        }
+        fun assertCurrencyRetryRejected(id: String, retry: () -> Unit) {
+            changeCurrency(id, "USD")
+            assertTrue("El reintento debe rechazar la cuenta $id después de cambiar su moneda.", runCatching(retry).isFailure)
+            changeCurrency(id, "DOP")
+        }
+
+        val saleAccount = account("retry-currency-sale")
+        dao.insertSale(SaleEntity(
+            id = "retry-currency-sale", customerId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.registerPayment("retry-currency-sale", 1_000L, timestamp, "Cobro", "retry-currency-sale-ref",
+            "Transferencia", saleAccount)
+        assertCurrencyRetryRejected(saleAccount) {
+            dao.registerPayment("retry-currency-sale", 1_000L, timestamp, "Cobro", "retry-currency-sale-ref",
+                "Transferencia", saleAccount)
+        }
+
+        val purchaseAccount = account("retry-currency-purchase")
+        dao.insertPurchase(PurchaseEntity(
+            id = "retry-currency-purchase", supplierId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.registerSupplierPayment("retry-currency-purchase", 1_000L, timestamp, "Pago", "retry-currency-purchase-ref",
+            "Transferencia", purchaseAccount)
+        assertCurrencyRetryRejected(purchaseAccount) {
+            dao.registerSupplierPayment("retry-currency-purchase", 1_000L, timestamp, "Pago", "retry-currency-purchase-ref",
+                "Transferencia", purchaseAccount)
+        }
+
+        val customerAccount = account("retry-currency-customer-opening")
+        dao.insertCustomer(CustomerEntity(
+            id = "retry-currency-customer", name = "Cliente", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = previousDate, currencyCode = "DOP"
+        ))
+        dao.registerCustomerOpeningBalancePayment("retry-currency-customer", 1_000L, timestamp, "Abono",
+            "retry-currency-customer-ref", "Transferencia", customerAccount)
+        assertCurrencyRetryRejected(customerAccount) {
+            dao.registerCustomerOpeningBalancePayment("retry-currency-customer", 1_000L, timestamp, "Abono",
+                "retry-currency-customer-ref", "Transferencia", customerAccount)
+        }
+
+        val supplierAccount = account("retry-currency-supplier-opening")
+        dao.insertSupplier(SupplierEntity(
+            id = "retry-currency-supplier", name = "Proveedor", document = null,
+            phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = previousDate, currencyCode = "DOP"
+        ))
+        dao.registerSupplierOpeningBalancePayment("retry-currency-supplier", 1_000L, timestamp, "Pago",
+            "retry-currency-supplier-ref", "Transferencia", supplierAccount)
+        assertCurrencyRetryRejected(supplierAccount) {
+            dao.registerSupplierOpeningBalancePayment("retry-currency-supplier", 1_000L, timestamp, "Pago",
+                "retry-currency-supplier-ref", "Transferencia", supplierAccount)
+        }
+
+        val serviceAccount = account("retry-currency-service")
+        dao.insertServiceCharge(ServiceChargeEntity(
+            id = "retry-currency-service", appointmentId = null, serviceId = null, customerId = null,
+            description = "Servicio", performedAt = timestamp, amountCents = 5_000L, costCents = null,
+            status = "open", createdAt = timestamp, updatedAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.registerServicePayment("retry-currency-service", 1_000L, timestamp, "Cobro",
+            "retry-currency-service-ref", "Transferencia", serviceAccount)
+        assertCurrencyRetryRejected(serviceAccount) {
+            dao.registerServicePayment("retry-currency-service", 1_000L, timestamp, "Cobro",
+                "retry-currency-service-ref", "Transferencia", serviceAccount)
+        }
+
+        val expenseAccount = account("retry-currency-expense")
+        val expense = ExpenseEntity(
+            id = "retry-currency-expense", category = "Prueba", description = "Gasto",
+            amountCents = 1_000L, occurredAt = timestamp, paymentMethod = "Transferencia",
+            note = "Gasto de prueba", createdAt = timestamp, currencyCode = "DOP"
+        )
+        dao.recordExpense(expense, expenseAccount)
+        assertCurrencyRetryRejected(expenseAccount) { dao.recordExpense(expense, expenseAccount) }
+
+        val saleRefundAccount = account("retry-currency-sale-refund")
+        dao.insertSale(SaleEntity(
+            id = "retry-currency-sale-refund-parent", customerId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 5_000L,
+            balanceCents = 0L, status = "paid", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertSaleReturn(SaleReturnEntity(
+            id = "retry-currency-sale-refund", saleId = "retry-currency-sale-refund-parent",
+            amountCents = 1_000L, settlement = "refund", reason = "Prueba", createdAt = timestamp
+        ))
+        dao.completeSaleRefund("retry-currency-sale-refund", timestamp, "Transferencia", saleRefundAccount)
+        assertCurrencyRetryRejected(saleRefundAccount) {
+            dao.completeSaleRefund("retry-currency-sale-refund", timestamp, "Transferencia", saleRefundAccount)
+        }
+
+        val purchaseRefundAccount = account("retry-currency-purchase-refund")
+        dao.insertPurchase(PurchaseEntity(
+            id = "retry-currency-purchase-refund-parent", supplierId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 5_000L,
+            balanceCents = 0L, status = "paid", createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "retry-currency-purchase-refund", purchaseId = "retry-currency-purchase-refund-parent",
+            amountCents = 1_000L, settlement = "refund", reason = "Prueba", createdAt = timestamp
+        ))
+        dao.completePurchaseRefund("retry-currency-purchase-refund", timestamp, "Transferencia", purchaseRefundAccount)
+        assertCurrencyRetryRejected(purchaseRefundAccount) {
+            dao.completePurchaseRefund("retry-currency-purchase-refund", timestamp, "Transferencia", purchaseRefundAccount)
+        }
+    }
+
+    @Test
     fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-opening-balances", timestamp)
