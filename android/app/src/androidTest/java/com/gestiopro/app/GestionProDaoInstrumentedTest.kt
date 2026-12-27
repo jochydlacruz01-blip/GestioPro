@@ -7707,6 +7707,59 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productionRejectsIngredientsWithDifferentCostCurrenciesWithoutChangingInventory() = runBlocking {
+        val timestamp = now()
+        val finished = product(stock = 0L).copy(
+            id = "production-currency-finished",
+            sku = "PROD-CURRENCY",
+            name = "Producto terminado DOP",
+            costCents = 0L,
+            costCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        val ingredient = product(stock = 5_000L).copy(
+            id = "production-currency-ingredient",
+            sku = "ING-CURRENCY",
+            name = "Ingrediente USD",
+            costCurrencyCode = "USD",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(finished)
+        dao.createProductWithOpeningStock(ingredient)
+
+        val batch = ProductionBatchEntity(
+            id = "production-currency-batch",
+            operationId = "production-currency-operation",
+            productId = finished.id,
+            quantityMilliUnits = 1_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "",
+            createdAt = timestamp
+        )
+        val consumption = ProductionConsumptionEntity(
+            id = "production-currency-consumption",
+            batchId = batch.id,
+            productId = ingredient.id,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = ingredient.costCents,
+            totalCostCents = 0L
+        )
+
+        val failure = runCatching {
+            dao.registerProductionBatch(batch, listOf(consumption))
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(5_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
+        assertEquals(0L, dao.findProduct(finished.id)!!.stockMilliUnits)
+        assertEquals(0, dao.productionBatchCount())
+        assertTrue(dao.stockMovementsForProduct(ingredient.id).isEmpty())
+        assertTrue(dao.stockMovementsForProduct(finished.id).isEmpty())
+    }
+
+    @Test
     fun retryingSameProductionBatchOperationDoesNotDuplicateFinishedStockOrCost() = runBlocking {
         val timestamp = now()
         val finished = product(5_000L).copy(
