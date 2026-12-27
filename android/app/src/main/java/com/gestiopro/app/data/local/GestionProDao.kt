@@ -1202,7 +1202,8 @@ abstract class GestionProDao {
                 sourceId = product.id,
                 createdAt = product.updatedAt,
                 costBeforeCents = 0L,
-                costAfterCents = product.costCents
+                costAfterCents = product.costCents,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
     }
@@ -1856,7 +1857,8 @@ abstract class GestionProDao {
                 sourceId = null,
                 createdAt = updatedAt,
                 costBeforeCents = previous.costCents,
-                costAfterCents = costCents
+                costAfterCents = costCents,
+                costCurrencyCode = if (previous.costCurrencyCode == costCurrencyCode) costCurrencyCode else null
             )))
         }
         return changed
@@ -4543,7 +4545,8 @@ LIMIT :limit OFFSET :offset
                     balanceAfterMilliUnits = product.stockMilliUnits - quantity,
                     reference = "Venta ${sale.id}", sourceId = sale.id, createdAt = sale.createdAt,
                     costBeforeCents = product.costCents,
-                    costAfterCents = product.costCents
+                    costAfterCents = product.costCents,
+                    costCurrencyCode = product.costCurrencyCode
                 )
             }
             stage = "INSERT_SALE_HEADER"
@@ -4643,7 +4646,8 @@ LIMIT :limit OFFSET :offset
                 UUID.randomUUID().toString(), productId, "SALE_CANCEL", "IN", quantity,
                 product.stockMilliUnits, after, "Anulación de venta $saleId", saleId, cancelledAt,
                 costBeforeCents = product.costCents,
-                costAfterCents = product.costCents
+                costAfterCents = product.costCents,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
         check(markSaleCancelled(saleId) == 1) { "La venta cambió durante la anulación." }
@@ -4711,7 +4715,8 @@ LIMIT :limit OFFSET :offset
                 UUID.randomUUID().toString(), productId, "PURCHASE_CANCEL", "OUT", quantity,
                 product.stockMilliUnits, after, "Anulación de compra $purchaseId", purchaseId, cancelledAt,
                 costBeforeCents = costMovement.costAfterCents,
-                costAfterCents = costMovement.costBeforeCents
+                costAfterCents = costMovement.costBeforeCents,
+                costCurrencyCode = costMovement.costCurrencyCode
             )))
         }
         check(markPurchaseCancelled(purchaseId) == 1) { "La compra cambió durante la anulación." }
@@ -4798,7 +4803,8 @@ LIMIT :limit OFFSET :offset
                 balanceAfterMilliUnits = after,
                 reference = "Compra ${purchase.id}", sourceId = purchase.id, createdAt = purchase.createdAt,
                 costBeforeCents = product.costCents,
-                costAfterCents = nextAverageCostCents
+                costAfterCents = nextAverageCostCents,
+                costCurrencyCode = product.costCurrencyCode
             )
         }
         stage = "INSERT_PURCHASE_AND_LINES"
@@ -5574,7 +5580,8 @@ LIMIT :limit OFFSET :offset
                 balanceAfterMilliUnits = after, reference = "Devolución " + saleReturn.id,
                 sourceId = saleReturn.id, createdAt = saleReturn.createdAt,
                 costBeforeCents = costBefore,
-                costAfterCents = costAfter
+                costAfterCents = costAfter,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
         val nextTotal: Long
@@ -5748,7 +5755,8 @@ LIMIT :limit OFFSET :offset
             sourceId = operationId,
             createdAt = occurredAt,
             costBeforeCents = product.costCents,
-            costAfterCents = product.costCents
+            costAfterCents = product.costCents,
+            costCurrencyCode = product.costCurrencyCode
         )))
     }
 
