@@ -6496,6 +6496,135 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun productionHistoryPreventsChangingProductCostCurrency() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(stock = 2_000L).copy(
+            id = "production-currency-immutable-ingredient",
+            sku = "PROD-CURRENCY-ING",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        val output = product(stock = 0L).copy(
+            id = "production-currency-immutable-output",
+            sku = "PROD-CURRENCY-OUT",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+        dao.createProductWithOpeningStock(output)
+        val batch = ProductionBatchEntity(
+            id = "production-currency-immutable-batch",
+            operationId = "production-currency-immutable-operation",
+            productId = output.id,
+            quantityMilliUnits = 1_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "Protección de moneda histórica",
+            createdAt = timestamp
+        )
+        val consumption = ProductionConsumptionEntity(
+            id = "production-currency-immutable-consumption",
+            batchId = batch.id,
+            productId = ingredient.id,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = 0L,
+            totalCostCents = 0L
+        )
+        dao.registerProductionBatch(batch, listOf(consumption))
+
+        val produced = dao.findProduct(output.id)!!
+        val outputCurrencyChange = runCatching {
+            dao.updateProductDetails(
+                productId = produced.id,
+                sku = produced.sku,
+                name = produced.name,
+                description = produced.description,
+                costCents = produced.costCents,
+                priceCents = produced.priceCents,
+                costCurrencyCode = "USD",
+                priceCurrencyCode = "USD",
+                leadTimeDays = produced.leadTimeDays,
+                safetyStockDays = produced.safetyStockDays,
+                updatedAt = timestamp
+            )
+        }
+        assertTrue("El producto terminado no puede cambiar moneda tras registrar producción.", outputCurrencyChange.isFailure)
+        val savedIngredient = dao.findProduct(ingredient.id)!!
+        val ingredientCurrencyChange = runCatching {
+            dao.updateProductDetails(
+                productId = savedIngredient.id,
+                sku = savedIngredient.sku,
+                name = savedIngredient.name,
+                description = savedIngredient.description,
+                costCents = savedIngredient.costCents,
+                priceCents = savedIngredient.priceCents,
+                costCurrencyCode = "USD",
+                priceCurrencyCode = "USD",
+                leadTimeDays = savedIngredient.leadTimeDays,
+                safetyStockDays = savedIngredient.safetyStockDays,
+                updatedAt = timestamp
+            )
+        }
+        assertTrue("El ingrediente no puede cambiar moneda tras quedar vinculado a producción.", ingredientCurrencyChange.isFailure)
+        assertEquals("DOP", dao.findProduct(output.id)?.costCurrencyCode)
+        assertEquals("DOP", dao.findProduct(ingredient.id)?.costCurrencyCode)
+    }
+
+    @Test
+    fun productionRetryRejectsAlteredCurrencySnapshot() = runBlocking {
+        val timestamp = now()
+        val ingredient = product(stock = 2_000L).copy(
+            id = "production-currency-retry-ingredient",
+            sku = "PROD-CURRENCY-RETRY-ING",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        val output = product(stock = 0L).copy(
+            id = "production-currency-retry-output",
+            sku = "PROD-CURRENCY-RETRY-OUT",
+            costCurrencyCode = "DOP",
+            priceCurrencyCode = "DOP",
+            updatedAt = timestamp
+        )
+        dao.createProductWithOpeningStock(ingredient)
+        dao.createProductWithOpeningStock(output)
+        val batch = ProductionBatchEntity(
+            id = "production-currency-retry-batch",
+            operationId = "production-currency-retry-operation",
+            productId = output.id,
+            quantityMilliUnits = 1_000L,
+            totalCostCents = 0L,
+            unitCostCents = 0L,
+            mode = "recipe",
+            notes = "Validación del snapshot en reintento",
+            createdAt = timestamp
+        )
+        val consumption = ProductionConsumptionEntity(
+            id = "production-currency-retry-consumption",
+            batchId = batch.id,
+            productId = ingredient.id,
+            quantityMilliUnits = 1_000L,
+            unitCostCents = 0L,
+            totalCostCents = 0L
+        )
+        dao.registerProductionBatch(batch, listOf(consumption))
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE production_consumptions SET costCurrencyCode = 'USD' WHERE id = ?",
+            arrayOf<Any>(consumption.id)
+        )
+        assertTrue(
+            "Un reintento debe rechazar un snapshot de consumo cuya moneda fue alterada.",
+            runCatching { dao.registerProductionBatch(batch, listOf(consumption)) }.isFailure
+        )
+        assertEquals(1, dao.productionBatchCount())
+        assertEquals(1_000L, dao.findProduct(output.id)?.stockMilliUnits)
+    }
+
+    @Test
     fun salesAndPurchasesRejectProductCurrencyMismatchWithoutConversion() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
