@@ -1407,6 +1407,55 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun servicePaymentRetryRejectsBankMovementWithAlteredTypeWithoutChangingBalances() = runBlocking {
+        val timestamp = now()
+        val accountId = createTestBankAccount("service-retry-integrity-account", timestamp)
+        dao.insertServiceCharge(ServiceChargeEntity(
+            id = "service-retry-integrity-charge", appointmentId = null, serviceId = null,
+            customerId = null, description = "Servicio de prueba", performedAt = timestamp,
+            amountCents = 5_000L, costCents = null, status = "open",
+            createdAt = timestamp, updatedAt = timestamp, currencyCode = "DOP"
+        ))
+
+        val reference = "service-retry-integrity-reference"
+        val first = dao.registerServicePayment(
+            "service-retry-integrity-charge", 1_000L, timestamp, "Cobro de prueba",
+            reference, "Transferencia", accountId
+        )
+        assertTrue(first is PaymentValidation.Accepted)
+        val payment = dao.servicePaymentByExternalReference(reference)
+            ?: throw AssertionError("Debe persistirse el cobro original.")
+
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("ALTERED_SERVICE_PAYMENT", "service-payment:${payment.id}")
+        )
+
+        assertTrue(
+            "Un reintento no debe aceptar un movimiento bancario cuyo tipo fue alterado.",
+            runCatching {
+                dao.registerServicePayment(
+                    "service-retry-integrity-charge", 1_000L, timestamp, "Cobro de prueba",
+                    reference, "Transferencia", accountId
+                )
+            }.isFailure
+        )
+        assertEquals(1, dao.servicePaymentReferenceCount(reference))
+        assertEquals(1_000L, dao.netServicePaymentsCents("service-retry-integrity-charge"))
+
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("SERVICE_PAYMENT", "service-payment:${payment.id}")
+        )
+        assertTrue(dao.registerServicePayment(
+            "service-retry-integrity-charge", 1_000L, timestamp, "Cobro de prueba",
+            reference, "Transferencia", accountId
+        ) is PaymentValidation.Accepted)
+        assertEquals(1, dao.servicePaymentReferenceCount(reference))
+        assertEquals(1_000L, dao.netServicePaymentsCents("service-retry-integrity-charge"))
+    }
+
+    @Test
     fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-opening-balances", timestamp)
