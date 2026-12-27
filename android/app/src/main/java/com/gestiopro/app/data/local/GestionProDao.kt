@@ -4929,7 +4929,8 @@ LIMIT :limit OFFSET :offset
                 // A supplier return removes units at the current weighted-average
                 // carrying cost; the average of the remaining homogeneous stock is unchanged.
                 costBeforeCents = product.costCents,
-                costAfterCents = product.costCents
+                costAfterCents = product.costCents,
+                costCurrencyCode = product.costCurrencyCode
             )))
         }
 
