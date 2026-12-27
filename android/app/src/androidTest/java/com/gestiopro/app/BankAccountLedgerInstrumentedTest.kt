@@ -279,7 +279,7 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
-    fun bankMovementReversalRetryRejectsMissingOriginalMovement() = runBlocking {
+    fun bankMovementReversalRetryRejectsChangedOriginalMovement() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
@@ -314,13 +314,15 @@ class BankAccountLedgerInstrumentedTest {
 
             dao.recordBankAccountMovement(original)
             dao.recordBankAccountMovement(reversal)
+            // Preserve the reversal's foreign-key target while simulating a damaged
+            // historical source row whose amount no longer matches the compensation.
             database.openHelper.writableDatabase.execSQL(
-                "DELETE FROM bank_account_movements WHERE id = ?",
-                arrayOf(original.id)
+                "UPDATE bank_account_movements SET amountCents = ? WHERE id = ?",
+                arrayOf(4_000L, original.id)
             )
 
             assertTrue(
-                "Un reintento no debe aceptar una reversión cuyo movimiento original ya no existe.",
+                "Un reintento no debe aceptar una reversión cuyo movimiento original fue alterado.",
                 runCatching { dao.recordBankAccountMovement(reversal) }.isFailure
             )
             assertEquals(reversal, dao.bankAccountMovementById(reversal.id))
