@@ -1375,6 +1375,28 @@ class GestionProDaoInstrumentedTest {
         assertCurrencyRetryRejected(purchaseRefundAccount) {
             dao.completePurchaseRefund("retry-currency-purchase-refund", timestamp, "Transferencia", purchaseRefundAccount)
         }
+
+        val reversedAt = LocalDateTime.parse(timestamp).plusSeconds(10).toString()
+        val salePaymentId = dao.paymentByExternalReference("retry-currency-sale-ref")!!.id
+        assertCurrencyRetryRejected(saleAccount) {
+            dao.reverseSalePayment(salePaymentId, reversedAt, "Moneda alterada")
+        }
+        val supplierPaymentId = dao.supplierPaymentByExternalReference("retry-currency-purchase-ref")!!.id
+        assertCurrencyRetryRejected(purchaseAccount) {
+            dao.reverseSupplierPayment(supplierPaymentId, reversedAt, "Moneda alterada")
+        }
+        val customerOpeningPaymentId = dao.customerOpeningBalancePaymentByExternalReference("retry-currency-customer-ref")!!.id
+        assertCurrencyRetryRejected(customerAccount) {
+            dao.reverseCustomerOpeningBalancePayment(customerOpeningPaymentId, reversedAt, "Moneda alterada")
+        }
+        val supplierOpeningPaymentId = dao.supplierOpeningBalancePaymentByExternalReference("retry-currency-supplier-ref")!!.id
+        assertCurrencyRetryRejected(supplierAccount) {
+            dao.reverseSupplierOpeningBalancePayment(supplierOpeningPaymentId, reversedAt, "Moneda alterada")
+        }
+        val servicePaymentId = dao.servicePaymentByExternalReference("retry-currency-service-ref")!!.id
+        assertCurrencyRetryRejected(serviceAccount) {
+            dao.reverseServicePayment(servicePaymentId, reversedAt, "Moneda alterada")
+        }
     }
 
     @Test
