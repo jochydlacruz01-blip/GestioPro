@@ -52,6 +52,7 @@ class ReportExportTest {
         assertTrue(combined.contains("movement-1").not())
         assertTrue(combined.contains("Producto"))
         assertEquals(2, Regex("Carga").findAll(combined).count())
+        assertTrue("Los movimientos históricos sin evidencia deben exportarse como UNKNOWN.", combined.contains("UNKNOWN"))
     }
 
     @Test
@@ -190,12 +191,14 @@ class ReportExportTest {
                     quantityMilliUnits = 1_000L, balanceBeforeMilliUnits = 0L,
                     balanceAfterMilliUnits = 1_000L, reference = "Compra",
                     sourceId = "purchase-usd", createdAt = "2026-12-05T10:00:00",
-                    costBeforeCents = 12_345L, costAfterCents = 6_789L
+                    costBeforeCents = 12_345L, costAfterCents = 6_789L,
+                    costCurrencyCode = "USD"
                 )
             ),
             "USD"
         )
-        assertTrue(inventory.contains("Costo anterior (USD),Costo posterior (USD)"))
+        assertTrue(inventory.contains("Moneda costo (ISO 4217; UNKNOWN = no verificada)"))
+        assertTrue(inventory.contains("\"USD\""))
         assertTrue(inventory.contains("\"123.45\",\"67.89\""))
 
         val aging = receivablesAgingCsv(
@@ -268,7 +271,7 @@ class ReportExportTest {
         assertTrue(csv.contains("\"'=Producto\""))
         assertTrue(csv.contains("\"1.25\",\"0.5\",\"1.75\""))
         assertTrue(csv.contains("\"Compra, #1\""))
-        assertTrue(csv.contains("\"10.00\",\"12.00\""))
+        assertTrue(csv.contains("\"UNKNOWN\",\"10.00\",\"12.00\""))
     }
 
     @Test
