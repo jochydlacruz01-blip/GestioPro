@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 44
+    private const val SUPPORTED_SCHEMA_VERSION = 45
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -508,6 +508,23 @@ object DatabaseTransfer {
                 }
                 check("currencyCode" in closingColumns) {
                     "La copia v44 no conserva la moneda verificada de los cierres mensuales."
+                }
+            }
+            if (backupSchemaVersion >= 45) {
+                val requiredCostCurrencyColumns = mapOf(
+                    "stock_movements" to "costCurrencyCode",
+                    "production_batches" to "costCurrencyCode",
+                    "production_consumptions" to "costCurrencyCode"
+                )
+                requiredCostCurrencyColumns.forEach { (table, column) ->
+                    val columns = mutableSetOf<String>()
+                    database.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        while (cursor.moveToNext()) if (nameIndex >= 0) columns += cursor.getString(nameIndex)
+                    }
+                    check(column in columns) {
+                        "La copia v45 no conserva la moneda histórica del costo en $table."
+                    }
                 }
             }
             val foundTables = mutableSetOf<String>()
