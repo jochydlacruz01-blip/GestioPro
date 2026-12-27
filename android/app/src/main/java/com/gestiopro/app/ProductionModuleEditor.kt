@@ -52,6 +52,9 @@ import com.gestiopro.app.data.local.ProductionBatchEntity
 import com.gestiopro.app.data.local.ProductionConsumptionEntity
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Currency
+import java.util.Locale
 import java.time.LocalDateTime
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -340,7 +343,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = quickCost,
                         onValueChange = { quickCost = it; error = null },
-                        label = { Text("Costo total de este lote (${BusinessCurrency.symbol()})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("Costo total de este lote (${outputCostCurrencyCode ?: "moneda no identificada"})", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = { Text("Incluye ingredientes, envases y otros costos de fabricación. No registres esos mismos importes otra vez como gastos.") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
@@ -473,9 +476,9 @@ fun ProductionModuleEditor(
                         runCatching { parseProductionMoney(it) }.getOrNull()
                     }
                     val recipeCurrency = outputCostCurrencyCode ?: "Moneda no identificada"
-                    Text("Costo calculado de ingredientes ($recipeCurrency): ${BusinessCurrency.format(ingredientCost)}", fontWeight = FontWeight.SemiBold)
+                    Text("Costo calculado de ingredientes: ${formatProductionMoney(ingredientCost, outputCostCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                     if (additionalCostError == null) {
-                        Text("Costo total estimado ($recipeCurrency): ${BusinessCurrency.format(ingredientCost + (extraCost ?: 0L))}", fontWeight = FontWeight.Bold)
+                        Text("Costo total estimado: ${formatProductionMoney(ingredientCost + (extraCost ?: 0L), outputCostCurrencyCode)}", fontWeight = FontWeight.Bold)
                     } else {
                         Text("Corrige los otros costos para calcular el total estimado.", color = MaterialTheme.colorScheme.error)
                     }
@@ -683,6 +686,17 @@ internal fun parseProductionMoney(value: String): Long {
     return parsed.movePointRight(2).longValueExact()
 }
 
+
+internal fun formatProductionMoney(cents: Long, currencyCode: String?): String {
+    val amount = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(BigDecimal.valueOf(cents, 2))
+    val normalizedCode = currencyCode?.trim()?.uppercase(Locale.ROOT)
+    val currency = normalizedCode?.let { runCatching { Currency.getInstance(it) }.getOrNull() }
+    return if (currency == null) "Moneda no identificada · $amount"
+    else "${currency.getSymbol(Locale.getDefault())} $amount ($normalizedCode)"
+}
 
 /**
  * Mirrors the DAO's recipe costing: combine every ingredient's quantities first,
