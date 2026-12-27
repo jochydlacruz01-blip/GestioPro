@@ -647,6 +647,11 @@ catch (error: Exception) {
                             database.withTransaction {
                                 val dao = database.gestionProDao()
                                 // Summary, profit and every detail page share one SQLite read snapshot.
+                                val currencyStatus = dao.periodCurrencyStatus(startDate, endDate)
+                                require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
+                                    "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
+                                }
+                                val exportCurrencyCode = currencyStatus.currencyCode ?: BusinessCurrency.code
                                 val freshReport = dao.periodReport(startDate, endDate)
                                 val freshProfit = dao.periodProfit(startDate, endDate)
                                 context.contentResolver.openOutputStream(uri)?.use { output ->
@@ -656,8 +661,8 @@ catch (error: Exception) {
                                         selectedEndDate = selectedEndDate,
                                         report = freshReport,
                                         profit = freshProfit,
-                                        currencyCode = BusinessCurrency.code,
-                                        money = { cents -> money(cents) },
+                                        currencyCode = exportCurrencyCode,
+                                        money = { cents -> money(cents, exportCurrencyCode) },
                                         transactionPage = { pageSize, offset ->
                                             dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
                                         }
@@ -695,19 +700,24 @@ catch (error: Exception) {
                             database.withTransaction {
                                 val dao = database.gestionProDao()
                                 // Summary, profit and every detail page share one SQLite read snapshot.
+                                val currencyStatus = dao.periodCurrencyStatus(start, end)
+                                require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
+                                    "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
+                                }
+                                val exportCurrencyCode = currencyStatus.currencyCode ?: BusinessCurrency.code
                                 val freshReport = dao.periodReport(start, end)
                                 val freshProfit = dao.periodProfit(start, end)
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, BusinessCurrency.code))
+                                    writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, exportCurrencyCode))
                                     var offset = 0
                                     var headerWritten = false
                                     while (true) {
                                         val page = dao.periodTransactionsPage(start, end, 500, offset)
                                         if (page.isEmpty()) {
-                                            if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = BusinessCurrency.code))
+                                            if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = exportCurrencyCode))
                                             break
                                         }
-                                        writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = BusinessCurrency.code))
+                                        writer.write(reportTransactionsCsv(page, includeHeader = !headerWritten, currencyCode = exportCurrencyCode))
                                         headerWritten = true
                                         offset = Math.addExact(offset, page.size)
                                         if (page.size < 500) break
