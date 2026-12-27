@@ -1278,6 +1278,14 @@ abstract class GestionProDao {
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = customerOpeningBalancePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el abono original.")
+        val customer = findCustomer(original.customerId)
+            ?: throw IllegalArgumentException("El cliente del abono original ya no existe.")
+        val originalMovement = bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
+        if (originalMovement != null) {
+            val account = bankAccountById(originalMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del abono original ya no existe.")
+            requireBankCurrencyMatch(account, customer.currencyCode, "la reversión del abono inicial del cliente")
+        }
         val existingReversal = customerOpeningBalancePaymentReversalByPaymentId(paymentId)
         if (existingReversal != null) {
             require(existingReversal.customerId == original.customerId &&
@@ -1313,7 +1321,6 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
-        val originalMovement = bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "customer-opening-payment-reversal:" + original.id,
@@ -1337,6 +1344,14 @@ abstract class GestionProDao {
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierOpeningBalancePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
+        val supplier = findSupplier(original.supplierId)
+            ?: throw IllegalArgumentException("El proveedor del pago original ya no existe.")
+        val originalMovement = bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
+        if (originalMovement != null) {
+            val account = bankAccountById(originalMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del pago original ya no existe.")
+            requireBankCurrencyMatch(account, supplier.currencyCode, "la reversión del pago inicial del proveedor")
+        }
         val existingReversal = supplierOpeningBalancePaymentReversalByPaymentId(paymentId)
         if (existingReversal != null) {
             require(existingReversal.supplierId == original.supplierId &&
@@ -1372,7 +1387,6 @@ abstract class GestionProDao {
             paymentMethod = original.paymentMethod,
             reversalOfPaymentId = original.id
         ))
-        val originalMovement = bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "supplier-opening-payment-reversal:" + original.id,
@@ -3938,6 +3952,14 @@ LIMIT :limit OFFSET :offset
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = supplierPaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el pago original.")
+        val purchase = findPurchase(original.purchaseId)
+            ?: throw IllegalArgumentException("La compra asociada ya no existe.")
+        val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
+        if (originalBankMovement != null) {
+            val account = bankAccountById(originalBankMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del pago original ya no existe.")
+            requireBankCurrencyMatch(account, purchase.currencyCode, "la reversión del pago de compra")
+        }
         val reversalReference = "REVERSAL:$paymentId"
         val existingReversal = supplierPaymentByExternalReference(reversalReference)
         if (existingReversal != null) {
@@ -3963,8 +3985,6 @@ LIMIT :limit OFFSET :offset
         require(supplierPaymentReferenceCount(reversalReference) == 0) {
             "Este pago ya fue revertido."
         }
-        val purchase = findPurchase(original.purchaseId)
-            ?: throw IllegalArgumentException("La compra asociada ya no existe.")
         require(purchase.status != "cancelled") { "No se puede revertir un pago de una compra anulada." }
         require(purchase.paidCents >= original.amountCents) {
             "El saldo aplicado no permite revertir este pago."
@@ -3981,7 +4001,6 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
-        val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -5247,6 +5266,14 @@ LIMIT :limit OFFSET :offset
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = paymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el cobro original.")
+        val sale = findSale(original.saleId)
+            ?: throw IllegalArgumentException("La venta asociada ya no existe.")
+        val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
+        if (originalBankMovement != null) {
+            val account = bankAccountById(originalBankMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del cobro original ya no existe.")
+            requireBankCurrencyMatch(account, sale.currencyCode, "la reversión del cobro de venta")
+        }
         val reversalReference = "REVERSAL:$paymentId"
         val existingReversal = paymentByExternalReference(reversalReference)
         if (existingReversal != null) {
@@ -5272,8 +5299,6 @@ LIMIT :limit OFFSET :offset
         require(paymentReferenceCount(reversalReference) == 0) {
             "Este cobro ya fue revertido."
         }
-        val sale = findSale(original.saleId)
-            ?: throw IllegalArgumentException("La venta asociada ya no existe.")
         require(sale.status != "cancelled") {
             "No se puede revertir un cobro de una venta anulada."
         }
@@ -5294,7 +5319,6 @@ LIMIT :limit OFFSET :offset
             externalReference = reversalReference,
             paymentMethod = original.paymentMethod
         ))
-        val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
         if (originalBankMovement != null) {
             recordBankAccountMovement(
                 BankAccountMovementEntity(
@@ -6148,6 +6172,14 @@ LIMIT :limit OFFSET :offset
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
         val original = servicePaymentById(paymentId)
             ?: throw IllegalArgumentException("No se encontró el cobro de servicio.")
+        val charge = serviceChargeById(original.chargeId)
+            ?: throw IllegalArgumentException("El cargo de servicio asociado no existe.")
+        val originalMovement = bankAccountMovementByReference("SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT")
+        if (originalMovement != null) {
+            val account = bankAccountById(originalMovement.bankAccountId)
+                ?: throw IllegalArgumentException("La cuenta bancaria del cobro de servicio ya no existe.")
+            requireBankCurrencyMatch(account, charge.currencyCode, "la reversión del cobro de servicio")
+        }
         if (original.reversedAt != null) {
             require(original.reversedAt == reversedAt &&
                 original.reversalReason == reason.trim()) {
@@ -6164,15 +6196,10 @@ LIMIT :limit OFFSET :offset
             "La reversión no puede tener fecha anterior al cobro original."
         }
         requireOpenPeriod(reversedAt)
-        val charge = serviceChargeById(original.chargeId)
-            ?: throw IllegalArgumentException("El cargo de servicio asociado no existe.")
         require(charge.status != "voided") { "No se puede revertir un cobro de un cargo anulado." }
         check(markServicePaymentReversed(paymentId, reversedAt, reason.trim()) == 1) {
             "El cobro cambió durante la reversión."
         }
-        val originalMovement = bankAccountMovementByReference(
-            "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT"
-        )
         if (originalMovement != null) recordBankAccountMovement(
             BankAccountMovementEntity(
                 id = "service-payment-reversal:" + original.id,
