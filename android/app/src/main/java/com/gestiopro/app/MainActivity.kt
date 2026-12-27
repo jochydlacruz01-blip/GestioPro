@@ -4496,6 +4496,20 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
         }
         if (transferToReverse != null) {
             val originalTransfer = transferToReverse!!
+            val reversalCurrency = when (originalTransfer.direction) {
+                "CASH_TO_BANK" -> bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.destinationBankAccountId
+                }?.currency
+                "BANK_TO_CASH" -> bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.sourceBankAccountId
+                }?.currency
+                "BANK_TO_BANK" -> bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.sourceBankAccountId
+                }?.currency ?: bankAccountBalances.firstOrNull {
+                    it.accountId == originalTransfer.destinationBankAccountId
+                }?.currency
+                else -> null
+            }
             AlertDialog(
                 shape = RoundedCornerShape(22.dp), containerColor = Color(0xFF101D3A),
                 titleContentColor = Color.White, textContentColor = Color(0xFFC2D5EE),
@@ -4506,7 +4520,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                         .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.42f).coerceIn(180f, 520f).dp)
                         .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Se agregará un movimiento inverso por el mismo importe. El registro original no se eliminará y los saldos se recalcularán con ambos movimientos.")
-                        Text("Importe: ${money(originalTransfer.amountCents)}", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Importe: ${money(originalTransfer.amountCents, reversalCurrency)}", color = Color.White, fontWeight = FontWeight.Bold)
                         OutlinedTextField(value = transferReversalReason, onValueChange = { transferReversalReason = it },
                             label = { Text("Motivo obligatorio") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     }
