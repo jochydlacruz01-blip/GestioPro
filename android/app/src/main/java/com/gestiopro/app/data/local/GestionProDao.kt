@@ -271,6 +271,38 @@ abstract class GestionProDao {
     ): BankAccountMovementEntity?
 
     /**
+     * Resolve a payment's bank movement by its deterministic primary key before
+     * trusting its mutable reference columns. A damaged reference must never make
+     * a real transfer look like a legacy cash payment during reversal.
+     */
+    open suspend fun verifiedOriginalPaymentBankMovement(
+        paymentMethod: String,
+        movementId: String,
+        referenceType: String,
+        referenceId: String,
+        movementType: String
+    ): BankAccountMovementEntity? {
+        val byId = bankAccountMovementById(movementId)
+        val byReference = bankAccountMovementByReference(referenceType, referenceId, movementType)
+        if (byId == null) {
+            require(byReference == null) {
+                "La referencia bancaria del pago apunta a un movimiento distinto del identificador original."
+            }
+            return null // Legacy transfers may predate the per-account ledger.
+        }
+        require(paymentMethod == "Transferencia" &&
+            byId.id == movementId &&
+            byId.referenceType == referenceType &&
+            byId.referenceId == referenceId &&
+            byId.movementType == movementType &&
+            byReference?.id == byId.id
+        ) {
+            "El movimiento bancario original no coincide con la identidad del pago."
+        }
+        return byId
+    }
+
+    /**
      * A payment reversal is only idempotent when its compensating bank-ledger
      * row is also present and exactly matches the original movement. Legacy
      * cash payments intentionally have no bank movement and must remain so.
@@ -1280,7 +1312,7 @@ abstract class GestionProDao {
             ?: throw IllegalArgumentException("No se encontró el abono original.")
         val customer = findCustomer(original.customerId)
             ?: throw IllegalArgumentException("El cliente del abono original ya no existe.")
-        val originalMovement = bankAccountMovementByReference("CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
+        val originalMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "customer-opening-payment:${original.id}", "CUSTOMER_OPENING_PAYMENT", original.id, "CUSTOMER_OPENING_PAYMENT")
         if (originalMovement != null) {
             val account = bankAccountById(originalMovement.bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria del abono original ya no existe.")
@@ -1346,7 +1378,7 @@ abstract class GestionProDao {
             ?: throw IllegalArgumentException("No se encontró el pago original.")
         val supplier = findSupplier(original.supplierId)
             ?: throw IllegalArgumentException("El proveedor del pago original ya no existe.")
-        val originalMovement = bankAccountMovementByReference("SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
+        val originalMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "supplier-opening-payment:${original.id}", "SUPPLIER_OPENING_PAYMENT", original.id, "SUPPLIER_OPENING_PAYMENT")
         if (originalMovement != null) {
             val account = bankAccountById(originalMovement.bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria del pago original ya no existe.")
@@ -3960,7 +3992,7 @@ LIMIT :limit OFFSET :offset
             ?: throw IllegalArgumentException("No se encontró el pago original.")
         val purchase = findPurchase(original.purchaseId)
             ?: throw IllegalArgumentException("La compra asociada ya no existe.")
-        val originalBankMovement = bankAccountMovementByReference("SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
+        val originalBankMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "supplier-payment:${original.id}", "SUPPLIER_PAYMENT", original.id, "SUPPLIER_PAYMENT")
         if (originalBankMovement != null) {
             val account = bankAccountById(originalBankMovement.bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria del pago original ya no existe.")
@@ -5300,7 +5332,7 @@ LIMIT :limit OFFSET :offset
             ?: throw IllegalArgumentException("No se encontró el cobro original.")
         val sale = findSale(original.saleId)
             ?: throw IllegalArgumentException("La venta asociada ya no existe.")
-        val originalBankMovement = bankAccountMovementByReference("SALE_PAYMENT", original.id, "SALE_PAYMENT")
+        val originalBankMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "sale-payment:${original.id}", "SALE_PAYMENT", original.id, "SALE_PAYMENT")
         if (originalBankMovement != null) {
             val account = bankAccountById(originalBankMovement.bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria del cobro original ya no existe.")
@@ -6209,7 +6241,7 @@ LIMIT :limit OFFSET :offset
             ?: throw IllegalArgumentException("No se encontró el cobro de servicio.")
         val charge = serviceChargeById(original.chargeId)
             ?: throw IllegalArgumentException("El cargo de servicio asociado no existe.")
-        val originalMovement = bankAccountMovementByReference("SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT")
+        val originalMovement = verifiedOriginalPaymentBankMovement(original.paymentMethod, "service-payment:${original.id}", "SERVICE_PAYMENT", original.id, "SERVICE_PAYMENT")
         if (originalMovement != null) {
             val account = bankAccountById(originalMovement.bankAccountId)
                 ?: throw IllegalArgumentException("La cuenta bancaria del cobro de servicio ya no existe.")
