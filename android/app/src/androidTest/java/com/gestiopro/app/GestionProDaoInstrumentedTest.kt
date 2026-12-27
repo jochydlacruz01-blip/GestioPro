@@ -1267,10 +1267,17 @@ class GestionProDaoInstrumentedTest {
                 arrayOf(currency, id)
             )
         }
-        fun assertCurrencyRetryRejected(id: String, retry: () -> Unit) {
+        suspend fun assertCurrencyRetryRejected(id: String, retry: suspend () -> Unit) {
             changeCurrency(id, "USD")
-            assertTrue("El reintento debe rechazar la cuenta $id después de cambiar su moneda.", runCatching(retry).isFailure)
-            changeCurrency(id, "DOP")
+            val rejected = try {
+                retry()
+                false
+            } catch (_: Exception) {
+                true
+            } finally {
+                changeCurrency(id, "DOP")
+            }
+            assertTrue("El reintento debe rechazar la cuenta $id después de cambiar su moneda.", rejected)
         }
 
         val saleAccount = account("retry-currency-sale")
