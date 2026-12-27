@@ -1441,6 +1441,9 @@ abstract class GestionProDao {
                         existingMovement != null &&
                             existingMovement.id == "customer-opening-payment:${existing.id}" &&
                             existingMovement.bankAccountId == bankAccountId &&
+                            existingMovement.movementType == "CUSTOMER_OPENING_PAYMENT" &&
+                            existingMovement.referenceType == "CUSTOMER_OPENING_PAYMENT" &&
+                            existingMovement.referenceId == existing.id &&
                             existingMovement.amountCents == amountCents &&
                             existingMovement.occurredAt == paidAt &&
                             existingMovement.createdAt == paidAt &&
@@ -1523,6 +1526,9 @@ abstract class GestionProDao {
                         existingMovement != null &&
                             existingMovement.id == "supplier-opening-payment:${existing.id}" &&
                             existingMovement.bankAccountId == bankAccountId &&
+                            existingMovement.movementType == "SUPPLIER_OPENING_PAYMENT" &&
+                            existingMovement.referenceType == "SUPPLIER_OPENING_PAYMENT" &&
+                            existingMovement.referenceId == existing.id &&
                             existingMovement.amountCents == -amountCents &&
                             existingMovement.occurredAt == paidAt &&
                             existingMovement.createdAt == paidAt &&
@@ -4072,6 +4078,9 @@ LIMIT :limit OFFSET :offset
                 require(existingMovement != null &&
                     existingMovement.id == "sale-refund:$returnId" &&
                     existingMovement.bankAccountId == bankAccountId &&
+                    existingMovement.movementType == "SALE_REFUND" &&
+                    existingMovement.referenceType == "SALE_REFUND" &&
+                    existingMovement.referenceId == returnId &&
                     existingMovement.amountCents == -refund.amountCents &&
                     existingMovement.occurredAt == completedAt &&
                     existingMovement.createdAt == completedAt &&
@@ -4188,6 +4197,9 @@ LIMIT :limit OFFSET :offset
                 require(existingMovement != null &&
                     existingMovement.id == "purchase-refund:$returnId" &&
                     existingMovement.bankAccountId == bankAccountId &&
+                    existingMovement.movementType == "PURCHASE_REFUND" &&
+                    existingMovement.referenceType == "PURCHASE_REFUND" &&
+                    existingMovement.referenceId == returnId &&
                     existingMovement.amountCents == refund.amountCents &&
                     existingMovement.occurredAt == completedAt &&
                     existingMovement.createdAt == completedAt &&
@@ -5114,6 +5126,9 @@ LIMIT :limit OFFSET :offset
                     else existingMovement != null &&
                         existingMovement.id == "supplier-payment:${existing.id}" &&
                         existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.movementType == "SUPPLIER_PAYMENT" &&
+                        existingMovement.referenceType == "SUPPLIER_PAYMENT" &&
+                        existingMovement.referenceId == existing.id &&
                         existingMovement.amountCents == -amountCents &&
                         existingMovement.occurredAt == paidAt &&
                         existingMovement.createdAt == paidAt &&
@@ -5211,6 +5226,9 @@ LIMIT :limit OFFSET :offset
                     else existingMovement != null &&
                         existingMovement.id == "sale-payment:${existing.id}" &&
                         existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.movementType == "SALE_PAYMENT" &&
+                        existingMovement.referenceType == "SALE_PAYMENT" &&
+                        existingMovement.referenceId == existing.id &&
                         existingMovement.amountCents == amountCents &&
                         existingMovement.occurredAt == paidAt &&
                         existingMovement.createdAt == paidAt &&
