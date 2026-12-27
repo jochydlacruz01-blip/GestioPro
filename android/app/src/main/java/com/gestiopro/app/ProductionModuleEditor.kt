@@ -475,7 +475,6 @@ fun ProductionModuleEditor(
                     val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
                         runCatching { parseProductionMoney(it) }.getOrNull()
                     }
-                    val recipeCurrency = outputCostCurrencyCode ?: "Moneda no identificada"
                     Text("Costo calculado de ingredientes: ${formatProductionMoney(ingredientCost, outputCostCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                     if (additionalCostError == null) {
                         Text("Costo total estimado: ${formatProductionMoney(ingredientCost + (extraCost ?: 0L), outputCostCurrencyCode)}", fontWeight = FontWeight.Bold)
