@@ -707,6 +707,56 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun voidExpenseRejectsDamagedOriginalBankMovementAndRollsBack() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0).toString()
+            val bank = account("Banco prueba", "Cuenta gasto", "DOP", now)
+            dao.createBankAccount(bank)
+            val expense = ExpenseEntity(
+                id = "expense-damaged-bank-reference",
+                category = "Transporte",
+                description = "Gasto con referencia dañada",
+                amountCents = 7_500L,
+                occurredAt = now,
+                paymentMethod = "Transferencia",
+                note = "",
+                createdAt = now,
+                currencyCode = "DOP"
+            )
+            dao.recordExpense(expense, bank.id)
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_account_movements SET referenceType = ? WHERE id = ?",
+                arrayOf("ALTERED_EXPENSE", "expense:${expense.id}")
+            )
+
+            assertTrue(
+                "No debe anularse un gasto si el movimiento bancario original perdió su referencia.",
+                runCatching {
+                    dao.voidExpense(expense.id, "Prueba de integridad", now.plusMinutes(1))
+                }.isFailure
+            )
+            assertEquals(null, dao.expenseById(expense.id)?.voidedAt)
+            assertEquals(
+                -7_500L,
+                dao.bankAccountBalancesAt(LocalDateTime.parse(now).toLocalDate().plusDays(1).toString())
+                    .single { it.accountId == bank.id }.availableCents
+            )
+            assertEquals(
+                1,
+                dao.bankAccountMovementsBefore(bank.id, "9999-12-31T23:59:59").size
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun bankTransfersForInitialSaleAndPurchasePaymentsUseSelectedAccounts() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
