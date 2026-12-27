@@ -47,7 +47,7 @@ import java.io.File
         ServicePaymentEntity::class,
         SaleServiceLineEntity::class
     ],
-    version = 44,
+    version = 45,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -1014,6 +1014,32 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds nullable cost-currency snapshots. Existing rows remain NULL because
+         * their historical currency cannot be safely inferred from the current product.
+         */
+        internal val MIGRATION_44_45 = object : Migration(44, 45) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                fun addColumnIfMissing(table: String, column: String) {
+                    val exists = db.query("PRAGMA table_info($table)").use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        var found = false
+                        while (cursor.moveToNext()) {
+                            if (nameIndex >= 0 && cursor.getString(nameIndex) == column) {
+                                found = true
+                                break
+                            }
+                        }
+                        found
+                    }
+                    if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $column TEXT DEFAULT NULL")
+                }
+                addColumnIfMissing("stock_movements", "costCurrencyCode")
+                addColumnIfMissing("production_batches", "costCurrencyCode")
+                addColumnIfMissing("production_consumptions", "costCurrencyCode")
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -1025,7 +1051,7 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
             MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41,
-            MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44
+            MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
