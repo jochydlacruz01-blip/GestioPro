@@ -3145,6 +3145,78 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun dashboardSummaryKeepsReceivablesAndPayablesInsideSelectedCurrency() = runBlocking {
+        val timestamp = now()
+        val date = timestamp.substring(0, 10)
+
+        dao.insertCustomer(CustomerEntity(
+            id = "dashboard-currency-customer-dop", name = "Cliente DOP",
+            createdAt = timestamp, openingBalanceCents = 3_000L, currencyCode = "DOP"
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "dashboard-currency-customer-usd", name = "Cliente USD",
+            createdAt = timestamp, openingBalanceCents = 5_000L, currencyCode = "USD"
+        ))
+        dao.insertCustomer(CustomerEntity(
+            id = "dashboard-currency-customer-unknown", name = "Cliente sin moneda",
+            createdAt = timestamp, openingBalanceCents = 7_000L, currencyCode = null
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "dashboard-currency-supplier-dop", name = "Proveedor DOP",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 2_000L, currencyCode = "DOP"
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "dashboard-currency-supplier-usd", name = "Proveedor USD",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 6_000L, currencyCode = "USD"
+        ))
+        dao.insertSupplier(SupplierEntity(
+            id = "dashboard-currency-supplier-unknown", name = "Proveedor sin moneda",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 9_000L, currencyCode = null
+        ))
+
+        dao.insertSale(sale("dashboard-currency-sale-dop", 10_000L).copy(
+            createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertSale(sale("dashboard-currency-sale-usd", 20_000L).copy(
+            createdAt = timestamp, currencyCode = "USD"
+        ))
+        dao.insertSale(sale("dashboard-currency-sale-unknown", 30_000L).copy(
+            createdAt = timestamp, currencyCode = null
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "dashboard-currency-purchase-dop", supplierId = null,
+            subtotalCents = 4_000L, discountCents = 0L, totalCents = 4_000L,
+            paidCents = 0L, balanceCents = 4_000L, status = "open",
+            createdAt = timestamp, currencyCode = "DOP"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "dashboard-currency-purchase-usd", supplierId = null,
+            subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
+            paidCents = 0L, balanceCents = 8_000L, status = "open",
+            createdAt = timestamp, currencyCode = "USD"
+        ))
+        dao.insertPurchase(PurchaseEntity(
+            id = "dashboard-currency-purchase-unknown", supplierId = null,
+            subtotalCents = 12_000L, discountCents = 0L, totalCents = 12_000L,
+            paidCents = 0L, balanceCents = 12_000L, status = "open",
+            createdAt = timestamp, currencyCode = null
+        ))
+
+        val dop = dao.dashboardSummary(date, "DOP")
+        assertEquals(10_000L, dop.salesTodayCents)
+        assertEquals(13_000L, dop.receivablesCents)
+        assertEquals(6_000L, dop.payablesCents)
+
+        val usd = dao.dashboardSummary(date, "USD")
+        assertEquals(20_000L, usd.salesTodayCents)
+        assertEquals(25_000L, usd.receivablesCents)
+        assertEquals(14_000L, usd.payablesCents)
+    }
+
+    @Test
     fun dashboardNetSalesTodayAttributesSaleCancellationsToCancellationDate() = runBlocking {
         val today = LocalDate.now()
         val todayTimestamp = today.atTime(12, 0).toString()
