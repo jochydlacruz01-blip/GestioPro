@@ -289,7 +289,9 @@ data class StockMovementEntity(
     val createdAt: String,
     /** Weighted-average inventory cost immediately before/after this movement when known. */
     val costBeforeCents: Long? = null,
-    val costAfterCents: Long? = null
+    val costAfterCents: Long? = null,
+    /** Currency snapshot for these inventory cost values; null means unverified historical data. */
+    @ColumnInfo(defaultValue = "NULL") val costCurrencyCode: String? = null
 )
 
 @Entity(
@@ -577,7 +579,9 @@ data class ProductionBatchEntity(
     /** quick or recipe */
     val mode: String,
     val notes: String,
-    val createdAt: String
+    val createdAt: String,
+    /** Currency snapshot for the lot cost; null means unverified historical data. */
+    @ColumnInfo(defaultValue = "NULL") val costCurrencyCode: String? = null
 )
 
 @Entity(
@@ -604,7 +608,9 @@ data class ProductionConsumptionEntity(
     val productId: String,
     val quantityMilliUnits: Long,
     val unitCostCents: Long,
-    val totalCostCents: Long
+    val totalCostCents: Long,
+    /** Currency snapshot for consumed ingredient costs; null means unverified historical data. */
+    @ColumnInfo(defaultValue = "NULL") val costCurrencyCode: String? = null
 )
 
 @Entity(
