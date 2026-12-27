@@ -738,7 +738,7 @@ class BankAccountLedgerInstrumentedTest {
             assertTrue(
                 "No debe anularse un gasto si el movimiento bancario original perdió su referencia.",
                 runCatching {
-                    dao.voidExpense(expense.id, "Prueba de integridad", LocalDateTime.parse(now).plusMinutes(1))
+                    dao.voidExpense(expense.id, "Prueba de integridad", LocalDateTime.parse(now).plusMinutes(1).toString())
                 }.isFailure
             )
             assertEquals(null, dao.expenseById(expense.id)?.voidedAt)
