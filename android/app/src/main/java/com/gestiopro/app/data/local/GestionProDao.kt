@@ -2198,10 +2198,21 @@ abstract class GestionProDao {
         check(markExpenseVoided(expenseId, voidedAt, reason.trim()) == 1) {
             "No se pudo anular el gasto."
         }
-        // Reverse only an explicitly account-linked bank movement. Older expenses
-        // remain unassigned because their original bank account cannot be inferred.
-        val bankMovement = bankAccountMovementByReference("EXPENSE", expenseId, "EXPENSE")
+        // Resolve by the deterministic ID first: a damaged reference must not
+        // silently turn a bank-paid expense into an unassigned legacy expense.
+        val bankMovement = verifiedOriginalPaymentBankMovement(
+            expense.paymentMethod, "expense:$expenseId", "EXPENSE", expenseId, "EXPENSE"
+        )
         if (bankMovement != null) {
+            require(bankMovement.amountCents == -expense.amountCents) {
+                "El movimiento bancario original no coincide con el importe del gasto."
+            }
+            requireBankCurrencyMatch(
+                bankAccountById(bankMovement.bankAccountId)
+                    ?: throw IllegalArgumentException("La cuenta bancaria del gasto original ya no existe."),
+                expense.currencyCode,
+                "la anulación del gasto"
+            )
             recordBankAccountMovement(
                 BankAccountMovementEntity(
                     id = "expense-reversal:$expenseId",
