@@ -887,7 +887,7 @@ catch (error: Exception) {
                 val purchaseHistory = dao.monthlyPurchaseTotals()
                 val monthlySales = salesHistory.filter { it.currencyCode == BusinessCurrency.code }.associate { YearMonth.parse(it.month) to it.totalCents }
                 DashboardLoad(
-                    summary = dao.dashboardSummary(today.toString()),
+                    summary = dao.dashboardSummary(today.toString(), BusinessCurrency.code),
                     receivablesAging = dao.receivablesAging(today.toString()),
                     payablesAging = dao.payablesAging(today.toString()),
                     customers = dao.allCustomers(),
