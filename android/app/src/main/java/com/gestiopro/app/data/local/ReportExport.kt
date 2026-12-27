@@ -121,7 +121,8 @@ fun monthlyReportCsv(month: String, report: PeriodReport, profit: PeriodProfit, 
     }
 }
 
-/** CSV export for audited stock movements; quantities remain numeric cells. */
+/** CSV export for audited stock movements; each cost keeps its verified ISO currency. */
+@Suppress("UNUSED_PARAMETER") // Kept for source compatibility; each row's snapshot is authoritative.
 fun inventoryMovementsCsv(
     rows: List<InventoryMovementReportRow>,
     currencyCode: String = "DOP",
@@ -130,17 +131,18 @@ fun inventoryMovementsCsv(
     fun quantity(milliUnits: Long) = BigDecimal.valueOf(milliUnits, 3).stripTrailingZeros().toPlainString()
     return buildString {
         if (includeHeader) {
-            appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Costo anterior (${currencyCode}),Costo posterior (${currencyCode})")
+            appendCsvLine("Fecha,Producto,SKU,Tipo,Dirección,Cantidad,Existencia anterior,Existencia posterior,Referencia,Moneda costo (ISO 4217; UNKNOWN = no verificada),Costo anterior,Costo posterior")
         }
         rows.forEach { row ->
             appendCsvLine(listOf(
                 row.createdAt, row.productName, row.sku, row.movementType, row.direction,
                 quantity(row.quantityMilliUnits), quantity(row.balanceBeforeMilliUnits),
                 quantity(row.balanceAfterMilliUnits), row.reference,
+                row.costCurrencyCode ?: "UNKNOWN",
                 row.costBeforeCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: "",
                 row.costAfterCents?.let { BigDecimal.valueOf(it, 2).toPlainString() } ?: ""
             ).mapIndexed { index, value ->
-                if (index in 0..4 || index == 8) csvTextCell(value) else csvCell(value)
+                if (index in 0..4 || index == 8 || index == 9) csvTextCell(value) else csvCell(value)
             }.joinToString(","))
         }
     }
