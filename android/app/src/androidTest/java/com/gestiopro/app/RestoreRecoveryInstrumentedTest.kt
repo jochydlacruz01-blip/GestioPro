@@ -731,6 +731,17 @@ class RestoreRecoveryInstrumentedTest {
 
             val restored = com.gestiopro.app.data.local.GestionProDatabase.getInstance(context)
             val restoredDao = restored.gestionProDao()
+            restored.openHelper.readableDatabase.query("PRAGMA integrity_check").use { cursor ->
+                assertTrue("La comprobación de integridad debe devolver una fila.", cursor.moveToFirst())
+                assertEquals("La base restaurada debe superar PRAGMA integrity_check.", "ok", cursor.getString(0))
+                assertTrue("La comprobación de integridad debe devolver una sola fila.", !cursor.moveToNext())
+            }
+            restored.openHelper.readableDatabase.query("PRAGMA foreign_key_check").use { cursor ->
+                assertTrue(
+                    "La restauración no debe dejar referencias foráneas huérfanas.",
+                    !cursor.moveToFirst()
+                )
+            }
             val restoredCustomers = restoredDao.allCustomers()
             assertEquals(listOf("backup-original"), restoredCustomers.map { it.id })
             assertEquals(
