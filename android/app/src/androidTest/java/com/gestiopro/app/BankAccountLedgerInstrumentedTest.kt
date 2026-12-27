@@ -524,7 +524,9 @@ class BankAccountLedgerInstrumentedTest {
                 "DOP"
             )
 
-            val balances = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            // The completion timestamp may fall on the next calendar day when the
+            // test starts close to midnight; keep both refund movements in the cutoff.
+            val balances = dao.bankAccountBalancesAt(LocalDateTime.parse(completedAt).plusDays(1).toString())
             assertEquals(12500L, balances.single { it.accountId == accountA.id }.availableCents)
             assertEquals(-12500L, balances.single { it.accountId == accountB.id }.availableCents)
             val movements = dao.cashBankTransfersBetween("0001-01-01", "9999-12-31")
@@ -660,7 +662,9 @@ class BankAccountLedgerInstrumentedTest {
 
             val voidedAt = LocalDateTime.now().plusMinutes(1).toString()
             dao.voidExpense(expense.id, "Registro de prueba anulado", voidedAt)
-            val afterVoid = dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+            // Base the exclusive cutoff on the reversal timestamp itself. The test can
+            // cross midnight between creating the expense and voiding it.
+            val afterVoid = dao.bankAccountBalancesAt(LocalDateTime.parse(voidedAt).plusDays(1).toString())
                 .single { it.accountId == account.id }
             assertEquals(0L, afterVoid.availableCents)
             val movements = dao.bankAccountMovementsBefore(account.id, "9999-12-31T23:59:59")
