@@ -431,7 +431,7 @@ fun ProductionModuleEditor(
                                         .divide(BigDecimal.valueOf(1000L), 0, RoundingMode.HALF_UP)
                                         .longValueExact()
                                     Text(
-                                        "Costo unitario: ${BusinessCurrency.format(product.costCents)} · Total: ${BusinessCurrency.format(lineCost)}",
+                                        "Costo unitario: ${formatProductionMoney(product.costCents, product.costCurrencyCode)} · Total: ${formatProductionMoney(lineCost, product.costCurrencyCode)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
@@ -460,7 +460,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
-                        label = { Text("Otros costos del lote (${BusinessCurrency.symbol()}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("Otros costos del lote (${outputCostCurrencyCode ?: \"moneda no identificada\"}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = {
                             Text(
                                 additionalCostError ?: "Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.",
@@ -507,12 +507,12 @@ fun ProductionModuleEditor(
                         } else salePrice.takeIf { it.isNotBlank() }?.let { runCatching { parseProductionMoney(it) }.getOrNull() }
                     }
                     if (unitCostPreview != null) {
-                        Text("Costo unitario de producción: ${BusinessCurrency.format(unitCostPreview)}", fontWeight = FontWeight.SemiBold)
+                        Text("Costo unitario de producción: ${formatProductionMoney(unitCostPreview, outputCostCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                     }
                     if (salePricePreview != null) {
-                        Text("Precio de venta: ${BusinessCurrency.format(salePricePreview)}", fontWeight = FontWeight.SemiBold)
+                        Text("Precio de venta: ${formatProductionMoney(salePricePreview, if (createNewProduct) BusinessCurrency.code else output?.priceCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Ganancia estimada por unidad: ${BusinessCurrency.format(salePricePreview - (unitCostPreview ?: 0L))}",
+                            "Ganancia estimada por unidad: ${formatProductionMoney(salePricePreview - (unitCostPreview ?: 0L), outputCostCurrencyCode)}",
                             color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
                             fontWeight = FontWeight.Bold
                         )
