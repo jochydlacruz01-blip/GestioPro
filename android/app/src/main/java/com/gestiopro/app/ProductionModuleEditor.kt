@@ -130,6 +130,8 @@ fun ProductionModuleEditor(
     }
 
     val output = products.firstOrNull { it.id == outputProductId }
+    val outputCostCurrencyCode = output?.costCurrencyCode?.trim()?.uppercase()
+        ?: if (createNewProduct) BusinessCurrency.code.trim().uppercase() else null
     val ingredientCost = calculateProductionIngredientCost(
         ingredients.mapNotNull { line ->
             products.firstOrNull { it.id == line.productId }?.let { product ->
@@ -383,6 +385,16 @@ fun ProductionModuleEditor(
                             val product = products.firstOrNull { it.id == ingredientProductId && it.active }
                                 ?: throw IllegalArgumentException("Selecciona un ingrediente válido.")
                             require(product.costCents > 0L) { "El costo promedio de ${product.name} no está configurado. Corrige el costo del ingrediente antes de usarlo." }
+                            val ingredientCurrencyCode = product.costCurrencyCode?.trim()?.uppercase()
+                            require(!ingredientCurrencyCode.isNullOrBlank()) {
+                                "La moneda del costo de ${product.name} no está identificada. Corrige el producto antes de usarlo en producción."
+                            }
+                            require(!outputCostCurrencyCode.isNullOrBlank()) {
+                                "La moneda del costo del producto terminado no está identificada. Corrige el producto antes de fabricar."
+                            }
+                            require(ingredientCurrencyCode == outputCostCurrencyCode) {
+                                "No puedes combinar ${ingredientCurrencyCode} con ${outputCostCurrencyCode} en la misma receta. Usa costos en una sola moneda."
+                            }
                             val current = ingredients.filter { it.productId == product.id }.sumOf { it.quantityMilliUnits }
                             require(current + qty <= product.stockMilliUnits) {
                                 "No hay suficiente existencia de ${product.name}. Disponible: ${product.stockMilliUnits / 1000.0}."
@@ -460,9 +472,10 @@ fun ProductionModuleEditor(
                     val extraCost = additionalCost.trim().takeIf { it.isNotEmpty() }?.let {
                         runCatching { parseProductionMoney(it) }.getOrNull()
                     }
-                    Text("Costo calculado de ingredientes: ${BusinessCurrency.format(ingredientCost)}", fontWeight = FontWeight.SemiBold)
+                    val recipeCurrency = outputCostCurrencyCode ?: "Moneda no identificada"
+                    Text("Costo calculado de ingredientes ($recipeCurrency): ${BusinessCurrency.format(ingredientCost)}", fontWeight = FontWeight.SemiBold)
                     if (additionalCostError == null) {
-                        Text("Costo total estimado: ${BusinessCurrency.format(ingredientCost + (extraCost ?: 0L))}", fontWeight = FontWeight.Bold)
+                        Text("Costo total estimado ($recipeCurrency): ${BusinessCurrency.format(ingredientCost + (extraCost ?: 0L))}", fontWeight = FontWeight.Bold)
                     } else {
                         Text("Corrige los otros costos para calcular el total estimado.", color = MaterialTheme.colorScheme.error)
                     }
@@ -536,7 +549,18 @@ fun ProductionModuleEditor(
                                     val extraCost = if (recipeMode && additionalCost.isNotBlank()) parseProductionMoney(additionalCost) else 0L
                                     val totalCost = if (recipeMode) Math.addExact(ingredientCost, extraCost) else parseProductionMoney(quickCost)
                                     require(totalCost > 0L) { "El costo total debe ser mayor que cero para calcular una ganancia real." }
-                                    if (recipeMode) require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
+                                    if (recipeMode) {
+                                        require(ingredients.isNotEmpty()) { "Agrega al menos un ingrediente." }
+                                        require(!outputCostCurrencyCode.isNullOrBlank()) {
+                                            "La moneda del costo del producto terminado no está identificada."
+                                        }
+                                        require(ingredients.all { line ->
+                                            products.firstOrNull { it.id == line.productId }?.costCurrencyCode
+                                                ?.trim()?.uppercase() == outputCostCurrencyCode
+                                        }) {
+                                            "Todos los ingredientes y el producto terminado deben usar la misma moneda de costo."
+                                        }
+                                    }
                                     val batchId = UUID.randomUUID().toString()
                                     val createdAt = LocalDateTime.now().toString()
                                     val unitCostEstimate = calculateProductionUnitCostCents(totalCost, quantity)
