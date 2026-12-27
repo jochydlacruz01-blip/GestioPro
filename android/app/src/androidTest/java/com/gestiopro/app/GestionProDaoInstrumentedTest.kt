@@ -4114,6 +4114,18 @@ class GestionProDaoInstrumentedTest {
         val refundCompletedAt = now()
         dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
         dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("ALTERED_SALE_REFUND", "sale-refund:return-refund-transfer")
+        )
+        assertTrue("Un reintento debe rechazar un tipo de movimiento de reembolso alterado.", runCatching {
+            dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("SALE_REFUND", "sale-refund:return-refund-transfer")
+        )
+        dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", bankAccountId)
         assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
             dao.completeSaleRefund("return-refund-transfer", refundCompletedAt, "Transferencia", otherBankAccountId)
         }.isFailure)
@@ -4194,6 +4206,18 @@ class GestionProDaoInstrumentedTest {
         )
         val completedAt = now()
         dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("ALTERED_PURCHASE_REFUND", "purchase-refund:$returnId")
+        )
+        assertTrue("Un reintento debe rechazar un tipo de movimiento de reembolso alterado.", runCatching {
+            dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
+        }.isFailure)
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+            arrayOf("PURCHASE_REFUND", "purchase-refund:$returnId")
+        )
         dao.completePurchaseRefund(returnId, completedAt, "Transferencia", bankAccountId)
         assertTrue("Un reintento no puede reasignar el reembolso a otra cuenta.", runCatching {
             dao.completePurchaseRefund(returnId, completedAt, "Transferencia", otherBankAccountId)
