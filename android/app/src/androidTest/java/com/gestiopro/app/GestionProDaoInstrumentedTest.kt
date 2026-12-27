@@ -7351,7 +7351,24 @@ class GestionProDaoInstrumentedTest {
         val saved = dao.productionBatchesPage(10, 0).single()
         assertEquals(350L, saved.totalCostCents)
         assertEquals(35L, saved.unitCostCents)
-        assertEquals(2, dao.productionConsumptionsForBatch(batch.id).size)
+        assertEquals("DOP", saved.costCurrencyCode)
+        val savedConsumptions = dao.productionConsumptionsForBatch(batch.id)
+        assertEquals(2, savedConsumptions.size)
+        assertTrue("Cada consumo debe conservar la moneda verificada de su costo.", savedConsumptions.all { it.costCurrencyCode == "DOP" })
+        database.openHelper.writableDatabase.query(
+            "SELECT costCurrencyCode FROM stock_movements WHERE sourceId = ? AND movementType = 'PRODUCTION_CONSUMPTION'",
+            arrayOf(batch.id)
+        ).use { cursor ->
+            assertEquals(2, cursor.count)
+            while (cursor.moveToNext()) assertEquals("DOP", cursor.getString(0))
+        }
+        database.openHelper.writableDatabase.query(
+            "SELECT costCurrencyCode FROM stock_movements WHERE sourceId = ? AND movementType = 'PRODUCTION'",
+            arrayOf(batch.id)
+        ).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("DOP", cursor.getString(0))
+        }
 
         // La repetición de la misma operación confirmada debe ser idempotente y no fallar.
         dao.registerProductionBatch(batch, ingredients)
