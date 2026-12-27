@@ -1327,6 +1327,31 @@ class BankAccountLedgerInstrumentedTest {
                 "UPDATE cash_bank_transfers SET amountCents = amountCents - 1 WHERE id = ?",
                 arrayOf(depositReversal.id)
             )
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_accounts SET currency = ? WHERE id = ?",
+                arrayOf("D0P", accountA.id)
+            )
+            assertTrue(
+                "Un reintento no debe aceptar una reversión si la cuenta original tiene una moneda inválida.",
+                runCatching {
+                    dao.reverseCashBankTransfer(
+                        deposit.id, UUID.randomUUID().toString(),
+                        LocalDateTime.parse(later).plusSeconds(5).toString(), "Depósito duplicado"
+                    )
+                }.isFailure
+            )
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE bank_accounts SET currency = ? WHERE id = ?",
+                arrayOf("DOP", accountA.id)
+            )
+            assertEquals(
+                "Al restaurar la moneda, el reintento debe devolver la reversión confirmada.",
+                depositReversal,
+                dao.reverseCashBankTransfer(
+                    deposit.id, UUID.randomUUID().toString(),
+                    LocalDateTime.parse(later).plusSeconds(5).toString(), "Depósito duplicado"
+                )
+            )
             val originalPeriodPair = dao.cashBankTransferPairsBetween(now, LocalDateTime.parse(later).plusSeconds(1).toString())
             assertTrue("El período del original debe incluir también su reversión posterior.", originalPeriodPair.any { it.id == deposit.id } &&
                 originalPeriodPair.any { it.id == depositReversal.id })
