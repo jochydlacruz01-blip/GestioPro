@@ -472,8 +472,87 @@ class RestoreRecoveryInstrumentedTest {
                 productId = "backup-product",
                 quantityMilliUnits = 1_000L,
                 unitCostCents = 1_000L,
-                totalCostCents = 1_000L
+                totalCostCents = 1_000L,
+                costCurrencyCode = null
             )))
+            // Verify known production cost currencies survive backup/restore alongside
+            // legacy rows whose currency must remain explicitly unknown.
+            dao.insertProductionBatch(com.gestiopro.app.data.local.ProductionBatchEntity(
+                id = "backup-production-batch-dop",
+                operationId = "backup-production-operation-dop",
+                productId = "backup-product",
+                quantityMilliUnits = 1_000L,
+                totalCostCents = 1_500L,
+                unitCostCents = 1_500L,
+                mode = "quick",
+                notes = "Producción DOP",
+                createdAt = createdAt,
+                costCurrencyCode = "DOP"
+            ))
+            dao.insertProductionBatch(com.gestiopro.app.data.local.ProductionBatchEntity(
+                id = "backup-production-batch-usd",
+                operationId = "backup-production-operation-usd",
+                productId = "backup-product",
+                quantityMilliUnits = 1_000L,
+                totalCostCents = 2_500L,
+                unitCostCents = 2_500L,
+                mode = "quick",
+                notes = "Producción USD",
+                createdAt = createdAt,
+                costCurrencyCode = "USD"
+            ))
+            dao.insertProductionConsumptions(listOf(
+                com.gestiopro.app.data.local.ProductionConsumptionEntity(
+                    id = "backup-production-consumption-dop",
+                    batchId = "backup-production-batch-dop",
+                    productId = "backup-product",
+                    quantityMilliUnits = 1_000L,
+                    unitCostCents = 1_500L,
+                    totalCostCents = 1_500L,
+                    costCurrencyCode = "DOP"
+                ),
+                com.gestiopro.app.data.local.ProductionConsumptionEntity(
+                    id = "backup-production-consumption-usd",
+                    batchId = "backup-production-batch-usd",
+                    productId = "backup-product",
+                    quantityMilliUnits = 1_000L,
+                    unitCostCents = 2_500L,
+                    totalCostCents = 2_500L,
+                    costCurrencyCode = "USD"
+                )
+            ))
+            dao.insertStockMovements(listOf(
+                com.gestiopro.app.data.local.StockMovementEntity(
+                    id = "backup-production-stock-dop",
+                    productId = "backup-product",
+                    movementType = "PRODUCTION",
+                    direction = "IN",
+                    quantityMilliUnits = 1_000L,
+                    balanceBeforeMilliUnits = 5_000L,
+                    balanceAfterMilliUnits = 6_000L,
+                    reference = "Producción DOP",
+                    sourceId = "backup-production-batch-dop",
+                    createdAt = createdAt,
+                    costBeforeCents = 1_000L,
+                    costAfterCents = 1_500L,
+                    costCurrencyCode = "DOP"
+                ),
+                com.gestiopro.app.data.local.StockMovementEntity(
+                    id = "backup-production-stock-usd",
+                    productId = "backup-product",
+                    movementType = "PRODUCTION",
+                    direction = "IN",
+                    quantityMilliUnits = 1_000L,
+                    balanceBeforeMilliUnits = 6_000L,
+                    balanceAfterMilliUnits = 7_000L,
+                    reference = "Producción USD",
+                    sourceId = "backup-production-batch-usd",
+                    createdAt = createdAt,
+                    costBeforeCents = 1_500L,
+                    costAfterCents = 2_500L,
+                    costCurrencyCode = "USD"
+                )
+            ))
             dao.insertSale(com.gestiopro.app.data.local.SaleEntity(
                 id = "backup-sale",
                 customerId = null,
@@ -762,6 +841,39 @@ class RestoreRecoveryInstrumentedTest {
             val restoredProduct = restoredDao.findProduct("backup-product")
             assertEquals(null, restoredProduct?.costCurrencyCode)
             assertEquals(null, restoredProduct?.priceCurrencyCode)
+            assertEquals(
+                null,
+                restoredDao.productionBatchByOperationId("backup-production-operation")?.costCurrencyCode
+            )
+            assertEquals(
+                "DOP",
+                restoredDao.productionBatchByOperationId("backup-production-operation-dop")?.costCurrencyCode
+            )
+            assertEquals(
+                "USD",
+                restoredDao.productionBatchByOperationId("backup-production-operation-usd")?.costCurrencyCode
+            )
+            assertEquals(
+                listOf(null),
+                restoredDao.productionConsumptionsForBatch("backup-production-batch").map { it.costCurrencyCode }
+            )
+            assertEquals(
+                listOf("DOP"),
+                restoredDao.productionConsumptionsForBatch("backup-production-batch-dop").map { it.costCurrencyCode }
+            )
+            assertEquals(
+                listOf("USD"),
+                restoredDao.productionConsumptionsForBatch("backup-production-batch-usd").map { it.costCurrencyCode }
+            )
+            val restoredProductionMovements = restoredDao.stockMovementsForProduct("backup-product")
+            assertEquals(
+                "DOP",
+                restoredProductionMovements.single { it.id == "backup-production-stock-dop" }.costCurrencyCode
+            )
+            assertEquals(
+                "USD",
+                restoredProductionMovements.single { it.id == "backup-production-stock-usd" }.costCurrencyCode
+            )
             assertTrue(restoredDao.bankAccountById("backup-bank-account") != null)
             assertEquals("USD", restoredDao.bankAccountById("backup-usd-bank-account")?.currency)
             val restoredUsdOpening = restoredDao.bankAccountOpeningBalances("backup-usd-bank-account")
