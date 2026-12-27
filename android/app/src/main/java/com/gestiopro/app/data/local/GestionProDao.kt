@@ -4322,12 +4322,15 @@ LIMIT :limit OFFSET :offset
         SELECT
             ((SELECT COALESCE(SUM(subtotalCents - discountCents + deliveryCents), 0) FROM sales s
              WHERE substr(s.createdAt, 1, 10) = :localDate
+               AND (:currencyCode IS NULL OR s.currencyCode = :currencyCode)
                AND (s.status != 'cancelled' OR EXISTS (
                    SELECT 1 FROM stock_movements sm
                    WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
                )))
-             - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
-                WHERE substr(createdAt, 1, 10) = :localDate)
+             - (SELECT COALESCE(SUM(sr.amountCents), 0) FROM sales_returns sr
+                INNER JOIN sales s ON s.id = sr.saleId
+                WHERE substr(sr.createdAt, 1, 10) = :localDate
+                  AND (:currencyCode IS NULL OR s.currencyCode = :currencyCode))
              - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS cancelledAt
                       FROM stock_movements
@@ -4335,28 +4338,36 @@ LIMIT :limit OFFSET :offset
                       GROUP BY sourceId) cancelled
                 INNER JOIN sales s ON s.id = cancelled.sourceId
                 WHERE substr(cancelled.cancelledAt, 1, 10) = :localDate
-                  AND substr(s.createdAt, 1, 10) = :localDate)
+                  AND substr(s.createdAt, 1, 10) = :localDate
+                  AND (:currencyCode IS NULL OR s.currencyCode = :currencyCode))
               + (SELECT COALESCE(SUM(sc.amountCents), 0)
                  FROM service_charges sc
                  WHERE substr(sc.performedAt, 1, 10) = :localDate
                    AND sc.status != 'voided'
+                   AND (:currencyCode IS NULL OR sc.currencyCode = :currencyCode)
                    AND NOT EXISTS (
                        SELECT 1 FROM sale_service_lines ssl
                        WHERE ssl.legacyChargeId = sc.id
                    ))
             ) AS salesTodayCents,
             (SELECT COALESCE(SUM(balanceCents), 0) FROM sales
-             WHERE status != 'cancelled')
-             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers)
-             - (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments) AS receivablesCents,
+             WHERE status != 'cancelled' AND (:currencyCode IS NULL OR currencyCode = :currencyCode))
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM customers
+                WHERE :currencyCode IS NULL OR currencyCode = :currencyCode)
+             - (SELECT COALESCE(SUM(pay.amountCents), 0) FROM customer_opening_balance_payments pay
+                INNER JOIN customers c ON c.id = pay.customerId
+                WHERE :currencyCode IS NULL OR c.currencyCode = :currencyCode) AS receivablesCents,
              (SELECT COALESCE(SUM(balanceCents), 0) FROM purchases
-              WHERE status != 'cancelled')
-             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers)
-             - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments) AS payablesCents,
+              WHERE status != 'cancelled' AND (:currencyCode IS NULL OR currencyCode = :currencyCode))
+             + (SELECT COALESCE(SUM(openingBalanceCents), 0) FROM suppliers
+                WHERE :currencyCode IS NULL OR currencyCode = :currencyCode)
+             - (SELECT COALESCE(SUM(pay.amountCents), 0) FROM supplier_opening_balance_payments pay
+                INNER JOIN suppliers s ON s.id = pay.supplierId
+                WHERE :currencyCode IS NULL OR s.currencyCode = :currencyCode) AS payablesCents,
             (SELECT COUNT(*) FROM customers WHERE active = 1) AS customerCount,
             (SELECT COUNT(*) FROM products WHERE active = 1) AS activeProductCount
     """)
-    abstract suspend fun dashboardSummary(localDate: String): DashboardSummary
+    abstract suspend fun dashboardSummary(localDate: String, currencyCode: String? = null): DashboardSummary
 
     /**
      * Records a sale, its lines, stock deductions and stock ledger entries atomically.
