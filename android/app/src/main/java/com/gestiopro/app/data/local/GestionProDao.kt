@@ -1798,7 +1798,16 @@ abstract class GestionProDao {
         leadTimeDays: Int, safetyStockDays: Int, updatedAt: String
     ): Int
 
-    @Query("SELECT (SELECT COUNT(*) FROM sale_lines WHERE productId = :productId) + (SELECT COUNT(*) FROM purchase_lines WHERE productId = :productId)")
+    @Query("""
+        SELECT
+            (SELECT COUNT(*) FROM sale_lines WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM purchase_lines WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM production_batches WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM production_consumptions WHERE productId = :productId) +
+            (SELECT COUNT(*) FROM stock_movements
+             WHERE productId = :productId
+               AND (costBeforeCents IS NOT NULL OR costAfterCents IS NOT NULL))
+    """)
     abstract suspend fun productDocumentLineCount(productId: String): Int
 
     @Transaction
@@ -1826,10 +1835,10 @@ abstract class GestionProDao {
         val previous = findProduct(productId) ?: throw IllegalArgumentException("El producto no existe.")
         val hasFinancialHistory = productDocumentLineCount(productId) > 0
         require(!hasFinancialHistory || previous.costCurrencyCode == null || previous.costCurrencyCode == costCurrencyCode) {
-            "No se puede cambiar la moneda de costo de un producto con ventas o compras históricas."
+            "No se puede cambiar la moneda de costo de un producto con historial de ventas, compras, producción o valoración de inventario."
         }
         require(!hasFinancialHistory || previous.priceCurrencyCode == null || previous.priceCurrencyCode == priceCurrencyCode) {
-            "No se puede cambiar la moneda de precio de un producto con ventas o compras históricas."
+            "No se puede cambiar la moneda de precio de un producto con historial financiero o de producción."
         }
         if (previous.costCents != costCents || previous.costCurrencyCode != costCurrencyCode) requireOpenPeriod(updatedAt)
         val normalizedSku = sku.trim()
@@ -5810,10 +5819,58 @@ LIMIT :limit OFFSET :offset
             val requestedConsumptions = consumptions.groupBy { it.productId }.mapValues { (_, rows) ->
                 rows.fold(0L) { total, row -> Math.addExact(total, row.quantityMilliUnits) }
             }
-            val savedConsumptions = productionConsumptionsForBatch(previousBatch.id)
+            val savedConsumptionRows = productionConsumptionsForBatch(previousBatch.id)
+            val savedConsumptions = savedConsumptionRows
                 .associate { it.productId to it.quantityMilliUnits }
             require(requestedConsumptions == savedConsumptions) {
                 "La referencia de producción ya fue utilizada con ingredientes diferentes."
+            }
+            val retryOutput = findProduct(batch.productId)
+                ?: throw IllegalArgumentException("El producto terminado del reintento ya no existe.")
+            val retryCurrency = requireValidOperationCurrency(
+                retryOutput.costCurrencyCode,
+                "costo del producto terminado ${retryOutput.name}"
+            )
+            require(previousBatch.costCurrencyCode == retryCurrency) {
+                "La moneda del lote de producción ya no coincide con la moneda de costo del producto terminado."
+            }
+            require(savedConsumptionRows.all { saved ->
+                saved.costCurrencyCode == retryCurrency &&
+                    findProduct(saved.productId)?.costCurrencyCode == retryCurrency
+            }) {
+                "La moneda de un consumo guardado ya no coincide con la moneda del lote o del ingrediente."
+            }
+            val outputMovements = stockMovementsForProduct(batch.productId)
+                .filter { it.sourceId == batch.id }
+            require(outputMovements.size == 1) {
+                "El historial de inventario del lote de producción está incompleto o duplicado."
+            }
+            val outputMovement = outputMovements.single()
+            require(
+                outputMovement.movementType == "PRODUCTION" &&
+                    outputMovement.direction == "IN" &&
+                    outputMovement.quantityMilliUnits == previousBatch.quantityMilliUnits &&
+                    outputMovement.createdAt == previousBatch.createdAt &&
+                    outputMovement.costCurrencyCode == retryCurrency
+            ) {
+                "El movimiento de entrada del lote no coincide con su registro de producción."
+            }
+            savedConsumptionRows.forEach { saved ->
+                val ingredientMovements = stockMovementsForProduct(saved.productId)
+                    .filter { it.sourceId == batch.id }
+                val ingredientMovement = ingredientMovements.singleOrNull()
+                require(
+                    ingredientMovement != null &&
+                        ingredientMovement.movementType == "PRODUCTION_CONSUMPTION" &&
+                        ingredientMovement.direction == "OUT" &&
+                        ingredientMovement.quantityMilliUnits == saved.quantityMilliUnits &&
+                        ingredientMovement.createdAt == previousBatch.createdAt &&
+                        ingredientMovement.costCurrencyCode == retryCurrency &&
+                        ingredientMovement.costBeforeCents == saved.unitCostCents &&
+                        ingredientMovement.costAfterCents == saved.unitCostCents
+                ) {
+                    "El movimiento de consumo de ${saved.productId} no coincide con el lote de producción."
+                }
             }
             if (newProduct != null) {
                 val savedProduct = findProduct(batch.productId)
