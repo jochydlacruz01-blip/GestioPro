@@ -6130,6 +6130,9 @@ LIMIT :limit OFFSET :offset
                     else existingMovement != null &&
                         existingMovement.id == "service-payment:${existing.id}" &&
                         existingMovement.bankAccountId == bankAccountId &&
+                        existingMovement.movementType == "SERVICE_PAYMENT" &&
+                        existingMovement.referenceType == "SERVICE_PAYMENT" &&
+                        existingMovement.referenceId == existing.id &&
                         existingMovement.amountCents == amountCents &&
                         existingMovement.occurredAt == paidAt &&
                         existingMovement.createdAt == paidAt &&
