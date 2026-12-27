@@ -279,6 +279,57 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun bankMovementReversalRetryRejectsMissingOriginalMovement() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.of(2026, 12, 25, 10, 0).toString()
+            val bank = account("Banco reversión retry", "Cuenta de prueba", "DOP", now)
+            dao.createBankAccount(bank)
+            val original = BankAccountMovementEntity(
+                id = "retry-original-movement",
+                bankAccountId = bank.id,
+                movementType = "TEST_CREDIT",
+                referenceType = "TEST_OPERATION",
+                referenceId = "retry-original-reference",
+                amountCents = 5_000L,
+                occurredAt = now,
+                createdAt = now
+            )
+            val reversal = BankAccountMovementEntity(
+                id = "retry-original-movement-reversal",
+                bankAccountId = bank.id,
+                movementType = "TEST_REVERSAL",
+                referenceType = "TEST_REVERSAL",
+                referenceId = original.referenceId,
+                amountCents = -original.amountCents,
+                occurredAt = LocalDateTime.parse(now).plusMinutes(1).toString(),
+                createdAt = LocalDateTime.parse(now).plusMinutes(1).toString(),
+                reversalOfMovementId = original.id
+            )
+
+            dao.recordBankAccountMovement(original)
+            dao.recordBankAccountMovement(reversal)
+            database.openHelper.writableDatabase.execSQL(
+                "DELETE FROM bank_account_movements WHERE id = ?",
+                arrayOf(original.id)
+            )
+
+            assertTrue(
+                "Un reintento no debe aceptar una reversión cuyo movimiento original ya no existe.",
+                runCatching { dao.recordBankAccountMovement(reversal) }.isFailure
+            )
+            assertEquals(reversal, dao.bankAccountMovementById(reversal.id))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun bankMovementRetryMustMatchImmutableIdentityAndCreationTimestamp() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
