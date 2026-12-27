@@ -1456,6 +1456,117 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun financialPaymentRetriesRejectAlteredBankMovementIdentity() = runBlocking {
+        val timestamp = now()
+        val accountId = createTestBankAccount("retry-movement-identity-account", timestamp)
+        val db = database.openHelper.writableDatabase
+
+        suspend fun assertMovementIdentityRejected(
+            movementId: String,
+            movementType: String,
+            retry: suspend () -> Unit
+        ) {
+            db.execSQL(
+                "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+                arrayOf("ALTERED_$movementType", movementId)
+            )
+            assertTrue(
+                "El reintento debe rechazar la identidad bancaria alterada: $movementId",
+                runCatching { retry() }.isFailure
+            )
+            db.execSQL(
+                "UPDATE bank_account_movements SET movementType = ? WHERE id = ?",
+                arrayOf(movementType, movementId)
+            )
+            retry()
+        }
+
+        dao.insertCustomer(CustomerEntity(
+            id = "retry-identity-customer", name = "Cliente prueba",
+            createdAt = timestamp, openingBalanceCents = 5_000L,
+            openingBalanceAt = timestamp.take(10), currencyCode = "DOP"
+        ))
+        val customerOpeningRef = "retry-identity-customer-opening"
+        assertTrue(dao.registerCustomerOpeningBalancePayment(
+            "retry-identity-customer", 1_000L, timestamp, "Abono",
+            customerOpeningRef, "Transferencia", accountId
+        ) is PaymentValidation.Accepted)
+        val customerOpening = dao.customerOpeningBalancePaymentByExternalReference(customerOpeningRef)!!
+        assertMovementIdentityRejected(
+            "customer-opening-payment:${customerOpening.id}", "CUSTOMER_OPENING_PAYMENT"
+        ) {
+            assertTrue(dao.registerCustomerOpeningBalancePayment(
+                "retry-identity-customer", 1_000L, timestamp, "Abono",
+                customerOpeningRef, "Transferencia", accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        dao.insertSupplier(SupplierEntity(
+            id = "retry-identity-supplier", name = "Proveedor prueba",
+            document = null, phone = "", address = "", createdAt = timestamp,
+            openingBalanceCents = 5_000L, openingBalanceAt = timestamp.take(10),
+            currencyCode = "DOP"
+        ))
+        val supplierOpeningRef = "retry-identity-supplier-opening"
+        assertTrue(dao.registerSupplierOpeningBalancePayment(
+            "retry-identity-supplier", 1_000L, timestamp, "Pago",
+            supplierOpeningRef, "Transferencia", accountId
+        ) is PaymentValidation.Accepted)
+        val supplierOpening = dao.supplierOpeningBalancePaymentByExternalReference(supplierOpeningRef)!!
+        assertMovementIdentityRejected(
+            "supplier-opening-payment:${supplierOpening.id}", "SUPPLIER_OPENING_PAYMENT"
+        ) {
+            assertTrue(dao.registerSupplierOpeningBalancePayment(
+                "retry-identity-supplier", 1_000L, timestamp, "Pago",
+                supplierOpeningRef, "Transferencia", accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        dao.insertSale(SaleEntity(
+            id = "retry-identity-sale", customerId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
+        ))
+        val saleRef = "retry-identity-sale-payment"
+        assertTrue(dao.registerPayment(
+            "retry-identity-sale", 1_000L, timestamp, "Cobro",
+            externalReference = saleRef, paymentMethod = "Transferencia", bankAccountId = accountId
+        ) is PaymentValidation.Accepted)
+        val salePayment = dao.paymentByExternalReference(saleRef)!!
+        assertMovementIdentityRejected("sale-payment:${salePayment.id}", "SALE_PAYMENT") {
+            assertTrue(dao.registerPayment(
+                "retry-identity-sale", 1_000L, timestamp, "Cobro",
+                externalReference = saleRef, paymentMethod = "Transferencia", bankAccountId = accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        dao.insertPurchase(PurchaseEntity(
+            id = "retry-identity-purchase", supplierId = null, subtotalCents = 5_000L,
+            discountCents = 0L, totalCents = 5_000L, paidCents = 0L,
+            balanceCents = 5_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
+        ))
+        val supplierRef = "retry-identity-supplier-payment"
+        assertTrue(dao.registerSupplierPayment(
+            "retry-identity-purchase", 1_000L, timestamp, "Pago",
+            externalReference = supplierRef, paymentMethod = "Transferencia", bankAccountId = accountId
+        ) is PaymentValidation.Accepted)
+        val supplierPayment = dao.supplierPaymentByExternalReference(supplierRef)!!
+        assertMovementIdentityRejected("supplier-payment:${supplierPayment.id}", "SUPPLIER_PAYMENT") {
+            assertTrue(dao.registerSupplierPayment(
+                "retry-identity-purchase", 1_000L, timestamp, "Pago",
+                externalReference = supplierRef, paymentMethod = "Transferencia", bankAccountId = accountId
+            ) is PaymentValidation.Accepted)
+        }
+
+        assertEquals(1, dao.paymentHistoryForSale("retry-identity-sale").size)
+        assertEquals(1, dao.supplierPaymentsForPurchase("retry-identity-purchase").size)
+        assertEquals(1, dao.customerOpeningBalancePaymentsForCustomer("retry-identity-customer").size)
+        assertEquals(1, dao.supplierOpeningBalancePaymentsForSupplier("retry-identity-supplier").size)
+    }
+
+    @Test
     fun openingBalancePaymentsAreAuditedSeparatelyAndCannotOverpayOrRewriteDebt() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-opening-balances", timestamp)
