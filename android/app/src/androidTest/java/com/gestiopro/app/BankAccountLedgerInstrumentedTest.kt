@@ -369,6 +369,37 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun unresolvedBankAccountIsNeverPresentedAsCashAndCannotBeReversed() {
+        val orphanedDeposit = CashBankTransferEntity(
+            id = "orphaned-deposit",
+            direction = "CASH_TO_BANK",
+            amountCents = 1_000L,
+            occurredAt = "2026-12-25T10:00:00",
+            note = "Histórico",
+            createdAt = "2026-12-25T10:00:00",
+            destinationBankAccountId = "missing-account-id"
+        )
+        assertEquals(
+            "Cuenta bancaria no disponible (missing-)",
+            bankTransferAccountDisplayName(
+                account = null,
+                accountId = orphanedDeposit.destinationBankAccountId,
+                isCashSide = false,
+                role = "destino"
+            )
+        )
+        assertTrue(!canReverseCashBankTransfer(orphanedDeposit, emptySet()))
+
+        val genuineCashSide = bankTransferAccountDisplayName(
+            account = null,
+            accountId = null,
+            isCashSide = true,
+            role = "origen"
+        )
+        assertEquals("Caja", genuineCashSide)
+    }
+
+    @Test
     fun internalTransfersRequireExplicitAccountsAndPreserveCurrency() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
