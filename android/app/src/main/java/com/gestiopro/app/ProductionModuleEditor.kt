@@ -548,7 +548,9 @@ fun ProductionModuleEditor(
                                         id = UUID.randomUUID().toString(), sku = newProductSku.trim(),
                                         name = newProductName.trim(), costCents = 0L,
                                         priceCents = configuredSalePrice, stockMilliUnits = 0L,
-                                        active = true, updatedAt = createdAt
+                                        active = true, updatedAt = createdAt,
+                                        costCurrencyCode = BusinessCurrency.code,
+                                        priceCurrencyCode = BusinessCurrency.code
                                     ) else null
                                     val batch = ProductionBatchEntity(
                                         id = batchId,
