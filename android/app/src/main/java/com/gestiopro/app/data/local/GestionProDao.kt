@@ -2954,7 +2954,7 @@ abstract class GestionProDao {
                        LEFT JOIN products ingredient ON ingredient.id = pc.productId
                        WHERE pc.batchId = pb.id
                    ), 'No desglosados en producción rápida'),
-                   pb.totalCostCents, 0, 0, 'registrado', NULL
+                   pb.totalCostCents, 0, 0, 'registrado', pb.costCurrencyCode
             FROM production_batches pb
             LEFT JOIN products output ON output.id = pb.productId
             WHERE pb.createdAt >= :startInclusive AND pb.createdAt < :endExclusive
@@ -3115,7 +3115,7 @@ abstract class GestionProDao {
     /** Latest business events across sales, purchases, collections, payments, returns,
      * expenses, cancellations, production and manual inventory adjustments. */
     @Query("""
-        SELECT *, NULL AS currencyCode FROM (
+        SELECT *, CASE WHEN operationType = 'Producción propia' THEN (SELECT costCurrencyCode FROM production_batches WHERE id = referenceId) ELSE NULL END AS currencyCode FROM (
             SELECT s.createdAt AS occurredAt, 'Venta' AS operationType, s.id AS referenceId,
                    COALESCE(c.name, 'Cliente ocasional') AS counterparty,
                    CASE WHEN EXISTS (
