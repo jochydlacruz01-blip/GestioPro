@@ -1797,6 +1797,75 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun paymentReversalRejectsOriginalBankMovementWithAlteredReferenceIdentity() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = "2026-12-20T10:00:00"
+            val bank = account("Banco identidad", "Cuenta identidad", "DOP", now)
+            dao.createBankAccount(bank)
+            val movementId = "customer-opening-payment:identity-payment"
+            val original = BankAccountMovementEntity(
+                id = movementId,
+                bankAccountId = bank.id,
+                movementType = "CUSTOMER_OPENING_PAYMENT",
+                referenceType = "CUSTOMER_OPENING_PAYMENT",
+                referenceId = "identity-payment",
+                amountCents = 12_500L,
+                occurredAt = now,
+                createdAt = now
+            )
+            dao.recordBankAccountMovement(original)
+
+            val mutations = listOf(
+                "referenceType" to "ALTERED_REFERENCE",
+                "referenceId" to "another-payment",
+                "movementType" to "ALTERED_MOVEMENT"
+            )
+            for ((column, alteredValue) in mutations) {
+                database.openHelper.writableDatabase.execSQL(
+                    "UPDATE bank_account_movements SET $column = ? WHERE id = ?",
+                    arrayOf(alteredValue, movementId)
+                )
+                assertTrue(
+                    "La reversión debe detectar la identidad alterada en $column.",
+                    runCatching {
+                        dao.verifiedOriginalPaymentBankMovement(
+                            "Transferencia", movementId,
+                            "CUSTOMER_OPENING_PAYMENT", "identity-payment",
+                            "CUSTOMER_OPENING_PAYMENT"
+                        )
+                    }.isFailure
+                )
+                val originalValue = when (column) {
+                    "referenceType" -> "CUSTOMER_OPENING_PAYMENT"
+                    "referenceId" -> "identity-payment"
+                    else -> "CUSTOMER_OPENING_PAYMENT"
+                }
+                database.openHelper.writableDatabase.execSQL(
+                    "UPDATE bank_account_movements SET $column = ? WHERE id = ?",
+                    arrayOf(originalValue, movementId)
+                )
+            }
+
+            assertEquals(
+                original,
+                dao.verifiedOriginalPaymentBankMovement(
+                    "Transferencia", movementId,
+                    "CUSTOMER_OPENING_PAYMENT", "identity-payment",
+                    "CUSTOMER_OPENING_PAYMENT"
+                )
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun expenseTransferRetryCannotLoseOrChangeItsBankAccount() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
