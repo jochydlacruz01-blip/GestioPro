@@ -5836,6 +5836,10 @@ LIMIT :limit OFFSET :offset
         }
         val output = findProduct(batch.productId) ?: throw IllegalArgumentException("El producto terminado no existe.")
         require(output.active) { "El producto terminado está inactivo." }
+        val outputCostCurrency = requireValidOperationCurrency(
+            output.costCurrencyCode,
+            "costo del producto terminado ${output.name}"
+        )
         require(output.stockMilliUnits == 0L || output.costCents > 0L) { "El costo del inventario actual de ${output.name} no está configurado. Corrige su costo antes de fabricar más unidades." }
         require(consumptions.all { it.quantityMilliUnits > 0L }) { "Las cantidades de ingredientes deben ser mayores que cero." }
         require(consumptions.none { it.productId == batch.productId }) { "El producto terminado no puede consumirse como ingrediente del mismo lote." }
@@ -5852,6 +5856,13 @@ LIMIT :limit OFFSET :offset
             val ingredient = findProduct(ingredientId)
                 ?: throw IllegalArgumentException("Uno de los ingredientes ya no existe.")
             require(ingredient.active) { "Un ingrediente está inactivo: ${ingredient.name}." }
+            val ingredientCostCurrency = requireValidOperationCurrency(
+                ingredient.costCurrencyCode,
+                "costo del ingrediente ${ingredient.name}"
+            )
+            require(ingredientCostCurrency == outputCostCurrency) {
+                "No se puede fabricar ${output.name} con ${ingredient.name}: sus costos están en monedas diferentes ($outputCostCurrency y $ingredientCostCurrency). Ajusta la moneda del costo antes de registrar la producción."
+            }
             require(ingredient.costCents > 0L) { "El costo promedio de ${ingredient.name} no está configurado. Registra su costo antes de usarlo en una receta." }
             val quantity = lines.fold(0L) { total, line -> Math.addExact(total, line.quantityMilliUnits) }
             require(ingredient.stockMilliUnits >= quantity) { "Existencia insuficiente de ${ingredient.name}. Disponible: ${ingredient.stockMilliUnits / 1000.0}." }
