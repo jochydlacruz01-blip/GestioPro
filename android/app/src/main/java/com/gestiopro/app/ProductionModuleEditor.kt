@@ -460,7 +460,7 @@ fun ProductionModuleEditor(
                     colors = productionFieldColors,
                         value = additionalCost,
                         onValueChange = { additionalCost = it; error = null },
-                        label = { Text("Otros costos del lote (${outputCostCurrencyCode ?: \"moneda no identificada\"}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
+                        label = { Text("Otros costos del lote (${outputCostCurrencyCode ?: "moneda no identificada"}), opcional", maxLines = 2, softWrap = true, overflow = TextOverflow.Ellipsis) },
                         supportingText = {
                             Text(
                                 additionalCostError ?: "Mano de obra, electricidad, envases u otros costos no registrados como ingredientes.",
