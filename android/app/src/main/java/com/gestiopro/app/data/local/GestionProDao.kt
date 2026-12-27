@@ -5874,7 +5874,8 @@ LIMIT :limit OFFSET :offset
                 productId = ingredientId,
                 quantityMilliUnits = quantity,
                 unitCostCents = ingredient.costCents,
-                totalCostCents = lineCost
+                totalCostCents = lineCost,
+                costCurrencyCode = ingredientCostCurrency
             )
         }
         require(batch.additionalCostCents >= 0L) { "Los costos adicionales no pueden ser negativos." }
@@ -5895,7 +5896,11 @@ LIMIT :limit OFFSET :offset
                 .add(BigInteger.valueOf(batch.quantityMilliUnits).multiply(BigInteger.valueOf(unitCost))),
             BigInteger.valueOf(nextStock)
         )
-        val savedBatch = batch.copy(totalCostCents = totalCost, unitCostCents = unitCost)
+        val savedBatch = batch.copy(
+            totalCostCents = totalCost,
+            unitCostCents = unitCost,
+            costCurrencyCode = outputCostCurrency
+        )
         insertProductionBatch(savedBatch)
         if (normalizedLines.isNotEmpty()) {
             insertProductionConsumptions(normalizedLines)
@@ -5913,7 +5918,9 @@ LIMIT :limit OFFSET :offset
                     balanceAfterMilliUnits = after,
                     reference = "Consumo de producción ${batch.id}",
                     sourceId = batch.id, createdAt = batch.createdAt,
-                    costBeforeCents = ingredient.costCents, costAfterCents = ingredient.costCents
+                    costBeforeCents = ingredient.costCents,
+                    costAfterCents = ingredient.costCents,
+                    costCurrencyCode = outputCostCurrency
                 )))
             }
         }
@@ -5928,7 +5935,9 @@ LIMIT :limit OFFSET :offset
             balanceAfterMilliUnits = nextStock,
             reference = "Producción propia ${batch.id}",
             sourceId = batch.id, createdAt = batch.createdAt,
-            costBeforeCents = output.costCents, costAfterCents = weightedCost
+            costBeforeCents = output.costCents,
+            costAfterCents = weightedCost,
+            costCurrencyCode = outputCostCurrency
         )))
     }
 
