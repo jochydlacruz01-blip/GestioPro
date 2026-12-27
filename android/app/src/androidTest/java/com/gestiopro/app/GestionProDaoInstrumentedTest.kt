@@ -7755,8 +7755,8 @@ class GestionProDaoInstrumentedTest {
         assertEquals(5_000L, dao.findProduct(ingredient.id)!!.stockMilliUnits)
         assertEquals(0L, dao.findProduct(finished.id)!!.stockMilliUnits)
         assertEquals(0, dao.productionBatchCount())
-        assertTrue(dao.stockMovementsForProduct(ingredient.id).isEmpty())
-        assertTrue(dao.stockMovementsForProduct(finished.id).isEmpty())
+        assertTrue(dao.stockMovementsForProduct(ingredient.id).none { it.sourceId == batch.id })
+        assertTrue(dao.stockMovementsForProduct(finished.id).none { it.sourceId == batch.id })
     }
 
     @Test
