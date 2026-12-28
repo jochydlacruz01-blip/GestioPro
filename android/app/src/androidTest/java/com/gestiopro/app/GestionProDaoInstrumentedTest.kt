@@ -176,6 +176,183 @@ class GestionProDaoInstrumentedTest {
         }.isFailure)
     }
 
+    @Test
+    fun internalTransferReversalsAreExactIdempotentAndRestoreCashAndBankBalances() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        val start = today.toString()
+        val end = today.plusDays(1).toString()
+        val bankA = createTestBankAccount("transfer-reversal-bank-a", timestamp)
+        val bankB = createTestBankAccount("transfer-reversal-bank-b", timestamp)
+
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "transfer-reversal-cash-opening",
+            businessDate = today.minusDays(1).toString(),
+            amountCents = 100_000L,
+            note = "Saldo inicial de caja",
+            createdAt = timestamp
+        ))
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "transfer-reversal-bank-a-opening",
+            bankAccountId = bankA,
+            businessDate = today.minusDays(1).toString(),
+            amountCents = 200_000L,
+            note = "Saldo inicial A",
+            createdAt = timestamp
+        ))
+        dao.recordBankAccountOpeningBalance(BankAccountOpeningBalanceEntity(
+            id = "transfer-reversal-bank-b-opening",
+            bankAccountId = bankB,
+            businessDate = today.minusDays(1).toString(),
+            amountCents = 150_000L,
+            note = "Saldo inicial B",
+            createdAt = timestamp
+        ))
+
+        val deposit = CashBankTransferEntity(
+            id = "transfer-reversal-deposit",
+            direction = "CASH_TO_BANK",
+            amountCents = 30_000L,
+            occurredAt = timestamp,
+            note = "Depósito original",
+            createdAt = timestamp,
+            destinationBankAccountId = bankA
+        )
+        dao.recordBankAccountTransfer(deposit, "DOP")
+        val depositReversedAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
+        val depositReversal = dao.reverseCashBankTransfer(
+            deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Depósito duplicado"
+        )
+        assertEquals("BANK_TO_CASH", depositReversal.direction)
+        assertEquals(bankA, depositReversal.sourceBankAccountId)
+        assertEquals(null, depositReversal.destinationBankAccountId)
+        assertEquals(deposit.amountCents, depositReversal.amountCents)
+        assertEquals(deposit.id, depositReversal.reversalOfTransferId)
+        assertEquals(
+            depositReversal,
+            dao.reverseCashBankTransfer(
+                deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Depósito duplicado"
+            )
+        )
+        assertTrue(
+            "Un reintento con motivo diferente no debe aceptar una reversión distinta.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Otro motivo"
+                )
+            }.isFailure
+        )
+        assertTrue(
+            "Una reversión no puede revertirse nuevamente.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    depositReversal.id, "transfer-reversal-of-reversal", depositReversedAt, "Segundo intento"
+                )
+            }.isFailure
+        )
+        assertEquals(deposit, dao.cashBankTransferById(deposit.id))
+
+        val interbankAt = LocalDateTime.parse(timestamp).plusSeconds(2).toString()
+        val interbank = CashBankTransferEntity(
+            id = "transfer-reversal-between-banks",
+            direction = "BANK_TO_BANK",
+            amountCents = 10_000L,
+            occurredAt = interbankAt,
+            note = "Transferencia entre cuentas",
+            createdAt = interbankAt,
+            sourceBankAccountId = bankA,
+            destinationBankAccountId = bankB
+        )
+        dao.recordBankAccountTransfer(interbank, "DOP")
+        val interbankReversedAt = LocalDateTime.parse(timestamp).plusSeconds(3).toString()
+        val interbankReversal = dao.reverseCashBankTransfer(
+            interbank.id, "transfer-reversal-between-banks-reversal", interbankReversedAt, "Cuenta incorrecta"
+        )
+        assertEquals("BANK_TO_BANK", interbankReversal.direction)
+        assertEquals(bankB, interbankReversal.sourceBankAccountId)
+        assertEquals(bankA, interbankReversal.destinationBankAccountId)
+        assertEquals(interbank.id, interbankReversal.reversalOfTransferId)
+
+        val balances = dao.bankAccountBalancesAt(end)
+        assertEquals(200_000L, balances.single { it.accountId == bankA }.availableCents)
+        assertEquals(150_000L, balances.single { it.accountId == bankB }.availableCents)
+        assertEquals(350_000L, dao.bankBalanceAt(end).availableCents)
+        val report = dao.periodReport(start, end)
+        assertEquals(100_000L, report.cashAvailableCents)
+        assertEquals(0L, report.salesCents)
+        assertEquals(0L, report.purchasesCents)
+        assertEquals(0L, report.expensesCents)
+        assertEquals(0L, report.refundsCents)
+        assertEquals(
+            4,
+            dao.cashBankTransfersBetween(start, end).size
+        )
+    }
+
+    @Test
+    fun internalTransfersCannotBeRecordedOrReversedInsideAClosedPeriod() = runBlocking {
+        val timestamp = now()
+        val today = LocalDate.now()
+        val closedMonth = today.minusMonths(1).withDayOfMonth(1)
+        val monthKey = closedMonth.toString().take(7)
+        val accountId = createTestBankAccount("closed-period-transfer-bank", timestamp)
+        dao.insertPeriodClosing(PeriodClosingEntity(
+            id = "closed-period-transfer-closing",
+            month = monthKey,
+            salesTotalCents = 0L,
+            collectionsCents = 0L,
+            receivablesCents = 0L,
+            purchasesTotalCents = 0L,
+            supplierPaymentsCents = 0L,
+            payablesCents = 0L,
+            grossProfitCents = 0L,
+            closedAt = timestamp,
+            currencyCode = "DOP"
+        ))
+
+        val originalAt = closedMonth.plusDays(10).atTime(10, 0).toString()
+        val original = CashBankTransferEntity(
+            id = "historical-transfer-for-reversal",
+            direction = "CASH_TO_BANK",
+            amountCents = 5_000L,
+            occurredAt = originalAt,
+            note = "Movimiento histórico",
+            createdAt = originalAt,
+            destinationBankAccountId = accountId
+        )
+        assertTrue(
+            "No se debe registrar un depósito retroactivo dentro de un período cerrado.",
+            runCatching { dao.recordBankAccountTransfer(original, "DOP") }.isFailure
+        )
+        assertTrue(
+            "Tampoco se deben registrar movimientos de caja históricos en un período cerrado.",
+            runCatching {
+                dao.recordCashBankTransfer(original.copy(
+                    id = "historical-cash-transfer",
+                    destinationBankAccountId = null
+                ))
+            }.isFailure
+        )
+
+        // Simulate an existing legacy transfer that predates the period closing.
+        dao.insertCashBankTransfer(original)
+        val reversalInsideClosedMonth = closedMonth.plusDays(11).atTime(10, 0).toString()
+        assertTrue(
+            "La reversión no puede alterar retroactivamente un mes ya cerrado.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    original.id, "closed-month-reversal", reversalInsideClosedMonth, "Corrección"
+                )
+            }.isFailure
+        )
+
+        val currentReversal = dao.reverseCashBankTransfer(
+            original.id, "open-month-reversal", timestamp, "Corrección en período abierto"
+        )
+        assertEquals(original.id, currentReversal.reversalOfTransferId)
+        assertEquals("BANK_TO_CASH", currentReversal.direction)
+    }
+
     @After
     fun tearDown() {
         database.close()
