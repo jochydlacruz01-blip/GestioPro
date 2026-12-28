@@ -252,6 +252,25 @@ class GestionProDaoInstrumentedTest {
             }.isFailure
         )
         assertTrue(
+            "Un reintento con una fecha distinta no debe reutilizar silenciosamente otra reversión.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id,
+                    "transfer-reversal-deposit-reversal",
+                    LocalDateTime.parse(depositReversedAt).plusSeconds(1).toString(),
+                    "Depósito duplicado"
+                )
+            }.isFailure
+        )
+        assertTrue(
+            "Un reintento con otro identificador no debe aceptar la reversión anterior.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id, "transfer-reversal-deposit-reversal-new-id", depositReversedAt, "Depósito duplicado"
+                )
+            }.isFailure
+        )
+        assertTrue(
             "Una reversión no puede revertirse nuevamente.",
             runCatching {
                 dao.reverseCashBankTransfer(
