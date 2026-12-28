@@ -6616,6 +6616,11 @@ class GestionProDaoInstrumentedTest {
             "UPDATE production_consumptions SET costCurrencyCode = 'USD' WHERE id = ?",
             arrayOf<Any>(consumption.id)
         )
+        assertEquals(
+            "La alteración SQL debe quedar persistida antes de probar el reintento.",
+            "USD",
+            dao.productionConsumptionsForBatch(batch.id).single().costCurrencyCode
+        )
         assertTrue(
             "Un reintento debe rechazar un snapshot de consumo cuya moneda fue alterada.",
             runCatching { dao.registerProductionBatch(batch, listOf(consumption)) }.isFailure
