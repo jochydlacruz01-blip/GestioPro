@@ -219,6 +219,15 @@ class GestionProDaoInstrumentedTest {
             destinationBankAccountId = bankA
         )
         dao.recordBankAccountTransfer(deposit, "DOP")
+        val tooEarlyReversalAt = LocalDateTime.parse(timestamp).minusSeconds(1).toString()
+        assertTrue(
+            "Una reversión no puede preceder al movimiento original ni siquiera dentro del mismo día.",
+            runCatching {
+                dao.reverseCashBankTransfer(
+                    deposit.id, "transfer-reversal-too-early", tooEarlyReversalAt, "Fecha anterior"
+                )
+            }.isFailure
+        )
         val depositReversedAt = LocalDateTime.parse(timestamp).plusSeconds(1).toString()
         val depositReversal = dao.reverseCashBankTransfer(
             deposit.id, "transfer-reversal-deposit-reversal", depositReversedAt, "Depósito duplicado"
