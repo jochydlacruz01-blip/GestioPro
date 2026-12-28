@@ -889,7 +889,11 @@ abstract class GestionProDao {
         require(original.reversalOfTransferId == null) {
             "No se permite revertir una reversión bancaria."
         }
-        require(!reversalDate.isBefore(parseBusinessDate(original.occurredAt))) {
+        val originalOccurredAt = runCatching { java.time.LocalDateTime.parse(original.occurredAt) }
+            .getOrElse { parseBusinessDate(original.occurredAt).atStartOfDay() }
+        val reversalOccurredAt = runCatching { java.time.LocalDateTime.parse(reversedAt) }
+            .getOrElse { reversalDate.atStartOfDay() }
+        require(!reversalOccurredAt.isBefore(originalOccurredAt)) {
             "La reversión no puede tener fecha anterior al movimiento original."
         }
         val reasonText = reason.trim()
