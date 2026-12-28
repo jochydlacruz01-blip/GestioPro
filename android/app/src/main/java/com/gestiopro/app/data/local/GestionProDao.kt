@@ -787,6 +787,9 @@ abstract class GestionProDao {
             }
             return
         }
+        // New internal movements must respect the accounting period lock. Exact
+        // retries above remain idempotent even after that period is later closed.
+        requireOpenPeriod(transfer.occurredAt)
         val sourceId = transfer.sourceBankAccountId
         val destinationId = transfer.destinationBankAccountId
         when (transfer.direction) {
@@ -856,6 +859,7 @@ abstract class GestionProDao {
             }
             return
         }
+        requireOpenPeriod(transfer.occurredAt)
         insertCashBankTransfer(transfer)
     }
 
@@ -876,12 +880,16 @@ abstract class GestionProDao {
         require(reversalId.isNotBlank()) { "El identificador de la reversión es obligatorio." }
         require(reversedAt.isNotBlank()) { "La fecha de reversión es obligatoria." }
         require(reason.isNotBlank()) { "Indica el motivo de la reversión." }
+        val reversalDate = parseBusinessDate(reversedAt)
         val original = cashBankTransferById(originalTransferId)
             ?: throw IllegalArgumentException("No existe la transferencia que deseas revertir.")
+        require(original.amountCents > 0L) {
+            "La transferencia original tiene un importe inválido y no puede revertirse."
+        }
         require(original.reversalOfTransferId == null) {
             "No se permite revertir una reversión bancaria."
         }
-        require(reversedAt >= original.occurredAt) {
+        require(!reversalDate.isBefore(parseBusinessDate(original.occurredAt))) {
             "La reversión no puede tener fecha anterior al movimiento original."
         }
         val reasonText = reason.trim()
@@ -982,6 +990,9 @@ abstract class GestionProDao {
             }
             return existingReversal
         }
+        // A correction to a historical transfer is recorded in an open period;
+        // never backdate a new reversal into a month that has already been closed.
+        requireOpenPeriod(reversedAt)
         val reversed = when (original.direction) {
             "CASH_TO_BANK" -> original.copy(
                 id = reversalId, direction = "BANK_TO_CASH",
