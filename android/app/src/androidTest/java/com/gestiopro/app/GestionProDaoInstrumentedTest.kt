@@ -6612,9 +6612,12 @@ class GestionProDaoInstrumentedTest {
             totalCostCents = 0L
         )
         dao.registerProductionBatch(batch, listOf(consumption))
+        // registerProductionBatch normalizes recipe rows with generated IDs; mutate
+        // the persisted row rather than the caller's pre-normalized input ID.
+        val persistedConsumptionId = dao.productionConsumptionsForBatch(batch.id).single().id
         database.openHelper.writableDatabase.execSQL(
             "UPDATE production_consumptions SET costCurrencyCode = 'USD' WHERE id = ?",
-            arrayOf<Any>(consumption.id)
+            arrayOf<Any>(persistedConsumptionId)
         )
         assertEquals(
             "La alteración SQL debe quedar persistida antes de probar el reintento.",
