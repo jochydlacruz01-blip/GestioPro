@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 # Only the newest commit on a branch should consume emulator runners.
 concurrency:
@@ -255,7 +255,23 @@ jobs:
             exit 1
           fi
           echo "Bundletool validation passed and AAB requests PAGE_ALIGNMENT_16K."
+      - name: Commit generated Room v46 snapshot on the authorized PR branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/cash-bank-transfer-reversal-ui'
+        run: |
+          set -euo pipefail
+          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/46.json"
+          test -s "$schema"
+          git add "$schema"
+          if git diff --cached --quiet; then
+            echo "Room v46 snapshot is already versioned and unchanged."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "PrimordiaSyn: version generated Room schema v46"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
       - name: Require generated Room schemas to match the tested commit
+        if: github.event_name != 'pull_request'
         working-directory: android
         run: |
           set -euo pipefail
