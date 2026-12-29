@@ -10443,7 +10443,8 @@ class GestionProDaoInstrumentedTest {
         val product = ProductEntity(
             id = "unified-sale-product", sku = "UNIFIED-001", name = "Champú",
             costCents = 2_000L, priceCents = 10_000L, stockMilliUnits = 3_000L,
-            active = true, updatedAt = timestamp
+            active = true, updatedAt = timestamp,
+            costCurrencyCode = "DOP", priceCurrencyCode = "DOP"
         )
         dao.insertProduct(product)
         val saleId = "unified-product-service-sale"
