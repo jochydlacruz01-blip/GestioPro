@@ -1358,12 +1358,16 @@ class BankAccountLedgerInstrumentedTest {
 
             val deposit = transfer("CASH_TO_BANK", now, destination = accountA.id)
             dao.recordBankAccountTransfer(deposit, "DOP")
-            val depositReversal = dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Depósito duplicado")
+            val depositReversalId = UUID.randomUUID().toString()
+            val depositReversal = dao.reverseCashBankTransfer(
+                deposit.id, depositReversalId, later, "Depósito duplicado"
+            )
             assertEquals("BANK_TO_CASH", depositReversal.direction)
             assertEquals(accountA.id, depositReversal.sourceBankAccountId)
             assertEquals(deposit.id, depositReversal.reversalOfTransferId)
+            // An idempotent retry repeats the exact request, including ID and timestamp.
             val retriedDepositReversal = dao.reverseCashBankTransfer(
-                deposit.id, UUID.randomUUID().toString(), LocalDateTime.parse(later).plusSeconds(5).toString(), "Depósito duplicado"
+                deposit.id, depositReversalId, later, "Depósito duplicado"
             )
             assertEquals("Un retry idéntico debe devolver la reversión ya confirmada.", depositReversal, retriedDepositReversal)
             assertTrue("Un retry con otro motivo no debe reutilizar la reversión existente.", runCatching {
@@ -1401,8 +1405,7 @@ class BankAccountLedgerInstrumentedTest {
                 "Al restaurar la moneda, el reintento debe devolver la reversión confirmada.",
                 depositReversal,
                 dao.reverseCashBankTransfer(
-                    deposit.id, UUID.randomUUID().toString(),
-                    LocalDateTime.parse(later).plusSeconds(5).toString(), "Depósito duplicado"
+                    deposit.id, depositReversalId, later, "Depósito duplicado"
                 )
             )
             val originalPeriodPair = dao.cashBankTransferPairsBetween(now, LocalDateTime.parse(later).plusSeconds(1).toString())
