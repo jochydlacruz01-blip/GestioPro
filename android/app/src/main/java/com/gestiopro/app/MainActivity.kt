@@ -653,7 +653,7 @@ catch (error: Exception) {
                                 // Summary, profit and every detail page share one SQLite read snapshot.
                                 val currencyStatus = dao.periodCurrencyStatus(startDate, endDate, selectedCurrencyCode)
                                 require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
-                                    "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
+                                    "No se puede exportar mientras el período conserve registros con moneda no verificada. El informe en pantalla mantiene DOP y USD separados y excluye esos registros; no se les asigna una moneda automáticamente."
                                 }
                                 val exportCurrencyCode = selectedCurrencyCode
                                 val freshReport = dao.periodReport(startDate, endDate, selectedCurrencyCode)
@@ -707,7 +707,7 @@ catch (error: Exception) {
                                 // Summary, profit and every detail page share one SQLite read snapshot.
                                 val currencyStatus = dao.periodCurrencyStatus(start, end, selectedCurrencyCode)
                                 require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
-                                    "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
+                                    "No se puede exportar mientras el período conserve registros con moneda no verificada. El informe en pantalla mantiene DOP y USD separados y excluye esos registros; no se les asigna una moneda automáticamente."
                                 }
                                 val exportCurrencyCode = selectedCurrencyCode
                                 val freshReport = dao.periodReport(start, end, selectedCurrencyCode)
