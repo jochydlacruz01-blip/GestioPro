@@ -955,7 +955,8 @@ catch (e: Exception) {
     }
 
     LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode) {
-        // Do not display a bank balance calculated for the previous end date or currency.
+        // Do not display a bank balance or report opening history from the previous selection.
+        reportCashOpeningHistory = emptyList()
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
