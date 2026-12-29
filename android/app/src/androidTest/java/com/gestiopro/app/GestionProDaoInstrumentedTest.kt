@@ -3128,7 +3128,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.insertSupplier(SupplierEntity(
             id = "aging-currency-supplier-eur", name = "Proveedor EUR",
-            document = null, phone = "", address = "", createdAt = timestamp
+            document = null, phone = "", address = "", createdAt = timestamp, currencyCode = "EUR"
         ))
         dao.insertPurchase(PurchaseEntity(
             id = "aging-currency-purchase-eur", supplierId = "aging-currency-supplier-eur",
@@ -3341,20 +3341,21 @@ class GestionProDaoInstrumentedTest {
         dao.insertCustomer(CustomerEntity(
             id = "totals-opening-customer", name = "Cliente con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 12_500L, openingBalanceAt = openingDate.toString()
+            openingBalanceCents = 12_500L, openingBalanceAt = openingDate.toString(), currencyCode = "DOP"
         ))
         dao.insertSupplier(SupplierEntity(
             id = "totals-opening-supplier", name = "Proveedor con saldo inicial", document = null,
             phone = "", address = "", createdAt = timestamp,
-            openingBalanceCents = 8_750L, openingBalanceAt = openingDate.toString()
+            openingBalanceCents = 8_750L, openingBalanceAt = openingDate.toString(), currencyCode = "DOP"
         ))
         dao.insertSale(sale("totals-opening-sale", 10_000L).copy(
-            customerId = "totals-opening-customer", createdAt = timestamp
+            customerId = "totals-opening-customer", createdAt = timestamp, currencyCode = "DOP"
         ))
         dao.insertPurchase(PurchaseEntity(
             id = "totals-opening-purchase", supplierId = "totals-opening-supplier",
             subtotalCents = 8_000L, discountCents = 0L, totalCents = 8_000L,
-            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 8_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment(
             "totals-opening-sale", 3_000L, now(), "Abono de prueba", paymentMethod = "Efectivo"
@@ -3540,12 +3541,11 @@ class GestionProDaoInstrumentedTest {
     fun periodReportSeparatesCashNonCashAndUnclassifiedPaymentsAndExpenses() = runBlocking {
         val timestamp = now()
         val bankAccountId = createTestBankAccount("bank-period-report-methods", timestamp)
-        dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("sale-methods", 10_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         dao.insertPurchase(PurchaseEntity(
             id = "purchase-methods", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp,
-            currencyCode = "DOP",
             currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
@@ -3613,55 +3613,50 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun monthlyClosingRejectsMixedAndUnknownCurrenciesBeforePersistingScalarTotals() = runBlocking {
+    fun monthlyClosingSeparatesKnownCurrenciesAndExcludesUnknownHistory() = runBlocking {
         val month = LocalDate.now().minusMonths(1).withDayOfMonth(1).toString().take(7)
         val start = "$month-01"
         val end = LocalDate.parse(start).plusMonths(1).toString()
         val closedAt = LocalDate.now().toString() + "T12:00:00"
 
         dao.insertSale(sale("closing-currency-dop", 10_000L).copy(
-            createdAt = "$month-05T10:00:00",
-            currencyCode = "DOP"
+            createdAt = "$month-05T10:00:00", currencyCode = "DOP"
         ))
         dao.insertSale(sale("closing-currency-usd", 5_000L).copy(
-            createdAt = "$month-06T10:00:00",
-            currencyCode = "USD"
+            createdAt = "$month-06T10:00:00", currencyCode = "USD"
         ))
-        val mixed = dao.periodCurrencyStatus(start, end)
-        assertEquals(2, mixed.knownCurrencyCount)
-        assertEquals(0, mixed.unknownEntries)
-        assertTrue(
-            "El cierre no debe sumar DOP y USD en los mismos campos escalares.",
-            runCatching { dao.closePeriod(month, closedAt) }.isFailure
-        )
-        assertEquals(null, dao.periodClosingForMonth(month))
+        assertEquals(1, dao.periodCurrencyStatus(start, end, "DOP").knownCurrencyCount)
+        assertEquals(1, dao.periodCurrencyStatus(start, end, "USD").knownCurrencyCount)
+
+        val dopClosing = dao.closePeriod(month, "DOP", closedAt)
+        val usdClosing = dao.closePeriod(month, "USD", closedAt)
+        assertEquals(10_000L, dopClosing.salesTotalCents)
+        assertEquals(5_000L, usdClosing.salesTotalCents)
+        assertEquals("DOP", dao.periodClosingForMonth(month, "DOP")?.currencyCode)
+        assertEquals("USD", dao.periodClosingForMonth(month, "USD")?.currencyCode)
 
         val unknownMonth = LocalDate.now().minusMonths(2).withDayOfMonth(1).toString().take(7)
         val unknownStart = "$unknownMonth-01"
         val unknownEnd = LocalDate.parse(unknownStart).plusMonths(1).toString()
         dao.insertSale(sale("closing-currency-unknown", 7_500L).copy(
-            createdAt = "$unknownMonth-05T10:00:00",
-            currencyCode = null
+            createdAt = "$unknownMonth-05T10:00:00", currencyCode = null
         ))
-        val unknown = dao.periodCurrencyStatus(unknownStart, unknownEnd)
+        val unknown = dao.periodCurrencyStatus(unknownStart, unknownEnd, "DOP")
         assertEquals(0, unknown.knownCurrencyCount)
         assertEquals(1, unknown.unknownEntries)
-        assertTrue(
-            "El cierre no debe asignar una moneda inventada a movimientos históricos.",
-            runCatching { dao.closePeriod(unknownMonth, closedAt) }.isFailure
-        )
-        assertEquals(null, dao.periodClosingForMonth(unknownMonth))
+        val unknownSafeClosing = dao.closePeriod(unknownMonth, "DOP", closedAt)
+        assertEquals(0L, unknownSafeClosing.salesTotalCents)
+        assertEquals(null, dao.findSale("closing-currency-unknown")?.currencyCode)
 
         val invalidMonth = LocalDate.now().minusMonths(3).withDayOfMonth(1).toString().take(7)
         dao.insertSale(sale("closing-currency-invalid", 2_500L).copy(
-            createdAt = "$invalidMonth-05T10:00:00",
-            currencyCode = "ZZZ"
+            createdAt = "$invalidMonth-05T10:00:00", currencyCode = "ZZZ"
         ))
         assertTrue(
             "El cierre debe rechazar códigos de moneda que no pertenecen a ISO 4217.",
-            runCatching { dao.closePeriod(invalidMonth, closedAt) }.isFailure
+            runCatching { dao.closePeriod(invalidMonth, "ZZZ", closedAt) }.isFailure
         )
-        assertEquals(null, dao.periodClosingForMonth(invalidMonth))
+        assertEquals(null, dao.periodClosingForMonth(invalidMonth, "ZZZ"))
     }
 
     @Test
@@ -5740,7 +5735,7 @@ class GestionProDaoInstrumentedTest {
         )
         dao.createProductWithOpeningStock(product(stock = 2_000L))
         dao.createSaleWithLines(
-            sale("cash-opening-sale", 5_000L),
+            sale("cash-opening-sale", 5_000L).copy(currencyCode = "DOP"),
             listOf(saleLine("cash-opening-sale").copy(lineTotalCents = 5_000L, unitPriceCents = 5_000L))
         )
         assertTrue(dao.registerPayment(
@@ -5749,7 +5744,7 @@ class GestionProDaoInstrumentedTest {
         ) is PaymentValidation.Accepted)
 
         dao.createSaleWithLines(
-            sale("cash-opening-transfer-sale", 2_000L),
+            sale("cash-opening-transfer-sale", 2_000L).copy(currencyCode = "DOP"),
             listOf(saleLine("cash-opening-transfer-sale").copy(lineTotalCents = 2_000L, unitPriceCents = 2_000L))
         )
         assertTrue(dao.registerPayment(
@@ -10466,7 +10461,8 @@ class GestionProDaoInstrumentedTest {
         val sale = SaleEntity(
             id = saleId, customerId = null, subtotalCents = 15_000L,
             discountCents = 0L, totalCents = 15_000L, paidCents = 0L,
-            balanceCents = 15_000L, status = "open", createdAt = timestamp
+            balanceCents = 15_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         )
 
         dao.createSaleWithInitialPayment(
