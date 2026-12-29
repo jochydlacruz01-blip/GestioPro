@@ -2141,6 +2141,34 @@ abstract class GestionProDao {
           UNION ALL SELECT sm.costCurrencyCode FROM stock_movements sm
             WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
               AND (sm.costBeforeCents IS NOT NULL OR sm.costAfterCents IS NOT NULL)
+          UNION ALL SELECT cob.currencyCode FROM cash_opening_balances cob
+            WHERE cob.businessDate < :endExclusive
+              AND NOT EXISTS (
+                SELECT 1 FROM cash_opening_balances newer
+                WHERE newer.currencyCode IS cob.currencyCode
+                  AND newer.businessDate < :endExclusive
+                  AND (
+                    newer.businessDate > cob.businessDate
+                    OR (newer.businessDate = cob.businessDate AND newer.createdAt > cob.createdAt)
+                    OR (newer.businessDate = cob.businessDate AND newer.createdAt = cob.createdAt AND newer.id > cob.id)
+                  )
+              )
+          UNION ALL SELECT destination.currency FROM cash_bank_transfers transfer
+            LEFT JOIN bank_accounts destination ON destination.id = transfer.destinationBankAccountId
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_BANK')
+          UNION ALL SELECT source.currency FROM cash_bank_transfers transfer
+            LEFT JOIN bank_accounts source ON source.id = transfer.sourceBankAccountId
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND transfer.direction IN ('BANK_TO_CASH', 'BANK_TO_BANK')
+          UNION ALL SELECT NULL FROM cash_bank_transfers transfer
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND (
+                transfer.direction NOT IN ('CASH_TO_BANK', 'BANK_TO_CASH', 'BANK_TO_BANK')
+                OR (transfer.direction = 'CASH_TO_BANK' AND transfer.destinationBankAccountId IS NULL)
+                OR (transfer.direction = 'BANK_TO_CASH' AND transfer.sourceBankAccountId IS NULL)
+                OR (transfer.direction = 'BANK_TO_BANK' AND (transfer.sourceBankAccountId IS NULL OR transfer.destinationBankAccountId IS NULL))
+              )
         )
         SELECT COUNT(DISTINCT NULLIF(TRIM(currencyCode), '')) AS knownCurrencyCount,
                COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries,
