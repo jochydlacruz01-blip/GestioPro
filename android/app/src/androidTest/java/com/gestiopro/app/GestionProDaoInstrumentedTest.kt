@@ -125,6 +125,22 @@ class GestionProDaoInstrumentedTest {
                 currencyCode = "USD"
             ))
         }
+        val dopBankAccountId = createTestBankAccount("currency-period-bank-dop", occurredAt)
+        val usdBankAccountId = "currency-period-bank-usd"
+        dao.createBankAccount(BankAccountEntity(
+            id = usdBankAccountId, bankName = "Banco de prueba", accountName = "Cuenta USD",
+            accountNumber = "TESTUSD", accountType = "Ahorro", currency = "USD",
+            active = true, createdAt = occurredAt, updatedAt = occurredAt
+        ))
+        // Simulate an invalid historical transfer across currencies. It must remain
+        // visible as unresolved, but must not be counted in either currency's cash.
+        dao.insertCashBankTransfer(CashBankTransferEntity(
+            id = "currency-period-cross-currency-transfer",
+            direction = "BANK_TO_BANK", amountCents = 5_000L,
+            occurredAt = occurredAt, note = "Transferencia histórica incompatible",
+            createdAt = occurredAt, sourceBankAccountId = dopBankAccountId,
+            destinationBankAccountId = usdBankAccountId
+        ))
         val dopOpeningPage = dao.cashOpeningBalancesPage("DOP", 10, 0)
         val usdOpeningPage = dao.cashOpeningBalancesPage("USD", 10, 0)
         assertEquals(listOf("DOP"), dopOpeningPage.map { it.currencyCode }.distinct())
@@ -148,8 +164,8 @@ class GestionProDaoInstrumentedTest {
         val usdStatus = dao.periodCurrencyStatus(start, end, "USD")
         assertEquals(1, dopStatus.knownCurrencyCount)
         assertEquals(1, usdStatus.knownCurrencyCount)
-        assertEquals(0, dopStatus.unknownEntries)
-        assertEquals(0, usdStatus.unknownEntries)
+        assertEquals("La transferencia entre monedas distintas debe quedar sin asignar.", 1, dopStatus.unknownEntries)
+        assertEquals("La transferencia entre monedas distintas debe quedar sin asignar.", 1, usdStatus.unknownEntries)
         val dopRows = dao.periodTransactionsPage(start, end, 100, 0, "DOP")
         val usdRows = dao.periodTransactionsPage(start, end, 100, 0, "USD")
         assertTrue(dopRows.isNotEmpty() && dopRows.all { it.currencyCode == "DOP" })
