@@ -332,6 +332,7 @@ private fun GestionProApp(
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
     var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
     var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var reportCurrencyCode by rememberSaveable { mutableStateOf(BusinessCurrency.code) }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
@@ -639,6 +640,7 @@ catch (error: Exception) {
             } else {
                 val selectedStartDate = reportStartDate
                 val selectedEndDate = reportEndDate
+                val selectedCurrencyCode = reportCurrencyCode
                 transferScope.launch {
                     transferBusy = true
                     try {
@@ -647,13 +649,13 @@ catch (error: Exception) {
                             database.withTransaction {
                                 val dao = database.gestionProDao()
                                 // Summary, profit and every detail page share one SQLite read snapshot.
-                                val currencyStatus = dao.periodCurrencyStatus(startDate, endDate)
+                                val currencyStatus = dao.periodCurrencyStatus(startDate, endDate, selectedCurrencyCode)
                                 require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
                                     "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
                                 }
-                                val exportCurrencyCode = currencyStatus.currencyCode ?: BusinessCurrency.code
-                                val freshReport = dao.periodReport(startDate, endDate)
-                                val freshProfit = dao.periodProfit(startDate, endDate)
+                                val exportCurrencyCode = selectedCurrencyCode
+                                val freshReport = dao.periodReport(startDate, endDate, selectedCurrencyCode)
+                                val freshProfit = dao.periodProfit(startDate, endDate, selectedCurrencyCode)
                                 context.contentResolver.openOutputStream(uri)?.use { output ->
                                     writePeriodReportPdf(
                                         outputStream = output,
@@ -664,7 +666,7 @@ catch (error: Exception) {
                                         currencyCode = exportCurrencyCode,
                                         money = { cents -> money(cents, exportCurrencyCode) },
                                         transactionPage = { pageSize, offset ->
-                                            dao.periodTransactionsPage(startDate, endDate, pageSize, offset)
+                                            dao.periodTransactionsPage(startDate, endDate, pageSize, offset, selectedCurrencyCode)
                                         }
                                     )
                                 } ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado.")
@@ -700,19 +702,19 @@ catch (error: Exception) {
                             database.withTransaction {
                                 val dao = database.gestionProDao()
                                 // Summary, profit and every detail page share one SQLite read snapshot.
-                                val currencyStatus = dao.periodCurrencyStatus(start, end)
+                                val currencyStatus = dao.periodCurrencyStatus(start, end, selectedCurrencyCode)
                                 require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
                                     "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
                                 }
                                 val exportCurrencyCode = currencyStatus.currencyCode ?: BusinessCurrency.code
-                                val freshReport = dao.periodReport(start, end)
-                                val freshProfit = dao.periodProfit(start, end)
+                                val freshReport = dao.periodReport(start, end, selectedCurrencyCode)
+                                val freshProfit = dao.periodProfit(start, end, selectedCurrencyCode)
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
                                     writer.write(monthlyReportCsv("$selectedStartDate al $selectedEndDate", freshReport, freshProfit, exportCurrencyCode))
                                     var offset = 0
                                     var headerWritten = false
                                     while (true) {
-                                        val page = dao.periodTransactionsPage(start, end, 500, offset)
+                                        val page = dao.periodTransactionsPage(start, end, 500, offset, selectedCurrencyCode)
                                         if (page.isEmpty()) {
                                             if (!headerWritten) writer.write(reportTransactionsCsv(emptyList(), currencyCode = exportCurrencyCode))
                                             break
@@ -868,7 +870,7 @@ catch (error: Exception) {
         }
     }
 
-    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode) {
         // Never leave figures from the previous period visible while the new range loads.
         report = null
         profit = null
@@ -909,9 +911,9 @@ catch (error: Exception) {
                     receivables = dao.openReceivables(),
                     payables = dao.openPayables(),
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
-                    report = dao.periodReport(reportStart, reportEnd),
-                    profit = dao.periodProfit(reportStart, reportEnd),
-                    previousClosing = dao.periodClosingForMonth(previousMonth),
+                    report = dao.periodReport(reportStart, reportEnd, reportCurrencyCode),
+                    profit = dao.periodProfit(reportStart, reportEnd, reportCurrencyCode),
+                    previousClosing = dao.periodClosingForMonth(previousMonth, reportCurrencyCode),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
                     recentActivities = dao.recentBusinessActivities(10),
