@@ -1731,11 +1731,11 @@ abstract class GestionProDao {
             require(customerOpeningBalancePaymentCount(customerId) == 0) {
                 "El saldo inicial ya tiene abonos registrados; no se puede modificar ni borrar para conservar el historial contable."
             }
-            if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt)
+            if (previous.openingBalanceCents > 0L) requireOpenPeriod(previous.openingBalanceAt ?: previous.createdAt, previous.currencyCode)
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
                 require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
-                requireOpenPeriod(date)
+                requireOpenPeriod(date, previous.currencyCode)
             }
         }
         val changed = updateCustomerDetails(customerId, name.trim(), document, phone.trim(), address.trim())
@@ -1779,11 +1779,11 @@ abstract class GestionProDao {
             require(supplierOpeningBalancePaymentCount(supplierId) == 0) {
                 "El saldo inicial ya tiene abonos registrados; no se puede reemplazar ni borrar. Registra un ajuste auditado."
             }
-            previous.openingBalanceAt?.let { requireOpenPeriod(it) }
+            previous.openingBalanceAt?.let { requireOpenPeriod(it, previous.currencyCode) }
             businessDate?.let { date ->
                 val parsedDate = parseBusinessDate(date)
                 require(!parsedDate.isAfter(java.time.LocalDate.now())) { "La fecha del saldo inicial no puede estar en el futuro." }
-                requireOpenPeriod(date)
+                requireOpenPeriod(date, previous.currencyCode)
             }
         }
         val changed = updateSupplierDetails(supplierId, name.trim(), document, phone.trim(), address.trim())
@@ -4189,7 +4189,7 @@ LIMIT :limit OFFSET :offset
             )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, purchase.currencyCode)
         require(original.amountCents > 0L && !original.externalReference.orEmpty().startsWith("REVERSAL:")) {
             "Solo se puede revertir un pago original."
         }
@@ -4314,7 +4314,8 @@ LIMIT :limit OFFSET :offset
             requireBankCurrencyMatch(selectedBank, sale.currencyCode, "el reembolso de venta")
         }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
-        requireOpenPeriod(completedAt)
+        val saleForPeriod = findSale(refund.saleId) ?: throw IllegalArgumentException("La venta de origen no existe.")
+        requireOpenPeriod(completedAt, saleForPeriod.currencyCode)
         check(markSaleRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso de la venta."
         }
@@ -4433,7 +4434,8 @@ LIMIT :limit OFFSET :offset
             requireBankCurrencyMatch(selectedBank, purchase.currencyCode, "el reembolso de compra")
         }
         require(completedAt >= refund.createdAt) { "La fecha del reembolso no puede ser anterior a la devolución." }
-        requireOpenPeriod(completedAt)
+        val purchaseForPeriod = findPurchase(refund.purchaseId) ?: throw IllegalArgumentException("La compra de origen no existe.")
+        requireOpenPeriod(completedAt, purchaseForPeriod.currencyCode)
         check(markPurchaseRefundCompleted(returnId, completedAt, paymentMethod) == 1) {
             "No se pudo confirmar el reembolso del proveedor."
         }
@@ -4601,7 +4603,7 @@ LIMIT :limit OFFSET :offset
     ) {
         var stage = "VALIDATE_PERIOD"
         try {
-            requireOpenPeriod(sale.createdAt)
+            requireOpenPeriod(sale.createdAt, sale.currencyCode)
             stage = "VALIDATE_SALE_HEADER"
             require(sale.totalCents >= 0 && sale.subtotalCents >= 0 && sale.discountCents >= 0)
             require(sale.discountCents <= sale.subtotalCents)
@@ -4793,7 +4795,7 @@ LIMIT :limit OFFSET :offset
             }) { "La venta ya está anulada con datos diferentes o movimientos inconsistentes." }
             return
         }
-        requireOpenPeriod(cancelledAt)
+        requireOpenPeriod(cancelledAt, sale.currencyCode)
         require(sale.paidCents == 0L && netSalePaymentsCents(saleId) == 0L) {
             "No se puede anular: primero debe resolverse el dinero recibido mediante un reembolso registrado."
         }
@@ -4844,7 +4846,7 @@ LIMIT :limit OFFSET :offset
             }) { "La compra ya está anulada con datos diferentes o movimientos inconsistentes." }
             return
         }
-        requireOpenPeriod(cancelledAt)
+        requireOpenPeriod(cancelledAt, purchase.currencyCode)
         require(purchase.paidCents == 0L && netPurchasePaymentsCents(purchaseId) == 0L) {
             "No se puede anular una compra con pagos netos pendientes de reversión."
         }
@@ -4887,7 +4889,7 @@ LIMIT :limit OFFSET :offset
     open suspend fun createPurchaseWithLines(purchase: PurchaseEntity, lines: List<PurchaseLineEntity>) {
         var stage = "VALIDATE_PURCHASE"
         try {
-        requireOpenPeriod(purchase.createdAt)
+        requireOpenPeriod(purchase.createdAt, purchase.currencyCode)
         require(purchase.subtotalCents >= 0 && purchase.discountCents >= 0)
         require(purchase.discountCents <= purchase.subtotalCents)
         require(purchase.totalCents == purchase.subtotalCents - purchase.discountCents)
@@ -5355,7 +5357,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, purchase.currencyCode)
         val validation = applyPayment(
             total = Cents(purchase.totalCents),
             alreadyPaid = Cents(purchase.paidCents),
@@ -5455,7 +5457,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, sale.currencyCode)
         val validation = applyPayment(
             total = Cents(sale.totalCents),
             alreadyPaid = Cents(sale.paidCents),
@@ -5534,7 +5536,7 @@ LIMIT :limit OFFSET :offset
             )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, sale.currencyCode)
         require(original.amountCents > 0L) {
             "Solo se puede revertir un cobro original."
         }
@@ -5644,7 +5646,8 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(saleReturn.createdAt)
+        val saleForPeriod = findSale(saleReturn.saleId) ?: throw IllegalArgumentException("La venta no existe.")
+        requireOpenPeriod(saleReturn.createdAt, saleForPeriod.currencyCode)
         require(saleReturn.amountCents > 0 && lines.isNotEmpty())
         require(saleReturn.settlement == "credit" || saleReturn.settlement == "refund")
         require(saleReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Sin clasificar"))
@@ -6362,7 +6365,7 @@ LIMIT :limit OFFSET :offset
     @Transaction
     open suspend fun recordPerformedServiceCharge(charge: ServiceChargeEntity) {
         requireValidOperationCurrency(charge.currencyCode, "el cargo de servicio")
-        requireOpenPeriod(charge.performedAt)
+        requireOpenPeriod(charge.performedAt, charge.currencyCode)
         require(charge.id.isNotBlank() && charge.description.isNotBlank()) {
             "La descripción del servicio es obligatoria."
         }
@@ -6449,7 +6452,7 @@ LIMIT :limit OFFSET :offset
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, charge.currencyCode)
         val alreadyPaid = netServicePaymentsCents(chargeId)
         val validation = applyPayment(
             total = Cents(charge.amountCents),
@@ -6513,7 +6516,7 @@ LIMIT :limit OFFSET :offset
         require(reversedAt >= original.paidAt) {
             "La reversión no puede tener fecha anterior al cobro original."
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, charge.currencyCode)
         require(charge.status != "voided") { "No se puede revertir un cobro de un cargo anulado." }
         check(markServicePaymentReversed(paymentId, reversedAt, reason.trim()) == 1) {
             "El cobro cambió durante la reversión."
