@@ -3906,7 +3906,7 @@ catch (failure: Exception) {
                             item {
                                 PanelCard(
                                     "Registros excluidos por moneda no verificada",
-                                    "${currencyStatus.unknownEntries} registro(s) conservan la moneda desconocida. No se asignan a $reportCurrencyCode ni se mezclan con DOP/USD; los importes verificados de esta moneda se muestran por separado."
+                                    "${currencyStatus.unknownEntries} referencia(s) monetaria(s) permanecen sin verificar. No se asignan a $reportCurrencyCode ni se mezclan con DOP/USD; los importes verificados de esta moneda se muestran por separado."
                                 )
                             }
                         }
