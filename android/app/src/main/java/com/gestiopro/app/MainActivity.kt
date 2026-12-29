@@ -338,6 +338,7 @@ private fun GestionProApp(
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var reportCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
@@ -958,15 +959,17 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                Triple(
-                    dao.cashOpeningBalancesPage(reportCurrencyCode, 10, 0),
+                val generalHistory = Triple(
+                    dao.cashOpeningBalancesPage(10, 0),
                     dao.bankOpeningBalancesPage(10, 0),
                     dao.activeBankAccounts()
                 )
+                generalHistory to dao.cashOpeningBalancesPage(reportCurrencyCode, 10, 0)
             }
-            cashOpeningHistory = loadedOpeningHistory.first
-            bankOpeningHistory = loadedOpeningHistory.second
-            bankAccounts = loadedOpeningHistory.third
+            cashOpeningHistory = loadedOpeningHistory.first.first
+            reportCashOpeningHistory = loadedOpeningHistory.second
+            bankOpeningHistory = loadedOpeningHistory.first.second
+            bankAccounts = loadedOpeningHistory.first.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -3987,7 +3990,7 @@ catch (failure: Exception) {
                             )
                         }
                         item {
-                            CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
+                            CashOpeningBalanceEditor(reportCashOpeningHistory) { operationId, businessDate, amount, note ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
