@@ -1650,7 +1650,7 @@ abstract class GestionProDao {
     abstract suspend fun cashOpeningBalancesPage(limit: Int, offset: Int): List<CashOpeningBalanceEntity>
 
     @Query("SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
-    abstract suspend fun cashOpeningBalancesPage(currencyCode: String, limit: Int, offset: Int): List<CashOpeningBalanceEntity>
+    abstract suspend fun cashOpeningBalancesPageForCurrency(currencyCode: String, limit: Int, offset: Int): List<CashOpeningBalanceEntity>
 
     @Transaction
     open suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity) {
