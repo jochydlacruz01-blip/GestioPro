@@ -81,6 +81,30 @@ class GestionProDaoInstrumentedTest {
         val occurredAt = month + "-15T10:00:00"
         dao.insertSale(sale("currency-period-dop", 12500L).copy(createdAt = occurredAt, currencyCode = "DOP"))
         dao.insertSale(sale("currency-period-usd", 27500L).copy(createdAt = occurredAt, currencyCode = "USD"))
+        dao.recordExpense(ExpenseEntity(
+            id = "currency-period-expense-dop", category = "Operativo",
+            description = "Gasto DOP", amountCents = 2_000L,
+            occurredAt = occurredAt, paymentMethod = "Efectivo", note = "",
+            createdAt = occurredAt, currencyCode = "DOP"
+        ))
+        dao.recordExpense(ExpenseEntity(
+            id = "currency-period-expense-usd", category = "Operativo",
+            description = "Gasto USD", amountCents = 3_000L,
+            occurredAt = occurredAt, paymentMethod = "Efectivo", note = "",
+            createdAt = occurredAt, currencyCode = "USD"
+        ))
+        dao.recordPerformedServiceCharge(ServiceChargeEntity(
+            id = "currency-period-service-dop", appointmentId = null, serviceId = null,
+            customerId = null, description = "Servicio DOP", performedAt = occurredAt,
+            amountCents = 1_500L, costCents = 0L, status = "open",
+            createdAt = occurredAt, updatedAt = occurredAt, currencyCode = "DOP"
+        ))
+        dao.recordPerformedServiceCharge(ServiceChargeEntity(
+            id = "currency-period-service-usd", appointmentId = null, serviceId = null,
+            customerId = null, description = "Servicio USD", performedAt = occurredAt,
+            amountCents = 2_500L, costCents = 0L, status = "open",
+            createdAt = occurredAt, updatedAt = occurredAt, currencyCode = "USD"
+        ))
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
             id = "currency-period-cash-dop", businessDate = start,
             amountCents = 10_000L, note = "Apertura DOP", createdAt = occurredAt,
@@ -110,14 +134,16 @@ class GestionProDaoInstrumentedTest {
         val usdReport = dao.periodReport(start, end, "USD")
         val dopProfit = dao.periodProfit(start, end, "DOP")
         val usdProfit = dao.periodProfit(start, end, "USD")
-        assertEquals(12500L, dopReport.salesCents)
-        assertEquals(27500L, usdReport.salesCents)
+        assertEquals(14_000L, dopReport.salesCents)
+        assertEquals(30_000L, usdReport.salesCents)
+        assertEquals(2_000L, dopReport.expensesCents)
+        assertEquals(3_000L, usdReport.expensesCents)
         assertEquals("La apertura de caja DOP debe aparecer solo en el informe DOP.", 10_000L, dopReport.cashOpeningBalanceCents)
         assertEquals("La apertura de caja USD debe aparecer solo en el informe USD.", 20_000L, usdReport.cashOpeningBalanceCents)
-        assertEquals(10_000L, dopReport.cashAvailableCents)
-        assertEquals(20_000L, usdReport.cashAvailableCents)
-        assertEquals(12500L, dopProfit.grossProfitCents)
-        assertEquals(27500L, usdProfit.grossProfitCents)
+        assertEquals(8_000L, dopReport.cashAvailableCents)
+        assertEquals(17_000L, usdReport.cashAvailableCents)
+        assertEquals(14_000L, dopProfit.grossProfitCents)
+        assertEquals(30_000L, usdProfit.grossProfitCents)
         val dopStatus = dao.periodCurrencyStatus(start, end, "DOP")
         val usdStatus = dao.periodCurrencyStatus(start, end, "USD")
         assertEquals(1, dopStatus.knownCurrencyCount)
@@ -151,8 +177,8 @@ class GestionProDaoInstrumentedTest {
         val usdClosing = dao.closePeriod(month, "USD", closedAt)
         assertEquals("DOP", dopClosing.currencyCode)
         assertEquals("USD", usdClosing.currencyCode)
-        assertEquals(12500L, dao.periodClosingForMonth(month, "DOP")?.salesTotalCents)
-        assertEquals(27500L, dao.periodClosingForMonth(month, "USD")?.salesTotalCents)
+        assertEquals(14_000L, dao.periodClosingForMonth(month, "DOP")?.salesTotalCents)
+        assertEquals(30_000L, dao.periodClosingForMonth(month, "USD")?.salesTotalCents)
         assertTrue("No debe duplicar el cierre DOP del mismo mes.", runCatching {
             dao.closePeriod(month, "DOP", closedAt)
         }.isFailure)
