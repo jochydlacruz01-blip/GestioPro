@@ -3580,7 +3580,7 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard("Flujo neto en efectivo",
-                                r?.let { money(calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents)) } ?: "—")
+                                r?.let { money(calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents), reportCurrencyCode) } ?: "—")
                         }
                         item {
                             PanelCard("Entradas de efectivo",
@@ -3612,7 +3612,7 @@ catch (failure: Exception) {
                             PanelCard(
                                 "Saldo bancario consolidado por moneda al ${reportEndDate}",
                                 aggregateBankBalancesByCurrency(bankAccountBalances).takeIf { it.isNotEmpty() }?.joinToString("\n") { balance ->
-                                    "${balance.currency}: ${money(balance.availableCents)}"
+                                    "${balance.currency}: ${money(balance.availableCents, balance.currency)}"
                                 } ?: "No hay cuentas bancarias registradas para este período. Los saldos se calculan desde los libros por cuenta; las monedas nunca se suman entre sí."
                             )
                         }
@@ -3805,7 +3805,7 @@ catch (failure: Exception) {
                             items(historyPage(cashTransactions.asReversed(), cashMovementPageIndex), key = { it.operationType + it.referenceId + it.occurredAt }) { row ->
                             PanelCard(
                                 row.operationType + " · " + row.counterparty,
-                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents)}"
+                                "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImpacto en efectivo: ${money(row.cashImpactCents, reportCurrencyCode)}"
                             )
                         }
                         }
