@@ -1591,6 +1591,47 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun cashBankTransferReversalRetryWithFreshRequestIdentityReturnsCommittedReversal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().withNano(0).toString()
+            val bank = account("Banco reversión idempotente", "Cuenta operativa", "DOP", now)
+            dao.createBankAccount(bank)
+            val original = transfer("CASH_TO_BANK", now, destination = bank.id)
+                .copy(id = "cash-bank-reversal-idempotency-original")
+            dao.recordBankAccountTransfer(original, "DOP")
+
+            val first = dao.reverseCashBankTransfer(
+                originalTransferId = original.id,
+                reversalId = "cash-bank-reversal-first-request",
+                reversedAt = LocalDateTime.parse(now).plusMinutes(1).toString(),
+                reason = "Reversión solicitada por error"
+            )
+            val retry = dao.reverseCashBankTransfer(
+                originalTransferId = original.id,
+                reversalId = "cash-bank-reversal-retry-new-request",
+                reversedAt = LocalDateTime.parse(now).plusMinutes(2).toString(),
+                reason = "Reversión solicitada por error"
+            )
+
+            assertEquals(first, retry)
+            val transfers = dao.cashBankTransfersBetween(
+                "0001-01-01T00:00:00", "9999-12-31T23:59:59"
+            )
+            assertEquals(1, transfers.count { it.reversalOfTransferId == original.id })
+            assertEquals(original.amountCents, first.amountCents)
+            assertEquals(original.destinationBankAccountId, first.sourceBankAccountId)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun retryingLegacyCashBankTransferIsIdempotentAndRejectsChangedPayload() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
