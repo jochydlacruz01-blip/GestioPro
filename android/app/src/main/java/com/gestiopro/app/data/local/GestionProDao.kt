@@ -2222,8 +2222,8 @@ abstract class GestionProDao {
         val start = "$month-01"
         val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
         val currencyStatus = periodCurrencyStatus(start, end, currencyCode)
-        require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
-            "No se puede cerrar $month con un total único: hay monedas diferentes o importes históricos sin moneda verificada. Consulta y regulariza cada moneda antes del cierre; no se convertirán ni asignarán monedas automáticamente."
+        require(currencyStatus.knownCurrencyCount <= 1) {
+            "No se puede cerrar $month: el conjunto de importes verificados de $currencyCode contiene más de una moneda. Los registros sin moneda verificada permanecen excluidos y no se asignan automáticamente."
         }
         val closingCurrencyCode = currencyCode
         require(closingCurrencyCode == null || (
