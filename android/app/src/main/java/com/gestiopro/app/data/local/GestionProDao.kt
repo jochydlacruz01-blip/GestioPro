@@ -1995,10 +1995,20 @@ abstract class GestionProDao {
           cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode),
           cash_bank_transfers_currency AS (
             SELECT transfer.* FROM cash_bank_transfers transfer
-            WHERE COALESCE(
-              (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId),
-              (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
-            ) = :currencyCode
+            WHERE CASE transfer.direction
+              WHEN 'CASH_TO_BANK' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+              WHEN 'BANK_TO_CASH' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+              WHEN 'BANK_TO_BANK' THEN
+                CASE
+                  WHEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                     = (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+                  THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                  ELSE NULL
+                END
+              ELSE NULL
+            END = :currencyCode
           )
         SELECT
           COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales_currency s
@@ -2557,10 +2567,20 @@ abstract class GestionProDao {
           cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode),
           cash_bank_transfers_currency AS (
             SELECT transfer.* FROM cash_bank_transfers transfer
-            WHERE COALESCE(
-              (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId),
-              (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
-            ) = :currencyCode
+            WHERE CASE transfer.direction
+              WHEN 'CASH_TO_BANK' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+              WHEN 'BANK_TO_CASH' THEN
+                (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+              WHEN 'BANK_TO_BANK' THEN
+                CASE
+                  WHEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                     = (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId)
+                  THEN (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+                  ELSE NULL
+                END
+              ELSE NULL
+            END = :currencyCode
           )
         SELECT
           ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0) FROM sales_currency s
