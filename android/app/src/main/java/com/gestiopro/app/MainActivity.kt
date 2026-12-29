@@ -306,6 +306,7 @@ private data class DashboardLoad(
     val productDemand: List<ProductDemand>,
     val report: PeriodReport,
     val profit: PeriodProfit,
+    val currencyStatus: PeriodCurrencyStatus,
     val previousClosing: PeriodClosingEntity?,
     val closingHistory: List<PeriodClosingEntity>,
     val forecast: SalesForecast?,
@@ -330,6 +331,7 @@ private fun GestionProApp(
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
     var report by remember { mutableStateOf<PeriodReport?>(null) }
     var profit by remember { mutableStateOf<PeriodProfit?>(null) }
+    var reportCurrencyStatus by remember { mutableStateOf<PeriodCurrencyStatus?>(null) }
     var reportStartDate by rememberSaveable { mutableStateOf(LocalDate.now().withDayOfMonth(1).toString()) }
     var reportEndDate by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var reportCurrencyCode by rememberSaveable { mutableStateOf(if (BusinessCurrency.code == "USD") "USD" else "DOP") }
@@ -875,6 +877,7 @@ catch (error: Exception) {
         // Never leave figures from the previous period visible while the new range loads.
         report = null
         profit = null
+        reportCurrencyStatus = null
         cashTransactions = emptyList()
         bankTransactions = emptyList()
         inventoryReportRows = emptyList()
@@ -914,6 +917,7 @@ catch (error: Exception) {
                     productDemand = dao.productDemandBetween(demandStart, today.plusDays(1).toString()),
                     report = dao.periodReport(reportStart, reportEnd, reportCurrencyCode),
                     profit = dao.periodProfit(reportStart, reportEnd, reportCurrencyCode),
+                    currencyStatus = dao.periodCurrencyStatus(reportStart, reportEnd, reportCurrencyCode),
                     previousClosing = dao.periodClosingForMonth(previousMonth, reportCurrencyCode),
                     closingHistory = dao.allPeriodClosings(),
                     forecast = forecastNextMonthFromHistory(monthlySales, YearMonth.from(today)),
@@ -935,6 +939,7 @@ catch (error: Exception) {
             productDemand = loaded.productDemand
             report = loaded.report
             profit = loaded.profit
+            reportCurrencyStatus = loaded.currencyStatus
             previousClosing = loaded.previousClosing
             closingHistory = loaded.closingHistory
             forecast = loaded.forecast
@@ -3897,6 +3902,14 @@ catch (failure: Exception) {
                         }
 
 
+                        reportCurrencyStatus?.takeIf { it.unknownEntries > 0 }?.let { currencyStatus ->
+                            item {
+                                PanelCard(
+                                    "Registros excluidos por moneda no verificada",
+                                    "${currencyStatus.unknownEntries} registro(s) conservan la moneda desconocida. No se asignan a $reportCurrencyCode ni se mezclan con DOP/USD; los importes verificados de esta moneda se muestran por separado."
+                                )
+                            }
+                        }
                         item { ReportSectionHeader("Indicadores clave del período") }
                         item {
                             val wideFinancialCards = LocalConfiguration.current.screenWidthDp >= 600
