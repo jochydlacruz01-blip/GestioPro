@@ -7201,10 +7201,10 @@ class GestionProDaoInstrumentedTest {
             val restoredLegacyProduct = restored.gestionProDao().findProduct("product-3")!!
             assertEquals(null, restoredLegacyProduct.costCurrencyCode)
             assertEquals(null, restoredLegacyProduct.priceCurrencyCode)
-            val restoredUsdClosing = restored.gestionProDao().periodClosingForMonth("2026-10")!!
+            val restoredUsdClosing = restored.gestionProDao().periodClosingForMonth("2026-10", "USD")!!
             assertEquals("USD", restoredUsdClosing.currencyCode)
             assertEquals(12_500L, restoredUsdClosing.salesTotalCents)
-            val restoredUnknownClosing = restored.gestionProDao().periodClosingForMonth("2026-09")!!
+            val restoredUnknownClosing = restored.gestionProDao().unknownCurrencyPeriodClosingForMonth("2026-09")!!
             assertEquals(null, restoredUnknownClosing.currencyCode)
             assertEquals(7_500L, restoredUnknownClosing.salesTotalCents)
             assertEquals(1, restored.gestionProDao().purchaseReturnCount("backup-purchase"))
