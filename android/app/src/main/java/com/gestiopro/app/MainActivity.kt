@@ -965,7 +965,7 @@ catch (e: Exception) {
                     dao.bankOpeningBalancesPage(10, 0),
                     dao.activeBankAccounts()
                 )
-                generalHistory to dao.cashOpeningBalancesPage(reportCurrencyCode, 10, 0)
+                generalHistory to dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
             }
             cashOpeningHistory = loadedOpeningHistory.first.first
             reportCashOpeningHistory = loadedOpeningHistory.second
