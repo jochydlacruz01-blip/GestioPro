@@ -948,18 +948,18 @@ catch (e: Exception) {
         }
     }
 
-    LaunchedEffect(refresh, reportStartDate, reportEndDate) {
-        // Do not display a bank balance calculated for the previous end date.
+    LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode) {
+        // Do not display a bank balance calculated for the previous end date or currency.
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
                 Triple(
-                    dao.cashOpeningBalancesPage(10, 0),
+                    dao.cashOpeningBalancesPage(reportCurrencyCode, 10, 0),
                     dao.bankOpeningBalancesPage(10, 0),
                     dao.activeBankAccounts()
                 )
             }
-            cashOpeningHistory = loadedOpeningHistory.first.filter { it.currencyCode == reportCurrencyCode }
+            cashOpeningHistory = loadedOpeningHistory.first
             bankOpeningHistory = loadedOpeningHistory.second
             bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
