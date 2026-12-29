@@ -2168,6 +2168,12 @@ abstract class GestionProDao {
             WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
               AND transfer.direction IN ('BANK_TO_CASH', 'BANK_TO_BANK')
           UNION ALL SELECT NULL FROM cash_bank_transfers transfer
+            INNER JOIN bank_accounts source ON source.id = transfer.sourceBankAccountId
+            INNER JOIN bank_accounts destination ON destination.id = transfer.destinationBankAccountId
+            WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
+              AND transfer.direction = 'BANK_TO_BANK'
+              AND source.currency != destination.currency
+          UNION ALL SELECT NULL FROM cash_bank_transfers transfer
             WHERE transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
               AND (
                 transfer.direction NOT IN ('CASH_TO_BANK', 'BANK_TO_CASH', 'BANK_TO_BANK')
