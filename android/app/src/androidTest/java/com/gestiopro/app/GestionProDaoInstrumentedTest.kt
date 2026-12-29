@@ -2970,12 +2970,13 @@ class GestionProDaoInstrumentedTest {
         val today = LocalDate.now()
         dao.insertSupplier(SupplierEntity(
             id = "cash-flow-supplier", name = "Proveedor efectivo", document = null,
-            phone = "", address = "", createdAt = timestamp
+            phone = "", address = "", createdAt = timestamp, currencyCode = "DOP"
         ))
         dao.insertPurchase(PurchaseEntity(
             id = "cash-flow-purchase", supplierId = "cash-flow-supplier",
             subtotalCents = 10_000L, discountCents = 0L, totalCents = 10_000L,
-            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp
+            paidCents = 0L, balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
 
         assertTrue(dao.registerSupplierPayment(
@@ -3019,7 +3020,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.insertCustomer(CustomerEntity(
             id = "aging-customer", name = "Cliente con mora", document = null,
-            phone = "", address = "", createdAt = todayTimestamp
+            phone = "", address = "", createdAt = todayTimestamp, currencyCode = "DOP"
         ))
         dao.insertSale(sale("aging-overdue", 10_000L).copy(
             customerId = "aging-customer",
@@ -3496,12 +3497,12 @@ class GestionProDaoInstrumentedTest {
         val debtDate = LocalDate.now().minusDays(1).toString()
         dao.insertCustomer(CustomerEntity(
             id = "unclassified-opening-customer", name = "Cliente sin clasificar",
-            document = null, phone = "", address = "", createdAt = timestamp,
+            document = null, phone = "", address = "", createdAt = timestamp, currencyCode = "DOP",
             openingBalanceCents = 2_000L, openingBalanceAt = debtDate
         ))
         dao.insertSupplier(SupplierEntity(
             id = "unclassified-opening-supplier", name = "Proveedor sin clasificar",
-            document = null, phone = "", address = "", createdAt = timestamp,
+            document = null, phone = "", address = "", createdAt = timestamp, currencyCode = "DOP",
             openingBalanceCents = 2_000L, openingBalanceAt = debtDate
         ))
         dao.insertCustomerOpeningBalancePayment(CustomerOpeningBalancePaymentEntity(
@@ -3544,6 +3545,7 @@ class GestionProDaoInstrumentedTest {
             id = "purchase-methods", supplierId = null, subtotalCents = 10_000L,
             discountCents = 0L, totalCents = 10_000L, paidCents = 0L,
             balanceCents = 10_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP",
             currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment("sale-methods", 2_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
@@ -3579,11 +3581,12 @@ class GestionProDaoInstrumentedTest {
     @Test
     fun cashAvailableRecognizesLegacyCashPaymentMethodAliases() = runBlocking {
         val timestamp = now()
-        dao.insertSale(sale("cash-alias-sale", 5_000L).copy(createdAt = timestamp))
+        dao.insertSale(sale("cash-alias-sale", 5_000L).copy(createdAt = timestamp, currencyCode = "DOP"))
         dao.insertPurchase(PurchaseEntity(
             id = "cash-alias-purchase", supplierId = null, subtotalCents = 3_000L,
             discountCents = 0L, totalCents = 3_000L, paidCents = 0L,
-            balanceCents = 3_000L, status = "open", createdAt = timestamp
+            balanceCents = 3_000L, status = "open", createdAt = timestamp,
+            currencyCode = "DOP"
         ))
         assertTrue(dao.registerPayment(
             "cash-alias-sale", 2_000L, timestamp, "cash-alias-customer-payment",
@@ -5756,7 +5759,7 @@ class GestionProDaoInstrumentedTest {
 
         dao.recordExpense(ExpenseEntity(
             "cash-opening-expense", "Operativo", "Gasto efectivo", 1_000L,
-            now(), "Efectivo", "", now()
+            now(), "Efectivo", "", now(), currencyCode = "DOP"
         ))
 
         var report = dao.periodReport(monthStart(), nextMonthStart())
