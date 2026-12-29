@@ -3832,6 +3832,23 @@ catch (failure: Exception) {
                             !selectedReportEnd.isBefore(selectedReportStart) && !selectedReportEnd.isAfter(LocalDate.now())
                         item { ReportSectionHeader("Resumen financiero del período") }
                         item {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Moneda del informe y del cierre mensual", color = Muted, fontSize = 13.sp)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf("DOP", "USD").forEach { currency ->
+                                        OutlinedButton(
+                                            onClick = { if (reportCurrencyCode != currency) { reportCurrencyCode = currency; refresh++ } },
+                                            modifier = Modifier.weight(1f),
+                                            enabled = reportCurrencyCode != currency,
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, if (reportCurrencyCode == currency) Blue else Muted.copy(alpha = 0.55f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (reportCurrencyCode == currency) Blue else Color.White)
+                                        ) { Text(currency, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                            }
+                        }
+                        item {
                             val wideReportFilters = LocalConfiguration.current.screenWidthDp >= 600
                             if (wideReportFilters) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -4006,16 +4023,16 @@ catch (failure: Exception) {
                                 closingMonth.matches(Regex("\\d{4}-\\d{2}")) &&
                                     LocalDate.parse("$closingMonth-01").isBefore(LocalDate.now().withDayOfMonth(1))
                             }.getOrDefault(false)
-                            val alreadyClosed = closingHistory.any { it.month == closingMonth }
+                            val alreadyClosed = closingHistory.any { it.month == closingMonth && it.currencyCode == reportCurrencyCode }
                             OutlinedButton(
                                 onClick = {
                                     val selectedMonth = closingMonth
                                     transferScope.launch {
                                         try {
                                             val result = withContext(Dispatchers.IO) {
-                                                database.gestionProDao().closePeriod(selectedMonth, LocalDateTime.now().toString())
+                                                database.gestionProDao().closePeriod(selectedMonth, reportCurrencyCode, LocalDateTime.now().toString())
                                             }
-                                            if (result.month == previousMonth) previousClosing = result
+                                            if (result.month == previousMonth && result.currencyCode == reportCurrencyCode) previousClosing = result
                                             message = if (result.profitReliable) "Cierre $selectedMonth registrado con costos verificables."
                                                 else "Cierre $selectedMonth registrado; utilidad bruta marcada como no disponible por costos históricos incompletos."
                                             failure = null
@@ -4034,11 +4051,11 @@ catch (error: Exception) {
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
                             ) {
                                 Text(
-                                    if (alreadyClosed) "Período ya cerrado" else "Cerrar $closingMonth",
+                                    if (alreadyClosed) "Período $reportCurrencyCode ya cerrado" else "Cerrar $closingMonth en $reportCurrencyCode",
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            Text("Puedes cerrar cualquier mes anterior que todavía no tenga un cierre registrado.", color = Muted, fontSize = 12.sp)
+                            Text("Cada moneda conserva su propio cierre mensual. Los históricos sin moneda verificada permanecen separados.", color = Muted, fontSize = 12.sp)
                         }
                         item { PanelCard("Copias de seguridad", "El archivo contiene datos personales y financieros: guárdalo de forma privada. La restauración valida integridad, tablas y versión de esquema; reemplaza los datos actuales.") }
                         item {
