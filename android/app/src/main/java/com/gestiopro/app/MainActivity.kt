@@ -958,7 +958,7 @@ catch (e: Exception) {
                     dao.activeBankAccounts()
                 )
             }
-            cashOpeningHistory = loadedOpeningHistory.first
+            cashOpeningHistory = loadedOpeningHistory.first.filter { it.currencyCode == reportCurrencyCode || it.currencyCode == null }
             bankOpeningHistory = loadedOpeningHistory.second
             bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
@@ -1036,7 +1036,7 @@ catch (error: Exception) {
                 // Keep all cash events in the selected range, independently of opening-balance date.
                 var offset = 0
                 while (true) {
-                    val page = dao.periodTransactionsPage(start, end, 500, offset)
+                    val page = dao.periodTransactionsPage(start, end, 500, offset, reportCurrencyCode)
                     rows.addAll(page.filter { it.cashImpactCents != 0L })
                     offset = Math.addExact(offset, page.size)
                     if (page.size < 500) break
