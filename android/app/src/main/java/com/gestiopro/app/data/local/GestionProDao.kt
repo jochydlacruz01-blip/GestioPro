@@ -2484,7 +2484,7 @@ abstract class GestionProDao {
             SELECT sm.* FROM stock_movements sm
             WHERE sm.sourceId IN (SELECT id FROM sales_currency UNION SELECT id FROM purchases_currency)
           ),
-          cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE 1 = 0),
+          cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode),
           cash_bank_transfers_currency AS (
             SELECT transfer.* FROM cash_bank_transfers transfer
             WHERE COALESCE(
