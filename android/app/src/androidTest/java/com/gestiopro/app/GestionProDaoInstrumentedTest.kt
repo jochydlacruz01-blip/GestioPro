@@ -173,8 +173,8 @@ class GestionProDaoInstrumentedTest {
             createdAt = occurredAt, sourceBankAccountId = dopBankAccountId,
             destinationBankAccountId = usdBankAccountId
         ))
-        val dopOpeningPage = dao.cashOpeningBalancesPage("DOP", 10, 0)
-        val usdOpeningPage = dao.cashOpeningBalancesPage("USD", 10, 0)
+        val dopOpeningPage = dao.cashOpeningBalancesPageForCurrency("DOP", 10, 0)
+        val usdOpeningPage = dao.cashOpeningBalancesPageForCurrency("USD", 10, 0)
         assertEquals(listOf("DOP"), dopOpeningPage.map { it.currencyCode }.distinct())
         assertEquals(10, usdOpeningPage.size)
         assertTrue(usdOpeningPage.all { it.currencyCode == "USD" })
