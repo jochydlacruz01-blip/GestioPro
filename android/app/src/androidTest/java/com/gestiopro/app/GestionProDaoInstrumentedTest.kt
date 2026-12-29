@@ -3160,9 +3160,10 @@ class GestionProDaoInstrumentedTest {
         assertEquals("EUR", payables.single { it.purchaseId == "aging-currency-purchase-eur" }.currencyCode)
         assertEquals(null, payables.single { it.sourceType == "Saldo inicial" }.currencyCode)
 
-        val transactionRows = dao.periodTransactionsPage(today.toString(), today.plusDays(1).toString(), 100, 0)
-        assertEquals("USD", transactionRows.single { it.referenceId == "aging-currency-sale-usd" }.currencyCode)
-        assertEquals("EUR", transactionRows.single { it.referenceId == "aging-currency-purchase-eur" }.currencyCode)
+        val usdTransactionRows = dao.periodTransactionsPage(today.toString(), today.plusDays(1).toString(), 100, 0, "USD")
+        val eurTransactionRows = dao.periodTransactionsPage(today.toString(), today.plusDays(1).toString(), 100, 0, "EUR")
+        assertEquals("USD", usdTransactionRows.single { it.referenceId == "aging-currency-sale-usd" }.currencyCode)
+        assertEquals("EUR", eurTransactionRows.single { it.referenceId == "aging-currency-purchase-eur" }.currencyCode)
 
         val month = today.toString().take(7)
         val monthlySales = dao.monthlySalesTotals().filter { it.month == month }.associate { it.currencyCode to it.totalCents }
@@ -3552,7 +3553,7 @@ class GestionProDaoInstrumentedTest {
         assertTrue(dao.registerPayment("sale-methods", 3_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 1_000L, timestamp, "cash", paymentMethod = "Efectivo") is PaymentValidation.Accepted)
         assertTrue(dao.registerSupplierPayment("purchase-methods", 2_000L, timestamp, "transfer", paymentMethod = "Transferencia", bankAccountId = bankAccountId) is PaymentValidation.Accepted)
-        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp))
+        dao.recordExpense(ExpenseEntity("expense-cash-method", "Operativo", "Taxi", 500L, timestamp, "Efectivo", "", timestamp, currencyCode = "DOP"))
         dao.recordExpense(ExpenseEntity("expense-transfer-method", "Operativo", "Servicio", 700L, timestamp, "Transferencia", "", timestamp, currencyCode = "DOP"), bankAccountId)
 
         val start = timestamp.substring(0, 10)
