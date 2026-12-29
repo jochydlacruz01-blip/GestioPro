@@ -1895,8 +1895,11 @@ abstract class GestionProDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertPeriodClosing(closing: PeriodClosingEntity)
 
-    @Query("SELECT * FROM period_closings WHERE month = :month LIMIT 1")
-    abstract suspend fun periodClosingForMonth(month: String): PeriodClosingEntity?
+    @Query("SELECT * FROM period_closings WHERE month = :month AND currencyCode = :currencyCode LIMIT 1")
+    abstract suspend fun periodClosingForMonth(month: String, currencyCode: String): PeriodClosingEntity?
+
+    open suspend fun periodClosingForMonth(month: String): PeriodClosingEntity? =
+        periodClosingForMonth(month, "DOP")
 
     @Query("SELECT * FROM period_closings ORDER BY month DESC")
     abstract suspend fun allPeriodClosings(): List<PeriodClosingEntity>
@@ -2116,19 +2119,28 @@ abstract class GestionProDao {
                COALESCE(SUM(CASE WHEN currencyCode IS NULL OR TRIM(currencyCode) = '' THEN 1 ELSE 0 END), 0) AS unknownEntries,
                MIN(NULLIF(TRIM(currencyCode), '')) AS currencyCode
         FROM currency_entries
+        WHERE NULLIF(TRIM(currencyCode), '') = :currencyCode
+           OR currencyCode IS NULL OR TRIM(currencyCode) = ''
     """)
     abstract suspend fun periodCurrencyStatus(
         startInclusive: String,
-        endExclusive: String
+        endExclusive: String,
+        currencyCode: String
     ): PeriodCurrencyStatus
 
+    open suspend fun periodCurrencyStatus(startInclusive: String, endExclusive: String): PeriodCurrencyStatus =
+        periodCurrencyStatus(startInclusive, endExclusive, "DOP")
+
     @Transaction
-    open suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity {
+    open suspend fun closePeriod(month: String, currencyCode: String, closedAt: String): PeriodClosingEntity {
         require(month.matches(Regex("\\d{4}-\\d{2}"))) { "El período debe tener formato AAAA-MM." }
         require(month < java.time.LocalDate.now().toString().take(7)) {
             "Solo se puede cerrar un mes que ya haya terminado."
         }
-        require(periodClosingForMonth(month) == null) { "Este período ya fue cerrado." }
+        require(currencyCode.matches(Regex("[A-Z]{3}")) && java.util.Currency.getAvailableCurrencies().any { it.currencyCode == currencyCode }) {
+            "Selecciona un código de moneda ISO 4217 válido."
+        }
+        require(periodClosingForMonth(month, currencyCode) == null) { "Este período ya fue cerrado en $currencyCode." }
         val closingDate = parseBusinessDate(closedAt)
         val firstDayAfterClosingMonth = java.time.LocalDate.parse("$month-01").plusMonths(1)
         require(!closingDate.isBefore(firstDayAfterClosingMonth)) {
@@ -2139,19 +2151,19 @@ abstract class GestionProDao {
         }
         val start = "$month-01"
         val end = java.time.LocalDate.parse(start).plusMonths(1).toString()
-        val currencyStatus = periodCurrencyStatus(start, end)
+        val currencyStatus = periodCurrencyStatus(start, end, currencyCode)
         require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
             "No se puede cerrar $month con un total único: hay monedas diferentes o importes históricos sin moneda verificada. Consulta y regulariza cada moneda antes del cierre; no se convertirán ni asignarán monedas automáticamente."
         }
-        val closingCurrencyCode = currencyStatus.currencyCode
+        val closingCurrencyCode = currencyCode
         require(closingCurrencyCode == null || (
             closingCurrencyCode !in setOf("XXX", "XTS", "ZZZ") &&
                 java.util.Currency.getAvailableCurrencies().any { it.currencyCode == closingCurrencyCode }
         )) {
             "No se puede cerrar $month porque el código de moneda no es ISO 4217 válido."
         }
-        val totals = periodReport(start, end)
-        val profit = periodProfit(start, end)
+        val totals = periodReport(start, end, currencyCode)
+        val profit = periodProfit(start, end, currencyCode)
         val closing = PeriodClosingEntity(
             id = UUID.randomUUID().toString(),
             month = month,
@@ -2179,6 +2191,9 @@ abstract class GestionProDao {
         insertPeriodClosing(closing)
         return closing
     }
+
+    open suspend fun closePeriod(month: String, closedAt: String): PeriodClosingEntity =
+        closePeriod(month, "DOP", closedAt)
 
     @Query("SELECT * FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND voidedAt IS NULL ORDER BY occurredAt DESC")
     abstract suspend fun expensesBetween(startInclusive: String, endExclusive: String): List<ExpenseEntity>
@@ -3209,6 +3224,7 @@ abstract class GestionProDao {
             WHERE transfer.direction IN ('CASH_TO_BANK', 'BANK_TO_CASH')
               AND transfer.occurredAt >= :startInclusive AND transfer.occurredAt < :endExclusive
         )
+        WHERE currencyCode = :currencyCode
         ORDER BY occurredAt, operationType, referenceId
         LIMIT :limit OFFSET :offset
 
@@ -3217,8 +3233,17 @@ abstract class GestionProDao {
         startInclusive: String,
         endExclusive: String,
         limit: Int,
-        offset: Int
+        offset: Int,
+        currencyCode: String
     ): List<ReportTransactionRow>
+
+    open suspend fun periodTransactionsPage(
+        startInclusive: String,
+        endExclusive: String,
+        limit: Int,
+        offset: Int
+    ): List<ReportTransactionRow> =
+        periodTransactionsPage(startInclusive, endExclusive, limit, offset, "DOP")
 
     /** Latest business events across sales, purchases, collections, payments, returns,
      * expenses, cancellations, production and manual inventory adjustments. */
