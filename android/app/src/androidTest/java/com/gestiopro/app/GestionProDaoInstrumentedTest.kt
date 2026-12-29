@@ -81,12 +81,26 @@ class GestionProDaoInstrumentedTest {
         val occurredAt = month + "-15T10:00:00"
         dao.insertSale(sale("currency-period-dop", 12500L).copy(createdAt = occurredAt, currencyCode = "DOP"))
         dao.insertSale(sale("currency-period-usd", 27500L).copy(createdAt = occurredAt, currencyCode = "USD"))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "currency-period-cash-dop", businessDate = start,
+            amountCents = 10_000L, note = "Apertura DOP", createdAt = occurredAt,
+            currencyCode = "DOP"
+        ))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "currency-period-cash-usd", businessDate = start,
+            amountCents = 20_000L, note = "Apertura USD", createdAt = occurredAt,
+            currencyCode = "USD"
+        ))
         val dopReport = dao.periodReport(start, end, "DOP")
         val usdReport = dao.periodReport(start, end, "USD")
         val dopProfit = dao.periodProfit(start, end, "DOP")
         val usdProfit = dao.periodProfit(start, end, "USD")
         assertEquals(12500L, dopReport.salesCents)
         assertEquals(27500L, usdReport.salesCents)
+        assertEquals("La apertura de caja DOP debe aparecer solo en el informe DOP.", 10_000L, dopReport.cashOpeningBalanceCents)
+        assertEquals("La apertura de caja USD debe aparecer solo en el informe USD.", 20_000L, usdReport.cashOpeningBalanceCents)
+        assertEquals(10_000L, dopReport.cashAvailableCents)
+        assertEquals(20_000L, usdReport.cashAvailableCents)
         assertEquals(12500L, dopProfit.grossProfitCents)
         assertEquals(27500L, usdProfit.grossProfitCents)
         val dopStatus = dao.periodCurrencyStatus(start, end, "DOP")
