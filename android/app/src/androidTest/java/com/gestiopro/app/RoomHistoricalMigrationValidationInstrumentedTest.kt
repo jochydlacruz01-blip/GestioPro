@@ -100,6 +100,10 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                 '2026-11-02T09:00:00', 0, 50, NULL
             )
         """.trimIndent())
+        legacy.execSQL("""
+            INSERT INTO cash_opening_balances(id, businessDate, amountCents, note, createdAt)
+            VALUES('legacy-cash-opening-currency', '2026-10-01', 45000, 'Apertura histórica sin moneda', '2026-10-01T08:00:00')
+        """.trimIndent())
         legacy.close()
 
         try {
@@ -139,6 +143,11 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                 migrated.query("SELECT COUNT(*) FROM period_closings WHERE month = '2026-11'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
                     assertEquals(2, cursor.getInt(0))
+                }
+                migrated.query("SELECT amountCents, currencyCode FROM cash_opening_balances WHERE id = 'legacy-cash-opening-currency'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(45000L, cursor.getLong(0))
+                    assertTrue("La moneda de una apertura histórica no debe inferirse.", cursor.isNull(1))
                 }
                 migrated.query("PRAGMA integrity_check").use { cursor ->
                     assertTrue(cursor.moveToFirst())
