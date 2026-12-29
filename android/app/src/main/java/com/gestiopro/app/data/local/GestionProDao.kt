@@ -1904,6 +1904,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM period_closings WHERE month = :month AND currencyCode = :currencyCode LIMIT 1")
     abstract suspend fun periodClosingForMonth(month: String, currencyCode: String): PeriodClosingEntity?
 
+    @Query("SELECT * FROM period_closings WHERE month = :month AND currencyCode IS NULL LIMIT 1")
+    abstract suspend fun unknownCurrencyPeriodClosingForMonth(month: String): PeriodClosingEntity?
+
     open suspend fun periodClosingForMonth(month: String): PeriodClosingEntity? =
         periodClosingForMonth(month, "DOP")
 
@@ -2199,6 +2202,9 @@ abstract class GestionProDao {
             "Selecciona un código de moneda ISO 4217 válido."
         }
         require(periodClosingForMonth(month, currencyCode) == null) { "Este período ya fue cerrado en $currencyCode." }
+        require(unknownCurrencyPeriodClosingForMonth(month) == null) {
+            "Existe un cierre histórico de $month cuya moneda no fue verificada. Se conservará sin asignarle DOP ni USD y no se creará otro cierre para ese mes."
+        }
         val closingDate = parseBusinessDate(closedAt)
         val firstDayAfterClosingMonth = java.time.LocalDate.parse("$month-01").plusMonths(1)
         require(!closingDate.isBefore(firstDayAfterClosingMonth)) {
