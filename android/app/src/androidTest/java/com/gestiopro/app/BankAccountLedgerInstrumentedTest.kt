@@ -1371,14 +1371,14 @@ class BankAccountLedgerInstrumentedTest {
             )
             assertEquals("Un retry idéntico debe devolver la reversión ya confirmada.", depositReversal, retriedDepositReversal)
             assertTrue("Un retry con otro motivo no debe reutilizar la reversión existente.", runCatching {
-                dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Segundo intento")
+                dao.reverseCashBankTransfer(deposit.id, depositReversalId, later, "Segundo intento")
             }.isFailure)
             database.openHelper.writableDatabase.execSQL(
                 "UPDATE cash_bank_transfers SET amountCents = amountCents + 1 WHERE id = ?",
                 arrayOf(depositReversal.id)
             )
             assertTrue("Un retry debe rechazar una reversión existente con importe alterado.", runCatching {
-                dao.reverseCashBankTransfer(deposit.id, UUID.randomUUID().toString(), later, "Depósito duplicado")
+                dao.reverseCashBankTransfer(deposit.id, depositReversalId, later, "Depósito duplicado")
             }.isFailure)
             database.openHelper.writableDatabase.execSQL(
                 "UPDATE cash_bank_transfers SET amountCents = amountCents - 1 WHERE id = ?",
@@ -1392,8 +1392,7 @@ class BankAccountLedgerInstrumentedTest {
                 "Un reintento no debe aceptar una reversión si la cuenta original tiene una moneda inválida.",
                 runCatching {
                     dao.reverseCashBankTransfer(
-                        deposit.id, UUID.randomUUID().toString(),
-                        LocalDateTime.parse(later).plusSeconds(5).toString(), "Depósito duplicado"
+                        deposit.id, depositReversalId, later, "Depósito duplicado"
                     )
                 }.isFailure
             )
