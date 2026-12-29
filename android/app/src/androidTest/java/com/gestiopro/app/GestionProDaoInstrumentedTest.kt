@@ -64,13 +64,41 @@ class GestionProDaoInstrumentedTest {
     fun productionAndBackupImportShareACompleteSequentialRoomMigrationChain() {
         val migrations = GestionProDatabase.registeredMigrations()
             .associateBy { it.startVersion to it.endVersion }
-        assertEquals(44, migrations.size)
-        for (version in 1 until 45) {
+        assertEquals(45, migrations.size)
+        for (version in 1 until 46) {
             assertTrue(
                 "Debe registrarse la migración Room $version → ${version + 1} en el arranque y en la importación de respaldos.",
                 migrations.containsKey(version to (version + 1))
             )
         }
+    }
+
+    @Test
+    fun monthlyClosingsAndAggregatedReportsRemainIndependentForDopAndUsd() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        val start = month + "-01"
+        val end = LocalDate.parse(start).plusMonths(1).toString()
+        val occurredAt = month + "-15T10:00:00"
+        dao.insertSale(sale("currency-period-dop", 12500L).copy(createdAt = occurredAt, currencyCode = "DOP"))
+        dao.insertSale(sale("currency-period-usd", 27500L).copy(createdAt = occurredAt, currencyCode = "USD"))
+        val dopReport = dao.periodReport(start, end, "DOP")
+        val usdReport = dao.periodReport(start, end, "USD")
+        val dopProfit = dao.periodProfit(start, end, "DOP")
+        val usdProfit = dao.periodProfit(start, end, "USD")
+        assertEquals(12500L, dopReport.salesCents)
+        assertEquals(27500L, usdReport.salesCents)
+        assertEquals(12500L, dopProfit.grossProfitCents)
+        assertEquals(27500L, usdProfit.grossProfitCents)
+        val closedAt = LocalDateTime.now().toString()
+        val dopClosing = dao.closePeriod(month, "DOP", closedAt)
+        val usdClosing = dao.closePeriod(month, "USD", closedAt)
+        assertEquals("DOP", dopClosing.currencyCode)
+        assertEquals("USD", usdClosing.currencyCode)
+        assertEquals(12500L, dao.periodClosingForMonth(month, "DOP")?.salesTotalCents)
+        assertEquals(27500L, dao.periodClosingForMonth(month, "USD")?.salesTotalCents)
+        assertTrue("No debe duplicar el cierre DOP del mismo mes.", runCatching {
+            dao.closePeriod(month, "DOP", closedAt)
+        }.isFailure)
     }
 
     @Test
