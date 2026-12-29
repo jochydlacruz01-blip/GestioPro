@@ -186,6 +186,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun historicalUnknownClosingIsPreservedAndCannotBeDuplicatedAsDopOrUsd() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        dao.insertPeriodClosing(PeriodClosingEntity(
+            id = "legacy-unknown-closing",
+            month = month,
+            salesTotalCents = 0L,
+            collectionsCents = 0L,
+            receivablesCents = 0L,
+            purchasesTotalCents = 0L,
+            supplierPaymentsCents = 0L,
+            payablesCents = 0L,
+            grossProfitCents = 0L,
+            closedAt = LocalDateTime.now().toString(),
+            currencyCode = null
+        ))
+
+        assertEquals(null, dao.periodClosingForMonth(month, "DOP"))
+        assertEquals(null, dao.periodClosingForMonth(month, "USD"))
+        assertTrue("Un cierre histórico sin moneda debe impedir crear un cierre DOP duplicado.", runCatching {
+            dao.closePeriod(month, "DOP", LocalDateTime.now().toString())
+        }.isFailure)
+        assertTrue("Un cierre histórico sin moneda debe impedir crear un cierre USD duplicado.", runCatching {
+            dao.closePeriod(month, "USD", LocalDateTime.now().toString())
+        }.isFailure)
+    }
+
+    @Test
     fun migrationThirtySixToThirtySevenCreatesInternalTransferTableAndIndexIdempotently() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS cash_bank_transfers")
