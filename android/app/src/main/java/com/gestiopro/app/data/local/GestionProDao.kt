@@ -787,9 +787,8 @@ abstract class GestionProDao {
             }
             return
         }
-        // New internal movements must respect the accounting period lock. Exact
-        // retries above remain idempotent even after that period is later closed.
-        requireOpenPeriod(transfer.occurredAt)
+        // New internal movements must respect the selected bank/cash currency lock.
+        // Exact retries above remain idempotent even after that period is later closed.
         val sourceId = transfer.sourceBankAccountId
         val destinationId = transfer.destinationBankAccountId
         when (transfer.direction) {
@@ -829,6 +828,7 @@ abstract class GestionProDao {
                 "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
             }
         }
+        requireOpenPeriod(transfer.occurredAt, accountCurrencies.singleOrNull() ?: cashCurrency)
         insertCashBankTransfer(transfer)
     }
 
@@ -996,7 +996,7 @@ abstract class GestionProDao {
         }
         // A correction to a historical transfer is recorded in an open period;
         // never backdate a new reversal into a month that has already been closed.
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, referencedCurrencies.single())
         val reversed = when (original.direction) {
             "CASH_TO_BANK" -> original.copy(
                 id = reversalId, direction = "BANK_TO_CASH",
@@ -1121,7 +1121,7 @@ abstract class GestionProDao {
             require(!parsedDate.isAfter(java.time.LocalDate.now())) {
                 "La fecha del saldo inicial del cliente no puede estar en el futuro."
             }
-            requireOpenPeriod(effectiveDate)
+            requireOpenPeriod(effectiveDate, customer.currencyCode)
         } else {
             require(customer.openingBalanceAt == null) {
                 "Un cliente sin saldo inicial no debe conservar una fecha de deuda."
@@ -1257,7 +1257,7 @@ abstract class GestionProDao {
             require(!parsedDate.isAfter(java.time.LocalDate.now())) {
                 "La fecha del saldo inicial del proveedor no puede estar en el futuro."
             }
-            requireOpenPeriod(effectiveDate)
+            requireOpenPeriod(effectiveDate, supplier.currencyCode)
         } else {
             require(supplier.openingBalanceAt == null) {
                 "Un proveedor sin saldo inicial no debe conservar una fecha de deuda."
@@ -1354,7 +1354,7 @@ abstract class GestionProDao {
             )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, customer.currencyCode)
         require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
             "Solo se puede revertir un abono original, no una reversión."
         }
@@ -1420,7 +1420,7 @@ abstract class GestionProDao {
             )
             return true
         }
-        requireOpenPeriod(reversedAt)
+        requireOpenPeriod(reversedAt, supplier.currencyCode)
         require(original.amountCents > 0L && original.reversalOfPaymentId == null) {
             "Solo se puede revertir un pago original, no una reversión."
         }
@@ -1513,7 +1513,7 @@ abstract class GestionProDao {
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, customer.currencyCode)
         val debtDate = (customer.openingBalanceAt ?: customer.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del cliente." }
         val alreadyPaid = customerOpeningBalancePaymentsTotal(customerId)
@@ -1598,7 +1598,7 @@ abstract class GestionProDao {
                 )
             }
         }
-        requireOpenPeriod(paidAt)
+        requireOpenPeriod(paidAt, supplier.currencyCode)
         val debtDate = (supplier.openingBalanceAt ?: supplier.createdAt).take(10)
         require(paidAt.take(10) >= debtDate) { "La fecha del abono no puede ser anterior al saldo inicial del proveedor." }
         val alreadyPaid = supplierOpeningBalancePaymentsTotal(supplierId)
@@ -1668,7 +1668,7 @@ abstract class GestionProDao {
             }
             return
         }
-        requireOpenPeriod(balance.businessDate + "T00:00:00")
+        requireOpenPeriod(balance.businessDate + "T00:00:00", balance.currencyCode)
         insertCashOpeningBalance(normalized)
     }
 
@@ -1910,6 +1910,13 @@ abstract class GestionProDao {
     @Query("SELECT COUNT(*) FROM period_closings WHERE month = substr(:date, 1, 7)")
     abstract suspend fun closedPeriodCountForDate(date: String): Int
 
+    @Query("""
+        SELECT COUNT(*) FROM period_closings
+        WHERE month = substr(:date, 1, 7)
+          AND (currencyCode = :currencyCode OR currencyCode IS NULL)
+    """)
+    abstract suspend fun closedPeriodCountForDateAndCurrency(date: String, currencyCode: String): Int
+
     private fun parseBusinessDate(date: String): java.time.LocalDate =
         runCatching { java.time.LocalDateTime.parse(date).toLocalDate() }
             .recoverCatching { java.time.LocalDate.parse(date) }
@@ -1931,6 +1938,23 @@ abstract class GestionProDao {
         val localDate = parseBusinessDate(date)
         require(closedPeriodCountForDate(localDate.toString()) == 0) {
             "Este período ya fue cerrado. No se permiten movimientos retroactivos."
+        }
+    }
+
+    /**
+     * A verified currency is blocked only by its own closing or by a historical
+     * closing whose currency is still unknown. A NULL currency is never assigned
+     * to DOP/USD by inference; unknown-currency operations retain the global lock.
+     */
+    private suspend fun requireOpenPeriod(date: String, currencyCode: String?) {
+        val normalizedCurrency = currencyCode?.trim()?.uppercase(java.util.Locale.ROOT)
+        if (normalizedCurrency.isNullOrBlank()) {
+            requireOpenPeriod(date)
+            return
+        }
+        val localDate = parseBusinessDate(date)
+        require(closedPeriodCountForDateAndCurrency(localDate.toString(), normalizedCurrency) == 0) {
+            "El período ya fue cerrado en $normalizedCurrency o conserva un cierre histórico sin moneda verificada."
         }
     }
 
@@ -2281,8 +2305,8 @@ abstract class GestionProDao {
     @Transaction
     open suspend fun voidExpense(expenseId: String, reason: String, voidedAt: String) {
         require(reason.trim().length >= 3) { "Explica el motivo de la anulación." }
-        requireOpenPeriod(voidedAt)
         val expense = expenseById(expenseId) ?: throw IllegalArgumentException("El gasto no existe.")
+        requireOpenPeriod(voidedAt, expense.currencyCode)
         require(expense.voidedAt == null) { "El gasto ya fue anulado." }
         val originalDate = parseBusinessDate(expense.occurredAt)
         val reversalDate = parseBusinessDate(voidedAt)
@@ -2370,7 +2394,7 @@ abstract class GestionProDao {
             }
             return
         }
-        requireOpenPeriod(expense.occurredAt)
+        requireOpenPeriod(expense.occurredAt, normalized.currencyCode)
         if (normalized.paymentMethod == "Transferencia") {
             require(!bankAccountId.isNullOrBlank()) {
                 "Selecciona la cuenta bancaria desde la que se pagó el gasto."
