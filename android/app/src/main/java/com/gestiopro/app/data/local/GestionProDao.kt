@@ -1929,76 +1929,113 @@ abstract class GestionProDao {
     }
 
     @Query("""
+        WITH
+          sales_currency AS (SELECT * FROM sales WHERE currencyCode = :currencyCode),
+          purchases_currency AS (SELECT * FROM purchases WHERE currencyCode = :currencyCode),
+          expenses_currency AS (SELECT * FROM expenses WHERE currencyCode = :currencyCode),
+          service_charges_currency AS (SELECT * FROM service_charges WHERE currencyCode = :currencyCode),
+          customers_currency AS (SELECT * FROM customers WHERE currencyCode = :currencyCode),
+          suppliers_currency AS (SELECT * FROM suppliers WHERE currencyCode = :currencyCode),
+          sales_returns_currency AS (SELECT sr.* FROM sales_returns sr INNER JOIN sales_currency s ON s.id = sr.saleId),
+          purchase_returns_currency AS (SELECT pr.* FROM purchase_returns pr INNER JOIN purchases_currency p ON p.id = pr.purchaseId),
+          payments_currency AS (SELECT pay.* FROM payments pay INNER JOIN sales_currency s ON s.id = pay.saleId),
+          supplier_payments_currency AS (SELECT pay.* FROM supplier_payments pay INNER JOIN purchases_currency p ON p.id = pay.purchaseId),
+          customer_opening_balance_payments_currency AS (
+            SELECT pay.* FROM customer_opening_balance_payments pay
+            INNER JOIN customers_currency c ON c.id = pay.customerId
+          ),
+          supplier_opening_balance_payments_currency AS (
+            SELECT pay.* FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers_currency s ON s.id = pay.supplierId
+          ),
+          service_payments_currency AS (
+            SELECT pay.* FROM service_payments pay
+            INNER JOIN service_charges_currency sc ON sc.id = pay.chargeId
+          ),
+          stock_movements_currency AS (
+            SELECT sm.* FROM stock_movements sm
+            WHERE sm.sourceId IN (SELECT id FROM sales_currency UNION SELECT id FROM purchases_currency)
+          ),
+          cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE 1 = 0),
+          cash_bank_transfers_currency AS (
+            SELECT transfer.* FROM cash_bank_transfers transfer
+            WHERE COALESCE(
+              (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId),
+              (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+            ) = :currencyCode
+          )
         SELECT
-          COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales s
+          COALESCE((SELECT SUM(s.subtotalCents - s.discountCents) FROM sales_currency s
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
 ), 0)
           - COALESCE((SELECT SUM((sl.quantityMilliUnits / 1000) * sl.unitCostCents + (sl.quantityMilliUnits % 1000) * (sl.unitCostCents / 1000) + ((sl.quantityMilliUnits % 1000) * (sl.unitCostCents % 1000) + 500) / 1000) FROM sale_lines sl
-            INNER JOIN sales s ON s.id = sl.saleId
+            INNER JOIN sales_currency s ON s.id = sl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
           - COALESCE((SELECT SUM((ssl.quantityMilliUnits / 1000) * ssl.unitCostCents + (ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents / 1000) + ((ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents % 1000) + 500) / 1000)
-            FROM sale_service_lines ssl INNER JOIN sales s ON s.id = ssl.saleId
+            FROM sale_service_lines ssl INNER JOIN sales_currency s ON s.id = ssl.saleId
             WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
               AND ssl.unitCostCents IS NOT NULL
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))), 0)
           + COALESCE((SELECT SUM(sc.amountCents - COALESCE(sc.costCents, 0))
-            FROM service_charges sc
+            FROM service_charges_currency sc
             WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
               AND sc.status != 'voided'
               AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)), 0)
-          - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+          - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns_currency sr
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM(CASE WHEN srl.condition = 'restock' THEN srl.costCents ELSE 0 END) FROM sale_return_lines srl
-            INNER JOIN sales_returns sr ON sr.id = srl.returnId
+            INNER JOIN sales_returns_currency sr ON sr.id = srl.returnId
             WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive), 0)
           - COALESCE((SELECT SUM(s.subtotalCents - s.discountCents)
-              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
-              INNER JOIN sales s ON s.id = sm.sourceId
+              INNER JOIN sales_currency s ON s.id = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM((sl.quantityMilliUnits / 1000) * sl.unitCostCents + (sl.quantityMilliUnits % 1000) * (sl.unitCostCents / 1000) + ((sl.quantityMilliUnits % 1000) * (sl.unitCostCents % 1000) + 500) / 1000)
-              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive), 0)
           + COALESCE((SELECT SUM((ssl.quantityMilliUnits / 1000) * ssl.unitCostCents + (ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents / 1000) + ((ssl.quantityMilliUnits % 1000) * (ssl.unitCostCents % 1000) + 500) / 1000)
-              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+              FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                 WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
               INNER JOIN sale_service_lines ssl ON ssl.saleId = sm.sourceId
               WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
                 AND ssl.unitCostCents IS NOT NULL), 0)
           AS grossProfitCents,
           CASE WHEN
-            EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales s ON s.id = sl.saleId
+            EXISTS(SELECT 1 FROM sale_lines sl INNER JOIN sales_currency s ON s.id = sl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
   
                 AND sl.costSnapshotKnown = 0)
             OR EXISTS(SELECT 1 FROM sale_return_lines srl
-              INNER JOIN sales_returns sr ON sr.id = srl.returnId
+              INNER JOIN sales_returns_currency sr ON sr.id = srl.returnId
               INNER JOIN sale_lines sl ON sl.id = srl.saleLineId
               WHERE sr.createdAt >= :startInclusive AND sr.createdAt < :endExclusive
                 AND srl.condition = 'restock' AND sl.costSnapshotKnown = 0)
             OR EXISTS(SELECT 1 FROM sale_service_lines ssl
-              INNER JOIN sales s ON s.id = ssl.saleId
+              INNER JOIN sales_currency s ON s.id = ssl.saleId
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
                 AND ssl.unitCostCents IS NULL)
-            OR EXISTS(SELECT 1 FROM service_charges sc
+            OR EXISTS(SELECT 1 FROM service_charges_currency sc
               WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
                 AND sc.status != 'voided' AND sc.costCents IS NULL
                 AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id))
-            OR EXISTS(SELECT 1 FROM stock_movements sm
+            OR EXISTS(SELECT 1 FROM stock_movements_currency sm
               INNER JOIN sale_lines sl ON sl.saleId = sm.sourceId
               WHERE sm.movementType = 'SALE_CANCEL'
                 AND sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive
                 AND sl.costSnapshotKnown = 0)
           THEN 0 ELSE 1 END AS profitReliable
     """)
-    abstract suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit
+    abstract suspend fun periodProfit(startInclusive: String, endExclusive: String, currencyCode: String): PeriodProfit
+
+    open suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit = periodProfit(startInclusive, endExclusive, "DOP")
 
     /**
      * Detects whether a legacy scalar closing would combine different or
@@ -2405,215 +2442,252 @@ abstract class GestionProDao {
     abstract suspend fun productDemandBetween(startInclusive: String, endExclusive: String): List<ProductDemand>
 
     @Query("""
+        WITH
+          sales_currency AS (SELECT * FROM sales WHERE currencyCode = :currencyCode),
+          purchases_currency AS (SELECT * FROM purchases WHERE currencyCode = :currencyCode),
+          expenses_currency AS (SELECT * FROM expenses WHERE currencyCode = :currencyCode),
+          service_charges_currency AS (SELECT * FROM service_charges WHERE currencyCode = :currencyCode),
+          customers_currency AS (SELECT * FROM customers WHERE currencyCode = :currencyCode),
+          suppliers_currency AS (SELECT * FROM suppliers WHERE currencyCode = :currencyCode),
+          sales_returns_currency AS (SELECT sr.* FROM sales_returns sr INNER JOIN sales_currency s ON s.id = sr.saleId),
+          purchase_returns_currency AS (SELECT pr.* FROM purchase_returns pr INNER JOIN purchases_currency p ON p.id = pr.purchaseId),
+          payments_currency AS (SELECT pay.* FROM payments pay INNER JOIN sales_currency s ON s.id = pay.saleId),
+          supplier_payments_currency AS (SELECT pay.* FROM supplier_payments pay INNER JOIN purchases_currency p ON p.id = pay.purchaseId),
+          customer_opening_balance_payments_currency AS (
+            SELECT pay.* FROM customer_opening_balance_payments pay
+            INNER JOIN customers_currency c ON c.id = pay.customerId
+          ),
+          supplier_opening_balance_payments_currency AS (
+            SELECT pay.* FROM supplier_opening_balance_payments pay
+            INNER JOIN suppliers_currency s ON s.id = pay.supplierId
+          ),
+          service_payments_currency AS (
+            SELECT pay.* FROM service_payments pay
+            INNER JOIN service_charges_currency sc ON sc.id = pay.chargeId
+          ),
+          stock_movements_currency AS (
+            SELECT sm.* FROM stock_movements sm
+            WHERE sm.sourceId IN (SELECT id FROM sales_currency UNION SELECT id FROM purchases_currency)
+          ),
+          cash_opening_balances_currency AS (SELECT * FROM cash_opening_balances WHERE 1 = 0),
+          cash_bank_transfers_currency AS (
+            SELECT transfer.* FROM cash_bank_transfers transfer
+            WHERE COALESCE(
+              (SELECT currency FROM bank_accounts WHERE id = transfer.destinationBankAccountId),
+              (SELECT currency FROM bank_accounts WHERE id = transfer.sourceBankAccountId)
+            ) = :currencyCode
+          )
         SELECT
-          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0) FROM sales s
+          ((SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0) FROM sales_currency s
               WHERE s.createdAt >= :startInclusive AND s.createdAt < :endExclusive
-                AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                   WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
 )
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE createdAt >= :startInclusive AND createdAt < :endExclusive)
             - (SELECT COALESCE(SUM(s.subtotalCents - s.discountCents + s.deliveryCents), 0)
-                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                   WHERE movementType = 'SALE_CANCEL' GROUP BY sourceId) sm
-                INNER JOIN sales s ON s.id = sm.sourceId
+                INNER JOIN sales_currency s ON s.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)
             + (SELECT COALESCE(SUM(sc.amountCents), 0)
-                FROM service_charges sc
+                FROM service_charges_currency sc
                 WHERE sc.performedAt >= :startInclusive AND sc.performedAt < :endExclusive
                   AND sc.status != 'voided'
                   AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id))) AS salesCents,
-          ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))
-           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+           - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))) AS collectionsCents,
-          ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases p
+          ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases_currency p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
-                AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+                AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                   WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
 )
-            - (SELECT COALESCE(SUM(pr.amountCents), 0) FROM purchase_returns pr
+            - (SELECT COALESCE(SUM(pr.amountCents), 0) FROM purchase_returns_currency pr
               WHERE pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive
                 AND EXISTS (SELECT 1 FROM purchase_return_lines prl WHERE prl.returnId = pr.id))
             - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
-                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
+                FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                   WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
-                INNER JOIN purchases p ON p.id = sm.sourceId
+                INNER JOIN purchases_currency p ON p.id = sm.sourceId
                 WHERE sm.createdAt >= :startInclusive AND sm.createdAt < :endExclusive)) AS purchasesCents,
-          ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
-           + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS supplierPaymentsCents,
-          ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
+           + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)) AS supplierPaymentsCents,
+          ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
               WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive)
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
               WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive)) AS expensesCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
+          (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS refundsCents,
           (SELECT COALESCE(SUM(
               (s.subtotalCents - s.discountCents + s.deliveryCents)
-              - COALESCE((SELECT SUM(p.amountCents) FROM payments p
+              - COALESCE((SELECT SUM(p.amountCents) FROM payments_currency p
                   WHERE p.saleId = s.id AND p.paidAt < :endExclusive), 0)
-              - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns sr
+              - COALESCE((SELECT SUM(sr.amountCents) FROM sales_returns_currency sr
                   WHERE sr.saleId = s.id AND sr.settlement = 'credit'
                     AND sr.createdAt < :endExclusive), 0)
             ), 0)
-            FROM sales s
+            FROM sales_currency s
             WHERE s.createdAt < :endExclusive
-              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (s.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = s.id AND sm2.movementType = 'SALE_CANCEL'))
               AND NOT EXISTS (
-                SELECT 1 FROM stock_movements sm
+                SELECT 1 FROM stock_movements_currency sm
                 WHERE sm.sourceId = s.id AND sm.movementType = 'SALE_CANCEL'
                   AND sm.createdAt < :endExclusive
               ))
-              + COALESCE((SELECT SUM(c.openingBalanceCents) FROM customers c
+              + COALESCE((SELECT SUM(c.openingBalanceCents) FROM customers_currency c
                   WHERE c.openingBalanceCents > 0
                     AND COALESCE(c.openingBalanceAt || 'T00:00:00', c.createdAt) < :endExclusive), 0)
-              - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments pay
+              - COALESCE((SELECT SUM(pay.amountCents) FROM customer_opening_balance_payments_currency pay
                   WHERE pay.paidAt < :endExclusive), 0)
               + COALESCE((SELECT SUM(
                   sc.amountCents
-                  - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                  - COALESCE((SELECT SUM(pay.amountCents) FROM service_payments_currency pay
                       WHERE pay.chargeId = sc.id AND pay.paidAt < :endExclusive
                         AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
-                  + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments pay
+                  + COALESCE((SELECT SUM(pay.amountCents) FROM service_payments_currency pay
                       WHERE pay.chargeId = sc.id AND pay.reversedAt < :endExclusive
                         AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = pay.chargeId)), 0)
                 )
-                FROM service_charges sc
+                FROM service_charges_currency sc
                 WHERE sc.performedAt < :endExclusive AND sc.status != 'voided'
                   AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = sc.id)), 0)
               AS receivablesCents,
           (SELECT COALESCE(SUM(
               (p.subtotalCents - p.discountCents)
-              - COALESCE((SELECT SUM(sp.amountCents) FROM supplier_payments sp
+              - COALESCE((SELECT SUM(sp.amountCents) FROM supplier_payments_currency sp
                   WHERE sp.purchaseId = p.id AND sp.paidAt < :endExclusive), 0)
-              - COALESCE((SELECT SUM(pr.amountCents) FROM purchase_returns pr
+              - COALESCE((SELECT SUM(pr.amountCents) FROM purchase_returns_currency pr
                   WHERE pr.purchaseId = p.id AND pr.settlement = 'credit'
                     AND pr.createdAt < :endExclusive), 0)
             ), 0)
-            FROM purchases p
+            FROM purchases_currency p
             WHERE p.createdAt < :endExclusive
-              AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements sm2
+              AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
                 WHERE sm2.sourceId = p.id AND sm2.movementType = 'PURCHASE_CANCEL'))
               AND NOT EXISTS (
-                SELECT 1 FROM stock_movements sm
+                SELECT 1 FROM stock_movements_currency sm
                 WHERE sm.sourceId = p.id AND sm.movementType = 'PURCHASE_CANCEL'
                   AND sm.createdAt < :endExclusive
               ))
-              + COALESCE((SELECT SUM(s.openingBalanceCents) FROM suppliers s
+              + COALESCE((SELECT SUM(s.openingBalanceCents) FROM suppliers_currency s
                   WHERE s.openingBalanceCents > 0
                     AND COALESCE(s.openingBalanceAt || 'T00:00:00', s.createdAt) < :endExclusive), 0)
-              - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments pay
+              - COALESCE((SELECT SUM(pay.amountCents) FROM supplier_opening_balance_payments_currency pay
                   WHERE pay.paidAt < :endExclusive), 0)
               AS payablesCents,
-          (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
+          (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency
               WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
              AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedSupplierPaymentsCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashExpensesCents,
-           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedExpensesCents
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedSupplierPaymentsCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashExpensesCents,
+           ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE occurredAt >= :startInclusive AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency WHERE voidedAt >= :startInclusive AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedExpensesCents
 ,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
-           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')) AS cashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer')) AS nonCashSupplierRefundsCents,
+           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency WHERE refundStatus = 'completed' AND refundCompletedAt >= :startInclusive AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer')) AS unclassifiedSupplierRefundsCents
 ,
-          COALESCE((SELECT amountCents FROM cash_opening_balances
+          COALESCE((SELECT amountCents FROM cash_opening_balances_currency
              WHERE businessDate < :endExclusive
              ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0) AS cashOpeningBalanceCents,
-          (SELECT businessDate FROM cash_opening_balances
+          (SELECT businessDate FROM cash_opening_balances_currency
              WHERE businessDate < :endExclusive
              ORDER BY businessDate DESC, createdAt DESC LIMIT 1) AS cashOpeningBusinessDate,
-          CASE WHEN EXISTS (SELECT 1 FROM cash_opening_balances WHERE businessDate < :endExclusive)
+          CASE WHEN EXISTS (SELECT 1 FROM cash_opening_balances_currency WHERE businessDate < :endExclusive)
                THEN 1 ELSE 0 END AS cashOpeningConfigured,
           (
-            COALESCE((SELECT amountCents FROM cash_opening_balances
+            COALESCE((SELECT amountCents FROM cash_opening_balances_currency
               WHERE businessDate < :endExclusive
               ORDER BY businessDate DESC, createdAt DESC LIMIT 1), 0)
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency
               WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-                AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency
               WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
-                AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns
-              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM sales_returns_currency
+              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments
-              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency
+              WHERE paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
-            - ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses
-                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            - ((SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
+                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                   '0001-01-01T00:00:00')
                   AND occurredAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')
                  )
-              - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses
-                WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+              - (SELECT COALESCE(SUM(amountCents), 0) FROM expenses_currency
+                WHERE voidedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                   WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                   '0001-01-01T00:00:00')
                   AND voidedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash')))
-            + (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns
-              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+            + (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency
+              WHERE refundStatus = 'completed' AND refundCompletedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1),
                 '0001-01-01T00:00:00')
                 AND refundCompletedAt < :endExclusive AND settlement = 'refund' AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + COALESCE((SELECT SUM(CASE WHEN direction = 'CASH_TO_BANK' THEN -amountCents WHEN direction = 'BANK_TO_CASH' THEN amountCents ELSE 0 END)
-                FROM cash_bank_transfers
-                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances
+                FROM cash_bank_transfers_currency
+                WHERE occurredAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                     WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                   AND occurredAt < :endExclusive), 0)
           ) AS cashAvailableCents
     """)
-    abstract suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport
+    abstract suspend fun periodReport(startInclusive: String, endExclusive: String, currencyCode: String): PeriodReport
+
+    open suspend fun periodReport(startInclusive: String, endExclusive: String): PeriodReport = periodReport(startInclusive, endExclusive, "DOP")
 
     /**
      * Compatibility snapshot derived exclusively from the per-account ledger.
