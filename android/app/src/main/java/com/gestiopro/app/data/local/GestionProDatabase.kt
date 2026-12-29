@@ -1060,12 +1060,31 @@ abstract class GestionProDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_period_closings_month_currencyCode " +
                         "ON period_closings(month, currencyCode)"
                 )
-                // SQLite treats NULL values as distinct in composite UNIQUE indexes.
-                // Keep unresolved historical closings unique per month without assigning a currency.
-                db.execSQL(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS index_period_closings_month_unknown_currency " +
-                        "ON period_closings(month) WHERE currencyCode IS NULL"
-                )
+                // The composite index is the Room-managed index. SQLite treats NULLs as
+                // distinct, so triggers retain the old one-unknown-closing-per-month invariant
+                // without introducing an unmanaged index that would break Room schema validation.
+                db.execSQL("""
+                    CREATE TRIGGER IF NOT EXISTS trg_period_closings_unknown_currency_unique_insert
+                    BEFORE INSERT ON period_closings
+                    WHEN NEW.currencyCode IS NULL
+                    BEGIN
+                        SELECT CASE WHEN EXISTS (
+                            SELECT 1 FROM period_closings
+                            WHERE month = NEW.month AND currencyCode IS NULL
+                        ) THEN RAISE(ABORT, 'duplicate unresolved monthly closing') END;
+                    END
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TRIGGER IF NOT EXISTS trg_period_closings_unknown_currency_unique_update
+                    BEFORE UPDATE OF month, currencyCode ON period_closings
+                    WHEN NEW.currencyCode IS NULL
+                    BEGIN
+                        SELECT CASE WHEN EXISTS (
+                            SELECT 1 FROM period_closings
+                            WHERE month = NEW.month AND currencyCode IS NULL AND id != OLD.id
+                        ) THEN RAISE(ABORT, 'duplicate unresolved monthly closing') END;
+                    END
+                """.trimIndent())
             }
         }
 
