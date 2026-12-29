@@ -80,7 +80,13 @@ jobs:
           grep -q '"currencyCode"' "$schema"
           grep -q '"costCurrencyCode"' "$schema"
           grep -q '"priceCurrencyCode"' "$schema"
-          grep -A120 '"tableName": "period_closings"' "$schema" | grep -q '"currencyCode"'
+          awk '
+            /"tableName": "period_closings"/ { in_table = 1; remaining = 120 }
+            in_table && /"currencyCode"/ { found = 1 }
+            in_table { remaining-- }
+            in_table && remaining <= 0 { in_table = 0 }
+            END { exit !found }
+          ' "$schema"
           echo "Room schema v46 exported with currency-specific period closings and cash openings: $schema"
       - name: Upload Room schema snapshots
         if: always()
