@@ -1176,7 +1176,7 @@ abstract class GestionProDao {
     /** Creates a product and records its opening stock as an auditable inventory movement. */
     @Transaction
     open suspend fun createProductWithOpeningStock(product: ProductEntity, additionalBarcodes: List<String> = emptyList()) {
-        requireOpenPeriod(product.updatedAt)
+        requireOpenPeriod(product.updatedAt, product.costCurrencyCode)
         require(product.sku.isNotBlank()) { "El código SKU es obligatorio." }
         require(product.name.isNotBlank()) { "El nombre del producto es obligatorio." }
         require(product.costCents >= 0L && product.priceCents >= 0L) { "El costo y el precio no pueden ser negativos." }
@@ -1858,7 +1858,10 @@ abstract class GestionProDao {
         require(!hasFinancialHistory || previous.priceCurrencyCode == null || previous.priceCurrencyCode == priceCurrencyCode) {
             "No se puede cambiar la moneda de precio de un producto con historial financiero o de producción."
         }
-        if (previous.costCents != costCents || previous.costCurrencyCode != costCurrencyCode) requireOpenPeriod(updatedAt)
+        if (previous.costCents != costCents || previous.costCurrencyCode != costCurrencyCode) {
+            requireOpenPeriod(updatedAt, previous.costCurrencyCode)
+            if (costCurrencyCode != previous.costCurrencyCode) requireOpenPeriod(updatedAt, costCurrencyCode)
+        }
         val normalizedSku = sku.trim()
         val barcodeOwner = productIdForBarcode(normalizedSku)
         require(barcodeOwner == null || barcodeOwner == productId) {
@@ -5036,7 +5039,9 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(purchaseReturn.createdAt)
+        val purchaseForPeriod = findPurchase(purchaseReturn.purchaseId)
+            ?: throw IllegalArgumentException("La compra no existe.")
+        requireOpenPeriod(purchaseReturn.createdAt, purchaseForPeriod.currencyCode)
         require(purchaseReturn.amountCents > 0L && lines.isNotEmpty())
         require(purchaseReturn.settlement == "credit" || purchaseReturn.settlement == "refund")
         require(purchaseReturn.paymentMethod in setOf("Efectivo", "Transferencia", "Sin clasificar"))
@@ -5926,9 +5931,9 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(occurredAt)
         val product = findProduct(productId)
             ?: throw IllegalArgumentException("El producto no existe.")
+        requireOpenPeriod(occurredAt, product.costCurrencyCode)
         require(product.active) { "No se puede ajustar un producto inactivo." }
         val next = Math.addExact(product.stockMilliUnits, deltaMilliUnits)
         require(next >= 0L) { "El ajuste no puede dejar existencias negativas." }
@@ -6062,7 +6067,7 @@ LIMIT :limit OFFSET :offset
             }
             return
         }
-        requireOpenPeriod(batch.createdAt)
+        requireOpenPeriod(batch.createdAt, batch.costCurrencyCode)
         require(batch.quantityMilliUnits > 0L) { "La cantidad producida debe ser mayor que cero." }
         require(batch.createdAt.isNotBlank()) { "La fecha de producción es obligatoria." }
         require(batch.mode == "quick" || batch.mode == "recipe") { "El tipo de producción no es válido." }
