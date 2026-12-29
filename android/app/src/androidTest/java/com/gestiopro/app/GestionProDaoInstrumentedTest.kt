@@ -159,7 +159,7 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun unknownCashOpeningStaysUnassignedAndPreventsCurrencyClosing() = runBlocking {
+    fun unknownCashOpeningStaysUnassignedAndDoesNotMixWithVerifiedCurrency() = runBlocking {
         val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
         val start = "$month-01"
         val end = LocalDate.parse(start).plusMonths(1).toString()
@@ -180,9 +180,12 @@ class GestionProDaoInstrumentedTest {
         val status = dao.periodCurrencyStatus(start, end, "DOP")
         assertTrue("La apertura histórica sin moneda debe seguir identificada como desconocida.", status.unknownEntries > 0)
         assertEquals(null, dao.cashOpeningBalanceById("unknown-cash-opening")?.currencyCode)
-        assertTrue("No debe cerrarse una moneda mientras el período contenga una apertura de caja sin moneda verificada.", runCatching {
-            dao.closePeriod(month, "DOP", LocalDateTime.now().toString())
-        }.isFailure)
+        val report = dao.periodReport(start, end, "DOP")
+        assertEquals("La apertura desconocida no debe sumarse al saldo inicial DOP.", 0L, report.cashOpeningBalanceCents)
+        assertFalse("La apertura desconocida no debe configurar el saldo inicial DOP.", report.cashOpeningConfigured)
+        val closing = dao.closePeriod(month, "DOP", LocalDateTime.now().toString())
+        assertEquals("DOP", closing.currencyCode)
+        assertEquals(null, dao.cashOpeningBalanceById("unknown-cash-opening")?.currencyCode)
     }
 
     @Test
