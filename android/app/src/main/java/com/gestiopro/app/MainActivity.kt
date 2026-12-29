@@ -3584,16 +3584,16 @@ catch (failure: Exception) {
                         }
                         item {
                             PanelCard("Entradas de efectivo",
-                                "Cobros de clientes: ${money(r?.cashCollectionsCents ?: 0L)}\nReembolsos de proveedores: ${money(r?.cashSupplierRefundsCents ?: 0L)}")
+                                "Cobros de clientes: ${money(r?.cashCollectionsCents ?: 0L, reportCurrencyCode)}\nReembolsos de proveedores: ${money(r?.cashSupplierRefundsCents ?: 0L, reportCurrencyCode)}")
                         }
                         item {
                             PanelCard("Salidas de efectivo",
-                                "Reembolsos a clientes: ${money(r?.cashRefundsCents ?: 0L)}\nPagos a proveedores: ${money(r?.cashSupplierPaymentsCents ?: 0L)}\nGastos pagados en efectivo: ${money(r?.cashExpensesCents ?: 0L)}")
+                                "Reembolsos a clientes: ${money(r?.cashRefundsCents ?: 0L, reportCurrencyCode)}\nPagos a proveedores: ${money(r?.cashSupplierPaymentsCents ?: 0L, reportCurrencyCode)}\nGastos pagados en efectivo: ${money(r?.cashExpensesCents ?: 0L, reportCurrencyCode)}")
                         }
                         item {
                             PanelCard("Efectivo disponible al ${reportEndDate}",
                                 if (r?.cashOpeningConfigured == true)
-                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nSaldo calculado: ${money(r.cashAvailableCents)}"
+                                    "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents, reportCurrencyCode)}\nSaldo calculado: ${money(r.cashAvailableCents, reportCurrencyCode)}"
                                 else "No hay saldo inicial registrado antes de la fecha final. Registra una apertura para calcular el efectivo disponible.")
                         }
                         item { ReportSectionHeader("Control de caja y cierres") }
@@ -3902,19 +3902,19 @@ catch (failure: Exception) {
                             if (wideFinancialCards) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Ventas netas", r?.let { money(it.salesCents) } ?: "—", Modifier.weight(1f), Blue, compact = true)
-                                        Metric("Cobros recibidos", r?.let { money(it.collectionsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                        Metric("Ventas netas", r?.let { money(it.salesCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Blue, compact = true)
+                                        Metric("Cobros recibidos", r?.let { money(it.collectionsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Green, compact = true)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Compras netas", r?.let { money(it.purchasesCents) } ?: "—", Modifier.weight(1f), Gold, compact = true)
-                                        Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                        Metric("Compras netas", r?.let { money(it.purchasesCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Gold, compact = true)
+                                        Metric("Pagos a proveedores", r?.let { money(it.supplierPaymentsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Red, compact = true)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents) } ?: "—", Modifier.weight(1f), Green, compact = true)
-                                        Metric("Gastos operativos", r?.let { money(it.expensesCents) } ?: "—", Modifier.weight(1f), Color(0xFF9C83FF), compact = true)
+                                        Metric("Reembolsos de proveedores", r?.let { money(it.supplierRefundsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Green, compact = true)
+                                        Metric("Gastos operativos", r?.let { money(it.expensesCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Color(0xFF9C83FF), compact = true)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Metric("Reembolsos a clientes", r?.let { money(it.refundsCents) } ?: "—", Modifier.weight(1f), Red, compact = true)
+                                        Metric("Reembolsos a clientes", r?.let { money(it.refundsCents, reportCurrencyCode) } ?: "—", Modifier.weight(1f), Red, compact = true)
                                         Spacer(Modifier.weight(1f))
                                     }
                                 }
@@ -3942,25 +3942,25 @@ catch (failure: Exception) {
                                 }
                             }
                         }
-                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de cobros", "Efectivo: " + money(r?.cashCollectionsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashCollectionsCents ?: 0L, reportCurrencyCode) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedCollectionsCents ?: 0L, reportCurrencyCode)) }
 
 
-                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L)) }
-                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de pagos a proveedores", "Efectivo: " + money(r?.cashSupplierPaymentsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierPaymentsCents ?: 0L, reportCurrencyCode) + "\nHistóricos sin clasificar: " + money(r?.unclassifiedSupplierPaymentsCents ?: 0L, reportCurrencyCode)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Desglose de gastos", "Efectivo: " + money(r?.cashExpensesCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashExpensesCents ?: 0L, reportCurrencyCode) + "\nSin clasificar: " + money(r?.unclassifiedExpensesCents ?: 0L, reportCurrencyCode)) }
 
-                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso de proveedores", "Efectivo: " + money(r?.cashSupplierRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashSupplierRefundsCents ?: 0L, reportCurrencyCode) + "\nSin clasificar: " + money(r?.unclassifiedSupplierRefundsCents ?: 0L, reportCurrencyCode)) }
 
 
-                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L)) }
+                        if (reportBreakdownsExpanded) item { PanelCard("Métodos de reembolso a clientes", "Efectivo: " + money(r?.cashRefundsCents ?: 0L) + "\nTransferencia, tarjeta y otros: " + money(r?.nonCashRefundsCents ?: 0L, reportCurrencyCode) + "\nSin clasificar: " + money(r?.unclassifiedRefundsCents ?: 0L, reportCurrencyCode)) }
                         item {
                             val p = profit
-                            val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents) else "No disponible: costos históricos incompletos"
-                            val operating = if (p == null || r == null) "—" else if (p.profitReliable) money(calculateOperatingResultCents(p.grossProfitCents, r.expensesCents)) else "No disponible"
+                            val gross = if (p == null) "—" else if (p.profitReliable) money(p.grossProfitCents, reportCurrencyCode) else "No disponible: costos históricos incompletos"
+                            val operating = if (p == null || r == null) "—" else if (p.profitReliable) money(calculateOperatingResultCents(p.grossProfitCents, r.expensesCents), reportCurrencyCode) else "No disponible"
                             PanelCard("Resultado del período", "Utilidad bruta estimada: $gross\nDespués de gastos registrados: $operating. No incluye impuestos ni costos no registrados.")
                         }
                         item {
                             val cashNet = r?.let { calculateNetCashFlowCents(it.cashCollectionsCents, it.cashRefundsCents, it.cashSupplierPaymentsCents, it.cashExpensesCents, it.cashSupplierRefundsCents) }
-                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it) } ?: "—") + "\nIncluye únicamente cobros, reembolsos, pagos y gastos clasificados como efectivo. No equivale a utilidad contable.")
+                            PanelCard("Flujo de efectivo identificado", (cashNet?.let { money(it, reportCurrencyCode) } ?: "—") + "\nIncluye únicamente cobros, reembolsos, pagos y gastos clasificados como efectivo. No equivale a utilidad contable.")
                         }
                         item {
                             PanelCard(
@@ -3968,7 +3968,7 @@ catch (failure: Exception) {
                                 if (r?.cashOpeningConfigured == true) {
                                     "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nEfectivo disponible: ${money(r.cashAvailableCents)}\nCalculado con movimientos en efectivo desde esa apertura."
                                 } else {
-                                    "No hay un saldo inicial de caja registrado antes de esa fecha. Regístralo para calcular el efectivo disponible sin confundirlo con el flujo neto del período."
+                                    "El saldo inicial histórico de caja no tiene moneda identificada y se excluye de este informe para evitar mezclar DOP y USD. El efectivo disponible mostrado considera únicamente movimientos con moneda verificada."
                                 }
                             )
                         }
@@ -3989,14 +3989,14 @@ catch (failure: Exception) {
                                 refresh++
                             }
                         }
-                        item { PanelCard("Saldos pendientes al cierre del período", "Por cobrar: " + money(r?.receivablesCents ?: 0L) + " · Por pagar: " + money(r?.payablesCents ?: 0L)) }
+                        item { PanelCard("Saldos pendientes al cierre del período", "Por cobrar: " + money(r?.receivablesCents ?: 0L, reportCurrencyCode) + " · Por pagar: " + money(r?.payablesCents ?: 0L, reportCurrencyCode)) }
                         item {
                             val closed = previousClosing
                             PanelCard(
                                 "Cierre del mes anterior",
                                 if (closed == null) "Período $previousMonth pendiente de cierre."
-                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents)} · Cobros: ${money(closed.collectionsCents)} · Compras netas: ${money(closed.purchasesTotalCents)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents)} · Gastos: ${money(closed.expensesTotalCents)} · Reembolsos: ${money(closed.refundsTotalCents)} · Flujo neto: ${money(closed.netCashFlowCents)} · Resultado bruto: " +
-                                    if (closed.profitReliable) money(closed.grossProfitCents) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents)) else "No disponible: existen costos históricos sin verificar."
+                                else "Cerrado: ${closed.closedAt.take(10)} · Ventas netas: ${money(closed.salesTotalCents, closed.currencyCode)} · Cobros: ${money(closed.collectionsCents, closed.currencyCode)} · Compras netas: ${money(closed.purchasesTotalCents, closed.currencyCode)} · Reembolsos proveedor: ${money(closed.supplierRefundsCents, closed.currencyCode)} · Gastos: ${money(closed.expensesTotalCents, closed.currencyCode)} · Reembolsos: ${money(closed.refundsTotalCents, closed.currencyCode)} · Flujo neto: ${money(closed.netCashFlowCents, closed.currencyCode)} · Resultado bruto: " +
+                                    if (closed.profitReliable) money(closed.grossProfitCents, closed.currencyCode) + " · Después de gastos: " + money(calculateOperatingResultCents(closed.grossProfitCents, closed.expensesTotalCents), closed.currencyCode) else "No disponible: existen costos históricos sin verificar."
                             )
                         }
                         item {
