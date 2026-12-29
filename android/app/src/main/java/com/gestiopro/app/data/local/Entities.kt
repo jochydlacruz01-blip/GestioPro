@@ -400,7 +400,7 @@ data class PurchaseReturnLineEntity(
     val amountCents: Long
 )
 
-@Entity(tableName = "period_closings", indices = [Index(value = ["month"], unique = true)])
+@Entity(tableName = "period_closings", indices = [Index(value = ["month", "currencyCode"], unique = true)])
 data class PeriodClosingEntity(
     @PrimaryKey val id: String,
     val month: String,

@@ -22,6 +22,7 @@ val prepareRoomMigrationTestAssets = tasks.register<Copy>("prepareRoomMigrationT
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/43.json")
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/44.json")
     from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/45.json")
+    from("$projectDir/schemas/com.gestiopro.app.data.local.GestionProDatabase/46.json")
     into(layout.buildDirectory.dir(
         "generated/roomMigrationTestAssets/com.gestiopro.app.data.local.GestionProDatabase"
     ))
