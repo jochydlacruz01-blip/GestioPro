@@ -87,10 +87,25 @@ class GestionProDaoInstrumentedTest {
             currencyCode = "DOP"
         ))
         dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
-            id = "currency-period-cash-usd", businessDate = start,
-            amountCents = 20_000L, note = "Apertura USD", createdAt = occurredAt,
+            id = "currency-period-cash-usd", businessDate = "$month-02",
+            amountCents = 20_000L, note = "Apertura USD", createdAt = "$month-02T10:00:00",
             currencyCode = "USD"
         ))
+        repeat(9) { index ->
+            dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+                id = "currency-period-cash-usd-$index",
+                businessDate = "$month-02",
+                amountCents = 20_000L,
+                note = "Apertura USD histórica $index",
+                createdAt = "$month-02T10:00:${(index + 1).toString().padStart(2, '0')}",
+                currencyCode = "USD"
+            ))
+        }
+        val dopOpeningPage = dao.cashOpeningBalancesPage("DOP", 10, 0)
+        val usdOpeningPage = dao.cashOpeningBalancesPage("USD", 10, 0)
+        assertEquals(listOf("DOP"), dopOpeningPage.map { it.currencyCode }.distinct())
+        assertEquals(10, usdOpeningPage.size)
+        assertTrue(usdOpeningPage.all { it.currencyCode == "USD" })
         val dopReport = dao.periodReport(start, end, "DOP")
         val usdReport = dao.periodReport(start, end, "USD")
         val dopProfit = dao.periodProfit(start, end, "DOP")
@@ -115,6 +130,24 @@ class GestionProDaoInstrumentedTest {
         assertTrue(usdRows.isNotEmpty() && usdRows.all { it.currencyCode == "USD" })
         val closedAt = LocalDateTime.now().toString()
         val dopClosing = dao.closePeriod(month, "DOP", closedAt)
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "currency-period-usd-after-dop-close",
+            businessDate = "$month-03",
+            amountCents = 25_000L,
+            note = "Apertura USD posterior al cierre DOP",
+            createdAt = "$month-03T10:00:00",
+            currencyCode = "USD"
+        ))
+        assertTrue("El cierre DOP no debe bloquear operaciones USD del mismo mes.", runCatching {
+            dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+                id = "currency-period-dop-after-dop-close",
+                businessDate = "$month-03",
+                amountCents = 11_000L,
+                note = "Apertura DOP posterior a su cierre",
+                createdAt = "$month-03T10:00:01",
+                currencyCode = "DOP"
+            ))
+        }.isFailure)
         val usdClosing = dao.closePeriod(month, "USD", closedAt)
         assertEquals("DOP", dopClosing.currencyCode)
         assertEquals("USD", usdClosing.currencyCode)
