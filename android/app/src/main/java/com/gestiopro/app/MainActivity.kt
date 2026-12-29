@@ -694,6 +694,7 @@ catch (error: Exception) {
             } else {
                 val selectedStartDate = reportStartDate
                 val selectedEndDate = reportEndDate
+                val selectedCurrencyCode = reportCurrencyCode
                 transferScope.launch {
                     transferBusy = true
                     try {
@@ -706,7 +707,7 @@ catch (error: Exception) {
                                 require(currencyStatus.knownCurrencyCount <= 1 && currencyStatus.unknownEntries == 0) {
                                     "No se puede exportar un resumen con una sola moneda: el período contiene monedas diferentes o importes históricos sin moneda verificada. Consulta los importes por moneda; no se convertirán ni asignarán monedas automáticamente."
                                 }
-                                val exportCurrencyCode = currencyStatus.currencyCode ?: BusinessCurrency.code
+                                val exportCurrencyCode = selectedCurrencyCode
                                 val freshReport = dao.periodReport(start, end, selectedCurrencyCode)
                                 val freshProfit = dao.periodProfit(start, end, selectedCurrencyCode)
                                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->

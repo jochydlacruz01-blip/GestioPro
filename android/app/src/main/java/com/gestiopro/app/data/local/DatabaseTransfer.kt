@@ -611,8 +611,8 @@ object DatabaseTransfer {
                 } else emptyMap()) +
                 (if (backupSchemaVersion >= 40) {
                     mapOf("bank_accounts" to setOf("accountNumber", "accountType"))
-                } else emptyMap())
-                + (if (backupSchemaVersion >= 46) {
+                } else emptyMap()) +
+                (if (backupSchemaVersion >= 46) {
                     mapOf("cash_opening_balances" to setOf("currencyCode"))
                 } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
