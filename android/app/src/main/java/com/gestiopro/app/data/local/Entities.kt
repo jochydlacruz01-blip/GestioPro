@@ -428,7 +428,9 @@ data class CashOpeningBalanceEntity(
     val businessDate: String,
     val amountCents: Long,
     val note: String,
-    val createdAt: String
+    val createdAt: String,
+    /** Legacy openings stay NULL; new openings default to DOP unless the report UI supplies another currency. */
+    @ColumnInfo(defaultValue = "NULL") val currencyCode: String? = "DOP"
 )
 
 @Entity(tableName = "bank_opening_balances", indices = [Index(value = ["businessDate", "createdAt"])])

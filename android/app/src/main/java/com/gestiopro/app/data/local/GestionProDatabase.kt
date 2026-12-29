@@ -1046,6 +1046,15 @@ abstract class GestionProDatabase : RoomDatabase() {
          */
         internal val MIGRATION_45_46 = object : Migration(45, 46) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                val cashCurrencyColumnExists = db.query("PRAGMA table_info(cash_opening_balances)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    var found = false
+                    while (cursor.moveToNext()) if (nameIndex >= 0 && cursor.getString(nameIndex) == "currencyCode") found = true
+                    found
+                }
+                if (!cashCurrencyColumnExists) {
+                    db.execSQL("ALTER TABLE cash_opening_balances ADD COLUMN currencyCode TEXT DEFAULT NULL")
+                }
                 db.execSQL("DROP INDEX IF EXISTS index_period_closings_month")
                 db.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_period_closings_month_currencyCode " +

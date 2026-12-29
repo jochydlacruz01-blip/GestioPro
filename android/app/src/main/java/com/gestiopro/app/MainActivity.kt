@@ -3968,7 +3968,7 @@ catch (failure: Exception) {
                                 if (r?.cashOpeningConfigured == true) {
                                     "Saldo inicial del ${r.cashOpeningBusinessDate}: ${money(r.cashOpeningBalanceCents)}\nEfectivo disponible: ${money(r.cashAvailableCents)}\nCalculado con movimientos en efectivo desde esa apertura."
                                 } else {
-                                    "El saldo inicial histórico de caja no tiene moneda identificada y se excluye de este informe para evitar mezclar DOP y USD. El efectivo disponible mostrado considera únicamente movimientos con moneda verificada."
+                                    "Los saldos iniciales históricos sin moneda identificada se excluyen. Este cálculo usa aperturas y movimientos verificados en " + reportCurrencyCode + "; no mezcla DOP y USD."
                                 }
                             )
                         }
@@ -3981,7 +3981,8 @@ catch (failure: Exception) {
                                             businessDate,
                                             cents(amount),
                                             note,
-                                            LocalDateTime.now().toString()
+                                            LocalDateTime.now().toString(),
+                                            currencyCode = reportCurrencyCode
                                         )
                                     )
                                 }
