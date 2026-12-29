@@ -159,6 +159,33 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun unknownCashOpeningStaysUnassignedAndPreventsCurrencyClosing() = runBlocking {
+        val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        val start = "$month-01"
+        val end = LocalDate.parse(start).plusMonths(1).toString()
+        val occurredAt = "$month-15T10:00:00"
+        dao.insertSale(sale("unknown-cash-opening-sale", 15000L).copy(
+            createdAt = occurredAt,
+            currencyCode = "DOP"
+        ))
+        dao.recordCashOpeningBalance(CashOpeningBalanceEntity(
+            id = "unknown-cash-opening",
+            businessDate = start,
+            amountCents = 45000L,
+            note = "Apertura histórica no verificada",
+            createdAt = occurredAt,
+            currencyCode = null
+        ))
+
+        val status = dao.periodCurrencyStatus(start, end, "DOP")
+        assertTrue("La apertura histórica sin moneda debe seguir identificada como desconocida.", status.unknownEntries > 0)
+        assertEquals(null, dao.cashOpeningBalanceById("unknown-cash-opening")?.currencyCode)
+        assertTrue("No debe cerrarse una moneda mientras el período contenga una apertura de caja sin moneda verificada.", runCatching {
+            dao.closePeriod(month, "DOP", LocalDateTime.now().toString())
+        }.isFailure)
+    }
+
+    @Test
     fun migrationThirtySixToThirtySevenCreatesInternalTransferTableAndIndexIdempotently() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS cash_bank_transfers")
