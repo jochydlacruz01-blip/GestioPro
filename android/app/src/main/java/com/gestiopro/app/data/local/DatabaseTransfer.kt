@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream
 object DatabaseTransfer {
     private const val DATABASE_NAME = "gestiopro-local.db"
     private const val MIN_SUPPORTED_SCHEMA_VERSION = 24
-    private const val SUPPORTED_SCHEMA_VERSION = 45
+    private const val SUPPORTED_SCHEMA_VERSION = 46
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val PROFILE_ENTRY = "business_profile/profile.json"
     private const val MAX_PROFILE_BYTES = 32_768L
@@ -611,6 +611,9 @@ object DatabaseTransfer {
                 } else emptyMap()) +
                 (if (backupSchemaVersion >= 40) {
                     mapOf("bank_accounts" to setOf("accountNumber", "accountType"))
+                } else emptyMap())
+                + (if (backupSchemaVersion >= 46) {
+                    mapOf("cash_opening_balances" to setOf("currencyCode"))
                 } else emptyMap())
             val allRequiredColumns = requiredColumns + schemaSpecificColumns
             allRequiredColumns.forEach { (table, columns) ->
