@@ -2074,10 +2074,10 @@ abstract class GestionProDao {
     open suspend fun periodProfit(startInclusive: String, endExclusive: String): PeriodProfit = periodProfit(startInclusive, endExclusive, "DOP")
 
     /**
-     * Detects whether a legacy scalar closing would combine different or
-     * unverified currencies. It includes period flows and outstanding balances
-     * carried into the period end, plus the currencies of inventory cost/price
-     * snapshots used by sales and purchases.
+     * Counts verified entries for the selected currency and separately reports
+     * unverified records that remain excluded from every currency-specific total.
+     * It includes period flows, outstanding balances, inventory cost/price
+     * snapshots, the latest cash opening per currency, and internal transfers.
      */
     @Query("""
         WITH currency_entries(currencyCode) AS (
