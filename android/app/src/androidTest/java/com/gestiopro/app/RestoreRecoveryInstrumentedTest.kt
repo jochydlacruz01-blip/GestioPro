@@ -680,7 +680,8 @@ class RestoreRecoveryInstrumentedTest {
                 refundsTotalCents = 1_500L,
                 closedAt = createdAt,
                 profitReliable = true,
-                supplierRefundsCents = 1_000L
+                supplierRefundsCents = 1_000L,
+                currencyCode = "DOP"
             ))
             dao.insertSaleReturn(com.gestiopro.app.data.local.SaleReturnEntity(
                 id = "backup-sale-return",
