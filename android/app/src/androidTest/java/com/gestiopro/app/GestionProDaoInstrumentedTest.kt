@@ -9703,10 +9703,10 @@ class GestionProDaoInstrumentedTest {
         db.execSQL("""
             INSERT INTO service_charges (
                 id, appointmentId, serviceId, customerId, description, performedAt,
-                amountCents, costCents, status, createdAt, updatedAt
+                amountCents, costCents, status, createdAt, updatedAt, currencyCode
             ) VALUES (
                 'legacy-profit-known', NULL, NULL, NULL, 'Servicio histórico con costo',
-                ?, 10000, 3000, 'open', ?, ?
+                ?, 10000, 3000, 'open', ?, ?, 'DOP'
             )
         """.trimIndent(), arrayOf("${date}T10:00:00", "${date}T10:00:00", "${date}T10:00:00"))
 
@@ -9717,10 +9717,10 @@ class GestionProDaoInstrumentedTest {
         db.execSQL("""
             INSERT INTO service_charges (
                 id, appointmentId, serviceId, customerId, description, performedAt,
-                amountCents, costCents, status, createdAt, updatedAt
+                amountCents, costCents, status, createdAt, updatedAt, currencyCode
             ) VALUES (
                 'legacy-profit-unknown', NULL, NULL, NULL, 'Servicio histórico sin costo',
-                ?, 2000, NULL, 'partially_paid', ?, ?
+                ?, 2000, NULL, 'partially_paid', ?, ?, 'DOP'
             )
         """.trimIndent(), arrayOf("${date}T11:00:00", "${date}T11:00:00", "${date}T11:00:00"))
 
