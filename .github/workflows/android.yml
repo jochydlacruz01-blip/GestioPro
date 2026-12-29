@@ -255,6 +255,16 @@ jobs:
             exit 1
           fi
           echo "Bundletool validation passed and AAB requests PAGE_ALIGNMENT_16K."
+      - name: Require generated Room schemas to match the tested commit
+        working-directory: android
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain --untracked-files=all -- app/schemas)" ]; then
+            echo "::error::Room schema export differs from the committed snapshots. Update the schema in a separate reviewed commit, then rerun CI on that HEAD."
+            git status --short -- app/schemas
+            exit 1
+          fi
+          echo "Generated Room schema snapshots match the committed source tree."
       - name: Upload unsigned release AAB for review only
         uses: actions/upload-artifact@v4
         with:
@@ -412,44 +422,6 @@ jobs:
             android-15-16kb-getprop.txt
           if-no-files-found: warn
           retention-days: 7
-
-  commit-room-schemas:
-    if: >-
-      always() &&
-      needs.android-build.result == 'success' &&
-      needs.android-instrumented-tests.result == 'success' &&
-      needs.android-16kb-runtime-tests.result == 'success' &&
-      (github.ref == 'refs/heads/playstore-production' || github.ref == 'refs/heads/fix/cash-bank-transfer-reversal-ui' || startsWith(github.ref, 'refs/heads/integration/primordiasyn-release-candidate')) &&
-      github.event_name != 'pull_request'
-    needs:
-      - android-build
-      - android-instrumented-tests
-      - android-16kb-runtime-tests
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-      - name: Download generated Room schema snapshots
-        uses: actions/download-artifact@v4
-        with:
-          name: primordiasyn-room-schemas
-          path: android/app/schemas/
-      - name: Commit generated Room schema snapshots
-        run: |
-          set -euo pipefail
-          schema="android/app/schemas/com.gestiopro.app.data.local.GestionProDatabase/45.json"
-          test -s "$schema"
-          git add android/app/schemas/
-          if git diff --cached --quiet; then
-            echo "Room schema snapshots are already up to date."
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Track generated Room schema snapshots"
-          git push origin "HEAD:$GITHUB_REF_NAME"
 
   release-dependency-submission:
     name: Publish resolved Gradle dependency graph
