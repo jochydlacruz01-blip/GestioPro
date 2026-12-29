@@ -2512,9 +2512,9 @@ abstract class GestionProDao {
           ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
            + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive)
            + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId))
            - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId))) AS collectionsCents,
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId))) AS collectionsCents,
           ((SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0) FROM purchases_currency p
               WHERE p.createdAt >= :startInclusive AND p.createdAt < :endExclusive
                 AND (p.status != 'cancelled' OR EXISTS (SELECT 1 FROM stock_movements_currency sm2
@@ -2598,21 +2598,21 @@ abstract class GestionProDao {
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))) AS nonCashCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE reversedAt >= :startInclusive AND reversedAt < :endExclusive
-             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
+             AND NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId) AND LOWER(TRIM(paymentMethod)) NOT IN ('efectivo', 'cash', 'transferencia', 'transfer'))) AS unclassifiedCollectionsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM supplier_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))) AS cashSupplierPaymentsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM supplier_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('transferencia', 'transfer'))
@@ -2653,12 +2653,12 @@ abstract class GestionProDao {
                 '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency
-              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
+              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId)
                 AND paidAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             - (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency
-              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments.chargeId)
+              WHERE NOT EXISTS (SELECT 1 FROM sale_service_lines ssl WHERE ssl.legacyChargeId = service_payments_currency.chargeId)
                 AND reversedAt >= COALESCE((SELECT businessDate || 'T00:00:00' FROM cash_opening_balances_currency
                 WHERE businessDate < :endExclusive ORDER BY businessDate DESC, createdAt DESC LIMIT 1), '0001-01-01T00:00:00')
                 AND reversedAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
