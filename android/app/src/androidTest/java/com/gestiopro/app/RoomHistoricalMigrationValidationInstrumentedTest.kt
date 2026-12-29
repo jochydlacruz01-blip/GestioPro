@@ -137,12 +137,13 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
                 assertTrue("No debe admitir dos cierres del mismo mes y moneda.", runCatching {
                     insertClosing("nov-dop-duplicate", "DOP")
                 }.isFailure)
+                insertClosing("nov-null", null)
                 assertTrue("Los cierres históricos NULL también deben ser únicos por mes.", runCatching {
                     insertClosing("nov-null-duplicate", null)
                 }.isFailure)
                 migrated.query("SELECT COUNT(*) FROM period_closings WHERE month = '2026-11'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(2, cursor.getInt(0))
+                    assertEquals(3, cursor.getInt(0))
                 }
                 migrated.query("SELECT amountCents, currencyCode FROM cash_opening_balances WHERE id = 'legacy-cash-opening-currency'").use { cursor ->
                     assertTrue(cursor.moveToFirst())
