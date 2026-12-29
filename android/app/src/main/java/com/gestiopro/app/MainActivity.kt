@@ -958,7 +958,7 @@ catch (e: Exception) {
                     dao.activeBankAccounts()
                 )
             }
-            cashOpeningHistory = loadedOpeningHistory.first.filter { it.currencyCode == reportCurrencyCode || it.currencyCode == null }
+            cashOpeningHistory = loadedOpeningHistory.first.filter { it.currencyCode == reportCurrencyCode }
             bankOpeningHistory = loadedOpeningHistory.second
             bankAccounts = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
