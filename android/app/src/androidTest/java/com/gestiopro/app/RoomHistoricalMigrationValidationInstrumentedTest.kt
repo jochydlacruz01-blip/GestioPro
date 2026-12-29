@@ -80,6 +80,75 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 
     @Test
+    fun migrationFortyFiveToFortySixPreservesHistoricalClosingsAndSeparatesCurrencies() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation, GestionProDatabase::class.java, emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v45-to-v46-" + java.util.UUID.randomUUID() + ".db"
+        val legacy = helper.createDatabase(databaseName, 45)
+        legacy.execSQL("""
+            INSERT INTO period_closings(
+                id, month, salesTotalCents, collectionsCents, receivablesCents,
+                purchasesTotalCents, supplierPaymentsCents, payablesCents, grossProfitCents,
+                expensesTotalCents, netCashFlowCents, refundsTotalCents, closedAt,
+                profitReliable, supplierRefundsCents, currencyCode
+            ) VALUES(
+                'legacy-null-closing', '2026-10', 12000, 9000, 3000,
+                7000, 4000, 3000, 5000, 800, 4200, 100,
+                '2026-11-02T09:00:00', 0, 50, NULL
+            )
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName, 46, true, *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("SELECT month, salesTotalCents, collectionsCents, currencyCode FROM period_closings WHERE id = 'legacy-null-closing'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("2026-10", cursor.getString(0))
+                    assertEquals(12000L, cursor.getLong(1))
+                    assertEquals(9000L, cursor.getLong(2))
+                    assertTrue("La moneda histórica debe permanecer NULL.", cursor.isNull(3))
+                }
+                fun insertClosing(id: String, currency: String?) {
+                    val currencySql = currency?.let { "'" + it + "'" } ?: "NULL"
+                    migrated.execSQL("""
+                        INSERT INTO period_closings(
+                            id, month, salesTotalCents, collectionsCents, receivablesCents,
+                            purchasesTotalCents, supplierPaymentsCents, payablesCents, grossProfitCents,
+                            expensesTotalCents, netCashFlowCents, refundsTotalCents, closedAt,
+                            profitReliable, supplierRefundsCents, currencyCode
+                        ) VALUES(
+                            '$id', '2026-11', 100, 80, 20, 40, 30, 10, 60, 5, 75, 0,
+                            '2026-12-02T09:00:00', 1, 0, $currencySql
+                        )
+                    """.trimIndent())
+                }
+                insertClosing("nov-dop", "DOP")
+                insertClosing("nov-usd", "USD")
+                assertTrue("No debe admitir dos cierres del mismo mes y moneda.", runCatching {
+                    insertClosing("nov-dop-duplicate", "DOP")
+                }.isFailure)
+                assertTrue("Los cierres históricos NULL también deben ser únicos por mes.", runCatching {
+                    insertClosing("nov-null-duplicate", null)
+                }.isFailure)
+                migrated.query("SELECT COUNT(*) FROM period_closings WHERE month = '2026-11'").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(2, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+            } finally { migrated.close() }
+        } finally { instrumentation.targetContext.deleteDatabase(databaseName) }
+    }
+
+    @Test
     fun migrationFortyToFortyFivePreservesUnknownProductCurrenciesAndLegacyAmounts() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
