@@ -4632,6 +4632,9 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                                     throw cancelled
                                 } catch (error: Exception) {
                                     failure = error.message ?: "No se pudo revertir el movimiento bancario."
+                                    // Re-read the ledger even after an error: the transaction may
+                                    // have committed before the caller lost its response.
+                                    refresh++
                                 } finally {
                                     transferReversalBusy = false
                                 }
