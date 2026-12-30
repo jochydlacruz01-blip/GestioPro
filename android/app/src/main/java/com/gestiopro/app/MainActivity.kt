@@ -3794,7 +3794,10 @@ catch (failure: Exception) {
                                             Text("Movimiento inverso · Revierte: ${transfer.reversalOfTransferId}", color = Gold, fontSize = 12.sp)
                                         } else {
                                             val knownBankAccountIds = bankAccountBalances.mapTo(mutableSetOf()) { it.accountId }
-                                            val identified = canReverseCashBankTransfer(transfer, knownBankAccountIds)
+                                            val bankAccountCurrencies = bankAccountBalances.associate { it.accountId to it.currency }
+                                            val identified = canReverseCashBankTransfer(
+                                                transfer, knownBankAccountIds, bankAccountCurrencies
+                                            )
                                             TextButton(enabled = identified, onClick = {
                                                 transferReversalReason = ""
                                                 transferToReverse = transfer
@@ -8651,20 +8654,25 @@ internal fun bankTransferAccountDisplayName(
 
 internal fun canReverseCashBankTransfer(
     transfer: CashBankTransferEntity,
-    knownBankAccountIds: Set<String>
+    knownBankAccountIds: Set<String>,
+    bankAccountCurrencies: Map<String, String> = emptyMap()
 ): Boolean {
     fun isKnownAccount(id: String?): Boolean =
         !id.isNullOrBlank() && id in knownBankAccountIds
 
     // A reversal is already the compensating entry; never offer a second reversal.
-    if (transfer.reversalOfTransferId != null) return false
+    if (transfer.reversalOfTransferId != null || transfer.amountCents <= 0L) return false
 
     return when (transfer.direction) {
         "CASH_TO_BANK" -> isKnownAccount(transfer.destinationBankAccountId)
         "BANK_TO_CASH" -> isKnownAccount(transfer.sourceBankAccountId)
-        "BANK_TO_BANK" -> isKnownAccount(transfer.sourceBankAccountId) &&
-            isKnownAccount(transfer.destinationBankAccountId) &&
-            transfer.sourceBankAccountId != transfer.destinationBankAccountId
+        "BANK_TO_BANK" -> {
+            val sourceId = transfer.sourceBankAccountId
+            val destinationId = transfer.destinationBankAccountId
+            isKnownAccount(sourceId) && isKnownAccount(destinationId) && sourceId != destinationId &&
+                (bankAccountCurrencies.isEmpty() ||
+                    bankAccountCurrencies[sourceId]?.let { it == bankAccountCurrencies[destinationId] } == true)
+        }
         else -> false
     }
 }
