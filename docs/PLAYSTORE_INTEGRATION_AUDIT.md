@@ -1,79 +1,48 @@
-# Estado vigente de consolidación — 2026-12-23
+# Estado vigente de consolidación — 2026-12-29
 
-Esta cabecera refleja el estado verificado del repositorio al 23 de diciembre de 2026. El historial que sigue se conserva como trazabilidad; si algún dato histórico difiere, prevalece esta sección.
+Esta sección reemplaza como referencia operativa los estados antiguos de Room v37 y de las ramas/PR de diciembre 21–23. El historial posterior se conserva por trazabilidad; sus estados y cifras son históricos y no deben interpretarse como situación actual.
 
-## Ramas y trazabilidad
+## Ramas y PR vigentes
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
-- Rama de publicación obligatoria: `playstore-production`, SHA `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`; permanece intacta.
-- Rama candidata: `integration/primordiasyn-release-candidate`, HEAD `4f13c24affdca022d5a674a6646ffaa9fedf97f3`.
-- Comparación candidata → producción: 761 commits ahead, 0 behind y 80 archivos diferentes. El conteo de commits incluye historial acumulado; no representa 761 funciones nuevas.
-- PR #11 es la única solicitud abierta: candidata → `playstore-production`, draft, sin fusionar. `mergeable=true` solo indica ausencia de conflicto Git en esa consulta; no significa aprobación de Release.
-- `main` permanece intacta en `12cbfc82119ca545769122f833145b43fcbe8c70`.
+- PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
+- HEAD revisado: `83ec05669f5b62f600fc166cf26863f4de302e4f`; 24 archivos cambiados; 418 commits ahead y 0 behind frente a su base. El número refleja historia acumulada, no 418 funcionalidades nuevas.
+- PR #37 sigue abierta y en Draft. No está aprobada para integración.
+- PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
+- `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
 
-## Inventario completo de Pull Requests
+## Android, Room y respaldo
 
-Se encontraron 18 PR numerados (#1–#18):
+- La candidata actual usa Room **v46**, no v37. Los snapshots versionados 44, 45 y 46 forman parte del diff de PR #37.
+- Las pruebas de migración validan recorridos históricos hasta v46 e incluyen el caso v40 cuyo respaldo ya contiene `reversalOfTransferId` aunque `user_version` siga indicando 40.
+- La prueba de respaldo/restauración del esquema actual verifica operaciones de ventas y compras con líneas, pagos, devoluciones, inventario, producción, cuentas bancarias DOP/USD, aperturas, movimientos y una transferencia interna con su reversión; conserva también monedas históricas desconocidas como NULL.
+- Estas pruebas automatizadas no sustituyen una restauración física controlada en un dispositivo real.
 
-- **14 fusionados:** #2–#7, #9 y #12–#18. Los PR #2–#7 se fusionaron primero en `demo-estable`, rama de la que deriva la candidata; #9 y #12–#18 se integraron en la rama candidata.
-- **3 cerrados sin fusionar:** #1 (base Android antigua y divergente), #8 (flujo Firebase Demo incompatible con Release) y #10 (cambios ya presentes/superados por el trabajo visual integrado).
-- **1 abierto:** #11, promoción de la candidata a `playstore-production`; permanece draft por bloqueos reales de publicación.
-- Los PR #17 y #18 ya están integrados y no se repiten: #17 añade regresiones automatizadas de caja para producto de receta/producción con precio editado; #18 corrige el indicador principal de disponibilidad del inventario.
+## Ledger bancario y reversión
 
-## Integraciones recientes verificadas
+- Los saldos de cuentas se presentan agrupados por moneda. Nunca se suman DOP y USD como un solo importe.
+- Los movimientos históricos sin cuenta identificada permanecen en el historial no asignado; no se reparten entre cuentas ni se les inventa una identidad.
+- La UI diferencia Caja (referencia nula) de cuenta bancaria no disponible (ID no resuelto) y bloquea la reversión si la cuenta requerida no está identificada.
+- El commit `83ec056` añade pruebas para referencias huérfanas: no se presentan como Caja y no pueden ofrecerse para reversión.
+- La reversión conserva el movimiento original, registra el compensatorio y exige identidad exacta en los reintentos. Las filas que ya son reversiones no ofrecen una segunda reversión.
 
-SHAs de squash de los 14 PR fusionados:
+## CI del HEAD actual
 
-| PR | SHA de integración | Destino de la fusión |
-|---|---|---|
-| #2 | `d0df0ceea68db8988185feb62589aefff367bc24` | `demo-estable` (base heredada por la candidata) |
-| #3 | `1af18c6cf2db8c731f6c05fa005254a1165c3d01` | `demo-estable` (base heredada por la candidata) |
-| #4 | `92954093b302868ed983c780d34f5f6c0b804c8d` | `demo-estable` (base heredada por la candidata) |
-| #5 | `2b2f3776b763982ba3fe8292a6765bf42af9079a` | `demo-estable` (base heredada por la candidata) |
-| #6 | `fef9dfc418c2328d884398d4829a0ec3245e12c2` | `demo-estable` (base heredada por la candidata) |
-| #7 | `c8766082bd48049ec5145f62f7b7725d4a57dcf8` | `demo-estable` (base heredada por la candidata) |
-| #9 | `42c71e7b22afe849a07f4b2da080eae55528b461` | `integration/primordiasyn-release-candidate` |
-| #12 | `38c469e06bd55a0e4985336516974d03634ac7c2` | `integration/primordiasyn-release-candidate` |
-| #13 | `e7b7ce63dddeaab0c04bc26c99c7677651511679` | `integration/primordiasyn-release-candidate` |
-| #14 | `ccd53d5b412cf8b825e53769c5b3d90d1f2200c9` | `integration/primordiasyn-release-candidate` |
-| #15 | `51edbd508fba6e4aac32dba1d49175de7fecbe14` | `integration/primordiasyn-release-candidate` |
-| #16 | `75362daa90a8985079dda3b5a052b07a0a633364` | `integration/primordiasyn-release-candidate` |
-| #17 | `b6cbdeec431c2438167bebcf1bfb18053da7f61e` | `integration/primordiasyn-release-candidate` |
-| #18 | `5477ba425e625014bb85ed0fd33dfcfd6c00c7c0` | `integration/primordiasyn-release-candidate` |
+- Run `52669324767`, SHA `83ec05669f5b62f600fc166cf26863f4de302e4f`: **EN EJECUCIÓN** al actualizar esta sección. El job `android-build` estaba ejecutando pruebas unitarias; las suites de emulador Android 16 y Android 15/16 KB todavía no habían concluido.
+- Run `52666400094`: SUCCESS para el HEAD anterior `d57bae39` (build, instrumentadas Android 16 y runtime Android 15/16 KB). No valida los commits posteriores.
+- No trasladar el resultado de un SHA anterior al HEAD actual. El estado sólo cambia a aprobado cuando termina el run del SHA exacto.
 
-- Actualización documental inicial de auditoría: `4f13c24affdca022d5a674a6646ffaa9fedf97f3`.
-- Inventario completo de PR/CI: `9671aab9ff96cd75fbbea4459ed293ddc1c8c925`.
-- Esta ampliación registra los SHAs históricos; no introduce cambios de código.
-- No se copiaron ramas divergentes completas ni se sobrescribieron cambios de la candidata.
+## Hallazgos que siguen abiertos
 
-## CI del HEAD vigente
+1. **Devoluciones de compra sin líneas de detalle:** `periodReport(..., currencyCode)` descuenta de `purchasesCents` sólo encabezados de `purchase_returns` que tengan al menos una fila en `purchase_return_lines`. La versión base descontaba todos los encabezados. Falta definir y probar el tratamiento de registros históricos sin líneas; no cambiar fórmulas ni históricos sin aprobación.
+2. **Históricos bancarios no asignados:** su separación es intencional hasta que exista una regla verificable de reconciliación y deduplicación; no se deben sumar a cuentas individuales ni mezclar monedas.
+3. **Alcance:** PR #37 contiene cambios de presentación/validación de moneda en Producción que podrían separarse del objetivo bancario. Revisar dependencias antes de retirar o trasladar archivos; no cambiar fórmulas de costos.
+4. **QA física:** falta validar visual y funcionalmente el historial y el diálogo de reversión en Xiaomi/tableta. CI de emuladores no certifica la interacción física.
+5. **Integración con PR #39:** revisar el diff combinado y ejecutar CI conjunto cuando corresponda; no fusionar ninguna de las dos PR durante esta auditoría.
 
-Los workflows disparados para el HEAD `4f13c24affdca022d5a674a6646ffaa9fedf97f3` finalizaron:
+## Regla de cierre
 
-- Android run `51213142911`: **SUCCESS**.
-  - `android-build`: SUCCESS.
-  - `android-instrumented-tests` (Android 16): SUCCESS.
-  - `android-16kb-runtime-tests` (Android 15 con páginas 16 KB): SUCCESS.
-  - `commit-room-schemas`: SKIPPED.
-  - `Publish resolved Gradle dependency graph`: SKIPPED.
-- Billing Backend run `51213143050`: **SUCCESS** (`backend-unit-and-postgres-tests`).
-- Los dos jobs SKIPPED no se contabilizan como pruebas ejecutadas. No hubo jobs fallidos en esos runs.
-- CI confirma compilación y pruebas automatizadas; no equivale a prueba física en Xiaomi, despliegue del backend, transacciones reales de Play Billing ni AAB firmado.
-
-## Riesgos y trabajo que aún bloquea publicación
-
-- **Play Billing e identidad:** `PlayBillingGateway.kt` contiene transporte de Billing, pero no está conectado a la UI ni envía tokens al backend. El backend requiere Firebase ID token; la app no tiene identidad remota de negocio en Release. El desbloqueo biométrico local no autentica al propietario ante el backend. No conceder premium desde callbacks locales ni aceptar un UID enviado por el cliente.
-- **Backend:** los tests PostgreSQL pasan, pero el servicio no está desplegado y no existen credenciales de producción, base gestionada ni RTDN configurados. No hay compra, prueba gratuita, renovación ni restauración operativas.
-- **Play Console:** se debe crear/configurar la aplicación, producto y base plan, oferta de 30 días, precios/regiones, cuenta de servicio y permisos Developer API. No inventar ni codificar precios.
-- **Firma y versión:** el AAB CI es unsigned/review-only. Falta una clave de firma exclusiva de PrimordiaSyn, firma Release, versionCode/versionName comerciales y comprobar hash del AAB final contra el commit.
-- **Room/backup:** Room v37 y la cadena 1→2 a 36→37 están presentes; existe cobertura secuencial 28→37. La auditoría histórica completa y el backup/restore cifrado de una base migrada con movimientos financieros aún necesitan fixtures representativos.
-- **Caja e inventario:** PR #17 añade cobertura automatizada del caso de producto de producción/receta y precio editado reflejado en caja. PR #18 corrige la métrica principal de disponibilidad. Los tests CI están verdes; falta comprobar visualmente el comportamiento actualizado en dispositivo físico.
-- **Bancos y proveedores:** la conciliación por cuenta bancaria individual y la auditoría funcional completa de proveedores (vencimientos, días atrasados, abonos/reversiones y exportación auxiliar) siguen pendientes.
-- **Privacidad/publicación:** faltan política HTTPS definitiva, Data Safety, revisión legal, ficha Play Console y pruebas dinámicas de comunicaciones/permisos.
-
-## Estado de publicación
-
-**NO APTO PARA PUBLICACIÓN TODAVÍA.** La rama candidata está compilando y sus suites automatizadas Android y backend están verdes. Sin embargo, Billing no está integrado de extremo a extremo, el backend no está desplegado, no existe AAB firmado con la clave de PrimordiaSyn y quedan auditorías funcionales, históricas y de Play Console. Mantener PR #11 en draft y sin merge. No modificar `playstore-production` ni `main` hasta superar los bloqueos y verificar el artefacto definitivo.
+Mantener PR #37 en Draft y sin merge hasta resolver los hallazgos de fórmula/alcance, obtener CI verde para el HEAD exacto y completar la QA física disponible. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
 
 # Auditoría integral de integración — PrimordiaSyn
 
