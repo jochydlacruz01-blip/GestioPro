@@ -3625,6 +3625,9 @@ catch (failure: Exception) {
                         }
                         item { ReportSectionHeader("Control de caja y cierres") }
                         item {
+                            UnassignedCashOpeningHistory(unassignedCashOpeningHistory)
+                        }
+                        item {
                             CashOpeningBalanceEditor(cashOpeningHistoryForBusinessCurrency, BusinessCurrency.code) { operationId, businessDate, amount, note, currencyCode ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
