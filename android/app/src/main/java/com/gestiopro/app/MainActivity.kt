@@ -338,6 +338,7 @@ private fun GestionProApp(
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var reportCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var cashOpeningHistoryForBusinessCurrency by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var unassignedCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
@@ -966,20 +967,26 @@ catch (e: Exception) {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
                 val currentCurrency = dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
-                val unassignedCash = dao.cashOpeningBalancesUnassignedPage(10, 0)
-                Pair(
+                val businessCurrency = if (BusinessCurrency.code == reportCurrencyCode) {
+                    currentCurrency
+                } else {
+                    dao.cashOpeningBalancesPageForCurrency(BusinessCurrency.code, 10, 0)
+                }
+                Triple(
                     Triple(
                         dao.bankOpeningBalancesPage(10, 0),
                         dao.activeBankAccounts(),
                         currentCurrency
                     ),
-                    unassignedCash
+                    businessCurrency,
+                    dao.cashOpeningBalancesUnassignedPage(10, 0)
                 )
             }
             bankOpeningHistory = loadedOpeningHistory.first.first
             bankAccounts = loadedOpeningHistory.first.second
             reportCashOpeningHistory = loadedOpeningHistory.first.third
-            unassignedCashOpeningHistory = loadedOpeningHistory.second
+            cashOpeningHistoryForBusinessCurrency = loadedOpeningHistory.second
+            unassignedCashOpeningHistory = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -3616,6 +3623,24 @@ catch (failure: Exception) {
                                 else "No hay saldo inicial registrado antes de la fecha final. Registra una apertura para calcular el efectivo disponible.")
                         }
                         item { ReportSectionHeader("Control de caja y cierres") }
+                        item {
+                            CashOpeningBalanceEditor(cashOpeningHistoryForBusinessCurrency, BusinessCurrency.code) { operationId, businessDate, amount, note, currencyCode ->
+                                withContext(Dispatchers.IO) {
+                                    database.gestionProDao().recordCashOpeningBalance(
+                                        CashOpeningBalanceEntity(
+                                            operationId,
+                                            businessDate,
+                                            cents(amount),
+                                            note,
+                                            LocalDateTime.now().toString(),
+                                            currencyCode = currencyCode
+                                        )
+                                    )
+                                }
+                                message = "Saldo inicial de caja registrado en $currencyCode. El historial conserva las aperturas anteriores."
+                                refresh++
+                            }
+                        }
                         item {
                             PanelCard(
                                 "Saldo bancario consolidado por moneda al ${reportEndDate}",
