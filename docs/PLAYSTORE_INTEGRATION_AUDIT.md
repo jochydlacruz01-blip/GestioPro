@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código revisado: `80a618f507f58e9b30de134a4be890a63b1a3734`. El diff contra la base contiene 26 archivos; la comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
+- HEAD de código revisado: `80a618f507f58e9b30de134a4be890a63b1a3734`. El diff contra la base contiene 26 archivos; la comparación refleja historial acumulado respecto a la base; el número de commits no representa funcionalidades nuevas por historia acumulada, no 458 funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
@@ -28,10 +28,10 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## CI del HEAD actual
 
-- Run `52676605983` valida exactamente el HEAD anterior `44e7a08b0ecaab658229ee6356e4a475c5d84ed2` y terminó **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación/validación Room, Android lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest, validación Bundletool y los emuladores Android 16 y Android 15/16 KB.
+- Los dos runs completos más recientes terminaron **SUCCESS**: PR run `52735634698` (HEAD `557d530`) y push run `52735561893` (código `80a618f`). Ambos jobs Android completaron correctamente: `android-build`, pruebas instrumentadas Android 16 y runtime Android 15 con páginas de 16 KB. Pasaron unit tests, compilación instrumentada, exportación/validación Room, lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest y validación Bundletool.
 - El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
 - Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables.
-- El HEAD actual `80a618f` conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes. CI exacto en curso: PR run `52735568556` y push run `52735561893`; no trasladar el SUCCESS de `44e7a08` a este cambio.
+- El código `80a618f` conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes. El run PR incluye el commit documental posterior `557d530`; el run push valida directamente el código `80a618f`.
 
 ## Hallazgos que siguen abiertos
 
@@ -43,7 +43,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## Regla de cierre
 
-Mantener PR #37 en Draft y sin merge hasta resolver los hallazgos de fórmula/alcance, revisar el diff combinado con PR #39 y completar la QA física disponible. El CI del HEAD actual ya está verde. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
+PR #37 permanece abierta y en Draft. CI automatizado del código actual: **SUCCESS**. Antes de solicitar integración quedan la decisión documentada sobre devoluciones históricas sin detalle, la revisión del alcance complementario de Producción, la conciliación del diff compartido con PR #39 y la QA física cuando el dispositivo esté disponible. El CI del HEAD actual ya está verde. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
 
 # Auditoría integral de integración — PrimordiaSyn
 
