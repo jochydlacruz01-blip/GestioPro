@@ -536,6 +536,42 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun orphanedTransferAccountDoesNotHideTheRestOfBankHistory() = runBlocking {
+        val timestamp = now()
+        val validAccountId = createTestBankAccount("orphan-history-valid", timestamp)
+        val start = LocalDate.now().toString() + "T00:00:00"
+        val end = LocalDate.now().plusDays(1).toString() + "T00:00:00"
+        val db = database.openHelper.writableDatabase
+        db.execSQL("PRAGMA foreign_keys = OFF")
+        try {
+            db.execSQL(
+                """
+                INSERT INTO cash_bank_transfers(
+                    id, direction, amountCents, occurredAt, note, createdAt,
+                    sourceBankAccountId, destinationBankAccountId
+                ) VALUES (?, 'BANK_TO_BANK', 2500, ?, 'Referencia huérfana', ?, ?, ?)
+                """.trimIndent(),
+                arrayOf("orphan-transfer-history", timestamp, timestamp, validAccountId, "missing-bank-account")
+            )
+        } finally {
+            db.execSQL("PRAGMA foreign_keys = ON")
+        }
+
+        val transfers = dao.cashBankTransferPairsBetween(start, end)
+        assertEquals(1, transfers.size)
+        assertFalse(canReverseCashBankTransfer(
+            transfers.single(),
+            setOf(validAccountId),
+            mapOf(validAccountId to "DOP")
+        ))
+
+        val history = dao.bankAccountHistoryBetween(start, end)
+        assertEquals("La parte de la cuenta existente debe conservarse.", 1, history.size)
+        assertEquals(validAccountId, history.single().accountId)
+        assertEquals("Transferencia enviada", history.single().operationType)
+    }
+
+    @Test
     fun unresolvedBankAccountIsNeverPresentedAsCashAndCannotBeReversed() {
         val orphanedDeposit = CashBankTransferEntity(
             id = "orphaned-deposit",
