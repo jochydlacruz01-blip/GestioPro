@@ -489,6 +489,31 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
             if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
+            if (backupSchemaVersion >= 41) {
+                val transferColumns = mutableSetOf<String>()
+                database.rawQuery("PRAGMA table_info(cash_bank_transfers)", null).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) if (nameIndex >= 0) transferColumns += cursor.getString(nameIndex)
+                }
+                check("reversalOfTransferId" in transferColumns) {
+                    "La copia v41 no conserva el vínculo de reversión de transferencias bancarias."
+                }
+            }
+            if (backupSchemaVersion >= 42) {
+                val currencyTables = setOf(
+                    "sales", "purchases", "expenses", "service_charges", "customers", "suppliers"
+                )
+                currencyTables.forEach { table ->
+                    val columns = mutableSetOf<String>()
+                    database.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                        val nameIndex = cursor.getColumnIndex("name")
+                        while (cursor.moveToNext()) if (nameIndex >= 0) columns += cursor.getString(nameIndex)
+                    }
+                    check("currencyCode" in columns) {
+                        "La copia v42 no conserva la moneda de las operaciones en $table."
+                    }
+                }
+            }
             if (backupSchemaVersion >= 43) {
                 val requiredProductCurrencyColumns = setOf("costCurrencyCode", "priceCurrencyCode")
                 val productColumns = mutableSetOf<String>()
