@@ -489,6 +489,25 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
             if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
+            if (backupSchemaVersion >= 39) {
+                val reversalMovementIndexIsUnique = database.rawQuery(
+                    "PRAGMA index_list(bank_account_movements)", null
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    val uniqueIndex = cursor.getColumnIndex("unique")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && uniqueIndex >= 0 &&
+                            cursor.getString(nameIndex) == "index_bank_account_movements_reversalOfMovementId" &&
+                            cursor.getInt(uniqueIndex) == 1
+                        ) found = true
+                    }
+                    found
+                }
+                check(reversalMovementIndexIsUnique) {
+                    "La copia v39 no conserva el índice único de reversión de movimientos bancarios."
+                }
+            }
             if (backupSchemaVersion >= 41) {
                 val transferColumns = mutableSetOf<String>()
                 database.rawQuery("PRAGMA table_info(cash_bank_transfers)", null).use { cursor ->
@@ -550,6 +569,25 @@ object DatabaseTransfer {
                 }
                 check("currencyCode" in closingColumns) {
                     "La copia v44 no conserva la moneda verificada de los cierres mensuales."
+                }
+            }
+            if (backupSchemaVersion >= 46) {
+                val closingCurrencyIndexIsUnique = database.rawQuery(
+                    "PRAGMA index_list(period_closings)", null
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    val uniqueIndex = cursor.getColumnIndex("unique")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && uniqueIndex >= 0 &&
+                            cursor.getString(nameIndex) == "index_period_closings_month_currencyCode" &&
+                            cursor.getInt(uniqueIndex) == 1
+                        ) found = true
+                    }
+                    found
+                }
+                check(closingCurrencyIndexIsUnique) {
+                    "La copia v46 no conserva el índice único de cierres por moneda."
                 }
             }
             if (backupSchemaVersion >= 45) {
