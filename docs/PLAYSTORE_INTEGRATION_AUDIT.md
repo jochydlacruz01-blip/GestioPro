@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD revisado: `83ec05669f5b62f600fc166cf26863f4de302e4f`; 24 archivos cambiados; 418 commits ahead y 0 behind frente a su base. El número refleja historia acumulada, no 418 funcionalidades nuevas.
+- HEAD de código revisado: `83ec05669f5b62f600fc166cf26863f4de302e4f`; 24 archivos de código/pruebas antes de añadir la documentación. La rama tiene después commits sólo documentales `abf8513`, `55f8423` y `ee5ff52`. El diff total actual incluye 26 archivos. La comparación con la base es de 418 commits ahead y 0 behind; el número refleja historia acumulada, no 418 funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft. No está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
