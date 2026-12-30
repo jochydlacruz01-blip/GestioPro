@@ -5463,7 +5463,7 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
-    fun unclassifiedSupplierRefundIsExcludedFromCashFlow() = runBlocking {
+    fun validSupplierReturnsReducePurchasesEvenWithoutDetailLines() = runBlocking {
         dao.createProductWithOpeningStock(product(stock = 0L))
         val timestamp = now()
         dao.createPurchaseWithLines(
@@ -5491,12 +5491,30 @@ class GestionProDaoInstrumentedTest {
             refundCompletedAt = completedAt
         ))
 
+        // Invalid legacy headers are ignored: zero amount or unsupported settlement.
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "purchase-report-return-zero",
+            purchaseId = "purchase-report-return",
+            amountCents = 0L,
+            settlement = "refund",
+            reason = "Registro incompleto sin importe",
+            createdAt = timestamp
+        ))
+        dao.insertPurchaseReturn(PurchaseReturnEntity(
+            id = "purchase-report-return-invalid-settlement",
+            purchaseId = "purchase-report-return",
+            amountCents = 900L,
+            settlement = "voided",
+            reason = "Estado no reconocido",
+            createdAt = timestamp
+        ))
+
         val report = dao.periodReport(monthStart(), nextMonthStart())
 
-        assertEquals(2_500L, report.purchasesCents)
+        assertEquals(1_000L, report.purchasesCents)
         assertEquals(
-            "Los reembolsos históricos sin detalle de mercancía no deben reducir las compras.",
-            2_500L,
+            "Las devoluciones válidas reducen compras aunque el histórico no tenga líneas; encabezados incompletos o con liquidación no reconocida se excluyen.",
+            1_000L,
             dao.monthlyPurchaseTotals().single { it.month == timestamp.take(7) }.totalCents
         )
         assertEquals(5_000L, report.supplierPaymentsCents)
