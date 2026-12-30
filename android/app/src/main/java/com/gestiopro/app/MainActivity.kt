@@ -3803,6 +3803,7 @@ catch (failure: Exception) {
                                                 transfer, knownBankAccountIds, bankAccountCurrencies
                                             )
                                             TextButton(enabled = identified, onClick = {
+                                                failure = null
                                                 transferReversalReason = ""
                                                 transferReversalRequestedReason = ""
                                                 transferReversalRequestId = UUID.randomUUID().toString()
@@ -4626,6 +4627,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                                     transferReversalRequestedReason = ""
                                     transferReversalRequestId = UUID.randomUUID().toString()
                                     transferReversalRequestedAt = ""
+                                    failure = null
                                     message = "Reversión registrada. El movimiento original permanece en el historial."
                                     refresh++
                                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
