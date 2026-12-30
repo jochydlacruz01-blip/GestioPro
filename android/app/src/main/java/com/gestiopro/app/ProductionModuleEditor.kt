@@ -509,13 +509,21 @@ fun ProductionModuleEditor(
                     if (unitCostPreview != null) {
                         Text("Costo unitario de producción: ${formatProductionMoney(unitCostPreview, outputCostCurrencyCode)}", fontWeight = FontWeight.SemiBold)
                     }
+                    val salePriceCurrencyCode = if (createNewProduct) BusinessCurrency.code else output?.priceCurrencyCode
                     if (salePricePreview != null) {
-                        Text("Precio de venta: ${formatProductionMoney(salePricePreview, if (createNewProduct) BusinessCurrency.code else output?.priceCurrencyCode)}", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Ganancia estimada por unidad: ${formatProductionMoney(salePricePreview - (unitCostPreview ?: 0L), outputCostCurrencyCode)}",
-                            color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("Precio de venta: ${formatProductionMoney(salePricePreview, salePriceCurrencyCode)}", fontWeight = FontWeight.SemiBold)
+                        if (productionProfitCurrenciesMatch(outputCostCurrencyCode, salePriceCurrencyCode)) {
+                            Text(
+                                "Ganancia estimada por unidad: ${formatProductionMoney(salePricePreview - (unitCostPreview ?: 0L), outputCostCurrencyCode)}",
+                                color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                "Ganancia no comparable: precio en ${salePriceCurrencyCode ?: "moneda no identificada"} y costo en ${outputCostCurrencyCode ?: "moneda no identificada"}. No se realiza conversión automática.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -685,6 +693,12 @@ internal fun parseProductionMoney(value: String): Long {
     return parsed.movePointRight(2).longValueExact()
 }
 
+
+internal fun productionProfitCurrenciesMatch(costCurrencyCode: String?, priceCurrencyCode: String?): Boolean {
+    val cost = costCurrencyCode?.trim()?.uppercase(Locale.ROOT)
+    val price = priceCurrencyCode?.trim()?.uppercase(Locale.ROOT)
+    return !cost.isNullOrBlank() && cost == price
+}
 
 internal fun formatProductionMoney(cents: Long, currencyCode: String?): String {
     val amount = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
