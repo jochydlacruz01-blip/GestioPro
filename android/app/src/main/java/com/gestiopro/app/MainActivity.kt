@@ -348,6 +348,7 @@ private fun GestionProApp(
     var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
     var transferToReverse by remember { mutableStateOf<CashBankTransferEntity?>(null) }
     var transferReversalReason by rememberSaveable { mutableStateOf("") }
+    var transferReversalRequestedReason by rememberSaveable { mutableStateOf("") }
     var transferReversalRequestId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var transferReversalRequestedAt by rememberSaveable { mutableStateOf("") }
     var transferReversalBusy by remember { mutableStateOf(false) }
@@ -3803,6 +3804,7 @@ catch (failure: Exception) {
                                             )
                                             TextButton(enabled = identified, onClick = {
                                                 transferReversalReason = ""
+                                                transferReversalRequestedReason = ""
                                                 transferReversalRequestId = UUID.randomUUID().toString()
                                                 transferReversalRequestedAt = ""
                                                 transferToReverse = transfer
@@ -4575,6 +4577,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                     if (!transferReversalBusy) {
                         transferToReverse = null
                         transferReversalReason = ""
+                        transferReversalRequestedReason = ""
                         transferReversalRequestId = UUID.randomUUID().toString()
                         transferReversalRequestedAt = ""
                     }
@@ -4586,8 +4589,14 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                         .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Se agregará un movimiento inverso por el mismo importe. El registro original no se eliminará y los saldos se recalcularán con ambos movimientos.")
                         Text("Importe: ${money(originalTransfer.amountCents, reversalCurrency)}", color = Color.White, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(value = transferReversalReason, onValueChange = { transferReversalReason = it },
-                            label = { Text("Motivo obligatorio") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = transferReversalReason,
+                            onValueChange = { transferReversalReason = it },
+                            enabled = !transferReversalBusy && transferReversalRequestedReason.isBlank(),
+                            label = { Text("Motivo obligatorio") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 },
                 confirmButton = {
@@ -4598,18 +4607,23 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                             val requestedAt = transferReversalRequestedAt.ifBlank {
                                 LocalDateTime.now().withNano(0).toString()
                             }
+                            val requestedReason = transferReversalRequestedReason.ifBlank {
+                                transferReversalReason.trim()
+                            }
                             transferReversalRequestedAt = requestedAt
+                            transferReversalRequestedReason = requestedReason
                             transferReversalBusy = true
                             transferScope.launch {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         database.gestionProDao().reverseCashBankTransfer(
                                             originalTransfer.id, requestId, requestedAt,
-                                            transferReversalReason.trim()
+                                            requestedReason
                                         )
                                     }
                                     transferToReverse = null
                                     transferReversalReason = ""
+                                    transferReversalRequestedReason = ""
                                     transferReversalRequestId = UUID.randomUUID().toString()
                                     transferReversalRequestedAt = ""
                                     message = "Reversión registrada. El movimiento original permanece en el historial."
@@ -4629,6 +4643,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                     TextButton(enabled = !transferReversalBusy, onClick = {
                         transferToReverse = null
                         transferReversalReason = ""
+                        transferReversalRequestedReason = ""
                         transferReversalRequestId = UUID.randomUUID().toString()
                         transferReversalRequestedAt = ""
                     }) { Text("Cancelar") }
