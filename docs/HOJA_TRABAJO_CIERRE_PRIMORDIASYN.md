@@ -7,11 +7,12 @@
 
 ## Estado vigente — 2026-12-29
 
-- HEAD de código revisado: `83ec05669f5b62f600fc166cf26863f4de302e4f`. Después se añadieron commits sólo documentales para actualizar la auditoría y esta hoja; no cambiaron el código. El HEAD exacto de la rama se consulta en la PR. PR #37 permanece abierta y en Draft; el diff total incluye 26 archivos y 418 commits ahead por historia acumulada.
-- CI run `52669324767` corresponde exactamente a ese HEAD y estaba en ejecución al actualizar esta hoja. El run anterior `52666400094` terminó correctamente para un SHA previo y no valida este HEAD.
+- HEAD de código revisado: `03b8bd9d7027245dba455670e78d17554163c6a6`. Después se añadieron commits sólo documentales para actualizar la auditoría y esta hoja; no cambiaron el código. El HEAD exacto de la rama se consulta en la PR. PR #37 permanece abierta y en Draft; el diff total incluye 26 archivos y 418 commits ahead por historia acumulada.
+- CI run `52670305227` corresponde al HEAD actual `03b8bd9` y estaba pendiente de publicar jobs al actualizar esta hoja. Run `52669324767` valida el SHA anterior `83ec056`; no acredita la corrección posterior de Producción. El run anterior `52666400094` corresponde a un SHA aún más antiguo.
 - Room actual: **v46**; snapshots 44–46 versionados. Las pruebas cubren migraciones históricas hasta v46, incluidos respaldos v40 con columna de reversión anticipada.
 - La prueba actual de backup/restore incluye ventas, compras, pagos, devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger bancario y transferencia/reversión; conserva monedas históricas NULL.
 - Se reforzó la reversión bancaria: conserva el original, valida cuentas/monedas, reconcilia movimientos compensatorios en reintentos y bloquea reversión doble. La UI distingue Caja de cuenta bancaria no disponible y bloquea referencias huérfanas; commit de prueba `83ec056`.
+- En Producción, `03b8bd9` evita mostrar una ganancia estimada cuando el precio y el costo están en monedas diferentes o falta un costo unitario válido. No hay conversión ni cambio de fórmula contable.
 - Los saldos se presentan por moneda. Los históricos sin cuenta permanecen separados; no asignarlos ni convertirlos por inferencia.
 - Hallazgo pendiente: `periodReport(..., currencyCode)` descuenta de compras sólo devoluciones con líneas de detalle, mientras que la versión base descontaba todos los encabezados. Definir el tratamiento histórico y añadir prueba antes de cambiar la fórmula.
 - También siguen pendientes la revisión de alcance de Producción, el solapamiento con PR #39 y QA física en Xiaomi/tableta.
