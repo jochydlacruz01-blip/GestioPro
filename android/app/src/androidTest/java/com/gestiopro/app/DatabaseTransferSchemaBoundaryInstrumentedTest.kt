@@ -95,6 +95,7 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
             database.close()
             val damaged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
             try {
+                damaged.execSQL("DROP INDEX index_cash_bank_transfers_reversalOfTransferId")
                 damaged.execSQL("ALTER TABLE cash_bank_transfers DROP COLUMN reversalOfTransferId")
                 damaged.version = 41
             } finally {
