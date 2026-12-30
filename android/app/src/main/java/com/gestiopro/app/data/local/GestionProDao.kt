@@ -2343,7 +2343,8 @@ abstract class GestionProDao {
             UNION ALL
             SELECT substr(pr.createdAt, 1, 7) AS month, -pr.amountCents AS amountCents, p.currencyCode AS currencyCode
             FROM purchase_returns pr INNER JOIN purchases p ON p.id = pr.purchaseId
-            WHERE EXISTS (SELECT 1 FROM purchase_return_lines prl WHERE prl.returnId = pr.id)
+            WHERE pr.amountCents > 0
+              AND pr.settlement IN ('credit', 'refund')
             UNION ALL
             SELECT substr(sm.createdAt, 1, 7), -(p.subtotalCents - p.discountCents), p.currencyCode
             FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements
@@ -2611,7 +2612,8 @@ abstract class GestionProDao {
 )
             - (SELECT COALESCE(SUM(pr.amountCents), 0) FROM purchase_returns_currency pr
               WHERE pr.createdAt >= :startInclusive AND pr.createdAt < :endExclusive
-                AND EXISTS (SELECT 1 FROM purchase_return_lines prl WHERE prl.returnId = pr.id))
+                AND pr.amountCents > 0
+                AND pr.settlement IN ('credit', 'refund'))
             - (SELECT COALESCE(SUM(p.subtotalCents - p.discountCents), 0)
                 FROM (SELECT sourceId, MIN(createdAt) AS createdAt FROM stock_movements_currency
                   WHERE movementType = 'PURCHASE_CANCEL' GROUP BY sourceId) sm
