@@ -7,7 +7,7 @@
 
 ## Estado vigente — 2026-12-29
 
-- HEAD de trabajo: `83ec05669f5b62f600fc166cf26863f4de302e4f`; PR #37 abierta y en Draft; 24 archivos cambiados; 418 commits ahead frente a la base por historia acumulada.
+- HEAD de código revisado: `83ec05669f5b62f600fc166cf26863f4de302e4f`. Después se añadieron los commits documentales `abf8513`, `55f8423` y `ee5ff52`; el HEAD de rama es ahora `0baf2777acbdfd7e5017b7b0f798c1e5213e57ab`. PR #37 permanece abierta y en Draft; el diff total incluye 26 archivos y 418 commits ahead por historia acumulada.
 - CI run `52669324767` corresponde exactamente a ese HEAD y estaba en ejecución al actualizar esta hoja. El run anterior `52666400094` terminó correctamente para un SHA previo y no valida este HEAD.
 - Room actual: **v46**; snapshots 44–46 versionados. Las pruebas cubren migraciones históricas hasta v46, incluidos respaldos v40 con columna de reversión anticipada.
 - La prueba actual de backup/restore incluye ventas, compras, pagos, devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger bancario y transferencia/reversión; conserva monedas históricas NULL.
