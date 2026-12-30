@@ -35,7 +35,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## Hallazgos que siguen abiertos
 
-1. **Devoluciones de compra sin líneas de detalle:** `periodReport(..., currencyCode)` descuenta de `purchasesCents` sólo encabezados de `purchase_returns` que tengan al menos una fila en `purchase_return_lines`. La versión base descontaba todos los encabezados de devolución del período. Falta definir y probar el tratamiento de registros históricos sin líneas; no cambiar fórmulas ni históricos sin aprobación.
+1. **Devoluciones de compra sin líneas de detalle — corregido en código, CI pendiente:** `periodReport(..., currencyCode)` y `monthlyPurchaseTotals()` descuentan devoluciones con importe positivo y liquidación reconocida (`credit` o `refund`), incluso si el encabezado histórico carece de filas en `purchase_return_lines`. Se excluyen importes cero/negativos y liquidaciones no reconocidas. Los reembolsos pendientes reducen compras en la fecha de devolución, pero sólo los reembolsos completados afectan el flujo de efectivo. La prueba `validSupplierReturnsReducePurchasesEvenWithoutDetailLines` cubre ambos casos y los encabezados incompletos. No se ha hecho backfill ni modificación de datos históricos.
 2. **Históricos bancarios no asignados:** su separación es intencional hasta que exista una regla verificable de reconciliación y deduplicación; no se deben sumar a cuentas individuales ni mezclar monedas.
 3. **Alcance:** PR #37 contiene cambios de presentación/validación de moneda en Producción que podrían separarse del objetivo bancario. Revisar dependencias antes de retirar o trasladar archivos; no cambiar fórmulas de costos.
 4. **QA física:** falta validar visual y funcionalmente el historial y el diálogo de reversión en Xiaomi/tableta. CI de emuladores no certifica la interacción física.
@@ -43,7 +43,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## Regla de cierre
 
-PR #37 permanece abierta y en Draft. CI automatizado del código actual: **SUCCESS**. Antes de solicitar integración quedan la decisión documentada sobre devoluciones históricas sin detalle, la revisión del alcance complementario de Producción, la conciliación del diff compartido con PR #39 y la QA física cuando el dispositivo esté disponible. El CI del HEAD actual ya está verde. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
+PR #37 permanece abierta y en Draft. CI automatizado del código actual: **SUCCESS**. Antes de solicitar integración quedan la validación CI de esta corrección contable, la revisión del alcance complementario de Producción, la conciliación del diff compartido con PR #39 y la QA física cuando el dispositivo esté disponible. El CI del HEAD actual ya está verde. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
 
 # Auditoría integral de integración — PrimordiaSyn
 
