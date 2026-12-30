@@ -962,6 +962,7 @@ catch (e: Exception) {
     LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode, BusinessCurrency.code) {
         // Do not display a bank balance or report opening history from the previous selection.
         reportCashOpeningHistory = emptyList()
+        cashOpeningHistoryForBusinessCurrency = emptyList()
         unassignedCashOpeningHistory = emptyList()
         try {
             val dao = database.gestionProDao()
