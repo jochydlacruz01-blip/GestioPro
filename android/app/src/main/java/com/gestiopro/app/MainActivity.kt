@@ -961,6 +961,7 @@ catch (e: Exception) {
     LaunchedEffect(refresh, reportStartDate, reportEndDate, reportCurrencyCode) {
         // Do not display a bank balance or report opening history from the previous selection.
         reportCashOpeningHistory = emptyList()
+        unassignedCashOpeningHistory = emptyList()
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
@@ -8955,7 +8956,7 @@ private fun CashOpeningBalanceEditor(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Historial de aperturas (${history.size})", color = Color.White, fontWeight = FontWeight.Bold)
+                Text("Historial de aperturas recientes", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(if (historyExpanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             if (historyExpanded) history.forEach { entry ->
