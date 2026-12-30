@@ -83,6 +83,58 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
     }
 
     @Test
+    fun rejectsVersionThirtyNineBackupMissingUniqueBankMovementReversalIndex() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "backup-v39-missing-movement-reversal-index-${java.util.UUID.randomUUID()}.db"
+        val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .build()
+        val file = context.getDatabasePath(name)
+        try {
+            database.openHelper.writableDatabase
+            database.close()
+            val damaged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                damaged.execSQL("DROP INDEX index_bank_account_movements_reversalOfMovementId")
+                damaged.version = 39
+            } finally {
+                damaged.close()
+            }
+            val failure = runCatching { DatabaseTransfer.validate(file) }.exceptionOrNull()
+            assertTrue("Una copia v39 sin el índice único de reversión bancaria debe rechazarse.", failure is IllegalStateException)
+        } finally {
+            runCatching { database.close() }
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun rejectsVersionFortySixBackupMissingUniqueClosingCurrencyIndex() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "backup-v46-missing-closing-index-${java.util.UUID.randomUUID()}.db"
+        val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .build()
+        val file = context.getDatabasePath(name)
+        try {
+            database.openHelper.writableDatabase
+            database.close()
+            val damaged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                damaged.execSQL("DROP INDEX index_period_closings_month_currencyCode")
+                damaged.version = 46
+            } finally {
+                damaged.close()
+            }
+            val failure = runCatching { DatabaseTransfer.validate(file) }.exceptionOrNull()
+            assertTrue("Una copia v46 sin el índice único por moneda debe rechazarse.", failure is IllegalStateException)
+        } finally {
+            runCatching { database.close() }
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun rejectsVersionFortyOneBackupMissingTransferReversalColumn() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "backup-v41-missing-reversal-${java.util.UUID.randomUUID()}.db"
