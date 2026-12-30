@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD actual de PR #37: `8fff1df8294d2c6d2a12e540b30c1a71eb8fb3f3`; CI completo de ese SHA: PR run `52782500957` — **SUCCESS**. El diff contra la base contiene 26 archivos; la comparación refleja historial acumulado respecto a la base; el número de commits no representa funcionalidades nuevas.
+- HEAD actual de PR #37: `03ae5bed9f14fa02082733500f4b63660eeda234`; CI completo de ese SHA: PR run `52786286151` — **SUCCESS**. El diff contra la base contiene 26 archivos; la comparación refleja historial acumulado respecto a la base; el número de commits no representa funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
@@ -32,7 +32,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 - HEAD documental `797590f10fd092271ff05d52048d1cdc993de3d2`: PR run `52775643086` — **SUCCESS** en los mismos tres jobs.
 - En ambos builds pasaron unit tests, compilación instrumentada, exportación Room v46, lint, inventario de dependencias Release, exclusión Firebase Demo, APK Debug, AAB Release sin firma, auditoría Manifest, Bundletool/alineación 16 KB y comprobación de snapshots Room generados frente a Git.
 
-- El CI más reciente corresponde al HEAD `8fff1df8294d2c6d2a12e540b30c1a71eb8fb3f3`: PR run `52782500957` — **SUCCESS**. Terminaron SUCCESS `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15/16 KB). Pasaron unit tests, lint, compilación instrumentada, Room v46, dependencias Release, exclusión Firebase Demo, APK Debug, Manifest, AAB Release sin firma, Bundletool/alineación 16 KB y comparación de snapshots Room.
+- El CI más reciente corresponde al HEAD `03ae5bed9f14fa02082733500f4b63660eeda234`: PR run `52786286151` — **SUCCESS**. Terminaron SUCCESS `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15/16 KB). Pasaron unit tests, lint, compilación instrumentada, Room v46, dependencias Release, exclusión Firebase Demo, APK Debug, Manifest, AAB Release sin firma, Bundletool/alineación 16 KB y comparación de snapshots Room.
 - El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
 - Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables.
 - El HEAD actual conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes. El run `52782500957` valida el SHA actual indicado arriba.
@@ -47,7 +47,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## Regla de cierre
 
-PR #37 permanece abierta y en Draft. CI automatizado del HEAD `8fff1df8294d2c6d2a12e540b30c1a71eb8fb3f3`: **SUCCESS** (`52782500957`). La revisión de Producción está completada sin cambios de fórmula. Siguen abiertos: la conciliación explícita del ledger global legacy frente al ledger por cuenta (sin duplicar movimientos ni distribuir aperturas sin cuenta), la convivencia final de los hunks compartidos con PR #39 y QA física en Xiaomi/tableta. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
+PR #37 permanece abierta y en Draft. CI automatizado del HEAD `03ae5bed9f14fa02082733500f4b63660eeda234`: **SUCCESS** (`52782500957`). La revisión de Producción está completada sin cambios de fórmula. Siguen abiertos: la conciliación explícita del ledger global legacy frente al ledger por cuenta (sin duplicar movimientos ni distribuir aperturas sin cuenta), la convivencia final de los hunks compartidos con PR #39 y QA física en Xiaomi/tableta. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
 
 # Auditoría integral de integración — PrimordiaSyn
 
