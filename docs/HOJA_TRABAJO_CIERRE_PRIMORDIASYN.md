@@ -1,19 +1,25 @@
 # Hoja maestra de trabajo — cierre de PrimordiaSyn
 
-**Rama obligatoria:** `playstore-production`  
+**Rama de publicación:** `playstore-production` (protegida; no modificar durante esta auditoría).  
+**Rama de trabajo actual:** `fix/cash-bank-transfer-reversal-ui`, PR #37 → `integration/primordiasyn-release-candidate-2026-12-24`.  
 **Repositorio:** `jochydlacruz01-blip/GestioPro`  
 **Regla:** esta hoja es el registro único de pendientes, correcciones, pruebas y evidencias. Actualizarla en cada lote de trabajo. No marcar como terminado sin evidencia reproducible.
 
-## Estado de referencia
+## Estado vigente — 2026-12-29
 
-- Último commit de código revisado y probado: `40e6dde163dc806401df0d7da0833b80302227b2` (`playstore-production`).
-- CI #971 (run `48687440755`): **APROBADO global**; detalle y límites de la evidencia al final de esta hoja.
-- CI #969 (run `48684382676`, commit `69450a9`): **APROBADO** — unit tests, compilación instrumentada, Room schema, Lint, APK Debug, AAB unsigned, alineación 16 KB y pruebas instrumentadas Android 16 + Android 15 16 KB.
-- CI #887 (run `48507337240`, commit `8b46be5a`): **APROBADO** — build, pruebas unitarias, instrumentadas Android 15, Lint y APK Debug.
-- El job Android 15 `google_apis_ps16k` ejecutó `PageSizeRuntimeInstrumentedTest.applicationProcessRunsWithSixteenKilobyteKernelPages`: **PASSED**; la app midió 16.384 bytes desde su propio proceso.
-- Artefactos CI más reciente: APK Debug (`gestiopro-android-debug`), reportes unitarios y diagnósticos Android 15. El artefacto pertenece al commit indicado; el hash interno del APK aún debe registrarse por separado.
-- No equivale a certificación física completa ni a aprobación de publicación.
-- Restricciones: no cambiar de rama, no tocar `main`, no publicar en Play Store, no borrar datos/respaldos ni sustituir la app de producción sin respaldo verificado y autorización específica.
+- HEAD de trabajo: `83ec05669f5b62f600fc166cf26863f4de302e4f`; PR #37 abierta y en Draft; 24 archivos cambiados; 418 commits ahead frente a la base por historia acumulada.
+- CI run `52669324767` corresponde exactamente a ese HEAD y estaba en ejecución al actualizar esta hoja. El run anterior `52666400094` terminó correctamente para un SHA previo y no valida este HEAD.
+- Room actual: **v46**; snapshots 44–46 versionados. Las pruebas cubren migraciones históricas hasta v46, incluidos respaldos v40 con columna de reversión anticipada.
+- La prueba actual de backup/restore incluye ventas, compras, pagos, devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger bancario y transferencia/reversión; conserva monedas históricas NULL.
+- Se reforzó la reversión bancaria: conserva el original, valida cuentas/monedas, reconcilia movimientos compensatorios en reintentos y bloquea reversión doble. La UI distingue Caja de cuenta bancaria no disponible y bloquea referencias huérfanas; commit de prueba `83ec056`.
+- Los saldos se presentan por moneda. Los históricos sin cuenta permanecen separados; no asignarlos ni convertirlos por inferencia.
+- Hallazgo pendiente: `periodReport(..., currencyCode)` descuenta de compras sólo devoluciones con líneas de detalle, mientras que la versión base descontaba todos los encabezados. Definir el tratamiento histórico y añadir prueba antes de cambiar la fórmula.
+- También siguen pendientes la revisión de alcance de Producción, el solapamiento con PR #39 y QA física en Xiaomi/tableta.
+- PR #37 no se fusiona todavía. No modificar `main` ni `playstore-production`, no reconstruir DB ni hacer backfill, no firmar ni publicar AAB.
+
+## Referencia histórica
+
+Los registros y tablas que siguen documentan lotes anteriores (principalmente del 10–11 de diciembre). Se conservan para trazabilidad, pero sus ramas, versiones Room, SHAs, runs y estados P0/P1 no describen por sí solos la situación actual. Para el estado operativo prevalece la sección vigente anterior.
 
 ## Leyenda
 
