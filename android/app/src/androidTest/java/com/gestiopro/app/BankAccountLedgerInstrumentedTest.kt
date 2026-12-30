@@ -5,6 +5,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.gestiopro.app.data.local.BankAccountEntity
+import com.gestiopro.app.data.local.BankAccountBalanceRow
 import com.gestiopro.app.data.local.BankAccountMovementEntity
 import com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity
 import com.gestiopro.app.data.local.BankAccountHistoryRow
@@ -52,6 +53,60 @@ class BankAccountLedgerInstrumentedTest {
 
         assertTrue(canReverseCashBankTransfer(original, setOf("bank-account")))
         assertFalse(canReverseCashBankTransfer(reversal, setOf("bank-account")))
+    }
+
+    @Test
+    fun orphanedBankAccountReferencesAreNeverPresentedAsCashOrReversible() {
+        val knownAccount = BankAccountBalanceRow(
+            accountId = "known-bank-account",
+            bankName = "Banco de prueba",
+            accountName = "Cuenta operativa",
+            currency = "DOP",
+            active = true,
+            openingBalanceCents = 0L,
+            openingBusinessDate = null,
+            availableCents = 0L
+        )
+        val knownIds = setOf(knownAccount.accountId)
+        val orphanedId = "missing-bank-account"
+
+        val orphanedDeposit = CashBankTransferEntity(
+            id = "orphaned-deposit",
+            direction = "CASH_TO_BANK",
+            amountCents = 12_500L,
+            occurredAt = "2026-12-20T10:00:00",
+            note = "Referencia histórica",
+            createdAt = "2026-12-20T10:00:00",
+            destinationBankAccountId = orphanedId
+        )
+        val orphanedWithdrawal = CashBankTransferEntity(
+            id = "orphaned-withdrawal",
+            direction = "BANK_TO_CASH",
+            amountCents = 12_500L,
+            occurredAt = "2026-12-20T10:00:00",
+            note = "Referencia histórica",
+            createdAt = "2026-12-20T10:00:00",
+            sourceBankAccountId = orphanedId
+        )
+
+        assertFalse(canReverseCashBankTransfer(orphanedDeposit, knownIds))
+        assertFalse(canReverseCashBankTransfer(orphanedWithdrawal, knownIds))
+        assertEquals(
+            "Cuenta bancaria no disponible (missing-)",
+            bankTransferAccountDisplayName(null, orphanedId, isCashSide = false, role = "destino")
+        )
+        assertEquals(
+            "Caja",
+            bankTransferAccountDisplayName(null, null, isCashSide = true, role = "origen")
+        )
+        assertEquals(
+            "Cuenta bancaria de origen no identificada",
+            bankTransferAccountDisplayName(null, null, isCashSide = false, role = "origen")
+        )
+        assertEquals(
+            "Banco de prueba · Cuenta operativa",
+            bankTransferAccountDisplayName(knownAccount, knownAccount.accountId, isCashSide = false, role = "destino")
+        )
     }
 
     @Test
