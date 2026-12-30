@@ -32,6 +32,29 @@ import java.util.UUID
 class BankAccountLedgerInstrumentedTest {
 
     @Test
+    fun bankTransferReversalCannotBeReversedAgainFromHistory() {
+        val original = CashBankTransferEntity(
+            id = "original-transfer",
+            direction = "CASH_TO_BANK",
+            amountCents = 5_000L,
+            occurredAt = "2026-12-20T10:00:00",
+            note = "Depósito",
+            createdAt = "2026-12-20T10:00:00",
+            destinationBankAccountId = "bank-account"
+        )
+        val reversal = original.copy(
+            id = "reversal-transfer",
+            direction = "BANK_TO_CASH",
+            sourceBankAccountId = "bank-account",
+            destinationBankAccountId = null,
+            reversalOfTransferId = original.id
+        )
+
+        assertTrue(canReverseCashBankTransfer(original, setOf("bank-account")))
+        assertFalse(canReverseCashBankTransfer(reversal, setOf("bank-account")))
+    }
+
+    @Test
     fun bankOpeningBalanceIsExcludedAtItsExactMidnightBoundary() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
