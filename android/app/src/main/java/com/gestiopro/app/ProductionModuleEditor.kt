@@ -512,10 +512,15 @@ fun ProductionModuleEditor(
                     val salePriceCurrencyCode = if (createNewProduct) BusinessCurrency.code else output?.priceCurrencyCode
                     if (salePricePreview != null) {
                         Text("Precio de venta: ${formatProductionMoney(salePricePreview, salePriceCurrencyCode)}", fontWeight = FontWeight.SemiBold)
-                        if (productionProfitCurrenciesMatch(outputCostCurrencyCode, salePriceCurrencyCode)) {
+                        if (unitCostPreview == null) {
                             Text(
-                                "Ganancia estimada por unidad: ${formatProductionMoney(salePricePreview - (unitCostPreview ?: 0L), outputCostCurrencyCode)}",
-                                color = if (salePricePreview >= (unitCostPreview ?: 0L)) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
+                                "Ganancia no calculada: falta un costo unitario válido.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (productionProfitCurrenciesMatch(outputCostCurrencyCode, salePriceCurrencyCode)) {
+                            Text(
+                                "Ganancia estimada por unidad: ${formatProductionMoney(salePricePreview - unitCostPreview, outputCostCurrencyCode)}",
+                                color = if (salePricePreview >= unitCostPreview) Color(0xFF73E6B1) else Color(0xFFFF8A9A),
                                 fontWeight = FontWeight.Bold
                             )
                         } else {
