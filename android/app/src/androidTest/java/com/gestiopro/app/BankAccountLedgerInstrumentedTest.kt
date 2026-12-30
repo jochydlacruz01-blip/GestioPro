@@ -1307,6 +1307,54 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun legacyAccountCanCompleteMissingNumberWithoutChangingItsExistingBalance() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val now = LocalDateTime.now().toString()
+            val legacy = account("Banco Histórico", "Cuenta sin número", "DOP", now)
+                .copy(accountNumber = "")
+            dao.insertBankAccount(legacy)
+            dao.recordBankAccountOpeningBalance(
+                com.gestiopro.app.data.local.BankAccountOpeningBalanceEntity(
+                    id = UUID.randomUUID().toString(),
+                    bankAccountId = legacy.id,
+                    businessDate = LocalDateTime.now().toLocalDate().toString(),
+                    amountCents = 73500L,
+                    note = "Apertura legacy conservada",
+                    createdAt = now
+                )
+            )
+
+            assertTrue(dao.activeBankAccounts().none { it.id == legacy.id })
+            assertTrue(dao.activeBankAccountsForManagement().any { it.id == legacy.id })
+
+            dao.updateBankAccount(
+                legacy.id, legacy.bankName, legacy.accountName,
+                "123456789012", legacy.accountType, legacy.currency,
+                LocalDateTime.now().plusSeconds(1).toString()
+            )
+
+            val completed = dao.bankAccountById(legacy.id)!!
+            assertEquals("123456789012", completed.accountNumber)
+            assertEquals("DOP", completed.currency)
+            assertEquals(legacy.id, completed.id)
+            assertTrue(dao.activeBankAccounts().any { it.id == legacy.id })
+            assertEquals(
+                73500L,
+                dao.bankAccountBalancesAt(LocalDateTime.now().toLocalDate().plusDays(1).toString())
+                    .single { it.accountId == legacy.id }.availableCents
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun accountIdentityCannotReassignCurrencyOrNumberAfterFinancialHistoryExists() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
