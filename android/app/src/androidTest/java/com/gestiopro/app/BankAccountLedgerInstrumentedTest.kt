@@ -1591,7 +1591,7 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
-    fun cashBankTransferReversalRetryWithFreshRequestIdentityReturnsCommittedReversal() = runBlocking {
+    fun cashBankTransferReversalRetryWithFreshRequestIdentityIsRejected() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
             .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
@@ -1612,14 +1612,18 @@ class BankAccountLedgerInstrumentedTest {
                 reversedAt = LocalDateTime.parse(now).plusMinutes(1).toString(),
                 reason = "Reversión solicitada por error"
             )
-            val retry = dao.reverseCashBankTransfer(
-                originalTransferId = original.id,
-                reversalId = "cash-bank-reversal-retry-new-request",
-                reversedAt = LocalDateTime.parse(now).plusMinutes(2).toString(),
-                reason = "Reversión solicitada por error"
+            assertTrue(
+                "Una nueva identidad de solicitud no debe reutilizar una reversión anterior.",
+                runCatching {
+                    dao.reverseCashBankTransfer(
+                        originalTransferId = original.id,
+                        reversalId = "cash-bank-reversal-retry-new-request",
+                        reversedAt = LocalDateTime.parse(now).plusMinutes(2).toString(),
+                        reason = "Reversión solicitada por error"
+                    )
+                }.isFailure
             )
 
-            assertEquals(first, retry)
             val transfers = dao.cashBankTransfersBetween(
                 "0001-01-01T00:00:00", "9999-12-31T23:59:59"
             )
@@ -1630,7 +1634,6 @@ class BankAccountLedgerInstrumentedTest {
             database.close()
         }
     }
-
     @Test
     fun retryingLegacyCashBankTransferIsIdempotentAndRejectsChangedPayload() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
