@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código revisado: `80a618f507f58e9b30de134a4be890a63b1a3734`. El diff contra la base contiene 26 archivos; la comparación refleja historial acumulado respecto a la base; el número de commits no representa funcionalidades nuevas por historia acumulada, no 458 funcionalidades nuevas.
+- HEAD de código revisado: `80a618f507f58e9b30de134a4be890a63b1a3734`. El diff contra la base contiene 26 archivos; la comparación refleja historial acumulado respecto a la base; el número de commits no representa funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
@@ -28,10 +28,10 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## CI del HEAD actual
 
-- Los dos runs completos más recientes terminaron **SUCCESS**: PR run `52735634698` (HEAD `557d530`) y push run `52735561893` (código `80a618f`). Ambos jobs Android completaron correctamente: `android-build`, pruebas instrumentadas Android 16 y runtime Android 15 con páginas de 16 KB. Pasaron unit tests, compilación instrumentada, exportación/validación Room, lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest y validación Bundletool.
+- El último CI del HEAD documental actual `eb013c1` terminó **SUCCESS**: PR run `52741815216`. Los tres jobs Android (`android-build`, instrumentadas Android 16 y runtime Android 15/16 KB) terminaron SUCCESS. El código funcional `80a618f` queda validado; `eb013c1` contiene sólo actualizaciones documentales. Pasaron unit tests, compilación instrumentada, Room, lint, dependencias Release, exclusión Firebase Demo, APK Debug, Manifest, AAB Release sin firma, Bundletool y alineación 16 KB.
 - El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
 - Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables.
-- El código `80a618f` conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes. El run PR incluye el commit documental posterior `557d530`; el run push valida directamente el código `80a618f`.
+- El código `80a618f` conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes. El run PR `52741815216` valida la rama actual hasta el commit documental `eb013c1`.
 
 ## Hallazgos que siguen abiertos
 
