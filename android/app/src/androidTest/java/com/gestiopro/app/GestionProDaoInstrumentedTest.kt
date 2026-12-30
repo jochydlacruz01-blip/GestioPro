@@ -262,6 +262,14 @@ class GestionProDaoInstrumentedTest {
         val status = dao.periodCurrencyStatus(start, end, "DOP")
         assertTrue("La apertura histórica sin moneda debe seguir identificada como desconocida.", status.unknownEntries > 0)
         assertEquals(null, dao.cashOpeningBalanceById("unknown-cash-opening")?.currencyCode)
+        assertEquals(
+            "El historial sin moneda debe seguir visible en la consulta de registros no asignados.",
+            "unknown-cash-opening",
+            dao.cashOpeningBalancesUnassignedPage(10, 0).single().id
+        )
+        assertTrue(
+            dao.cashOpeningBalancesPageForCurrency("DOP", 10, 0).none { it.id == "unknown-cash-opening" }
+        )
         val report = dao.periodReport(start, end, "DOP")
         assertEquals("La apertura desconocida no debe sumarse al saldo inicial DOP.", 0L, report.cashOpeningBalanceCents)
         assertFalse("La apertura desconocida no debe configurar el saldo inicial DOP.", report.cashOpeningConfigured)
