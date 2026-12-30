@@ -298,6 +298,45 @@ class GestionProDaoInstrumentedTest {
     }
 
     @Test
+    fun freshEncryptedDatabaseEnforcesUnknownCurrencyClosingUniqueness() = runBlocking {
+        val context = isolatedTestContext()
+        GestionProDatabase.closeInstance()
+        context.deleteDatabase("gestiopro-local.db")
+        try {
+            val persistentDao = GestionProDatabase.getInstance(context).gestionProDao()
+            val month = LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("yyyy-MM"))
+            val closing = PeriodClosingEntity(
+                id = "fresh-unknown-closing",
+                month = month,
+                salesTotalCents = 0L,
+                collectionsCents = 0L,
+                receivablesCents = 0L,
+                purchasesTotalCents = 0L,
+                supplierPaymentsCents = 0L,
+                payablesCents = 0L,
+                grossProfitCents = 0L,
+                closedAt = LocalDateTime.now().toString(),
+                currencyCode = null
+            )
+            persistentDao.insertPeriodClosing(closing)
+
+            assertTrue(
+                "Una base nueva también debe impedir un segundo cierre sin moneda en el mismo mes.",
+                runCatching {
+                    persistentDao.insertPeriodClosing(closing.copy(id = "fresh-unknown-closing-duplicate"))
+                }.isFailure
+            )
+            assertEquals(
+                1,
+                persistentDao.allPeriodClosings().count { it.month == month && it.currencyCode == null }
+            )
+        } finally {
+            GestionProDatabase.closeInstance()
+            context.deleteDatabase("gestiopro-local.db")
+        }
+    }
+
+    @Test
     fun migrationThirtySixToThirtySevenCreatesInternalTransferTableAndIndexIdempotently() {
         val db = database.openHelper.writableDatabase
         db.execSQL("DROP TABLE IF EXISTS cash_bank_transfers")
