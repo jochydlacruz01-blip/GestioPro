@@ -3790,6 +3790,8 @@ catch (failure: Exception) {
                                             color = Muted, fontSize = 12.sp)
                                         if (reversal != null) {
                                             Text("Revertida: ${reversal.occurredAt.replace('T', ' ')} · ${reversal.note}", color = Gold, fontSize = 12.sp)
+                                        } else if (transfer.reversalOfTransferId != null) {
+                                            Text("Movimiento inverso · Revierte: ${transfer.reversalOfTransferId}", color = Gold, fontSize = 12.sp)
                                         } else {
                                             val knownBankAccountIds = bankAccountBalances.mapTo(mutableSetOf()) { it.accountId }
                                             val identified = canReverseCashBankTransfer(transfer, knownBankAccountIds)
