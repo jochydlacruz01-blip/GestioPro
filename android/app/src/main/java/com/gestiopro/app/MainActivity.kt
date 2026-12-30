@@ -8654,6 +8654,9 @@ internal fun canReverseCashBankTransfer(
     fun isKnownAccount(id: String?): Boolean =
         !id.isNullOrBlank() && id in knownBankAccountIds
 
+    // A reversal is already the compensating entry; never offer a second reversal.
+    if (transfer.reversalOfTransferId != null) return false
+
     return when (transfer.direction) {
         "CASH_TO_BANK" -> isKnownAccount(transfer.destinationBankAccountId)
         "BANK_TO_CASH" -> isKnownAccount(transfer.sourceBankAccountId)
