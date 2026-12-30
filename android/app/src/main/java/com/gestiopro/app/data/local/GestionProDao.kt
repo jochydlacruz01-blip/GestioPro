@@ -669,10 +669,10 @@ abstract class GestionProDao {
             val description = transfer.note.ifBlank { operation }
             val sourceId = transfer.sourceBankAccountId
             val destinationId = transfer.destinationBankAccountId
-            if (sourceId != null) {
-                require(accounts.containsKey(sourceId)) {
-                    "El historial contiene una transferencia con cuenta de origen inexistente."
-                }
+            // A damaged or legacy orphan account ID must not make the entire history
+            // unreadable. Keep any side that still resolves to a real account; the
+            // transfer remains visible in its dedicated history with an unavailable-account label.
+            if (sourceId != null && accounts.containsKey(sourceId)) {
                 events += Event(
                     accountId = sourceId,
                     occurredAt = transfer.occurredAt,
@@ -687,10 +687,7 @@ abstract class GestionProDao {
                     reversedByReferenceId = reversedTransfers[transfer.id]
                 )
             }
-            if (destinationId != null) {
-                require(accounts.containsKey(destinationId)) {
-                    "El historial contiene una transferencia con cuenta de destino inexistente."
-                }
+            if (destinationId != null && accounts.containsKey(destinationId)) {
                 events += Event(
                     accountId = destinationId,
                     occurredAt = transfer.occurredAt,
