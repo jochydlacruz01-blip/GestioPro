@@ -97,7 +97,7 @@ Queda fuera de alcance cualquier rama ajena a PrimordiaSyn/GestioPro. Los compon
 - La salida de publicación debe ser AAB Release firmado con la clave de producción independiente de la clave QA; no usar APK Debug como artefacto de Play Store.
 
 ### Room / respaldos
-- La base declara Room versión 37 y el workflow de `demo-estable` valida el snapshot 37.
+- Corte histórico 2026-12-21: la base de `demo-estable` declaraba Room v37 y su workflow validaba el snapshot 37. La candidata actual está en Room v46, según la cabecera vigente de este documento.
 - PR #9 añade migración 36→37 para transferencias caja↔banco y actualiza DatabaseTransfer y pruebas de restauración.
 - Mantener una cadena secuencial de migraciones y verificar tanto apertura normal como importación/restauración de respaldos cifrados. No copiar esquemas Room 36 ni migraciones de la rama antigua.
 
@@ -239,11 +239,11 @@ La rama `enterprise-development` se excluye completamente y no se comparó ni in
 
 ### Room 28 → 37 y respaldos
 
-- Producción permanece en Room 28; candidata en Room 37.
+- Corte histórico 2026-12-21: producción permanecía en Room 28 y la candidata en Room 37; no describe el esquema actual, que está en Room v46.
 - Inspección estática de `GestionProDatabase.kt`: migraciones consecutivas 1→2 hasta 36→37 registradas.
 - `DatabaseTransfer.kt` en candidata declara compatibilidad de respaldo entre esquemas 24 y 37, y valida tablas/campos condicionales para esquemas posteriores.
 - Pruebas instrumentadas existentes recorren migraciones 28→36 sobre fixture Room 28, prueban 36→37 por separado, y verifican que las 36 migraciones estén registradas.
-- **Pendiente crítico:** ejecutar una validación integral desde fixture v28 hasta el esquema Room v37 final con comprobación completa de entidades, índices, foreign keys y datos representativos; ejecutar también backup cifrado/restauración de extremo a extremo entre esos esquemas. La evidencia actual no basta para declarar cerrado el upgrade de producción.
+- Pendiente registrado en el corte histórico 2026-12-21: validar el recorrido v28→v37. La cobertura vigente se amplió después hasta Room v46 y está descrita en la cabecera actual.
 
 ### Firebase Demo y Play Billing
 
@@ -263,7 +263,7 @@ La rama `enterprise-development` se excluye completamente y no se comparó ni in
 
 ### Clasificación global actual
 
-**NO APTO PARA PUBLICACIÓN.** La candidata tiene CI Android verde y mejoras de caja/banco integradas, pero siguen abiertos: migración/restore integral v28→v37, separación Firebase Demo/Release, implementación y despliegue real de Billing, validación funcional de reportes/ventas/inventario/proveedores, firma AAB de producción y checklist Play Console. No crear ni fusionar el PR definitivo hacia `playstore-production` hasta cerrar esos bloqueos y obtener aprobación explícita.
+En el corte histórico de 2026-12-21, la candidata todavía tenía pendientes la migración/restore v28→v37, la separación Firebase Demo/Release, Billing, validaciones funcionales, firma del AAB y checklist de Play Console. La situación posterior se resume en la cabecera vigente de este documento.
 
 
 ## Actualización de auditoría contra la rama de publicación — 2026-12-21 (verificación adicional)
@@ -306,7 +306,7 @@ Esta evidencia valida el commit de integración PR #9, no convierte automáticam
 
 No se crea todavía el PR definitivo hacia `playstore-production` ni se ejecuta merge: permanecen pendientes las pruebas integrales Room v28→v37 y backup cifrado/restauración, el aislamiento efectivo de Firebase Demo respecto al Release, el cierre de los defectos funcionales y la implementación/despliegue real de Billing si se desea ofrecer suscripciones. También falta la firma de producción y la validación del AAB firmado y la ficha Play Console.
 
-Estado global: **NO APTO PARA PUBLICACIÓN**. La rama de publicación permanece intacta; la candidata y el documento de auditoría son los únicos elementos de trabajo de esta fase.
+Estado registrado en ese corte histórico (2026-12-21): la rama de publicación permanecía intacta; la candidata y el documento de auditoría eran los únicos elementos de trabajo de esa fase.
 ## Verificación posterior — CI de la migración Room 28→37
 
 - Commit probado: `d0fe42ccc18952a147aa8feec89ea652518408c9`.
@@ -391,7 +391,7 @@ Conclusión: el artefacto confirma dos bloqueos independientes para publicación
 - La integración PR #12 disparó el run push `51041363005` sobre `38c469e06bd55a0e4985336516974d03634ac7c2`.
 - En la última consulta, Android Build, Android 16 instrumented y Android 15/16 KB seguían `in_progress`; no se contabiliza como aprobado todavía. El resultado SUCCESS de PR #12 valida el commit origen; el run push valida el merge commit de candidata y debe completarse antes de cerrar este punto.
 - `playstore-production` permanece en `f9741fe3b8c2ab08befc26bd99159ab1b5b8c3e3`; `main` permanece intacta en su SHA documentado. PR #11 continúa draft y sin merge.
-- Estado de publicación: **NO APTO PARA PUBLICACIÓN**. Siguen pendientes firma de producción, AAB firmado, integración real de Play Billing y validación de compras, cobertura exhaustiva de migraciones/backups históricos, pruebas físicas actuales de exportación PDF/CSV, ficha y cumplimiento de Play Console.
+- Estado documentado en el corte de 2026-12-22: seguían pendientes firma de producción, AAB firmado, integración real de Play Billing, validación de compras, cobertura histórica, pruebas físicas de exportación PDF/CSV y ficha de Play Console.
 
 
 ### Cierre CI push y verificación independiente del artefacto — 22 dic 2026
