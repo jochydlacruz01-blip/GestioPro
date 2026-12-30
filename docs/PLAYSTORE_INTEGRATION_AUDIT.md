@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código revisado: `44e7a08b0ecaab658229ee6356e4a475c5d84ed2`. El diff contra la base contiene 26 archivos; la comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
+- HEAD de código revisado: `c7064c635504212eafa748c3745a29d0daed5b01`. El diff contra la base contiene 26 archivos; la comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
@@ -23,14 +23,15 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 - Los saldos de cuentas se presentan agrupados por moneda. Nunca se suman DOP y USD como un solo importe.
 - Los movimientos históricos sin cuenta identificada permanecen en el historial no asignado; no se reparten entre cuentas ni se les inventa una identidad.
 - La UI diferencia Caja (referencia nula) de cuenta bancaria no disponible (ID no resuelto) y bloquea la reversión si la cuenta requerida no está identificada.
-- Las aperturas de caja se registran y muestran en la moneda seleccionada; las históricas sin moneda se muestran aparte como no identificadas, sin asignarlas ni mezclarlas con DOP/USD.
+- Las aperturas de caja se registran y muestran en la moneda seleccionada; las históricas sin moneda se muestran aparte como no identificadas, sin asignarlas ni mezclarlas con DOP/USD. El editor se conserva en Flujo de caja (moneda comercial configurada) y Reportes (moneda seleccionada para el informe).
 - La reversión conserva el movimiento original, registra el compensatorio y exige identidad exacta en los reintentos. Las filas que ya son reversiones no ofrecen una segunda reversión.
 
 ## CI del HEAD actual
 
-- Run `52676605983` valida exactamente el HEAD `44e7a08b0ecaab658229ee6356e4a475c5d84ed2` y terminó **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación/validación Room, Android lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest, validación Bundletool y los emuladores Android 16 y Android 15/16 KB.
+- Run `52676605983` valida exactamente el HEAD anterior `44e7a08b0ecaab658229ee6356e4a475c5d84ed2` y terminó **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación/validación Room, Android lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest, validación Bundletool y los emuladores Android 16 y Android 15/16 KB.
 - El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
 - Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables.
+- El HEAD actual `c7064c6` conserva el editor de apertura en ambas secciones y consulta el historial en la moneda comercial o de informe según corresponda. La CI de este HEAD exacto sigue pendiente; no trasladar el SUCCESS de `44e7a08` a este cambio.
 
 ## Hallazgos que siguen abiertos
 
