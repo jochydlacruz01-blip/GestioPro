@@ -338,6 +338,7 @@ private fun GestionProApp(
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
     var reportCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
+    var unassignedCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
     var bankAccountBalances by remember { mutableStateOf(emptyList<BankAccountBalanceRow>()) }
@@ -963,15 +964,21 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
+                val currentCurrency = dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
+                val unassignedCash = dao.cashOpeningBalancesUnassignedPage(10, 0)
                 Triple(
-                    dao.bankOpeningBalancesPage(10, 0),
-                    dao.activeBankAccounts(),
-                    dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
+                    Triple(
+                        dao.bankOpeningBalancesPage(10, 0),
+                        dao.activeBankAccounts(),
+                        currentCurrency
+                    ),
+                    unassignedCash
                 )
             }
-            bankOpeningHistory = loadedOpeningHistory.first
-            bankAccounts = loadedOpeningHistory.second
-            reportCashOpeningHistory = loadedOpeningHistory.third
+            bankOpeningHistory = loadedOpeningHistory.first.first
+            bankAccounts = loadedOpeningHistory.first.second
+            reportCashOpeningHistory = loadedOpeningHistory.first.third
+            unassignedCashOpeningHistory = loadedOpeningHistory.second
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -3988,6 +3995,9 @@ catch (failure: Exception) {
                                     "Los saldos iniciales históricos sin moneda identificada se excluyen. Este cálculo usa aperturas y movimientos verificados en " + reportCurrencyCode + "; no mezcla DOP y USD."
                                 }
                             )
+                        }
+                        item {
+                            UnassignedCashOpeningHistory(unassignedCashOpeningHistory)
                         }
                         item {
                             CashOpeningBalanceEditor(reportCashOpeningHistory, reportCurrencyCode) { operationId, businessDate, amount, note, currencyCode ->
@@ -8838,6 +8848,33 @@ private fun CashBankTransferEditor(
                 },
                 fontWeight = FontWeight.Bold
             )
+        }
+    }
+}
+
+@Composable
+private fun UnassignedCashOpeningHistory(history: List<CashOpeningBalanceEntity>) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    if (history.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PanelCard(
+                "Aperturas históricas sin moneda identificada",
+                "Estos saldos se conservan como registros sin asignar. No se atribuyen a DOP ni USD y no se suman al efectivo disponible de una moneda."
+            )
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Ver registros sin moneda", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(if (expanded) "Ocultar" else "Ver historial", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            if (expanded) history.forEach { entry ->
+                PanelCard(
+                    "${entry.businessDate} · ${money(entry.amountCents, null)}",
+                    (entry.note.ifBlank { "Apertura histórica sin moneda" }) + " · " + entry.createdAt.take(16)
+                )
+            }
         }
     }
 }
