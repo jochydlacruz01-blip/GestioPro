@@ -1060,31 +1060,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_period_closings_month_currencyCode " +
                         "ON period_closings(month, currencyCode)"
                 )
-                // The composite index is the Room-managed index. SQLite treats NULLs as
-                // distinct, so triggers retain the old one-unknown-closing-per-month invariant
-                // without introducing an unmanaged index that would break Room schema validation.
-                db.execSQL("""
-                    CREATE TRIGGER IF NOT EXISTS trg_period_closings_unknown_currency_unique_insert
-                    BEFORE INSERT ON period_closings
-                    WHEN NEW.currencyCode IS NULL
-                    BEGIN
-                        SELECT CASE WHEN EXISTS (
-                            SELECT 1 FROM period_closings
-                            WHERE month = NEW.month AND currencyCode IS NULL
-                        ) THEN RAISE(ABORT, 'duplicate unresolved monthly closing') END;
-                    END
-                """.trimIndent())
-                db.execSQL("""
-                    CREATE TRIGGER IF NOT EXISTS trg_period_closings_unknown_currency_unique_update
-                    BEFORE UPDATE OF month, currencyCode ON period_closings
-                    WHEN NEW.currencyCode IS NULL
-                    BEGIN
-                        SELECT CASE WHEN EXISTS (
-                            SELECT 1 FROM period_closings
-                            WHERE month = NEW.month AND currencyCode IS NULL AND id != OLD.id
-                        ) THEN RAISE(ABORT, 'duplicate unresolved monthly closing') END;
-                    END
-                """.trimIndent())
+                ensureUnknownCurrencyClosingConstraints(db)
             }
         }
 
@@ -1104,6 +1080,44 @@ abstract class GestionProDatabase : RoomDatabase() {
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
+
+        private fun ensureUnknownCurrencyClosingConstraints(db: SupportSQLiteDatabase) {
+            // Room manages the composite index, but SQLite considers NULL values distinct.
+            // These triggers keep the one-unassigned-closing-per-month invariant on both
+            // fresh databases and databases upgraded from earlier schemas.
+            db.execSQL("""
+                CREATE TRIGGER IF NOT EXISTS trg_period_closings_unknown_currency_unique_insert
+                BEFORE INSERT ON period_closings
+                WHEN NEW.currencyCode IS NULL
+                BEGIN
+                    SELECT CASE WHEN EXISTS (
+                        SELECT 1 FROM period_closings
+                        WHERE month = NEW.month AND currencyCode IS NULL
+                    ) THEN RAISE(ABORT, 'duplicate unresolved monthly closing') END;
+                END
+            """.trimIndent())
+            db.execSQL("""
+                CREATE TRIGGER IF NOT EXISTS trg_period_closings_unknown_currency_unique_update
+                BEFORE UPDATE OF month, currencyCode ON period_closings
+                WHEN NEW.currencyCode IS NULL
+                BEGIN
+                    SELECT CASE WHEN EXISTS (
+                        SELECT 1 FROM period_closings
+                        WHERE month = NEW.month AND currencyCode IS NULL AND id != OLD.id
+                    ) THEN RAISE(ABORT, 'duplicate unresolved monthly closing') END;
+                END
+            """.trimIndent())
+        }
+
+        private val unknownCurrencyClosingCallback = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                ensureUnknownCurrencyClosingConstraints(db)
+            }
+
+            override fun onOpen(db: SupportSQLiteDatabase) {
+                ensureUnknownCurrencyClosingConstraints(db)
+            }
+        }
 
         private const val DATABASE_NAME = "gestiopro-local.db"
         private const val ROLLBACK_NAME = "$DATABASE_NAME.rollback"
@@ -1162,7 +1176,7 @@ abstract class GestionProDatabase : RoomDatabase() {
                         DATABASE_NAME
                     ).openHelperFactory(encryptedFactory).addMigrations(
                         *registeredMigrations()
-                    ).build().also { database ->
+                    ).addCallback(unknownCurrencyClosingCallback).build().also { database ->
                         try {
                             // Force the encrypted database open before marking first-run initialization complete.
                             database.openHelper.writableDatabase
