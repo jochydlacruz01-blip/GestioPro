@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código revisado: `83ec05669f5b62f600fc166cf26863f4de302e4f`; 24 archivos de código/pruebas antes de añadir la documentación. La rama recibió después commits sólo documentales para actualizar esta auditoría y la hoja maestra; no modificaron código. El HEAD exacto de la rama se consulta en la PR. El diff total actual incluye 26 archivos. La comparación con la base es de 418 commits ahead y 0 behind; el número refleja historia acumulada, no 418 funcionalidades nuevas.
+- HEAD de código revisado: `03b8bd9d7027245dba455670e78d17554163c6a6`; 24 archivos de código/pruebas antes de añadir la documentación. La rama recibió después commits sólo documentales para actualizar esta auditoría y la hoja maestra; no modificaron código. El HEAD exacto de la rama se consulta en la PR. El diff total actual incluye 26 archivos. La comparación con la base es de 418 commits ahead y 0 behind; el número refleja historia acumulada, no 418 funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft. No está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
@@ -28,7 +28,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## CI del HEAD actual
 
-- Run `52669324767`, SHA `83ec05669f5b62f600fc166cf26863f4de302e4f`: **EN EJECUCIÓN** al actualizar esta sección. El job `android-build` estaba ejecutando pruebas unitarias; las suites de emulador Android 16 y Android 15/16 KB todavía no habían concluido.
+- Run `52670305227`, SHA `03b8bd9d7027245dba455670e78d17554163c6a6`: pendiente de publicar jobs al actualizar esta sección. Run `52669324767` valida el SHA anterior `83ec056` y no acredita la corrección posterior de Producción.
 - Run `52666400094`: SUCCESS para el HEAD anterior `d57bae39` (build, instrumentadas Android 16 y runtime Android 15/16 KB). No valida los commits posteriores.
 - No trasladar el resultado de un SHA anterior al HEAD actual. El estado sólo cambia a aprobado cuando termina el run del SHA exacto.
 
