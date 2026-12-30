@@ -1648,6 +1648,9 @@ abstract class GestionProDao {
     @Query("SELECT * FROM cash_opening_balances WHERE currencyCode = :currencyCode ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
     abstract suspend fun cashOpeningBalancesPageForCurrency(currencyCode: String, limit: Int, offset: Int): List<CashOpeningBalanceEntity>
 
+    @Query("SELECT * FROM cash_opening_balances WHERE currencyCode IS NULL ORDER BY businessDate DESC, createdAt DESC LIMIT :limit OFFSET :offset")
+    abstract suspend fun cashOpeningBalancesUnassignedPage(limit: Int, offset: Int): List<CashOpeningBalanceEntity>
+
     @Transaction
     open suspend fun recordCashOpeningBalance(balance: CashOpeningBalanceEntity) {
         val date = runCatching { java.time.LocalDate.parse(balance.businessDate) }.getOrNull()
