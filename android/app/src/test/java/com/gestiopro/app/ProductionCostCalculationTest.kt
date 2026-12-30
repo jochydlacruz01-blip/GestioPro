@@ -75,6 +75,15 @@ class ProductionCostCalculationTest {
         }
     }
     @Test
+    fun productionProfitEstimateRequiresMatchingVerifiedCurrencies() {
+        assertTrue(productionProfitCurrenciesMatch("DOP", "DOP"))
+        assertTrue(productionProfitCurrenciesMatch("usd", "USD"))
+        assertTrue(!productionProfitCurrenciesMatch("DOP", "USD"))
+        assertTrue(!productionProfitCurrenciesMatch(null, "USD"))
+        assertTrue(!productionProfitCurrenciesMatch("DOP", null))
+    }
+
+    @Test
     fun productionMoneyFormattingKeepsTheVerifiedIsoCurrency() {
         val formatted = formatProductionMoney(12_345L, "USD")
 
