@@ -3728,7 +3728,7 @@ catch (failure: Exception) {
                                 PanelCard("Sin movimientos asignados a cuentas", "No hay movimientos del libro bancario por cuenta en este período.")
                             }
                             items(historyPage(bankAccountHistory, bankMovementPageIndex),
-                                key = { it.accountId + it.operationType + it.referenceId + it.occurredAt }) { row ->
+                                key = { it.accountId + it.sourceType + it.referenceId + it.occurredAt }) { row ->
                                 val reversalStatus = buildString {
                                     row.reversalOfReferenceId?.let { append("\nRevierte: $it") }
                                     row.reversedByReferenceId?.let { append("\nRevertido por: $it") }
@@ -3760,7 +3760,7 @@ catch (failure: Exception) {
                                 PanelCard("Sin movimientos históricos pendientes de identificar", "Los movimientos heredados sin cuenta o moneda verificable se conservan separados y nunca se incorporan a los saldos individuales.")
                             } else {
                                 items(historyPage(unassignedBankTransactions, unassignedBankMovementPageIndex),
-                                    key = { "legacy-" + it.operationType + it.referenceId + it.occurredAt }) { row ->
+                                    key = { "legacy-" + it.sourceType + it.referenceId + it.occurredAt }) { row ->
                                     PanelCard(
                                         row.operationType + " · " + row.counterparty,
                                         "${row.occurredAt.replace('T', ' ')}\n${row.details}\nImporte histórico: ${money(row.impactCents, null)}\nCuenta y moneda no verificadas; no se incluye en saldos por cuenta."
