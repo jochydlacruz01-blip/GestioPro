@@ -1,4 +1,4 @@
-# Estado vigente de consolidación — 2026-12-29
+# Estado vigente de consolidación — 2026-12-30
 
 Esta sección reemplaza como referencia operativa los estados antiguos de Room v37 y de las ramas/PR de diciembre 21–23. El historial posterior se conserva por trazabilidad; sus estados y cifras son históricos y no deben interpretarse como situación actual.
 
@@ -6,8 +6,8 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código revisado: `03b8bd9d7027245dba455670e78d17554163c6a6`; 24 archivos de código/pruebas antes de añadir la documentación. La rama recibió después commits sólo documentales para actualizar esta auditoría y la hoja maestra; no modificaron código. El HEAD exacto de la rama se consulta en la PR. El diff total actual incluye 26 archivos. La comparación con la base es de 418 commits ahead y 0 behind; el número refleja historia acumulada, no 418 funcionalidades nuevas.
-- PR #37 sigue abierta y en Draft. No está aprobada para integración.
+- HEAD de código revisado: `44e7a08b0ecaab658229ee6356e4a475c5d84ed2`. El diff contra la base contiene 26 archivos; la comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
+- PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
 
@@ -23,18 +23,18 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 - Los saldos de cuentas se presentan agrupados por moneda. Nunca se suman DOP y USD como un solo importe.
 - Los movimientos históricos sin cuenta identificada permanecen en el historial no asignado; no se reparten entre cuentas ni se les inventa una identidad.
 - La UI diferencia Caja (referencia nula) de cuenta bancaria no disponible (ID no resuelto) y bloquea la reversión si la cuenta requerida no está identificada.
-- El commit `83ec056` añade pruebas para referencias huérfanas: no se presentan como Caja y no pueden ofrecerse para reversión.
+- Las aperturas de caja se registran y muestran en la moneda seleccionada; las históricas sin moneda se muestran aparte como no identificadas, sin asignarlas ni mezclarlas con DOP/USD.
 - La reversión conserva el movimiento original, registra el compensatorio y exige identidad exacta en los reintentos. Las filas que ya son reversiones no ofrecen una segunda reversión.
 
 ## CI del HEAD actual
 
-- Run `52670305227`, SHA `03b8bd9d7027245dba455670e78d17554163c6a6`: pendiente de publicar jobs al actualizar esta sección. Run `52669324767` valida el SHA anterior `83ec056` y no acredita la corrección posterior de Producción.
-- Run `52666400094`: SUCCESS para el HEAD anterior `d57bae39` (build, instrumentadas Android 16 y runtime Android 15/16 KB). No valida los commits posteriores.
-- No trasladar el resultado de un SHA anterior al HEAD actual. El estado sólo cambia a aprobado cuando termina el run del SHA exacto.
+- Run `52676605983` valida exactamente el HEAD `44e7a08b0ecaab658229ee6356e4a475c5d84ed2` y terminó **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación/validación Room, Android lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest, validación Bundletool y los emuladores Android 16 y Android 15/16 KB.
+- El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
+- Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables.
 
 ## Hallazgos que siguen abiertos
 
-1. **Devoluciones de compra sin líneas de detalle:** `periodReport(..., currencyCode)` descuenta de `purchasesCents` sólo encabezados de `purchase_returns` que tengan al menos una fila en `purchase_return_lines`. La versión base descontaba todos los encabezados. Falta definir y probar el tratamiento de registros históricos sin líneas; no cambiar fórmulas ni históricos sin aprobación.
+1. **Devoluciones de compra sin líneas de detalle:** `periodReport(..., currencyCode)` descuenta de `purchasesCents` sólo encabezados de `purchase_returns` que tengan al menos una fila en `purchase_return_lines`. La versión base descontaba todos los encabezados de devolución del período. Falta definir y probar el tratamiento de registros históricos sin líneas; no cambiar fórmulas ni históricos sin aprobación.
 2. **Históricos bancarios no asignados:** su separación es intencional hasta que exista una regla verificable de reconciliación y deduplicación; no se deben sumar a cuentas individuales ni mezclar monedas.
 3. **Alcance:** PR #37 contiene cambios de presentación/validación de moneda en Producción que podrían separarse del objetivo bancario. Revisar dependencias antes de retirar o trasladar archivos; no cambiar fórmulas de costos.
 4. **QA física:** falta validar visual y funcionalmente el historial y el diálogo de reversión en Xiaomi/tableta. CI de emuladores no certifica la interacción física.
@@ -42,7 +42,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 ## Regla de cierre
 
-Mantener PR #37 en Draft y sin merge hasta resolver los hallazgos de fórmula/alcance, obtener CI verde para el HEAD exacto y completar la QA física disponible. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
+Mantener PR #37 en Draft y sin merge hasta resolver los hallazgos de fórmula/alcance, revisar el diff combinado con PR #39 y completar la QA física disponible. El CI del HEAD actual ya está verde. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
 
 # Auditoría integral de integración — PrimordiaSyn
 
