@@ -337,7 +337,6 @@ private fun GestionProApp(
     var reportCurrencyCode by rememberSaveable { mutableStateOf(if (BusinessCurrency.code == "USD") "USD" else "DOP") }
     var previousClosing by remember { mutableStateOf<PeriodClosingEntity?>(null) }
     var closingHistory by remember { mutableStateOf(emptyList<PeriodClosingEntity>()) }
-    var cashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var reportCashOpeningHistory by remember { mutableStateOf(emptyList<CashOpeningBalanceEntity>()) }
     var bankOpeningHistory by remember { mutableStateOf(emptyList<BankOpeningBalanceEntity>()) }
     var bankAccounts by remember { mutableStateOf(emptyList<BankAccountEntity>()) }
@@ -964,17 +963,15 @@ catch (e: Exception) {
         try {
             val dao = database.gestionProDao()
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
-                val generalHistory = Triple(
-                    dao.cashOpeningBalancesPage(10, 0),
+                Triple(
                     dao.bankOpeningBalancesPage(10, 0),
-                    dao.activeBankAccounts()
+                    dao.activeBankAccounts(),
+                    dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
                 )
-                generalHistory to dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
             }
-            cashOpeningHistory = loadedOpeningHistory.first.first
-            reportCashOpeningHistory = loadedOpeningHistory.second
-            bankOpeningHistory = loadedOpeningHistory.first.second
-            bankAccounts = loadedOpeningHistory.first.third
+            bankOpeningHistory = loadedOpeningHistory.first
+            bankAccounts = loadedOpeningHistory.second
+            reportCashOpeningHistory = loadedOpeningHistory.third
             val end = runCatching { LocalDate.parse(reportEndDate).plusDays(1).toString() }.getOrNull()
             bankAccountBalances = if (end != null) withContext(Dispatchers.IO) { dao.bankAccountBalancesAt(end) } else emptyList()
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -3612,17 +3609,6 @@ catch (failure: Exception) {
                         }
                         item { ReportSectionHeader("Control de caja y cierres") }
                         item {
-                            CashOpeningBalanceEditor(cashOpeningHistory) { operationId, businessDate, amount, note ->
-                                withContext(Dispatchers.IO) {
-                                    database.gestionProDao().recordCashOpeningBalance(
-                                        CashOpeningBalanceEntity(operationId, businessDate, cents(amount), note, LocalDateTime.now().toString())
-                                    )
-                                }
-                                message = "Saldo inicial de caja registrado; el historial conserva las aperturas anteriores."
-                                refresh++
-                            }
-                        }
-                        item {
                             PanelCard(
                                 "Saldo bancario consolidado por moneda al ${reportEndDate}",
                                 aggregateBankBalancesByCurrency(bankAccountBalances).takeIf { it.isNotEmpty() }?.joinToString("\n") { balance ->
@@ -4004,7 +3990,7 @@ catch (failure: Exception) {
                             )
                         }
                         item {
-                            CashOpeningBalanceEditor(reportCashOpeningHistory) { operationId, businessDate, amount, note ->
+                            CashOpeningBalanceEditor(reportCashOpeningHistory, reportCurrencyCode) { operationId, businessDate, amount, note, currencyCode ->
                                 withContext(Dispatchers.IO) {
                                     database.gestionProDao().recordCashOpeningBalance(
                                         CashOpeningBalanceEntity(
@@ -4013,11 +3999,11 @@ catch (failure: Exception) {
                                             cents(amount),
                                             note,
                                             LocalDateTime.now().toString(),
-                                            currencyCode = reportCurrencyCode
+                                            currencyCode = currencyCode
                                         )
                                     )
                                 }
-                                message = "Saldo inicial de caja registrado. El historial conserva las aperturas anteriores."
+                                message = "Saldo inicial de caja registrado en $currencyCode. El historial conserva las aperturas anteriores."
                                 refresh++
                             }
                         }
@@ -8859,7 +8845,8 @@ private fun CashBankTransferEditor(
 @Composable
 private fun CashOpeningBalanceEditor(
     history: List<CashOpeningBalanceEntity>,
-    save: suspend (String, String, String, String) -> Unit
+    currencyCode: String,
+    save: suspend (String, String, String, String, String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var operationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
@@ -8870,11 +8857,25 @@ private fun CashOpeningBalanceEditor(
     var error by remember { mutableStateOf<String?>(null) }
     var formExpanded by rememberSaveable { mutableStateOf(false) }
     var historyExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(currencyCode) {
+        operationId = UUID.randomUUID().toString()
+        amount = ""
+        note = ""
+        formExpanded = false
+        error = null
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CollapsibleEditorCard("Saldo inicial de caja", "Registra este dato una sola vez cuando comiences a controlar el efectivo. Las ventas y cobros seguirán actualizando el saldo automáticamente.", formExpanded, { formExpanded = it }) {
+        CollapsibleEditorCard(
+            "Saldo inicial de caja · $currencyCode",
+            "Registra la apertura en la moneda seleccionada. Las ventas y cobros seguirán actualizando el saldo de esa moneda automáticamente.",
+            formExpanded,
+            { formExpanded = it }
+        ) {
             Field("Fecha de apertura (AAAA-MM-DD)", businessDate, { businessDate = it.take(10) })
             Field(
-                "Efectivo al abrir (${BusinessCurrency.symbol()})",
+                "Efectivo al abrir ($currencyCode)",
                 amount,
                 { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
                 KeyboardType.Decimal
@@ -8884,11 +8885,16 @@ private fun CashOpeningBalanceEditor(
             Button(
                 enabled = !busy && businessDate.isNotBlank() && amount.isNotBlank(),
                 onClick = {
+                    val requestId = operationId
+                    val requestedDate = businessDate
+                    val requestedAmount = amount
+                    val requestedNote = note
+                    val requestedCurrency = currencyCode
                     busy = true
                     error = null
                     scope.launch {
                         try {
-                            save(operationId, businessDate, amount, note)
+                            save(requestId, requestedDate, requestedAmount, requestedNote, requestedCurrency)
                             operationId = UUID.randomUUID().toString()
                             amount = ""
                             note = ""
@@ -8917,7 +8923,7 @@ private fun CashOpeningBalanceEditor(
             }
             if (historyExpanded) history.forEach { entry ->
                 PanelCard(
-                    "${entry.businessDate} · ${money(entry.amountCents)}",
+                    "${entry.businessDate} · ${money(entry.amountCents, entry.currencyCode)}",
                     (entry.note.ifBlank { "Saldo inicial registrado" }) + " · " + entry.createdAt.take(16)
                 )
             }
