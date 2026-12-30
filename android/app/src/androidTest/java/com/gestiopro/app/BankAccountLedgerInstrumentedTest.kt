@@ -500,6 +500,42 @@ class BankAccountLedgerInstrumentedTest {
     }
 
     @Test
+    fun invalidAmountAndCrossCurrencyBankTransfersAreNotOfferedForReversal() {
+        val zeroDeposit = CashBankTransferEntity(
+            id = "zero-deposit",
+            direction = "CASH_TO_BANK",
+            amountCents = 0L,
+            occurredAt = "2026-12-20T10:00:00",
+            note = "Importe inválido",
+            createdAt = "2026-12-20T10:00:00",
+            destinationBankAccountId = "dop-account"
+        )
+        assertFalse(canReverseCashBankTransfer(zeroDeposit, setOf("dop-account")))
+        assertFalse(canReverseCashBankTransfer(
+            zeroDeposit.copy(amountCents = -100L), setOf("dop-account")
+        ))
+
+        val betweenBanks = zeroDeposit.copy(
+            id = "cross-currency-transfer",
+            direction = "BANK_TO_BANK",
+            amountCents = 1_000L,
+            sourceBankAccountId = "dop-account",
+            destinationBankAccountId = "usd-account"
+        )
+        val knownIds = setOf("dop-account", "usd-account")
+        assertFalse(canReverseCashBankTransfer(
+            betweenBanks,
+            knownIds,
+            mapOf("dop-account" to "DOP", "usd-account" to "USD")
+        ))
+        assertTrue(canReverseCashBankTransfer(
+            betweenBanks,
+            knownIds,
+            mapOf("dop-account" to "DOP", "usd-account" to "DOP")
+        ))
+    }
+
+    @Test
     fun unresolvedBankAccountIsNeverPresentedAsCashAndCannotBeReversed() {
         val orphanedDeposit = CashBankTransferEntity(
             id = "orphaned-deposit",
