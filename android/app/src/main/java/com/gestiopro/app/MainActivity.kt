@@ -348,6 +348,9 @@ private fun GestionProApp(
     var cashBankTransfers by remember { mutableStateOf(emptyList<CashBankTransferEntity>()) }
     var transferToReverse by remember { mutableStateOf<CashBankTransferEntity?>(null) }
     var transferReversalReason by rememberSaveable { mutableStateOf("") }
+    var transferReversalRequestId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var transferReversalRequestedAt by rememberSaveable { mutableStateOf("") }
+    var transferReversalBusy by remember { mutableStateOf(false) }
     var inventoryReportRows by remember { mutableStateOf(emptyList<InventoryMovementReportRow>()) }
     var receivablesAgingRows by remember { mutableStateOf(emptyList<ReceivableAgingRow>()) }
     var payablesAgingRows by remember { mutableStateOf(emptyList<PayableAgingRow>()) }
@@ -3800,6 +3803,8 @@ catch (failure: Exception) {
                                             )
                                             TextButton(enabled = identified, onClick = {
                                                 transferReversalReason = ""
+                                                transferReversalRequestId = UUID.randomUUID().toString()
+                                                transferReversalRequestedAt = ""
                                                 transferToReverse = transfer
                                             }) { Text(if (identified) "Revertir movimiento" else "No reversible: cuenta sin identificar",
                                                 color = if (identified) Red else Muted) }
@@ -4566,7 +4571,14 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
             AlertDialog(
                 shape = RoundedCornerShape(22.dp), containerColor = Color(0xFF101D3A),
                 titleContentColor = Color.White, textContentColor = Color(0xFFC2D5EE),
-                onDismissRequest = { transferToReverse = null; transferReversalReason = "" },
+                onDismissRequest = {
+                    if (!transferReversalBusy) {
+                        transferToReverse = null
+                        transferReversalReason = ""
+                        transferReversalRequestId = UUID.randomUUID().toString()
+                        transferReversalRequestedAt = ""
+                    }
+                },
                 title = { Text("Revertir movimiento bancario") },
                 text = {
                     Column(Modifier.fillMaxWidth()
@@ -4579,25 +4591,48 @@ catch (error: Exception) { failure = error.message ?: "No se pudo anular la comp
                     }
                 },
                 confirmButton = {
-                    TextButton(enabled = transferReversalReason.trim().length >= 3,
+                    TextButton(enabled = !transferReversalBusy && transferReversalReason.trim().length >= 3,
                         colors = ButtonDefaults.textButtonColors(contentColor = Red), onClick = {
-                        transferScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    database.gestionProDao().reverseCashBankTransfer(originalTransfer.id,
-                                        UUID.randomUUID().toString(), LocalDateTime.now().withNano(0).toString(),
-                                        transferReversalReason.trim())
+                        if (!transferReversalBusy) {
+                            val requestId = transferReversalRequestId
+                            val requestedAt = transferReversalRequestedAt.ifBlank {
+                                LocalDateTime.now().withNano(0).toString()
+                            }
+                            transferReversalRequestedAt = requestedAt
+                            transferReversalBusy = true
+                            transferScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        database.gestionProDao().reverseCashBankTransfer(
+                                            originalTransfer.id, requestId, requestedAt,
+                                            transferReversalReason.trim()
+                                        )
+                                    }
+                                    transferToReverse = null
+                                    transferReversalReason = ""
+                                    transferReversalRequestId = UUID.randomUUID().toString()
+                                    transferReversalRequestedAt = ""
+                                    message = "Reversión registrada. El movimiento original permanece en el historial."
+                                    refresh++
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    failure = error.message ?: "No se pudo revertir el movimiento bancario."
+                                } finally {
+                                    transferReversalBusy = false
                                 }
-                                transferToReverse = null
-                                transferReversalReason = ""
-                                message = "Reversión registrada. El movimiento original permanece en el historial."
-                                refresh++
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                            catch (error: Exception) { failure = error.message ?: "No se pudo revertir el movimiento bancario." }
+                            }
                         }
-                    }) { Text("Confirmar reversión") }
+                    }) { Text(if (transferReversalBusy) "Registrando…" else "Confirmar reversión") }
                 },
-                dismissButton = { TextButton(onClick = { transferToReverse = null; transferReversalReason = "" }) { Text("Cancelar") } }
+                dismissButton = {
+                    TextButton(enabled = !transferReversalBusy, onClick = {
+                        transferToReverse = null
+                        transferReversalReason = ""
+                        transferReversalRequestId = UUID.randomUUID().toString()
+                        transferReversalRequestedAt = ""
+                    }) { Text("Cancelar") }
+                }
             )
         }
         if (expenseToVoid != null) {
