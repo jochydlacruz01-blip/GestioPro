@@ -1625,6 +1625,22 @@ class BankAccountLedgerInstrumentedTest {
             assertTrue("El período de la reversión debe incluir el movimiento original.", reversalPeriodPair.any { it.id == deposit.id } &&
                 reversalPeriodPair.any { it.id == depositReversal.id })
 
+            // A report range containing only the reversal must still show its
+            // compensating impact and reconcile against the balance at the range start.
+            val reversalOnlyHistory = dao.bankAccountHistoryBetween(
+                later, LocalDateTime.parse(later).plusSeconds(1).toString()
+            ).filter { it.accountId == accountA.id }
+            assertEquals(1, reversalOnlyHistory.size)
+            assertEquals(depositReversal.id, reversalOnlyHistory.single().referenceId)
+            assertEquals(deposit.id, reversalOnlyHistory.single().reversalOfReferenceId)
+            assertEquals(-deposit.amountCents, reversalOnlyHistory.single().impactCents)
+            assertEquals(0L, reversalOnlyHistory.single().balanceAfterCents)
+            assertEquals(
+                0L,
+                dao.bankAccountBalancesAt(LocalDateTime.parse(later).plusSeconds(1).toString())
+                    .single { it.accountId == accountA.id }.availableCents
+            )
+
             val withdrawal = transfer("BANK_TO_CASH", now, source = accountA.id)
             dao.recordBankAccountTransfer(withdrawal, "DOP")
             val withdrawalReversal = dao.reverseCashBankTransfer(withdrawal.id, UUID.randomUUID().toString(), later, "Retiro incorrecto")
