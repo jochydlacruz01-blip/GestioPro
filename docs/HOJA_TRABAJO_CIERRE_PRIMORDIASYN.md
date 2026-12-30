@@ -5,15 +5,15 @@
 **Repositorio:** `jochydlacruz01-blip/GestioPro`  
 **Regla:** esta hoja es el registro único de pendientes, correcciones, pruebas y evidencias. Actualizarla en cada lote de trabajo. No marcar como terminado sin evidencia reproducible.
 
-## Estado vigente — 2026-12-29
+## Estado vigente — 2026-12-30
 
-- HEAD de código revisado: `03b8bd9d7027245dba455670e78d17554163c6a6`. Después se añadieron commits sólo documentales para actualizar la auditoría y esta hoja; no cambiaron el código. El HEAD exacto de la rama se consulta en la PR. PR #37 permanece abierta y en Draft; el diff total incluye 26 archivos y 418 commits ahead por historia acumulada.
-- CI run `52670305227` corresponde al HEAD actual `03b8bd9` y estaba pendiente de publicar jobs al actualizar esta hoja. Run `52669324767` valida el SHA anterior `83ec056`; no acredita la corrección posterior de Producción. El run anterior `52666400094` corresponde a un SHA aún más antiguo.
+- HEAD de código revisado: `44e7a08b0ecaab658229ee6356e4a475c5d84ed2`. PR #37 permanece abierta y en Draft; el diff contra la base contiene 26 archivos. La comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
+- CI run `52676605983` corresponde exactamente al HEAD `44e7a08` y terminó **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación/validación Room, lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, auditoría del Manifest, AAB Release sin firma, Bundletool/alineación 16 KB y los emuladores Android 16 y Android 15/16 KB. El AAB se subió sólo para revisión; no se firmó ni publicó.
 - Room actual: **v46**; snapshots 44–46 versionados. Las pruebas cubren migraciones históricas hasta v46, incluidos respaldos v40 con columna de reversión anticipada.
 - La prueba actual de backup/restore incluye ventas, compras, pagos, devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger bancario y transferencia/reversión; conserva monedas históricas NULL.
-- Se reforzó la reversión bancaria: conserva el original, valida cuentas/monedas, reconcilia movimientos compensatorios en reintentos y bloquea reversión doble. La UI distingue Caja de cuenta bancaria no disponible y bloquea referencias huérfanas; commit de prueba `83ec056`.
-- En Producción, `03b8bd9` evita mostrar una ganancia estimada cuando el precio y el costo están en monedas diferentes o falta un costo unitario válido. No hay conversión ni cambio de fórmula contable.
-- Los saldos se presentan por moneda. Los históricos sin cuenta permanecen separados; no asignarlos ni convertirlos por inferencia.
+- Se reforzó la reversión bancaria: conserva el original, valida cuentas/monedas, reconcilia movimientos compensatorios en reintentos y bloquea reversión doble. La UI distingue Caja de cuenta bancaria no disponible y bloquea referencias huérfanas.
+- El editor de apertura de caja registra y muestra sólo la moneda seleccionada (DOP/USD); las aperturas históricas sin moneda se muestran aparte como no identificadas y no se asignan ni mezclan.
+- En Producción se evita mostrar una ganancia estimada cuando el precio y el costo están en monedas diferentes o falta un costo unitario válido. No hay conversión ni cambio de fórmula contable.
 - Hallazgo pendiente: `periodReport(..., currencyCode)` descuenta de compras sólo devoluciones con líneas de detalle, mientras que la versión base descontaba todos los encabezados. Definir el tratamiento histórico y añadir prueba antes de cambiar la fórmula.
 - También siguen pendientes la revisión de alcance de Producción, el solapamiento con PR #39 y QA física en Xiaomi/tableta.
 - PR #37 no se fusiona todavía. No modificar `main` ni `playstore-production`, no reconstruir DB ni hacer backfill, no firmar ni publicar AAB.
