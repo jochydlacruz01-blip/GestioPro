@@ -6,7 +6,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código revisado: `c7064c635504212eafa748c3745a29d0daed5b01`. El diff contra la base contiene 26 archivos; la comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
+- HEAD de código revisado: `80a618f507f58e9b30de134a4be890a63b1a3734`. El diff contra la base contiene 26 archivos; la comparación refleja 458 commits ahead y 0 behind por historia acumulada, no 458 funcionalidades nuevas.
 - PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
 - PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. Mantenerla separada hasta revisar el diff combinado.
 - `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
@@ -31,7 +31,7 @@ Esta sección reemplaza como referencia operativa los estados antiguos de Room v
 - Run `52676605983` valida exactamente el HEAD anterior `44e7a08b0ecaab658229ee6356e4a475c5d84ed2` y terminó **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación/validación Room, Android lint, inventario de dependencias Release, exclusión de Firebase Demo SDKs, APK Debug, alineación ZIP/ELF 16 KB, AAB Release sin firma, auditoría de permisos del Manifest, validación Bundletool y los emuladores Android 16 y Android 15/16 KB.
 - El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
 - Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables.
-- El HEAD actual `c7064c6` conserva el editor de apertura en ambas secciones y consulta el historial en la moneda comercial o de informe según corresponda. La CI de este HEAD exacto sigue pendiente; no trasladar el SUCCESS de `44e7a08` a este cambio.
+- El HEAD actual `80a618f` conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes. CI exacto en curso: PR run `52735568556` y push run `52735561893`; no trasladar el SUCCESS de `44e7a08` a este cambio.
 
 ## Hallazgos que siguen abiertos
 
