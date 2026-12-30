@@ -498,6 +498,23 @@ object DatabaseTransfer {
                 check("reversalOfTransferId" in transferColumns) {
                     "La copia v41 no conserva el vínculo de reversión de transferencias bancarias."
                 }
+                val reversalIndexIsUnique = database.rawQuery(
+                    "PRAGMA index_list(cash_bank_transfers)", null
+                ).use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    val uniqueIndex = cursor.getColumnIndex("unique")
+                    var found = false
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0 && uniqueIndex >= 0 &&
+                            cursor.getString(nameIndex) == "index_cash_bank_transfers_reversalOfTransferId" &&
+                            cursor.getInt(uniqueIndex) == 1
+                        ) found = true
+                    }
+                    found
+                }
+                check(reversalIndexIsUnique) {
+                    "La copia v41 no conserva el índice único de reversión bancaria."
+                }
             }
             if (backupSchemaVersion >= 42) {
                 val currencyTables = setOf(
