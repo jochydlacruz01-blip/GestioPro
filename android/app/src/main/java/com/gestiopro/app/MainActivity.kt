@@ -967,7 +967,7 @@ catch (e: Exception) {
             val loadedOpeningHistory = withContext(Dispatchers.IO) {
                 val currentCurrency = dao.cashOpeningBalancesPageForCurrency(reportCurrencyCode, 10, 0)
                 val unassignedCash = dao.cashOpeningBalancesUnassignedPage(10, 0)
-                Triple(
+                Pair(
                     Triple(
                         dao.bankOpeningBalancesPage(10, 0),
                         dao.activeBankAccounts(),
