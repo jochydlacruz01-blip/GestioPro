@@ -8724,8 +8724,10 @@ internal fun canReverseCashBankTransfer(
         "BANK_TO_BANK" -> {
             val sourceId = transfer.sourceBankAccountId
             val destinationId = transfer.destinationBankAccountId
+            val sourceCurrency = sourceId?.let { bankAccountCurrencies[it] }
+            val destinationCurrency = destinationId?.let { bankAccountCurrencies[it] }
             isKnownAccount(sourceId) && isKnownAccount(destinationId) && sourceId != destinationId &&
-                bankAccountCurrencies[sourceId]?.let { it == bankAccountCurrencies[destinationId] } == true
+                sourceCurrency != null && sourceCurrency == destinationCurrency
         }
         else -> false
     }
