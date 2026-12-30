@@ -82,6 +82,62 @@ class DatabaseTransferSchemaBoundaryInstrumentedTest {
         }
     }
 
+    @Test
+    fun rejectsVersionFortyOneBackupMissingTransferReversalColumn() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "backup-v41-missing-reversal-${java.util.UUID.randomUUID()}.db"
+        val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .build()
+        val file = context.getDatabasePath(name)
+        try {
+            database.openHelper.writableDatabase
+            database.close()
+            val damaged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                damaged.execSQL("ALTER TABLE cash_bank_transfers DROP COLUMN reversalOfTransferId")
+                damaged.version = 41
+            } finally {
+                damaged.close()
+            }
+
+            val failure = runCatching { DatabaseTransfer.validate(file) }.exceptionOrNull()
+            assertTrue("Una copia v41 sin reversalOfTransferId debe rechazarse antes de restaurar.", failure is IllegalStateException)
+        } finally {
+            runCatching { database.close() }
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun rejectsVersionFortyTwoBackupMissingOperationCurrencyColumns() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "backup-v42-missing-currency-${java.util.UUID.randomUUID()}.db"
+        val database = Room.databaseBuilder(context, GestionProDatabase::class.java, name)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .build()
+        val file = context.getDatabasePath(name)
+        try {
+            database.openHelper.writableDatabase
+            database.close()
+            val damaged = SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                listOf("sales", "purchases", "expenses", "service_charges", "customers", "suppliers").forEach { table ->
+                    damaged.execSQL("ALTER TABLE $table DROP COLUMN currencyCode")
+                }
+                damaged.version = 42
+            } finally {
+                damaged.close()
+            }
+
+            val failure = runCatching { DatabaseTransfer.validate(file) }.exceptionOrNull()
+            assertTrue("Una copia v42 sin currencyCode en sus tablas financieras debe rechazarse.", failure is IllegalStateException)
+        } finally {
+            runCatching { database.close() }
+            context.deleteDatabase(name)
+        }
+    }
+
     private fun assertUnsupportedSchemaRejected(version: Int) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.cacheDir, "unsupported-schema-v$version-${java.util.UUID.randomUUID()}.db")
