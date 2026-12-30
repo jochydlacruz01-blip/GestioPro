@@ -2685,7 +2685,9 @@ abstract class GestionProDao {
                   WHERE pay.paidAt < :endExclusive), 0)
               AS payablesCents,
           (SELECT COALESCE(SUM(amountCents), 0) FROM purchase_returns_currency
-              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive AND settlement = 'refund') AS supplierRefundsCents,
+              WHERE createdAt >= :startInclusive AND createdAt < :endExclusive
+                AND amountCents > 0 AND settlement = 'refund'
+                AND refundStatus IN ('pending', 'completed')) AS supplierRefundsCents,
            ((SELECT COALESCE(SUM(amountCents), 0) FROM payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM customer_opening_balance_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive AND LOWER(TRIM(paymentMethod)) IN ('efectivo', 'cash'))
             + (SELECT COALESCE(SUM(amountCents), 0) FROM service_payments_currency WHERE paidAt >= :startInclusive AND paidAt < :endExclusive
@@ -3241,6 +3243,8 @@ abstract class GestionProDao {
             LEFT JOIN purchase_lines pl ON pl.id = prl.purchaseLineId
             WHERE (CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END) >= :startInclusive
                AND (CASE WHEN pr.refundStatus = 'completed' THEN pr.refundCompletedAt ELSE pr.createdAt END) < :endExclusive
+               AND pr.amountCents > 0
+               AND pr.settlement IN ('credit', 'refund')
             GROUP BY pr.id
 
             UNION ALL
