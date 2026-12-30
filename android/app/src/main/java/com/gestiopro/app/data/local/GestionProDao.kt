@@ -979,11 +979,13 @@ abstract class GestionProDao {
                 else -> null
             }
             require(
-                existingReversal.id != original.id &&
+                existingReversal.id == reversalId &&
                     existingReversal.direction == expectedDirection &&
                     existingReversal.amountCents == original.amountCents &&
                     existingReversal.sourceBankAccountId == expectedSource &&
                     existingReversal.destinationBankAccountId == expectedDestination &&
+                    existingReversal.occurredAt == reversedAt &&
+                    existingReversal.createdAt == reversedAt &&
                     existingReversal.note == "Reversión de ${original.id}: ${reasonText}" &&
                     existingReversal.reversalOfTransferId == original.id
             ) {
