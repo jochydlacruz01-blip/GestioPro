@@ -49,7 +49,7 @@ import java.io.File
         ExchangeRateEntity::class,
         TransactionCurrencyEntity::class
     ],
-    version = 41,
+    version = 42,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -921,6 +921,14 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseCurrencyCode TEXT")
                 db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN exchangeRateId TEXT")
                 // Existing currency tags remain valid but have no fabricated historical conversion snapshot.
+            }
+        }
+
+        /** Allows transaction-specific rates for multiple purchases on the same business date. */
+        internal val MIGRATION_41_42 = object : Migration(41, 42) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS index_exchange_rates_sourceCurrency_targetCurrency_effectiveAt")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_exchange_rates_sourceCurrency_targetCurrency_effectiveAt ON exchange_rates(sourceCurrency, targetCurrency, effectiveAt)")
             }
         }
 
