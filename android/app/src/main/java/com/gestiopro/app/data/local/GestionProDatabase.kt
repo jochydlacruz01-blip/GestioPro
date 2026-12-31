@@ -45,9 +45,11 @@ import java.io.File
         ModuleFeatureSettingsEntity::class,
         ServiceChargeEntity::class,
         ServicePaymentEntity::class,
-        SaleServiceLineEntity::class
+        SaleServiceLineEntity::class,
+        ExchangeRateEntity::class,
+        TransactionCurrencyEntity::class
     ],
-    version = 39,
+    version = 40,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -900,6 +902,17 @@ abstract class GestionProDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds auditable currency metadata without rewriting any legacy ledger row. */
+        internal val MIGRATION_39_40 = object : Migration(39, 40) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS exchange_rates (id TEXT NOT NULL PRIMARY KEY, sourceCurrency TEXT NOT NULL, targetCurrency TEXT NOT NULL, rate TEXT NOT NULL, effectiveAt TEXT NOT NULL, source TEXT NOT NULL, createdAt TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_exchange_rates_sourceCurrency_targetCurrency_effectiveAt ON exchange_rates(sourceCurrency, targetCurrency, effectiveAt)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS transaction_currency_metadata (referenceType TEXT NOT NULL, referenceId TEXT NOT NULL, currencyCode TEXT NOT NULL, recordedAt TEXT NOT NULL, PRIMARY KEY(referenceType, referenceId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_currency_metadata_currencyCode ON transaction_currency_metadata(currencyCode)")
+                // Legacy operations remain unassigned: their original currency is unknown.
+            }
+        }
+
         /** One migration chain shared by normal startup and encrypted-backup import. */
         internal fun registeredMigrations(): Array<Migration> = arrayOf(
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
@@ -910,7 +923,8 @@ abstract class GestionProDatabase : RoomDatabase() {
             MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
             MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31,
             MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
-            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39
+            MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39,
+            MIGRATION_39_40
         )
 
         @Volatile private var INSTANCE: GestionProDatabase? = null
