@@ -6087,6 +6087,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                     )
                     if (purchaseRatePreview == null) Text("La tasa debe ser un número positivo válido.", color = Red, fontSize = 12.sp)
                     else Text("Tasa aplicada: 1 $purchaseCurrencyCode = ${purchaseRatePreview.rate.toPlainString()} ${BusinessCurrency.code}", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("El abono y la cuenta bancaria se registran en ${BusinessCurrency.code}; la factura del proveedor permanece en $purchaseCurrencyCode.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
                 } else {
                     Text("La compra se registrará directamente en la moneda base ${BusinessCurrency.code}.", color = Muted, fontSize = 11.sp)
                 }
@@ -6959,8 +6960,15 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                             val discountPreview = runCatching { cents(discount) }.getOrDefault(0L).coerceIn(0L, subtotal)
                             val deliveryPreview = if (isSale && deliveryEnabled) runCatching { cents(delivery) }.getOrDefault(0L).coerceAtLeast(0L) else 0L
                             val totalPreview = runCatching { Math.addExact(subtotal - discountPreview, deliveryPreview) }.getOrDefault(Long.MAX_VALUE)
-                            val initialPaymentError = if (isSale && creditMode && !occasionalSale) {
-                                initialPaymentValidationError(totalPreview, initialPayment)
+                            val baseTotalPreview = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) totalPreview else runCatching {
+                                val baseSubtotal = cart.fold(0L) { sum, line ->
+                                    val baseUnit = convertPurchaseAmountToBase(line.unitPriceCents)
+                                    Math.addExact(sum, com.gestiopro.app.domain.calculateLineTotalCents(line.quantityMilliUnits, baseUnit))
+                                }
+                                Math.subtractExact(baseSubtotal, convertPurchaseAmountToBase(discountPreview))
+                            }.getOrNull() ?: 0L
+                            val initialPaymentError = if (creditMode && !occasionalSale) {
+                                initialPaymentValidationError(if (isSale) totalPreview else baseTotalPreview, initialPayment)
                             } else null
                             if (isSale) {
                                 val missingCostLines = cart.filter { it.unitCostCents == null }
@@ -7051,7 +7059,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         selected = !creditMode,
                                         onClick = {
                                             creditMode = false
-                                            initialPayment = BigDecimal.valueOf(totalPreview, 2).toPlainString()
+                                            initialPayment = BigDecimal.valueOf(if (isSale) totalPreview else baseTotalPreview, 2).toPlainString()
                                         },
                                         label = { Text("Contado") },
                                         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(selectedContainerColor = Blue.copy(alpha = 0.22f), selectedLabelColor = Color.White, labelColor = Muted)
@@ -7073,7 +7081,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    Field("Abono inicial (${transactionCurrency?.getSymbol(Locale("es", "DO")) ?: transactionCurrencyCode})", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
+                                    Field("Abono inicial (${BusinessCurrency.symbol()} · moneda base)", initialPayment, { initialPayment = it }, KeyboardType.Decimal)
                                     Spacer(Modifier.height(5.dp))
                                     Text(
                                         "Opcional. Escribe 0 si toda la operación queda a crédito.",
@@ -7082,7 +7090,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         fontSize = 12.sp,
                                         lineHeight = 17.sp
                                     )
-                                    val paymentPreview = previewInitialPaymentCents(totalPreview, initialPayment) ?: 0L
+                                    val paymentPreview = previewInitialPaymentCents(if (isSale) totalPreview else baseTotalPreview, initialPayment) ?: 0L
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
@@ -7107,7 +7115,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     Field("Vencimiento obligatorio (AAAA-MM-DD)", due, { due = it })
                                     Text("Obligatorio para toda venta o compra a crédito que deje saldo pendiente.", color = Muted, fontSize = 11.sp)
                                 } else {
-                                    Text("Total a pagar ahora: " + displayMoney(totalPreview), color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("Total a pagar ahora: " + money(if (isSale) totalPreview else baseTotalPreview), color = Color.White, fontWeight = FontWeight.Bold)
                                     Box {
                                         OutlinedButton(onClick = { paymentMethodExpanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) { Text("Método de pago: $initialPaymentMethod", maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                                         DropdownMenu(expanded = paymentMethodExpanded, onDismissRequest = { paymentMethodExpanded = false }) {
@@ -7162,7 +7170,8 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                     val total = Math.addExact(subtotal - off, deliveryAmount)
                                     uiStage = "PARSE_INITIAL_PAYMENT"
                                     val initial = when {
-                                        occasionalSale || !creditMode -> total
+                                        occasionalSale -> total
+                                        !creditMode -> if (isSale) total else baseTotalPreview
                                         else -> cents(initialPayment)
                                     }
                                     require(initial <= total) { "El abono inicial supera el total." }
@@ -7186,7 +7195,7 @@ private fun MultiItemTransactionEditor(title: String, parties: List<Pair<String,
                                         )
                                     }
                                     val baseDiscount = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) off else convertPurchaseAmountToBase(off)
-                                    val baseInitial = if (isSale || purchaseCurrencyCode == BusinessCurrency.code) initial else convertPurchaseAmountToBase(initial)
+                                    val baseInitial = initial
                                     val baseDiscountText = BigDecimal.valueOf(baseDiscount, 2).toPlainString()
                                     val basePaymentText = BigDecimal.valueOf(baseInitial, 2).toPlainString()
                                     save(
