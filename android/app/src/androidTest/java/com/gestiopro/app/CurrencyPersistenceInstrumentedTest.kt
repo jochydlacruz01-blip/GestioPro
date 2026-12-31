@@ -136,19 +136,29 @@ class CurrencyPersistenceInstrumentedTest {
                     idempotencyKey = sale.id,
                     sale = sale,
                     lines = emptyList(),
-                    initialPaymentCents = 0L,
+                    initialPaymentCents = 100L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
                     currencyCode = "KWD"
                 )
             )
             assertEquals("KWD", dao.transactionCurrency("SALE", sale.id)?.currencyCode)
+            assertEquals(500L, dao.transactionCurrency("SALE", sale.id)?.originalAmountMinorUnits)
+            assertEquals(500L, dao.transactionCurrency("SALE", sale.id)?.baseAmountCents)
+            assertEquals("KWD", dao.transactionCurrency("SALE", sale.id)?.baseCurrencyCode)
+            val initialSalePayment = dao.paymentsForSale(sale.id).single { it.note == "Pago inicial" }
+            assertEquals(
+                "El cobro inicial debe quedar clasificado en la moneda base desde la misma transacción de venta.",
+                "KWD",
+                dao.transactionCurrency("SALE_PAYMENT", initialSalePayment.id)?.currencyCode
+            )
+            assertEquals(100L, dao.transactionCurrency("SALE_PAYMENT", initialSalePayment.id)?.baseAmountCents)
             assertTrue(
                 !dao.createSaleWithInitialPaymentIdempotent(
                     idempotencyKey = sale.id,
                     sale = sale,
                     lines = emptyList(),
-                    initialPaymentCents = 0L,
+                    initialPaymentCents = 100L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
                     currencyCode = "KWD"
