@@ -317,7 +317,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 }
 
-class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
+private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
     private val root = File(base.cacheDir, "room-migration-backup-test-" + java.util.UUID.randomUUID()).apply {
         check(mkdirs() || isDirectory)
     }
@@ -338,6 +338,11 @@ class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
         preferences.values.forEach { it.edit().clear().commit() }
         root.deleteRecursively()
     }
+
+}
+
+@RunWith(AndroidJUnit4::class)
+class RoomV39ToV40CurrencyMigrationInstrumentedTest {
     @Test
     fun migrationThirtyNineToFortyPreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -398,5 +403,4 @@ class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
             instrumentation.targetContext.deleteDatabase(databaseName)
         }
     }
-
 }
