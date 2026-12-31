@@ -124,7 +124,7 @@ class CurrencyPersistenceInstrumentedTest {
                     idempotencyKey = sale.id,
                     sale = sale,
                     lines = emptyList(),
-                    initialPaymentCents = 500L,
+                    initialPaymentCents = 0L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
                     currencyCode = "KWD"
@@ -136,12 +136,23 @@ class CurrencyPersistenceInstrumentedTest {
                     idempotencyKey = sale.id,
                     sale = sale,
                     lines = emptyList(),
-                    initialPaymentCents = 500L,
+                    initialPaymentCents = 0L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
                     currencyCode = "KWD"
                 )
             )
+            val salePayment = dao.registerPayment(
+                saleId = sale.id,
+                amountCents = 200L,
+                paidAt = now,
+                note = "Abono de prueba",
+                externalReference = "currency-sale-payment-001",
+                paymentMethod = "Efectivo"
+            )
+            assertTrue(salePayment is com.gestiopro.app.domain.PaymentValidation.Accepted)
+            val salePaymentId = dao.paymentByExternalReference("currency-sale-payment-001")!!.id
+            assertEquals("KWD", dao.transactionCurrency("SALE_PAYMENT", salePaymentId)?.currencyCode)
 
             val product = ProductEntity(
                 id = "currency-purchase-product",
@@ -182,6 +193,17 @@ class CurrencyPersistenceInstrumentedTest {
                 currencyCode = "EUR"
             )
             assertEquals("EUR", dao.transactionCurrency("PURCHASE", purchase.id)?.currencyCode)
+            val supplierPayment = dao.registerSupplierPayment(
+                purchaseId = purchase.id,
+                amountCents = 200L,
+                paidAt = now,
+                note = "Pago de prueba",
+                externalReference = "currency-supplier-payment-001",
+                paymentMethod = "Efectivo"
+            )
+            assertTrue(supplierPayment is com.gestiopro.app.domain.PaymentValidation.Accepted)
+            val supplierPaymentId = dao.supplierPaymentByExternalReference("currency-supplier-payment-001")!!.id
+            assertEquals("EUR", dao.transactionCurrency("SUPPLIER_PAYMENT", supplierPaymentId)?.currencyCode)
         } finally {
             database.close()
         }
