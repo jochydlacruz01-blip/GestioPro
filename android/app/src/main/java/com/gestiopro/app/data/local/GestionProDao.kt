@@ -5381,4 +5381,62 @@ LIMIT :limit OFFSET :offset
     @Query("SELECT * FROM module_feature_settings WHERE id = 'default' LIMIT 1")
     abstract suspend fun moduleFeatureSettings(): ModuleFeatureSettingsEntity?
 
+    /** Stores an immutable explicit exchange-rate observation. */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertExchangeRate(rate: ExchangeRateEntity)
+
+    @Query("SELECT * FROM exchange_rates WHERE id = :rateId LIMIT 1")
+    abstract suspend fun exchangeRateById(rateId: String): ExchangeRateEntity?
+
+    @Query("""
+        SELECT * FROM exchange_rates
+        WHERE sourceCurrency = :sourceCurrency
+          AND targetCurrency = :targetCurrency
+          AND effectiveAt <= :asOfDate
+        ORDER BY effectiveAt DESC, createdAt DESC
+        LIMIT 1
+    """)
+    abstract suspend fun latestExchangeRate(
+        sourceCurrency: String,
+        targetCurrency: String,
+        asOfDate: String
+    ): ExchangeRateEntity?
+
+    @Query("""
+        SELECT * FROM exchange_rates
+        WHERE sourceCurrency = :sourceCurrency
+          AND targetCurrency = :targetCurrency
+        ORDER BY effectiveAt DESC, createdAt DESC
+    """)
+    abstract suspend fun exchangeRatesForPair(
+        sourceCurrency: String,
+        targetCurrency: String
+    ): List<ExchangeRateEntity>
+
+    /**
+     * Assigns a currency exactly once to a newly confirmed operation.
+     * ABORT semantics make the metadata immutable; callers cannot overwrite it.
+     */
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun recordTransactionCurrency(metadata: TransactionCurrencyEntity)
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
+        WHERE referenceType = :referenceType AND referenceId = :referenceId
+        LIMIT 1
+    """)
+    abstract suspend fun transactionCurrency(
+        referenceType: String,
+        referenceId: String
+    ): TransactionCurrencyEntity?
+
+    @Query("""
+        SELECT * FROM transaction_currency_metadata
+        WHERE currencyCode = :currencyCode
+        ORDER BY recordedAt ASC, referenceType ASC, referenceId ASC
+    """)
+    abstract suspend fun transactionsForCurrency(
+        currencyCode: String
+    ): List<TransactionCurrencyEntity>
+
 }
