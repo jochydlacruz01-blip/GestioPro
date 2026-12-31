@@ -103,9 +103,9 @@ class CurrencyPersistenceInstrumentedTest {
                 subtotalCents = 500L,
                 discountCents = 0L,
                 totalCents = 500L,
-                paidCents = 500L,
-                balanceCents = 0L,
-                status = "paid",
+                paidCents = 0L,
+                balanceCents = 500L,
+                status = "open",
                 createdAt = now,
                 dueAt = java.time.LocalDate.now().plusDays(7).toString()
             )
