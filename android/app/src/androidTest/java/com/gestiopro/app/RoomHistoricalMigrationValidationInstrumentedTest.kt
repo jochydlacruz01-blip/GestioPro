@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    40,
+                    41,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(40, cursor.getInt(0))
+                        assertEquals(41, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -239,7 +239,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v40.", 40, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v41.", 40, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
@@ -365,14 +365,14 @@ class RoomV39ToV40CurrencyMigrationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                40,
+                41,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )
             try {
                 migrated.query("PRAGMA user_version").use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(40, cursor.getInt(0))
+                    assertEquals(41, cursor.getInt(0))
                 }
                 migrated.query("""
                     SELECT subtotalCents, discountCents, totalCents, paidCents, balanceCents
