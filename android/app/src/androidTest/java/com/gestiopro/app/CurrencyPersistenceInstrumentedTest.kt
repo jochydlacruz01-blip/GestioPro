@@ -103,9 +103,9 @@ class CurrencyPersistenceInstrumentedTest {
                 subtotalCents = 500L,
                 discountCents = 0L,
                 totalCents = 500L,
-                paidCents = 0L,
-                balanceCents = 500L,
-                status = "open",
+                paidCents = 500L,
+                balanceCents = 0L,
+                status = "paid",
                 createdAt = now,
                 dueAt = java.time.LocalDate.now().plusDays(7).toString()
             )
@@ -124,7 +124,7 @@ class CurrencyPersistenceInstrumentedTest {
                     idempotencyKey = sale.id,
                     sale = sale,
                     lines = emptyList(),
-                    initialPaymentCents = 0L,
+                    initialPaymentCents = 500L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
                     currencyCode = "KWD"
