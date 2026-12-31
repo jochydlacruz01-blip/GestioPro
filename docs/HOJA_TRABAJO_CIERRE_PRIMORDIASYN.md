@@ -3,26 +3,26 @@
 **Rama de publicación:** `playstore-production` (protegida; no modificar durante esta auditoría).  
 **Rama de trabajo actual:** `fix/cash-bank-transfer-reversal-ui`, PR #37 → `integration/primordiasyn-release-candidate-2026-12-24`.  
 **Repositorio:** `jochydlacruz01-blip/GestioPro`  
-**Regla:** esta hoja es el registro único de pendientes, correcciones, pruebas y evidencias. Actualizarla en cada lote de trabajo. No marcar como terminado sin evidencia reproducible.
+**Regla:** esta hoja es el registro de pendientes, correcciones, pruebas y evidencias. No marcar como terminado sin evidencia reproducible.
 
-## Estado vigente — 2026-12-30 (corte de cierre CI)
+## Estado operativo de PR #37 — 2026-12-30
 
-- HEAD de PR #37: `c57b3e0717361190df2ae783e0b615bd8d2ce21c`; PR abierta, Draft, `mergeable=true`, no fusionada. El diff contra la base contiene 26 archivos; el conteo acumulado de commits/archivos no equivale a funcionalidades nuevas.
-- CI completo del commit de código `4693883a38661e7ce3173b44c9deda48663f8908`: run `52861407042` — **SUCCESS** en `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15/16 KB).
-- CI del HEAD documental intermedio `14e87fb9b05e853959dee190afb0be23ed5d541d`: run `52864803266` — **SUCCESS** en los tres jobs Android.
-- CI del HEAD actual `c57b3e0717361190df2ae783e0b615bd8d2ce21c`: run `52864842420` — **SUCCESS** en `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15/16 KB). El job de publicación del grafo de dependencias aparece `SKIPPED` por condición del workflow y no se cuenta como validación ejecutada.
-- En el build del HEAD actual pasaron unit tests, compilación de instrumentadas, Room schema v46, Lint, inventario de dependencias Release, guard de Firebase Demo, APK Debug, auditoría del Manifest, AAB Release sin firma, Bundletool y alineación de 16 KB. El AAB es sólo de revisión; no está firmado ni publicado.
-- Room actual: **v46**; snapshots 44–46 versionados. Las pruebas de backup/restore cubren datos de negocio, pagos, devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger y transferencias/reversiones, conservando monedas históricas NULL.
-- Reversiones bancarias: conservan el original, validan cuentas/monedas, reconcilian movimientos compensatorios en reintentos, bloquean doble reversión y no ofrecen reversión para referencias huérfanas, importes no positivos o monedas no verificadas.
-- Historial bancario: las pruebas verifican deduplicación por origen + referencia, colisiones de IDs entre tablas, saldo independiente del ledger por cuenta y conciliación de reversión cuando el período incluye únicamente la reversión. Las operaciones históricas sin cuenta identificable permanecen separadas y no se distribuyen ni se mezclan con cuentas.
-- Corrección contable de devoluciones de proveedor: las devoluciones válidas con importe positivo y settlement reconocido reducen compras incluso si el encabezado histórico no tiene líneas; encabezados incompletos o settlement inválido quedan excluidos. Los reembolsos pendientes no se cuentan como entrada de efectivo hasta completarse. CI de esta corrección: runs `52775519284` y `52775643086`, SUCCESS.
-- Producción: se evita mostrar ganancia estimada cuando precio y costo no tienen moneda coincidente o falta costo unitario. No se realiza conversión ni se modifica fórmula contable.
-- Convivencia PR #39: comparación estática de los dos hunks de `MainActivity.kt` confirma que los cambios son compatibles conceptualmente, pero requieren una composición explícita si se decide integrarlos más adelante: conservar el `LaunchedEffect` dependiente de moneda/fechas de PR #37 y sus consultas de aperturas/historial legacy; mantener `bankAccounts` para selectores operativos y cargar por separado `bankAccountsForManagement` mediante `activeBankAccountsForManagement()` para el panel administrativo. La prueba de cuenta legacy sin número de PR #39 es complementaria. **No se copiaron commits ni código de PR #39; ambas PR permanecen separadas.** Su CI propio y su QA física no se consideran aprobados por el CI de PR #37.
-- Review threads de PR #37: ninguno registrado en la consulta actual.
-- Pendiente externo a CI: QA física aislada en Xiaomi y tableta Samsung, especialmente historial, reversión, cuentas, saldos y aperturas por moneda. No se declara aprobada sin ejecución real en los dispositivos.
-- Alcance adicional: los cambios de `ProductionModuleEditor.kt` son complementarios y no pertenecen directamente al objetivo bancario; se mantienen identificados como posible separación de alcance, sin retirarlos a ciegas por su relación con snapshots y validaciones de moneda.
-- PR #37 no se fusiona todavía. No modificar `main` ni `playstore-production`, no integrar PR #39, no reconstruir DB ni hacer backfill, no firmar ni publicar AAB.
+- HEAD consultado antes de este lote documental: `d21ed00aa483af864c6ad359d2d601a52dafb927`. PR #37 abierta, Draft, no fusionada y `mergeable=true`; 26 archivos en el diff acumulado.
+- Run Android PR `52869930803` para ese HEAD: `android-build` **SUCCESS** (unit tests, compilación instrumentada, Room schema, Lint, inventario Release, guard Firebase Demo, APK Debug, AAB unsigned, Manifest, Bundletool y alineación 16 KB). En el último corte, los emuladores Android 16 y Android 15/16 KB seguían ejecutándose; no se marca el run completo como verde hasta que ambos terminen.
+- Último CI completo previo: run `52864842420` para el HEAD documental `c57b3e0717361190df2ae783e0b615bd8d2ce21c`, con `android-build`, instrumentadas Android 16 y runtime Android 15/16 KB en **SUCCESS**. El job del grafo de dependencias fue SKIPPED y no se cuenta como ejecutado.
+- Room **v46**, snapshots 44–46. La suite cubre migraciones, backup/restore, ventas/compras/pagos/devoluciones, inventario, producción, cuentas DOP/USD, aperturas, ledger, transferencias y reversiones; conserva monedas históricas NULL.
+- Reversiones bancarias: el original se conserva; se validan cuentas, moneda, importe, identidad exacta de reintento y relación original/reversión; se impide una segunda reversión. Historial: deduplicación por origen + referencia, colisiones de IDs entre tablas, saldos independientes por cuenta y reversión visible incluso cuando el rango contiene únicamente la reversión.
+- Corrección contable de devoluciones de proveedor validada en runs `52775519284` y `52775643086`; no se hizo backfill ni se modificaron datos históricos.
+- Los históricos sin cuenta/moneda verificable permanecen en flujos separados. No se distribuyen entre cuentas ni se mezclan DOP/USD: es un límite deliberado de integridad, no una tarea para inventar asignaciones.
+- Los cambios complementarios de Producción validan moneda coincidente antes de mostrar ganancia estimada; no convierten ni modifican fórmulas contables.
+- PR #39 sigue independiente, abierta y Draft. Se revisó estáticamente la convivencia; no se copiaron commits ni se integró su código. La visibilidad administrativa de cuentas legacy pertenece a esa PR y no bloquea el cierre autónomo de #37.
+- No hay review threads ni reviews registradas en PR #37 al último chequeo.
+- **Pendiente de ejecución real:** QA física en Xiaomi y tableta Samsung, en copia/datos aislados: historial, reversión, cuentas, saldos y aperturas por moneda. La CI de emuladores no sustituye esta validación.
+- No fusionar PR #37; no modificar `main` ni `playstore-production`; no integrar PR #39; no reconstruir DB ni hacer backfill; no firmar ni publicar AAB.
 
+## Alcance de esta hoja
+
+La matriz P0/P1/P2 y los registros de lotes que siguen pertenecen a la auditoría global histórica del producto. Se conservan como trazabilidad, pero **no son una lista de tareas pendientes para cerrar PR #37**. Para esta PR prevalece exclusivamente el estado operativo anterior y su objetivo de historial/reversión bancaria. Las secciones históricas no se deben reabrir automáticamente sin nueva evidencia y autorización.
 
 ## Referencia histórica
 
@@ -49,7 +49,11 @@ Los registros y tablas que siguen documentan lotes anteriores (principalmente de
 | DONE-08 | Anulación repetida de compra | Test instrumentado `cancellingAnUnpaidPurchaseRestoresStockAndCostOnlyOnce` aprobado. | CI #889 run `48535211507`; stock/costo y movimiento no se duplican. |
 | DONE-09 | Reintento de ajuste manual de inventario | Test instrumentado `retryingSameManualStockAdjustmentOperationDoesNotApplyInventoryTwice` aprobado. | Operación usa ID persistente y solo genera un movimiento ADJUSTMENT. CI #? run `48548233141`. |
 
-## B. Pendientes de corrección y auditoría
+## B. Matriz histórica de auditoría global (no es gate de cierre de PR #37)
+
+La matriz siguiente conserva pendientes de la auditoría general de PrimordiaSyn de diciembre 10–11. No representa el alcance actual de PR #37 ni invalida las pruebas/commits posteriores documentados en el estado operativo de 2026-12-30. No ejecutar tareas de esa matriz dentro de PR #37 sin revalidar que siguen abiertas y sin autorización específica.
+
+## B.1. Pendientes históricos de corrección y auditoría
 
 | ID | Prioridad | Área | Trabajo requerido | Criterio de cierre |
 |---|---|---|---|---|
