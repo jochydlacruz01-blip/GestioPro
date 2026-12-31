@@ -33,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.gestiopro.app.data.local.BankAccountCurrency
 import com.gestiopro.app.data.local.BankAccountEntity
 import com.gestiopro.app.data.local.GestionProDatabase
 import java.time.LocalDateTime
@@ -49,7 +50,7 @@ private fun shareBankAccountOnWhatsApp(context: Context, account: BankAccountEnt
         appendLine("Titular: ${account.accountName}")
         appendLine("Número de cuenta: ${account.accountNumber}")
         appendLine("Tipo: ${account.accountType}")
-        append("Moneda: ${if (account.currency == "DOP") "RD$ (DOP)" else "US$ (USD)"}")
+        append("Moneda: ${BankAccountCurrency.displayName(account.currency)}")
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
@@ -92,6 +93,7 @@ fun BankTransferAccountsSettings() {
     var expandedIds by remember { mutableStateOf(emptySet<String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val supportedCurrencies = remember { BankAccountCurrency.supportedCurrencies() }
 
     suspend fun refreshAndImportLegacy() {
         var current = withContext(Dispatchers.IO) { dao.activeBankAccountsForManagement() }
@@ -108,7 +110,7 @@ fun BankTransferAccountsSettings() {
                     val t = item.optString("type", "Ahorro")
                     val cur = item.optString("currency", "DOP")
                     if (b.isBlank() || h.isBlank() || n.length !in 4..34 ||
-                        t !in setOf("Ahorro", "Corriente") || cur !in setOf("DOP", "USD")) null
+                        t !in setOf("Ahorro", "Corriente") || !BankAccountCurrency.isSupported(cur)) null
                     else BankAccountEntity(
                         id = UUID.nameUUIDFromBytes("$b|$h|$n|$cur".toByteArray()).toString(),
                         bankName = b, accountName = h, accountNumber = n,
@@ -218,11 +220,15 @@ fun BankTransferAccountsSettings() {
                 }
                 Column(Modifier.weight(1f)) {
                     OutlinedButton(onClick = { currencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (currency == "DOP") "Moneda: RD$" else "Moneda: US$", maxLines = 1)
+                        Text("Moneda: ${BankAccountCurrency.displayName(currency)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(currencyMenu, { currencyMenu = false }) {
-                        DropdownMenuItem(text = { Text("RD$ · DOP") }, onClick = { currency = "DOP"; currencyMenu = false })
-                        DropdownMenuItem(text = { Text("US$ · USD") }, onClick = { currency = "USD"; currencyMenu = false })
+                        supportedCurrencies.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(BankAccountCurrency.displayName(option.currencyCode)) },
+                                onClick = { currency = option.currencyCode; currencyMenu = false }
+                            )
+                        }
                     }
                 }
             }
@@ -274,7 +280,7 @@ fun BankTransferAccountsSettings() {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             Text(account.bankName, color = Color.White, fontWeight = FontWeight.Bold,
                                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                            Text("${account.accountName} · ${account.accountType} · ${account.currency}",
+                            Text("${account.accountName} · ${account.accountType} · ${BankAccountCurrency.displayName(account.currency)}",
                                 color = Color(0xFFB9C9E8), style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
                             if (account.id in expandedIds) {
                                 Text("Número: ${account.accountNumber}", color = Color.White)
