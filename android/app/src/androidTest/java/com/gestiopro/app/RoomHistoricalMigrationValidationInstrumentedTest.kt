@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    39,
+                    40,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(39, cursor.getInt(0))
+                        assertEquals(40, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -317,7 +317,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
     }
 }
 
-private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
+class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper(base) {
     private val root = File(base.cacheDir, "room-migration-backup-test-" + java.util.UUID.randomUUID()).apply {
         check(mkdirs() || isDirectory)
     }
