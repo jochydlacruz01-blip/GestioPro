@@ -314,7 +314,7 @@ abstract class GestionProDao {
         val hasTransferHistory = cashBankTransfersBetween("0001-01-01T00:00:00", "9999-12-31T23:59:59")
             .any { it.sourceBankAccountId == accountId || it.destinationBankAccountId == accountId }
         val hasFinancialHistory = hasOpeningHistory || hasLedgerHistory || hasTransferHistory
-        require(!hasFinancialHistory || existing.currency == currency) {
+        require(!hasFinancialHistory || existing.currency == BankAccountCurrency.normalizeCode(currency)) {
             "No se puede cambiar la moneda de una cuenta con movimientos o saldos. Registra otra cuenta bancaria."
         }
         require(!hasFinancialHistory || existing.accountNumber.isBlank() || existing.accountNumber == normalizedNumber) {
