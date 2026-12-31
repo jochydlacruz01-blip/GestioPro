@@ -67,12 +67,17 @@ class CurrencyPersistenceInstrumentedTest {
             }
             assertTrue("La moneda de una operación confirmada debe ser inmutable.", overwrite.isFailure)
 
-            val duplicateRate = runCatching {
-                dao.insertExchangeRate(
-                    rate.copy(id = UUID.randomUUID().toString(), rate = "61.00")
-                )
-            }
-            assertTrue("No se deben guardar dos tasas para el mismo par y fecha efectiva.", duplicateRate.isFailure)
+            val sameDayRate = rate.copy(
+                id = UUID.randomUUID().toString(),
+                rate = "61.00",
+                source = "Cotización específica de otra compra"
+            )
+            dao.insertExchangeRate(sameDayRate)
+            assertEquals(
+                "Cada compra puede conservar una tasa distinta aunque comparta fecha y par de monedas.",
+                2,
+                dao.exchangeRatesForPair("USD", "DOP").size
+            )
         } finally {
             database.close()
         }
