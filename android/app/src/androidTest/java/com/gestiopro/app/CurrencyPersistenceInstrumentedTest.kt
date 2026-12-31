@@ -1,0 +1,84 @@
+package com.gestiopro.app
+
+import androidx.room.Room
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.gestiopro.app.data.local.ExchangeRateEntity
+import com.gestiopro.app.data.local.GestionProDatabase
+import com.gestiopro.app.data.local.TransactionCurrencyEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class CurrencyPersistenceInstrumentedTest {
+
+    @Test
+    fun persistsExplicitRatesAndImmutableCurrencyMetadata() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.inMemoryDatabaseBuilder(context, GestionProDatabase::class.java)
+            .openHelperFactory(FrameworkSQLiteOpenHelperFactory())
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.gestionProDao()
+            val rate = ExchangeRateEntity(
+                id = "usd-dop-2026-12-31",
+                sourceCurrency = "USD",
+                targetCurrency = "DOP",
+                rate = "60.1250",
+                effectiveAt = "2026-12-31",
+                source = "Tasa confirmada por el usuario",
+                createdAt = "2026-12-31T09:00:00"
+            )
+            dao.insertExchangeRate(rate)
+            assertEquals(rate, dao.exchangeRateById(rate.id))
+            assertEquals(rate, dao.latestExchangeRate("USD", "DOP", "2026-12-31"))
+            assertEquals(rate.toDomain(), dao.exchangeRateById(rate.id)?.toDomain())
+
+            val metadata = TransactionCurrencyEntity(
+                referenceType = "SALE",
+                referenceId = "new-sale-001",
+                currencyCode = "KWD",
+                recordedAt = "2026-12-31T09:05:00"
+            )
+            dao.recordTransactionCurrency(metadata)
+            assertEquals(metadata, dao.transactionCurrency("SALE", "new-sale-001"))
+            assertEquals(listOf(metadata), dao.transactionsForCurrency("KWD"))
+
+            // A historical row is not assigned the current profile currency by migration.
+            assertNull(dao.transactionCurrency("SALE", "legacy-sale-with-unknown-currency"))
+
+            val overwrite = runCatching {
+                dao.recordTransactionCurrency(
+                    metadata.copy(currencyCode = "USD", recordedAt = "2026-12-31T10:00:00")
+                )
+            }
+            assertTrue("La moneda de una operación confirmada debe ser inmutable.", overwrite.isFailure)
+
+            val duplicateRate = runCatching {
+                dao.insertExchangeRate(
+                    rate.copy(id = UUID.randomUUID().toString(), rate = "61.00")
+                )
+            }
+            assertTrue("No se deben guardar dos tasas para el mismo par y fecha efectiva.", duplicateRate.isFailure)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun rejectsInvalidCurrencyMetadataAndExchangeRates() {
+        assertTrue(runCatching {
+            TransactionCurrencyEntity("SALE", "sale-2", "XXX", "2026-12-31T09:00:00")
+        }.isFailure)
+        assertTrue(runCatching {
+            ExchangeRateEntity("bad-rate", "USD", "DOP", "0", "2026-12-31", "Manual", "2026-12-31T09:00:00")
+        }.isFailure)
+    }
+}
