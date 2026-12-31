@@ -780,7 +780,7 @@ data class ModuleFeatureSettingsEntity(
  */
 @Entity(
     tableName = "exchange_rates",
-    indices = [Index(value = ["sourceCurrency", "targetCurrency", "effectiveAt"], unique = true)]
+    indices = [Index(value = ["sourceCurrency", "targetCurrency", "effectiveAt"])]
 )
 data class ExchangeRateEntity(
     @PrimaryKey val id: String,
