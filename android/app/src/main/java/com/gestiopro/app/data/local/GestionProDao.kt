@@ -4244,8 +4244,16 @@ LIMIT :limit OFFSET :offset
                     require(converted.currencyCode == baseCode) {
                         "La tasa no produce un importe en la moneda base esperada."
                     }
-                    require(purchase.totalCents >= 0L) {
-                        "El total contabilizado en moneda base no puede ser negativo."
+                    val lineRoundingTolerance = lines.fold(BigInteger.ZERO) { total, line ->
+                        val quantity = BigInteger.valueOf(line.quantityMilliUnits)
+                        val perUnitRounding = quantity.add(BigInteger.valueOf(1_999L))
+                            .divide(BigInteger.valueOf(2_000L))
+                        total.add(perUnitRounding)
+                    }.add(BigInteger.valueOf(lines.size.toLong() + 1L))
+                    val conversionDifference = BigInteger.valueOf(purchase.totalCents)
+                        .subtract(BigInteger.valueOf(converted.minorUnits)).abs()
+                    require(conversionDifference <= lineRoundingTolerance) {
+                        "El total contabilizado no coincide con la tasa y el redondeo permitido por las líneas de compra."
                     }
                     insertExchangeRate(rate)
                 }
