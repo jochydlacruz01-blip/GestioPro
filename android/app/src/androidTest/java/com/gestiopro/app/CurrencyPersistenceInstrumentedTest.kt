@@ -139,17 +139,17 @@ class CurrencyPersistenceInstrumentedTest {
                     initialPaymentCents = 100L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
-                    currencyCode = "KWD"
+                    currencyCode = "DOP"
                 )
             )
-            assertEquals("KWD", dao.transactionCurrency("SALE", sale.id)?.currencyCode)
+            assertEquals("DOP", dao.transactionCurrency("SALE", sale.id)?.currencyCode)
             assertEquals(500L, dao.transactionCurrency("SALE", sale.id)?.originalAmountMinorUnits)
             assertEquals(500L, dao.transactionCurrency("SALE", sale.id)?.baseAmountCents)
-            assertEquals("KWD", dao.transactionCurrency("SALE", sale.id)?.baseCurrencyCode)
+            assertEquals("DOP", dao.transactionCurrency("SALE", sale.id)?.baseCurrencyCode)
             val initialSalePayment = dao.paymentsForSale(sale.id).single { it.note == "Pago inicial" }
             assertEquals(
                 "El cobro inicial debe quedar clasificado en la moneda base desde la misma transacción de venta.",
-                "KWD",
+                "DOP",
                 dao.transactionCurrency("SALE_PAYMENT", initialSalePayment.id)?.currencyCode
             )
             assertEquals(100L, dao.transactionCurrency("SALE_PAYMENT", initialSalePayment.id)?.baseAmountCents)
@@ -161,7 +161,7 @@ class CurrencyPersistenceInstrumentedTest {
                     initialPaymentCents = 100L,
                     paidAt = now,
                     serviceLines = listOf(serviceLine),
-                    currencyCode = "KWD"
+                    currencyCode = "DOP"
                 )
             )
             val salePayment = dao.registerPayment(
@@ -174,7 +174,7 @@ class CurrencyPersistenceInstrumentedTest {
             )
             assertTrue(salePayment is com.gestiopro.app.domain.PaymentValidation.Accepted)
             val salePaymentId = dao.paymentByExternalReference("currency-sale-payment-001")!!.id
-            assertEquals("KWD", dao.transactionCurrency("SALE_PAYMENT", salePaymentId)?.currencyCode)
+            assertEquals("DOP", dao.transactionCurrency("SALE_PAYMENT", salePaymentId)?.currencyCode)
 
             // A foreign-currency sale is posted to the base-currency ledger;
             // later collections must inherit the ledger currency, not the invoice currency.
