@@ -338,4 +338,65 @@ private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper
         preferences.values.forEach { it.edit().clear().commit() }
         root.deleteRecursively()
     }
+    @Test
+    fun migrationThirtyNineToFortyPreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val helper = MigrationTestHelper(
+            instrumentation,
+            GestionProDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory()
+        )
+        val databaseName = "room-v39-currency-preservation-${java.util.UUID.randomUUID()}.db"
+        val legacy = helper.createDatabase(databaseName, 39)
+        legacy.execSQL("""
+            INSERT INTO sales(id, customerId, subtotalCents, discountCents, totalCents,
+                paidCents, balanceCents, status, createdAt, dueAt, deliveryCents)
+            VALUES('legacy-currency-sale', NULL, 12345, 345, 12000, 4000, 8000,
+                'partial', '2026-01-15T10:00:00', NULL, 0)
+        """.trimIndent())
+        legacy.close()
+
+        try {
+            val migrated = helper.runMigrationsAndValidate(
+                databaseName,
+                40,
+                true,
+                *GestionProDatabase.registeredMigrations()
+            )
+            try {
+                migrated.query("PRAGMA user_version").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(40, cursor.getInt(0))
+                }
+                migrated.query("""
+                    SELECT subtotalCents, discountCents, totalCents, paidCents, balanceCents
+                    FROM sales WHERE id = 'legacy-currency-sale'
+                """.trimIndent()).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(12345L, cursor.getLong(0))
+                    assertEquals(345L, cursor.getLong(1))
+                    assertEquals(12000L, cursor.getLong(2))
+                    assertEquals(4000L, cursor.getLong(3))
+                    assertEquals(8000L, cursor.getLong(4))
+                }
+                migrated.query("SELECT COUNT(*) FROM transaction_currency_metadata").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("No se debe inventar moneda para operaciones históricas.", 0, cursor.getInt(0))
+                }
+                migrated.query("PRAGMA integrity_check").use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals("ok", cursor.getString(0))
+                }
+                migrated.query("PRAGMA foreign_key_check").use { cursor ->
+                    assertTrue(!cursor.moveToFirst())
+                }
+            } finally {
+                migrated.close()
+            }
+        } finally {
+            instrumentation.targetContext.deleteDatabase(databaseName)
+        }
+    }
+
 }
