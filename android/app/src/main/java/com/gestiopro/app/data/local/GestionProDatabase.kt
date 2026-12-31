@@ -916,10 +916,15 @@ abstract class GestionProDatabase : RoomDatabase() {
         /** Adds immutable original/base amount linkage to each explicitly assigned currency. */
         internal val MIGRATION_40_41 = object : Migration(40, 41) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN originalAmountMinorUnits INTEGER")
-                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseAmountCents INTEGER")
-                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseCurrencyCode TEXT")
-                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN exchangeRateId TEXT")
+                val existingColumns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(transaction_currency_metadata)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) existingColumns += cursor.getString(nameIndex)
+                }
+                if ("originalAmountMinorUnits" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN originalAmountMinorUnits INTEGER")
+                if ("baseAmountCents" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseAmountCents INTEGER")
+                if ("baseCurrencyCode" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseCurrencyCode TEXT")
+                if ("exchangeRateId" !in existingColumns) db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN exchangeRateId TEXT")
                 // Existing currency tags remain valid but have no fabricated historical conversion snapshot.
             }
         }
