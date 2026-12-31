@@ -1,53 +1,36 @@
-# Estado vigente de consolidación — 2026-12-30
+# Estado vigente de PR #37 — 2026-12-30
 
-Esta sección reemplaza como referencia operativa los estados antiguos de Room v37 y de las ramas/PR de diciembre 21–23. El historial posterior se conserva por trazabilidad; sus estados y cifras son históricos y no deben interpretarse como situación actual.
+Esta sección define el estado operativo actual de PR #37. Los registros posteriores conservados en este documento son trazabilidad histórica y no deben contradecir este corte.
 
-## Ramas y PR vigentes
+## Rama, alcance y estado
 
 - Proyecto: PrimordiaSyn / `jochydlacruz01-blip/GestioPro`.
 - PR #37: `fix/cash-bank-transfer-reversal-ui` → `integration/primordiasyn-release-candidate-2026-12-24`.
-- HEAD de código de PR #37 verificado en esta actualización: `4693883a38661e7ce3173b44c9deda48663f8908`; CI completo de ese SHA: PR run `52861407042` — **SUCCESS**. El diff contra la base contiene 26 archivos; la comparación refleja historial acumulado respecto a la base; el número de commits no representa funcionalidades nuevas.
-- PR #37 sigue abierta y en Draft; es mergeable en GitHub, pero no está aprobada para integración.
-- PR #39 (`fix/bank-account-management-visibility`) también sigue abierta y en Draft; comparte archivos de UI y pruebas con #37. La convivencia fue revisada sin incorporar cambios: `MainActivity.kt` requiere integración manual porque el bloque de carga de #39 debe conservar las aperturas por moneda y el historial legacy no asignado de #37; las cuentas administrativas deben separarse de las listas usadas por selectores operativos. La prueba de #39 puede convivir con las regresiones de #37, pero no se copió ni fusionó.
-- `main` y `playstore-production` permanecen fuera del alcance de esta rama. No fusionar, firmar ni publicar AAB como parte de esta revisión.
+- HEAD verificado al iniciar el lote documental: `d21ed00aa483af864c6ad359d2d601a52dafb927`; PR abierta, Draft, no fusionada, `mergeable=true`; 26 archivos en el diff acumulado.
+- El objetivo de esta PR es la integridad del historial bancario y la reversión controlada de depósitos, retiros y transferencias. Los cambios complementarios de Producción están delimitados y probados; no alteran fórmulas contables ni hacen conversión de moneda.
+- PR #39 permanece independiente y Draft. Se hizo revisión estática de convivencia sin incorporar sus commits. Su gestión de visibilidad de cuentas legacy no es requisito para cerrar el alcance autónomo de PR #37.
+- No hay reviews ni review threads registrados en PR #37 al último chequeo.
 
-## Android, Room y respaldo
+## Validación automatizada
 
-- La candidata actual usa Room **v46**, no v37. Los snapshots versionados 44, 45 y 46 forman parte del diff de PR #37.
-- Las pruebas de migración validan recorridos históricos hasta v46 e incluyen el caso v40 cuyo respaldo ya contiene `reversalOfTransferId` aunque `user_version` siga indicando 40.
-- La prueba de respaldo/restauración del esquema actual verifica operaciones de ventas y compras con líneas, pagos, devoluciones, inventario, producción, cuentas bancarias DOP/USD, aperturas, movimientos y una transferencia interna con su reversión; conserva también monedas históricas desconocidas como NULL.
-- Estas pruebas automatizadas no sustituyen una restauración física controlada en un dispositivo real.
+- Run PR `52869930803` sobre el HEAD `d21ed00aa483af864c6ad359d2d601a52dafb927`: `android-build` **SUCCESS**. Pasaron unit tests, compilación instrumentada, exportación Room, Lint, inventario de dependencias Release, exclusión Firebase Demo, APK Debug, AAB Release sin firma, auditoría Manifest, Bundletool y alineación 16 KB. En el último corte, los jobs instrumentados Android 16 y runtime Android 15/16 KB seguían `in_progress`; esperar sus conclusiones antes de declarar CI completo.
+- Último CI completo anterior: run `52864842420` para `c57b3e0717361190df2ae783e0b615bd8d2ce21c`, con los tres jobs Android principales en **SUCCESS**. El job del grafo de dependencias fue SKIPPED.
+- Room v46 y snapshots 44–46. Pruebas de migración y backup/restore cubren las operaciones bancarias, cuentas DOP/USD, aperturas, transferencias y reversiones, preservando moneda NULL.
+- El historial prueba deduplicación por origen + referencia, colisiones de IDs, saldos independientes por cuenta y reversión-only dentro del rango. Las operaciones históricas sin cuenta identificable permanecen separadas; no se distribuyen ni se mezclan monedas.
+- La reversión conserva el original, registra el compensatorio, exige identidad exacta en reintentos y bloquea la doble reversión.
+- Corrección de devoluciones de proveedor: runs `52775519284` y `52775643086` en SUCCESS. No se hizo backfill ni modificación de datos históricos.
 
-## Ledger bancario y reversión
+## Límites y tareas fuera del alcance de PR #37
 
-- Los saldos de cuentas se presentan agrupados por moneda. Nunca se suman DOP y USD como un solo importe.
-- Los movimientos históricos sin cuenta identificada permanecen en el historial no asignado; no se reparten entre cuentas ni se les inventa una identidad.
-- La UI diferencia Caja (referencia nula) de cuenta bancaria no disponible (ID no resuelto) y bloquea la reversión si la cuenta requerida no está identificada.
-- Las aperturas de caja se registran y muestran en la moneda seleccionada; las históricas sin moneda se muestran aparte como no identificadas, sin asignarlas ni mezclarlas con DOP/USD. El editor se conserva en Flujo de caja (moneda comercial configurada) y Reportes (moneda seleccionada para el informe).
-- La reversión conserva el movimiento original, registra el compensatorio y exige identidad exacta en los reintentos. Las filas que ya son reversiones no ofrecen una segunda reversión.
+- **QA física pendiente:** probar en Xiaomi y tableta Samsung, con datos/copia aislados, historial, reversión, cuentas, saldos y aperturas por moneda. Los emuladores no sustituyen esta prueba.
+- **Históricos no asignados:** se mantienen separados por integridad; no inferir cuentas ni monedas. No constituye autorización para reconciliarlos artificialmente.
+- **PR #39:** se mantiene separada; no copiar ni fusionar su código dentro de #37.
+- **Distribución:** no firmar ni publicar AAB como parte de esta PR.
+- **Protecciones:** no modificar `main` ni `playstore-production`; no fusionar PR #37; no reconstruir DB ni hacer backfill.
 
-## CI del HEAD actual
+## Criterio de cierre de PR #37
 
-- Corrección contable HEAD `6f8dfa2bb2725ebd77a112c4f255fa44f47f95a8`: PR run `52775519284` — **SUCCESS** en `android-build`, instrumentadas Android 16 y runtime Android 15/16 KB.
-- HEAD documental `797590f10fd092271ff05d52048d1cdc993de3d2`: PR run `52775643086` — **SUCCESS** en los mismos tres jobs.
-- En ambos builds pasaron unit tests, compilación instrumentada, exportación Room v46, lint, inventario de dependencias Release, exclusión Firebase Demo, APK Debug, AAB Release sin firma, auditoría Manifest, Bundletool/alineación 16 KB y comprobación de snapshots Room generados frente a Git.
-
-- El CI más reciente verificado corresponde al HEAD de código `4693883a38661e7ce3173b44c9deda48663f8908`: PR run `52861407042` — **SUCCESS**. Terminaron SUCCESS `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15/16 KB). Pasaron unit tests, lint, compilación instrumentada, Room v46, dependencias Release, exclusión Firebase Demo, APK Debug, Manifest, AAB Release sin firma, Bundletool/alineación 16 KB y comparación de snapshots Room.
-- El AAB de CI se subió sólo para revisión; no se firmó ni publicó.
-- Este resultado acredita el SHA exacto indicado; no acredita QA física en teléfono/tableta ni cierra por sí solo los hallazgos funcionales/contables. El commit documental posterior `14e87fb9b05e853959dee190afb0be23ed5d541d` actualizó la hoja de cierre con esta evidencia; el CI del HEAD documental final debe volver a verificarse.
-- El HEAD `1fe099bd7f84715c849945a0b5f2205e0cbaeaac` conserva el editor de apertura y el historial legacy no asignado en Flujo de caja y Reportes; su CI completo es el run `52790183056`.
-
-## Hallazgos que siguen abiertos
-
-1. **Devoluciones de compra sin líneas de detalle — corrección en validación:** `periodReport(..., currencyCode)` y `monthlyPurchaseTotals()` descuentan devoluciones con importe positivo y liquidación reconocida (`credit` o `refund`), aunque falten filas en `purchase_return_lines`. Se excluyen importes cero/negativos y liquidaciones no reconocidas también del historial de operaciones. Los reembolsos pendientes reducen compras en la fecha de devolución, pero sólo los completados afectan el flujo de efectivo. El primer CI encontró que un encabezado inválido aún aparecía en el historial; el filtro fue corregido. La corrección quedó validada por PR run `52775519284` para el HEAD de código `6f8dfa2`, y el HEAD documental `797590f` quedó validado por PR run `52775643086`. En ambos runs terminaron SUCCESS `android-build`, `android-instrumented-tests` (Android 16) y `android-16kb-runtime-tests` (Android 15/16 KB). No se ha hecho backfill ni modificación de datos históricos.
-2. **Históricos bancarios no asignados:** su separación es intencional hasta que exista una regla verificable de reconciliación y deduplicación; no se deben sumar a cuentas individuales ni mezclar monedas.
-3. **Alcance:** la revisión de Producción confirmó que la UI sólo muestra ganancia estimada cuando precio y costo tienen moneda identificada e igual; el DAO valida la moneda de los ingredientes y no convierte ni altera fórmulas. Los cambios siguen siendo complementarios al objetivo bancario; no retirarlos sin revisar dependencias de Room/snapshots.
-4. **QA física:** falta validar visual y funcionalmente el historial y el diálogo de reversión en Xiaomi/tableta. CI de emuladores no certifica la interacción física.
-5. **Integración con PR #39:** revisión de convivencia completada sin integración. El conflicto funcional está localizado en la carga de `MainActivity.kt`; conservar `bankAccounts` para selectores y añadir una colección administrativa separada para mostrar cuentas legacy sin número. Mantener PR #39 separada y no aplicar su patch literalmente.
-
-## Regla de cierre
-
-PR #37 permanece abierta y en Draft. CI automatizado del HEAD de código `4693883a38661e7ce3173b44c9deda48663f8908`: **SUCCESS** (`52861407042`). La revisión de Producción está completada sin cambios de fórmula. Siguen abiertos: la conciliación explícita del ledger global legacy frente al ledger por cuenta (sin duplicar movimientos ni distribuir aperturas sin cuenta), la convivencia final de los hunks compartidos con PR #39 y QA física en Xiaomi/tableta. No modificar `main` ni `playstore-production`, no reconstruir bases de datos ni hacer backfill, no firmar ni publicar AAB.
+El alcance de código y pruebas de PR #37 está implementado y no requiere cambios especulativos adicionales. El cierre de QA queda condicionado a: (1) CI completo del HEAD final, incluidos Android 16 y Android 15/16 KB; y (2) validación física en Xiaomi y tableta Samsung. La revisión de PR #39 es una dependencia independiente, no un merge requerido para #37.
 
 # Auditoría integral de integración — PrimordiaSyn
 
