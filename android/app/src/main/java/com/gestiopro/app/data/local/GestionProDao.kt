@@ -262,7 +262,7 @@ abstract class GestionProDao {
         require(account.bankName.isNotBlank() && account.accountName.isNotBlank()) {
             "Indica el banco y el nombre de la cuenta."
         }
-        require(account.currency in setOf("DOP", "USD")) { "La moneda de la cuenta debe ser DOP o USD." }
+        require(Money.isCompatibleWithLegacyCentStorage(account.currency)) { "La moneda de la cuenta debe ser un código ISO 4217 válido con dos decimales." }
         require(account.createdAt.isNotBlank() && account.updatedAt.isNotBlank()) {
             "Las fechas de registro de la cuenta son obligatorias."
         }
@@ -413,7 +413,7 @@ abstract class GestionProDao {
             "No se puede transferir directamente entre cuentas de monedas distintas."
         }
         if (transfer.direction != "BANK_TO_BANK") {
-            require(cashCurrency in setOf("DOP", "USD") && accounts.single().currency == cashCurrency) {
+            require(Money.isCompatibleWithLegacyCentStorage(cashCurrency) && accounts.single().currency == cashCurrency) {
                 "La cuenta bancaria debe usar la misma moneda que caja. No se permite conversión automática."
             }
         }
