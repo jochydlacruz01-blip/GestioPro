@@ -2723,7 +2723,8 @@ catch (error: Exception) { failure = error.message ?: "No se pudo actualizar el 
                                         paidAt = now,
                                         paymentMethod = paymentMethod,
                                         serviceLines = serviceLines,
-                                         bankAccountId = bankAccountId
+                                        bankAccountId = bankAccountId,
+                                        currencyCode = businessProfile.currencyCode
                                     )
                                 }
                                 message = "Venta registrada; productos descontados y servicios incluidos."
@@ -2847,7 +2848,7 @@ catch (error: Exception) { failure = error.message ?: "No se pudo preparar la fa
                                     val product = item.product ?: throw IllegalArgumentException("Las compras solo admiten productos.")
                                     PurchaseLineEntity(UUID.randomUUID().toString(), id, product.id, item.description, item.quantityMilliUnits, item.unitPriceCents, item.lineTotalCents)
                                 }
-                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId) }
+                                withContext(Dispatchers.IO) { database.gestionProDao().createPurchaseWithInitialPayment(purchase, lines, cents(initialPayment), now, paymentMethod, bankAccountId, businessProfile.currencyCode) }
                                 message = "Compra registrada; inventario incrementado."
                                 purchasesPageIndex = 0
                                 refresh++
