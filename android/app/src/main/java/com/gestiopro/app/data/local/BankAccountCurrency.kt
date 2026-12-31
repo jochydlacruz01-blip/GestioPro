@@ -11,8 +11,10 @@ import java.util.Locale
 object BankAccountCurrency {
     private val displayLocale = Locale("es", "DO")
 
+    fun normalizeCode(code: String): String = code.trim().uppercase(Locale.ROOT)
+
     fun isSupported(code: String): Boolean = runCatching {
-        val normalized = code.trim().uppercase(Locale.ROOT)
+        val normalized = normalizeCode(code)
         normalized.length == 3 && Currency.getInstance(normalized).defaultFractionDigits == 2
     }.getOrDefault(false)
 
@@ -22,7 +24,7 @@ object BankAccountCurrency {
             .sortedWith(compareBy<Currency>({ it.getDisplayName(displayLocale) }, { it.currencyCode }))
 
     fun displayName(code: String): String {
-        val currency = Currency.getInstance(code)
+        val currency = Currency.getInstance(normalizeCode(code))
         return "${currency.getDisplayName(displayLocale)} · ${currency.currencyCode} (${currency.getSymbol(displayLocale)})"
     }
 }
