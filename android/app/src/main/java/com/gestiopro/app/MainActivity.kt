@@ -9680,184 +9680,25 @@ private fun PrimordiaSynBrandExperience(
                 moveTo(-w * .12f, h * .20f)
                 cubicTo(w * .18f, h * .02f, w * .58f, h * .34f, w * 1.12f, h * .12f)
             }
-            drawPath(cyanWave, Color(0xFF16D9FF).copy(alpha = .20f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.dp.toPx()))
+            drawPath(cyanWave, Color(0xFF16D9FF).copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
             val goldWave = androidx.compose.ui.graphics.Path().apply {
                 moveTo(-w * .1f, h * .82f)
                 cubicTo(w * .28f, h * .62f, w * .66f, h * 1.02f, w * 1.1f, h * .78f)
             }
-            drawPath(goldWave, Color(0xFFFFC45C).copy(alpha = .22f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
+            drawPath(goldWave, Color(0xFFFFC45C).copy(alpha = .18f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
         }
         Column(
             Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
         ) {
-            Canvas(Modifier.fillMaxWidth().height(if (compact) 250.dp else 330.dp)) {
-                val w = size.width
-                val h = size.height
-                val cx = w * .5f
-                val green = Color(0xFF55F0A5)
-                val mint = Color(0xFF31E6C4)
-                val aqua = Color(0xFF36DFF2)
-                val blue = Color(0xFF398CFF)
-                val gold = Color(0xFFFFC85C)
-                val center = androidx.compose.ui.geometry.Offset(cx, h * .51f)
-
-                // Halo central: el árbol nace de un núcleo luminoso, no de una silueta de cerebro.
-                drawCircle(Color(0xFF20D9D0).copy(alpha = .10f), w * .23f, center)
-                drawCircle(Color(0xFF38CFFF).copy(alpha = .08f), w * .17f, center)
-                drawCircle(Color(0xFFB7FFE8).copy(alpha = .22f), w * .035f, center)
-
-                // Copa amplia y reconocible: follaje luminoso en capas, no solo líneas de tronco.
-                fun leaf(x: Float, y: Float, rx: Float, ry: Float, color: Color) {
-                    val rect = androidx.compose.ui.geometry.Offset(x - rx, y - ry)
-                    val leafSize = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f)
-                    drawOval(color.copy(alpha = .17f), topLeft = rect, size = leafSize)
-                    drawOval(color.copy(alpha = .72f), topLeft = androidx.compose.ui.geometry.Offset(x - rx * .72f, y - ry * .72f),
-                        size = androidx.compose.ui.geometry.Size(rx * 1.44f, ry * 1.44f))
-                    drawOval(Color.White.copy(alpha = .20f), topLeft = androidx.compose.ui.geometry.Offset(x - rx * .42f, y - ry * .52f),
-                        size = androidx.compose.ui.geometry.Size(rx * .48f, ry * .30f))
-                }
-                // Capas laterales y copa superior para que la silueta se lea como árbol frondoso.
-                leaf(cx, h*.105f, w*.075f, h*.055f, green)
-                leaf(cx-w*.105f, h*.15f, w*.085f, h*.065f, mint)
-                leaf(cx+w*.105f, h*.15f, w*.085f, h*.065f, aqua)
-                leaf(cx-w*.22f, h*.205f, w*.095f, h*.068f, green)
-                leaf(cx+w*.22f, h*.205f, w*.095f, h*.068f, mint)
-                leaf(cx-w*.32f, h*.285f, w*.085f, h*.060f, aqua)
-                leaf(cx+w*.32f, h*.285f, w*.085f, h*.060f, green)
-                leaf(cx-w*.13f, h*.305f, w*.105f, h*.070f, mint)
-                leaf(cx+w*.13f, h*.305f, w*.105f, h*.070f, aqua)
-                leaf(cx-w*.37f, h*.385f, w*.075f, h*.055f, green)
-                leaf(cx+w*.37f, h*.385f, w*.075f, h*.055f, blue)
-                leaf(cx-w*.22f, h*.405f, w*.095f, h*.060f, aqua)
-                leaf(cx+w*.22f, h*.405f, w*.095f, h*.060f, mint)
-                leaf(cx-w*.075f, h*.39f, w*.085f, h*.058f, green)
-                leaf(cx+w*.075f, h*.39f, w*.085f, h*.058f, aqua)
-                leaf(cx-w*.42f, h*.32f, w*.055f, h*.045f, mint)
-                leaf(cx+w*.42f, h*.32f, w*.055f, h*.045f, green)
-                leaf(cx-w*.30f, h*.49f, w*.070f, h*.045f, green)
-                leaf(cx+w*.30f, h*.49f, w*.070f, h*.045f, aqua)
-
-                // Conexiones sinápticas distribuidas por toda la copa.
-                val neuralPoints = listOf(
-                    androidx.compose.ui.geometry.Offset(cx-w*.34f,h*.18f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.20f,h*.23f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.06f,h*.17f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.08f,h*.20f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.25f,h*.16f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.39f,h*.25f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.40f,h*.34f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.22f,h*.36f),
-                    androidx.compose.ui.geometry.Offset(cx,h*.30f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.22f,h*.36f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.40f,h*.36f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.31f,h*.46f),
-                    androidx.compose.ui.geometry.Offset(cx-w*.10f,h*.47f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.12f,h*.47f),
-                    androidx.compose.ui.geometry.Offset(cx+w*.32f,h*.46f)
-                )
-                val neuralEdges = listOf(
-                    0 to 1, 1 to 2, 2 to 3, 3 to 4, 4 to 5,
-                    0 to 6, 1 to 7, 2 to 8, 3 to 8, 4 to 9, 5 to 10,
-                    6 to 7, 7 to 8, 8 to 9, 9 to 10,
-                    6 to 11, 7 to 12, 8 to 12, 8 to 13, 9 to 13, 10 to 14,
-                    11 to 12, 12 to 13, 13 to 14
-                )
-                neuralEdges.forEach { (a, b) ->
-                    drawLine(Color(0xFF9AFBEA).copy(alpha = .48f), neuralPoints[a], neuralPoints[b],
-                        strokeWidth = 1.15.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                }
-                neuralPoints.forEachIndexed { index, point ->
-                    val tint = if (index % 3 == 0) green else if (index % 3 == 1) aqua else blue
-                    drawCircle(tint.copy(alpha = .24f), 5.2.dp.toPx(), point)
-                    drawCircle(tint, 1.9.dp.toPx(), point)
-                    drawCircle(Color.White.copy(alpha = .82f), .7.dp.toPx(), point)
-                }
-
-                fun curve(
-                    sx: Float, sy: Float, c1x: Float, c1y: Float,
-                    c2x: Float, c2y: Float, ex: Float, ey: Float,
-                    color: Color, width: Float
-                ) {
-                    val p = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(sx, sy)
-                        cubicTo(c1x, c1y, c2x, c2y, ex, ey)
-                    }
-                    drawPath(p, color.copy(alpha = .16f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = width * 3.6f, cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        ))
-                    drawPath(p, color,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = width, cap = androidx.compose.ui.graphics.StrokeCap.Round
-                        ))
-                }
-                fun node(x: Float, y: Float, color: Color, r: Float = 3.2f) {
-                    val pt = androidx.compose.ui.geometry.Offset(x, y)
-                    drawCircle(color.copy(alpha = .20f), r * 3.4f, pt)
-                    drawCircle(color, r, pt)
-                    drawCircle(Color.White.copy(alpha = .72f), r * .38f, pt)
-                }
-
-                val trunkBase = h * .79f
-                val crown = h * .10f
-                // Tronco principal con bifurcación orgánica.
-                curve(cx, trunkBase, cx - w*.025f, h*.61f, cx + w*.025f, h*.35f, cx, crown, mint, 7.0f)
-                curve(cx-w*.012f,h*.61f,cx-w*.075f,h*.48f,cx-w*.13f,h*.39f,cx-w*.20f,h*.27f,green,4.2f)
-                curve(cx+w*.012f,h*.59f,cx+w*.075f,h*.46f,cx+w*.14f,h*.37f,cx+w*.21f,h*.25f,aqua,4.2f)
-
-                // Ramas superiores: varias bifurcaciones finas y ramificaciones secundarias.
-                curve(cx-w*.20f,h*.27f,cx-w*.25f,h*.20f,cx-w*.30f,h*.17f,cx-w*.35f,h*.12f,green,2.8f)
-                curve(cx-w*.20f,h*.27f,cx-w*.28f,h*.29f,cx-w*.34f,h*.28f,cx-w*.39f,h*.31f,aqua,2.6f)
-                curve(cx-w*.35f,h*.12f,cx-w*.38f,h*.08f,cx-w*.40f,h*.07f,cx-w*.43f,h*.045f,green,1.8f)
-                curve(cx-w*.35f,h*.12f,cx-w*.34f,h*.07f,cx-w*.32f,h*.05f,cx-w*.30f,h*.035f,aqua,1.8f)
-                curve(cx-w*.39f,h*.31f,cx-w*.42f,h*.27f,cx-w*.44f,h*.25f,cx-w*.46f,h*.22f,blue,1.8f)
-                curve(cx-w*.39f,h*.31f,cx-w*.43f,h*.33f,cx-w*.45f,h*.35f,cx-w*.47f,h*.37f,aqua,1.8f)
-
-                curve(cx+w*.21f,h*.25f,cx+w*.27f,h*.18f,cx+w*.32f,h*.14f,cx+w*.37f,h*.10f,aqua,2.8f)
-                curve(cx+w*.21f,h*.25f,cx+w*.29f,h*.28f,cx+w*.35f,h*.27f,cx+w*.40f,h*.30f,green,2.6f)
-                curve(cx+w*.37f,h*.10f,cx+w*.40f,h*.07f,cx+w*.42f,h*.055f,cx+w*.45f,h*.035f,aqua,1.8f)
-                curve(cx+w*.37f,h*.10f,cx+w*.36f,h*.06f,cx+w*.34f,h*.045f,cx+w*.32f,h*.025f,green,1.8f)
-                curve(cx+w*.40f,h*.30f,cx+w*.43f,h*.26f,cx+w*.45f,h*.24f,cx+w*.47f,h*.21f,blue,1.8f)
-                curve(cx+w*.40f,h*.30f,cx+w*.43f,h*.33f,cx+w*.46f,h*.35f,cx+w*.48f,h*.37f,aqua,1.8f)
-
-                // Ramas intermedias y brotes laterales para dar volumen de árbol.
-                curve(cx-w*.07f,h*.45f,cx-w*.16f,h*.40f,cx-w*.23f,h*.42f,cx-w*.31f,h*.43f,mint,2.5f)
-                curve(cx-w*.31f,h*.43f,cx-w*.35f,h*.40f,cx-w*.38f,h*.39f,cx-w*.41f,h*.36f,green,1.7f)
-                curve(cx-w*.31f,h*.43f,cx-w*.36f,h*.46f,cx-w*.39f,h*.48f,cx-w*.42f,h*.50f,aqua,1.7f)
-                curve(cx+w*.07f,h*.44f,cx+w*.16f,h*.39f,cx+w*.24f,h*.41f,cx+w*.32f,h*.42f,aqua,2.5f)
-                curve(cx+w*.32f,h*.42f,cx+w*.36f,h*.39f,cx+w*.39f,h*.37f,cx+w*.42f,h*.34f,green,1.7f)
-                curve(cx+w*.32f,h*.42f,cx+w*.36f,h*.45f,cx+w*.40f,h*.47f,cx+w*.43f,h*.49f,blue,1.7f)
-
-                // Filamentos tipo red sináptica: conexiones delicadas entre puntas y nodos.
-                curve(cx-w*.43f,h*.045f,cx-w*.35f,h*.15f,cx-w*.19f,h*.17f,cx-w*.08f,h*.23f,blue,1.15f)
-                curve(cx+w*.45f,h*.035f,cx+w*.34f,h*.14f,cx+w*.18f,h*.17f,cx+w*.08f,h*.23f,mint,1.15f)
-                curve(cx-w*.46f,h*.22f,cx-w*.31f,h*.32f,cx-w*.18f,h*.30f,cx-w*.08f,h*.34f,aqua,1.1f)
-                curve(cx+w*.47f,h*.21f,cx+w*.31f,h*.31f,cx+w*.18f,h*.30f,cx+w*.08f,h*.34f,blue,1.1f)
-
-                // Raíces visibles, ramificadas y doradas.
-                curve(cx,trunkBase,cx-w*.035f,h*.84f,cx-w*.10f,h*.90f,cx-w*.18f,h*.96f,gold,4.0f)
-                curve(cx-w*.18f,h*.96f,cx-w*.27f,h*.98f,cx-w*.34f,h*.97f,cx-w*.42f,h*.99f,gold,2.1f)
-                curve(cx-w*.18f,h*.96f,cx-w*.22f,h*.99f,cx-w*.24f,h*.995f,cx-w*.28f,h*.995f,gold,1.7f)
-                curve(cx,trunkBase,cx+w*.04f,h*.84f,cx+w*.11f,h*.90f,cx+w*.19f,h*.96f,gold,4.0f)
-                curve(cx+w*.19f,h*.96f,cx+w*.28f,h*.98f,cx+w*.35f,h*.97f,cx+w*.43f,h*.99f,gold,2.1f)
-                curve(cx+w*.19f,h*.96f,cx+w*.23f,h*.99f,cx+w*.26f,h*.995f,cx+w*.30f,h*.995f,gold,1.7f)
-                curve(cx-w*.04f,h*.84f,cx-w*.10f,h*.88f,cx-w*.13f,h*.92f,cx-w*.14f,h*.97f,gold,1.8f)
-                curve(cx+w*.04f,h*.84f,cx+w*.10f,h*.88f,cx+w*.14f,h*.92f,cx+w*.15f,h*.97f,gold,1.8f)
-
-                listOf(
-                    Triple(cx,h*.10f,green), Triple(cx-w*.20f,h*.27f,mint),
-                    Triple(cx+w*.21f,h*.25f,aqua), Triple(cx-w*.35f,h*.12f,green),
-                    Triple(cx+w*.37f,h*.10f,aqua), Triple(cx-w*.39f,h*.31f,blue),
-                    Triple(cx+w*.40f,h*.30f,green), Triple(cx-w*.31f,h*.43f,mint),
-                    Triple(cx+w*.32f,h*.42f,aqua), Triple(cx-w*.43f,h*.045f,green),
-                    Triple(cx+w*.45f,h*.035f,aqua), Triple(cx-w*.46f,h*.22f,blue),
-                    Triple(cx+w*.47f,h*.21f,blue), Triple(cx-w*.42f,h*.50f,aqua),
-                    Triple(cx+w*.43f,h*.49f,blue)
-                ).forEach { (x,y,c) -> node(x,y,c,2.7f) }
+            Box(
+                Modifier.fillMaxWidth().height(if (compact) 210.dp else 270.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                PrimordiaSynBrandMark(if (compact) 176.dp else 224.dp)
             }
             Text("PrimordiaSyn", color = Color.White,
                 fontSize = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.Black,
@@ -9868,7 +9709,7 @@ private fun PrimordiaSynBrandExperience(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
             Box(Modifier.width(76.dp).height(2.dp).background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    listOf(Color(0xFF36E6A0), Color(0xFF16D9FF), Color(0xFFFFC45C))
+                    listOf(Color(0xFF31DCCB), Color(0xFF16D9FF), Color(0xFFFFC85C))
                 ), RoundedCornerShape(2.dp)
             ))
             if (businessName.isNotBlank()) Text(businessName.trim(), color = Color.White,
@@ -9888,6 +9729,7 @@ private fun PrimordiaSynBrandExperience(
         }
     }
 }
+
 @Composable
 private fun Header(profile: BusinessProfile) {
     val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
@@ -10031,57 +9873,70 @@ private fun PrimordiaSynBrandMark(size: Dp) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize().padding(size * 0.10f)) {
+        Canvas(Modifier.fillMaxSize().padding(size * 0.12f)) {
             val w = this.size.width
             val h = this.size.height
-            val cx = w * .5f
-            val green = Color(0xFF55F0A5)
-            val aqua = Color(0xFF36DFF2)
-            val mint = Color(0xFF31E6C4)
-            val gold = Color(0xFFFFC85C)
-            fun branch(sx: Float, sy: Float, ex: Float, ey: Float, color: Color, width: Float) {
-                drawLine(color.copy(alpha = .24f), androidx.compose.ui.geometry.Offset(sx, sy),
-                    androidx.compose.ui.geometry.Offset(ex, ey), width * 3f,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(color, androidx.compose.ui.geometry.Offset(sx, sy),
-                    androidx.compose.ui.geometry.Offset(ex, ey), width,
-                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            val shield = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .22f, h * .08f)
+                lineTo(w * .78f, h * .08f)
+                lineTo(w * .92f, h * .23f)
+                lineTo(w * .84f, h * .72f)
+                lineTo(w * .50f, h * .94f)
+                lineTo(w * .16f, h * .72f)
+                lineTo(w * .08f, h * .23f)
+                close()
             }
-            fun leaf(x: Float, y: Float, rx: Float, ry: Float, color: Color) {
-                drawOval(color.copy(alpha = .24f),
-                    topLeft = androidx.compose.ui.geometry.Offset(x-rx, y-ry),
-                    size = androidx.compose.ui.geometry.Size(rx*2f, ry*2f))
-                drawOval(color,
-                    topLeft = androidx.compose.ui.geometry.Offset(x-rx*.55f, y-ry*.55f),
-                    size = androidx.compose.ui.geometry.Size(rx*1.1f, ry*1.1f))
+            drawPath(shield, Color(0xFF31DCCB).copy(alpha = .10f))
+            drawPath(
+                shield,
+                Color(0xFF62E8E2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.025f).dp.toPx()
+                )
+            )
+            val inner = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .29f, h * .17f)
+                lineTo(w * .71f, h * .17f)
+                lineTo(w * .82f, h * .27f)
+                lineTo(w * .75f, h * .66f)
+                lineTo(w * .50f, h * .82f)
+                lineTo(w * .25f, h * .66f)
+                lineTo(w * .18f, h * .27f)
+                close()
             }
-            // Copa frondosa con silueta arbórea y nodos tecnológicos.
-            listOf(
-                Triple(cx,h*.17f,green), Triple(cx-w*.19f,h*.25f,mint),
-                Triple(cx+w*.19f,h*.25f,aqua), Triple(cx-w*.31f,h*.39f,green),
-                Triple(cx-w*.12f,h*.39f,aqua), Triple(cx+w*.12f,h*.39f,mint),
-                Triple(cx+w*.31f,h*.39f,green), Triple(cx-w*.23f,h*.52f,aqua),
-                Triple(cx+w*.23f,h*.52f,mint)
-            ).forEach { (x,y,c) -> leaf(x,y,w*.105f,h*.105f,c) }
-            branch(cx,h*.82f,cx,h*.34f,mint,w*.035f)
-            branch(cx,h*.51f,cx-w*.19f,h*.31f,green,w*.022f)
-            branch(cx-w*.19f,h*.31f,cx-w*.34f,h*.20f,aqua,w*.016f)
-            branch(cx-w*.19f,h*.31f,cx-w*.38f,h*.42f,mint,w*.016f)
-            branch(cx,h*.51f,cx+w*.19f,h*.31f,aqua,w*.022f)
-            branch(cx+w*.19f,h*.31f,cx+w*.34f,h*.20f,green,w*.016f)
-            branch(cx+w*.19f,h*.31f,cx+w*.38f,h*.42f,aqua,w*.016f)
-            branch(cx,h*.82f,cx-w*.20f,h*.94f,gold,w*.018f)
-            branch(cx,h*.82f,cx+w*.20f,h*.94f,gold,w*.018f)
-            listOf(
-                androidx.compose.ui.geometry.Offset(cx,h*.17f),
-                androidx.compose.ui.geometry.Offset(cx-w*.34f,h*.20f),
-                androidx.compose.ui.geometry.Offset(cx+w*.34f,h*.20f),
-                androidx.compose.ui.geometry.Offset(cx-w*.38f,h*.42f),
-                androidx.compose.ui.geometry.Offset(cx+w*.38f,h*.42f)
-            ).forEach { p ->
-                drawCircle(Color.White.copy(alpha=.9f),w*.018f,p)
-                drawCircle(aqua.copy(alpha=.45f),w*.045f,p)
-            }
+            drawPath(
+                inner,
+                Color.White.copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.009f).dp.toPx()
+                )
+            )
+            drawLine(
+                Color(0xFFFFC85C),
+                androidx.compose.ui.geometry.Offset(w * .34f, h * .78f),
+                androidx.compose.ui.geometry.Offset(w * .66f, h * .78f),
+                strokeWidth = (size.value * 0.018f).dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "P",
+                color = Color(0xFF62E8E2),
+                fontSize = (size.value * 0.43f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            )
+            Text(
+                "S",
+                color = Color(0xFFFFC85C),
+                fontSize = (size.value * 0.43f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp
+            )
         }
     }
 }
