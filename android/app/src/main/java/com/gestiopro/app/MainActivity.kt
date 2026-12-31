@@ -10084,47 +10084,68 @@ private fun PrimordiaSynBrandExperience(
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(
-                listOf(Color(0xFF030817), Color(0xFF071B38), Color(0xFF101A3B), Color(0xFF07152E))
+                listOf(Color(0xFF020817), Color(0xFF071B3A), Color(0xFF101A3B), Color(0xFF06152D))
             )
         )
     ) {
         val compact = maxHeight < 700.dp
         Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            val cyan = androidx.compose.ui.graphics.Path().apply {
-                moveTo(-w*.12f,h*.20f); cubicTo(w*.22f,h*.02f,w*.58f,h*.34f,w*1.12f,h*.12f)
+            val w = size.width
+            val h = size.height
+            val cyanWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w * .12f, h * .20f)
+                cubicTo(w * .18f, h * .02f, w * .58f, h * .34f, w * 1.12f, h * .12f)
             }
-            drawPath(cyan,Color(0xFF16D9FF).copy(alpha=.16f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=5.dp.toPx()))
-            val gold = androidx.compose.ui.graphics.Path().apply {
-                moveTo(-w*.1f,h*.82f); cubicTo(w*.28f,h*.62f,w*.66f,h*1.02f,w*1.1f,h*.78f)
+            drawPath(cyanWave, Color(0xFF16D9FF).copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.dp.toPx()))
+            val goldWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w * .1f, h * .82f)
+                cubicTo(w * .28f, h * .62f, w * .66f, h * 1.02f, w * 1.1f, h * .78f)
             }
-            drawPath(gold,Color(0xFFFFC45C).copy(alpha=.19f),style=androidx.compose.ui.graphics.drawscope.Stroke(width=4.dp.toPx()))
+            drawPath(goldWave, Color(0xFFFFC45C).copy(alpha = .18f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
         }
         Column(
-            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal=26.dp, vertical=16.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(if(compact) 9.dp else 14.dp)
+            Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 26.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
         ) {
             Box(
-                Modifier.fillMaxWidth().height(if (compact) 150.dp else 190.dp),
+                Modifier.fillMaxWidth().height(if (compact) 210.dp else 270.dp),
                 contentAlignment = Alignment.Center
             ) {
-                PrimordiaSynBrandMark(if (compact) 112.dp else 144.dp)
+                PrimordiaSynBrandMark(if (compact) 176.dp else 224.dp)
             }
-            Text("PrimordiaSyn",color=Color.White,fontSize=if(compact)32.sp else 40.sp,fontWeight=FontWeight.Black,letterSpacing=1.8.sp,maxLines=1,softWrap=false)
-            Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES",color=Color(0xFF65E8E7),fontSize=if(compact)11.sp else 13.sp,fontWeight=FontWeight.Bold,letterSpacing=if(compact)1.1.sp else 1.8.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,softWrap=false)
-            Box(Modifier.width(76.dp).height(2.dp).background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF36E6A0),Color(0xFF16D9FF),Color(0xFFFFC45C))),RoundedCornerShape(2.dp)))
-            if(businessName.isNotBlank()) Text(businessName.trim(),color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(ownerName.isNotBlank()) Text("PROPIETARIO  •  ${ownerName.trim()}",color=Color(0xFFB8CBE5),fontSize=12.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-            if(onContinue!=null) {
+            Text("PrimordiaSyn", color = Color.White,
+                fontSize = if (compact) 32.sp else 40.sp, fontWeight = FontWeight.Black,
+                letterSpacing = 1.8.sp, maxLines = 1, softWrap = false)
+            Text("GESTIÓN INTELIGENTE  •  SIN LÍMITES", color = Color(0xFF65E8E7),
+                fontSize = if (compact) 11.sp else 13.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = if (compact) 1.1.sp else 1.8.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
+            Box(Modifier.width(76.dp).height(2.dp).background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(Color(0xFF31DCCB), Color(0xFF16D9FF), Color(0xFFFFC85C))
+                ), RoundedCornerShape(2.dp)
+            ))
+            if (businessName.isNotBlank()) Text(businessName.trim(), color = Color.White,
+                fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (ownerName.isNotBlank()) Text("PROPIETARIO  •  ${ownerName.trim()}",
+                color = Color(0xFFB8CBE5), fontSize = 12.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (onContinue != null) {
                 Spacer(Modifier.height(4.dp))
-                Button(onClick=onContinue,shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF16D9FF),contentColor=Navy),contentPadding=PaddingValues(horizontal=30.dp,vertical=14.dp)) {
-                    Text("Entrar a PrimordiaSyn",fontSize=15.sp,fontWeight=FontWeight.ExtraBold)
+                Button(onClick = onContinue, shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16D9FF), contentColor = Navy),
+                    contentPadding = PaddingValues(horizontal = 30.dp, vertical = 14.dp)) {
+                    Text("Entrar a PrimordiaSyn", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
         }
     }
 }
+
 @Composable
 private fun Header(profile: BusinessProfile) {
     val today = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", Locale("es", "DO")))
@@ -10268,21 +10289,67 @@ private fun PrimordiaSynBrandMark(size: Dp) {
             ),
         contentAlignment = Alignment.Center
     ) {
+        Canvas(Modifier.fillMaxSize().padding(size * 0.12f)) {
+            val w = this.size.width
+            val h = this.size.height
+            val shield = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .22f, h * .08f)
+                lineTo(w * .78f, h * .08f)
+                lineTo(w * .92f, h * .23f)
+                lineTo(w * .84f, h * .72f)
+                lineTo(w * .50f, h * .94f)
+                lineTo(w * .16f, h * .72f)
+                lineTo(w * .08f, h * .23f)
+                close()
+            }
+            drawPath(shield, Color(0xFF31DCCB).copy(alpha = .10f))
+            drawPath(
+                shield,
+                Color(0xFF62E8E2),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.025f).dp.toPx()
+                )
+            )
+            val inner = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * .29f, h * .17f)
+                lineTo(w * .71f, h * .17f)
+                lineTo(w * .82f, h * .27f)
+                lineTo(w * .75f, h * .66f)
+                lineTo(w * .50f, h * .82f)
+                lineTo(w * .25f, h * .66f)
+                lineTo(w * .18f, h * .27f)
+                close()
+            }
+            drawPath(
+                inner,
+                Color.White.copy(alpha = .16f),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = (size.value * 0.009f).dp.toPx()
+                )
+            )
+            drawLine(
+                Color(0xFFFFC85C),
+                androidx.compose.ui.geometry.Offset(w * .34f, h * .78f),
+                androidx.compose.ui.geometry.Offset(w * .66f, h * .78f),
+                strokeWidth = (size.value * 0.018f).dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 "P",
-                color = Color(0xFF37E1D1),
-                fontSize = (size.value * 0.48f).sp,
+                color = Color(0xFF62E8E2),
+                fontSize = (size.value * 0.43f).sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-2).sp
             )
             Text(
                 "S",
-                color = Color(0xFFF5C45D),
-                fontSize = (size.value * 0.48f).sp,
+                color = Color(0xFFFFC85C),
+                fontSize = (size.value * 0.43f).sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = (-2).sp
             )
@@ -10608,17 +10675,6 @@ private fun milli(value: String): Long {
 }
 
 private fun money(value: Long): String = BusinessCurrency.format(value)
-
-/** Formats legacy two-decimal ledger values only with their verified source currency. */
-private fun money(value: Long, currencyCode: String?): String {
-    val number = java.text.NumberFormat.getNumberInstance(java.util.Locale.getDefault()).apply {
-        minimumFractionDigits = 2
-        maximumFractionDigits = 2
-    }.format(BigDecimal.valueOf(value, 2))
-    val currency = currencyCode?.let { runCatching { java.util.Currency.getInstance(it) }.getOrNull() }
-    return if (currency == null) "Moneda no identificada · $number"
-    else "${currency.getSymbol(java.util.Locale.getDefault())} $number ($currencyCode)"
-}
 
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
