@@ -4452,7 +4452,7 @@ LIMIT :limit OFFSET :offset
             recordTransactionCurrency(TransactionCurrencyEntity(
                 referenceType = "SALE_PAYMENT",
                 referenceId = salePaymentId,
-                currencyCode = parentCurrency.currencyCode,
+                currencyCode = parentCurrency.baseCurrencyCode ?: parentCurrency.currencyCode,
                 recordedAt = paidAt
             ))
         }
