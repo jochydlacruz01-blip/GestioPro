@@ -838,7 +838,7 @@ data class TransactionCurrencyEntity(
         require(recordedAt.isNotBlank()) { "La fecha de asignación de moneda es obligatoria." }
         require(originalAmountMinorUnits == null || originalAmountMinorUnits >= 0L) { "El importe original no puede ser negativo." }
         require(baseAmountCents == null || baseAmountCents >= 0L) { "El equivalente en moneda base no puede ser negativo." }
-        require(baseCurrencyCode == null || Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
+        require(baseCurrencyCode == null || com.gestiopro.app.domain.Money.isCompatibleWithLegacyCentStorage(baseCurrencyCode)) {
             "La moneda base debe usar dos decimales mientras el libro contable opere en centavos."
         }
         require((exchangeRateId == null) || (originalAmountMinorUnits != null && baseAmountCents != null && baseCurrencyCode != null)) {
