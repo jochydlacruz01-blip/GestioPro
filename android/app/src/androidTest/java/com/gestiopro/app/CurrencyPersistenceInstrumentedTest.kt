@@ -106,7 +106,8 @@ class CurrencyPersistenceInstrumentedTest {
                 paidCents = 0L,
                 balanceCents = 500L,
                 status = "open",
-                createdAt = now
+                createdAt = now,
+                dueAt = java.time.LocalDate.now().plusDays(7).toString()
             )
             val serviceLine = SaleServiceLineEntity(
                 id = "currency-sale-line-001",
@@ -161,7 +162,8 @@ class CurrencyPersistenceInstrumentedTest {
                 paidCents = 0L,
                 balanceCents = 700L,
                 status = "open",
-                createdAt = now
+                createdAt = now,
+                dueAt = java.time.LocalDate.now().plusDays(7).toString()
             )
             val purchaseLine = PurchaseLineEntity(
                 id = "currency-purchase-line-001",
