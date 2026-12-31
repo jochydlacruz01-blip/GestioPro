@@ -38,14 +38,14 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             try {
                 val migrated = helper.runMigrationsAndValidate(
                     databaseName,
-                    41,
+                    42,
                     true,
                     *GestionProDatabase.registeredMigrations()
                 )
                 try {
                     migrated.query("PRAGMA user_version").use { cursor ->
                         assertTrue(cursor.moveToFirst())
-                        assertEquals(41, cursor.getInt(0))
+                        assertEquals(42, cursor.getInt(0))
                     }
                     migrated.query(
                         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN " +
@@ -239,7 +239,7 @@ class RoomHistoricalMigrationValidationInstrumentedTest {
             val database = restored.openHelper.readableDatabase
             database.query("PRAGMA user_version").use { cursor ->
                 assertTrue(cursor.moveToFirst())
-                assertEquals("El backup histórico debe abrirse migrado a Room v41.", 41, cursor.getInt(0))
+                assertEquals("El backup histórico debe abrirse migrado a Room v42.", 41, cursor.getInt(0))
             }
             database.query("""
                 SELECT totalCents, paidCents, balanceCents, deliveryCents
@@ -342,9 +342,9 @@ private class IsolatedRoomMigrationBackupContext(base: Context) : ContextWrapper
 }
 
 @RunWith(AndroidJUnit4::class)
-class RoomV39ToV40CurrencyMigrationInstrumentedTest {
+class RoomV39ToV42CurrencyMigrationInstrumentedTest {
     @Test
-    fun migrationThirtyNineToFortyPreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
+    fun migrationThirtyNineToFortyTwoPreservesHistoricalAmountsAndLeavesCurrencyUnassigned() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val helper = MigrationTestHelper(
             instrumentation,
@@ -365,14 +365,14 @@ class RoomV39ToV40CurrencyMigrationInstrumentedTest {
         try {
             val migrated = helper.runMigrationsAndValidate(
                 databaseName,
-                41,
+                42,
                 true,
                 *GestionProDatabase.registeredMigrations()
             )
             try {
                 migrated.query("PRAGMA user_version").use { cursor ->
                     assertTrue(cursor.moveToFirst())
-                    assertEquals(41, cursor.getInt(0))
+                    assertEquals(42, cursor.getInt(0))
                 }
                 migrated.query("""
                     SELECT subtotalCents, discountCents, totalCents, paidCents, balanceCents
