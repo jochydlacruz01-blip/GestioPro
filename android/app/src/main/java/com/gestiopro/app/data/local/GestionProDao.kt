@@ -275,7 +275,8 @@ abstract class GestionProDao {
         insertBankAccount(account.copy(
             bankName = account.bankName.trim(),
             accountName = account.accountName.trim(),
-            accountNumber = account.accountNumber.trim().replace(" ", "")
+            accountNumber = account.accountNumber.trim().replace(" ", ""),
+            currency = BankAccountCurrency.normalizeCode(account.currency)
         ))
     }
 
@@ -321,7 +322,7 @@ abstract class GestionProDao {
         }
         val changed = updateBankAccountDetails(
             accountId, bankName.trim(), accountName.trim(),
-            normalizedNumber, accountType, currency, updatedAt
+            normalizedNumber, accountType, BankAccountCurrency.normalizeCode(currency), updatedAt
         )
         require(changed == 1) { "La cuenta bancaria ya no existe o está inactiva." }
     }
