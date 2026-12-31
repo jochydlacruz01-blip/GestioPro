@@ -49,7 +49,7 @@ import java.io.File
         ExchangeRateEntity::class,
         TransactionCurrencyEntity::class
     ],
-    version = 40,
+    version = 41,
     exportSchema = true
 )
 abstract class GestionProDatabase : RoomDatabase() {
@@ -910,6 +910,17 @@ abstract class GestionProDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS transaction_currency_metadata (referenceType TEXT NOT NULL, referenceId TEXT NOT NULL, currencyCode TEXT NOT NULL, recordedAt TEXT NOT NULL, PRIMARY KEY(referenceType, referenceId))")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_transaction_currency_metadata_currencyCode ON transaction_currency_metadata(currencyCode)")
                 // Legacy operations remain unassigned: their original currency is unknown.
+            }
+        }
+
+        /** Adds immutable original/base amount linkage to each explicitly assigned currency. */
+        internal val MIGRATION_40_41 = object : Migration(40, 41) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN originalAmountMinorUnits INTEGER")
+                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseAmountCents INTEGER")
+                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN baseCurrencyCode TEXT")
+                db.execSQL("ALTER TABLE transaction_currency_metadata ADD COLUMN exchangeRateId TEXT")
+                // Existing currency tags remain valid but have no fabricated historical conversion snapshot.
             }
         }
 
