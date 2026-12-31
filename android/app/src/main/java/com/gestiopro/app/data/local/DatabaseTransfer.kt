@@ -489,6 +489,7 @@ object DatabaseTransfer {
             if (backupSchemaVersion >= 37) requiredTables += "cash_bank_transfers"
             if (backupSchemaVersion >= 38) requiredTables += setOf("bank_accounts", "bank_account_opening_balances")
             if (backupSchemaVersion >= 39) requiredTables += "bank_account_movements"
+            if (backupSchemaVersion >= 40) requiredTables += setOf("exchange_rates", "transaction_currency_metadata")
             val foundTables = mutableSetOf<String>()
             database.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { cursor ->
                 while (cursor.moveToNext()) foundTables += cursor.getString(0)
