@@ -10676,6 +10676,27 @@ private fun milli(value: String): Long {
 
 private fun money(value: Long): String = BusinessCurrency.format(value)
 
+/**
+ * Formats an amount using the currency recorded on its originating operation.
+ * A missing historical currency is deliberately rendered without a currency
+ * symbol so it cannot be mistaken for the current business currency.
+ */
+private fun money(value: Long, currencyCode: String?): String {
+    val amount = BigDecimal.valueOf(value, 2)
+    val code = currencyCode?.trim()?.uppercase(Locale.ROOT)
+    val currency = code?.let { runCatching { Currency.getInstance(it) }.getOrNull() }
+    val formatter = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }
+    if (currency == null) return formatter.format(amount)
+    return NumberFormat.getCurrencyInstance(Locale.getDefault()).apply {
+        this.currency = currency
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+    }.format(amount)
+}
+
 private fun quantity(value: Long): String = BigDecimal.valueOf(value, 3).stripTrailingZeros().toPlainString()
 
 @Composable
