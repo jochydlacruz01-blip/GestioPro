@@ -217,11 +217,11 @@ class CurrencyPersistenceInstrumentedTest {
             val foreignPurchase = PurchaseEntity(
                 id = "currency-purchase-usd-001",
                 supplierId = null,
-                subtotalCents = 6100L,
+                subtotalCents = 610000L,
                 discountCents = 0L,
-                totalCents = 6100L,
+                totalCents = 610000L,
                 paidCents = 0L,
-                balanceCents = 6100L,
+                balanceCents = 610000L,
                 status = "open",
                 createdAt = now,
                 dueAt = java.time.LocalDate.now().plusDays(7).toString()
@@ -232,8 +232,8 @@ class CurrencyPersistenceInstrumentedTest {
                 productId = foreignProduct.id,
                 description = foreignProduct.name,
                 quantityMilliUnits = 1000L,
-                unitCostCents = 6100L,
-                lineTotalCents = 6100L
+                unitCostCents = 610000L,
+                lineTotalCents = 610000L
             )
             val usdRate = ExchangeRateEntity(
                 id = "usd-dop-purchase-rate-001",
@@ -258,7 +258,7 @@ class CurrencyPersistenceInstrumentedTest {
             assertEquals("USD", foreignMetadata.currencyCode)
             assertEquals("DOP", foreignMetadata.baseCurrencyCode)
             assertEquals(10000L, foreignMetadata.originalAmountMinorUnits)
-            assertEquals(6100L, foreignMetadata.baseAmountCents)
+            assertEquals(610000L, foreignMetadata.baseAmountCents)
             assertEquals(usdRate.id, foreignMetadata.exchangeRateId)
             assertEquals(usdRate, dao.exchangeRateById(usdRate.id))
             val foreignPurchasePayment = dao.registerSupplierPayment(
